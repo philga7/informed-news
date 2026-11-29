@@ -1,3 +1,9 @@
+## [0.52.0](https://github.com/philga7/informed-news/compare/v0.51.1...v0.52.0) (2026-11-29)
+
+### Features
+
+* **NEWS-257:** users list prints each account's id ([#316](https://github.com/philga7/informed-news/issues/316)) ([cb0a198](https://github.com/philga7/informed-news/commit/cb0a1984b1c19796b4174fa99b7ed512487fe85a)), closes [#314](https://github.com/philga7/informed-news/issues/314)
+
 ## [0.51.1](https://github.com/philga7/informed-news/compare/v0.51.0...v0.51.1) (2026-11-29)
 
 ### Performance Improvements
