@@ -264,7 +264,8 @@
 	}
 
 	function hasCitationUrl(url: string | null): url is string {
-		return url !== null && url.trim() !== '';
+		if (url === null) return false;
+		return /^https?:\/\//i.test(url.trim());
 	}
 </script>
 

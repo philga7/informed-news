@@ -289,6 +289,7 @@ describe('Story timeline page', () => {
 						citations: [
 							{ outlet: 'Reuters', url: 'https://reuters.example/a' },
 							{ outlet: 'Pool report', url: null },
+							{ outlet: 'Script', url: 'javascript:alert(1)' },
 						],
 						tags: [{ slug: 'ceasefire', name: 'Ceasefire Desk' }],
 					}),
@@ -346,6 +347,8 @@ describe('Story timeline page', () => {
 		);
 		expect(within(landed).getByText('Pool report')).toBeVisible();
 		expect(within(landed).queryByRole('link', { name: 'Pool report' })).not.toBeInTheDocument();
+		expect(within(landed).getByText('Script')).toBeVisible();
+		expect(within(landed).queryByRole('link', { name: 'Script' })).not.toBeInTheDocument();
 
 		expect(screen.queryByText(/What changed/i)).not.toBeInTheDocument();
 		expect(screen.queryByText(/New only/i)).not.toBeInTheDocument();
