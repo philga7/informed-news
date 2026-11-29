@@ -95,14 +95,9 @@ export function bottomEdgePassed(bottom: number, viewportTop: number): boolean {
 	return bottom <= viewportTop;
 }
 
-/**
- * True when the page can still put that bottom edge on the viewport top.
- * An edge already at or above the top counts as able to pass.
- */
-export function canScrollBottomPast(bottom: number, viewportTop: number, scrollRoom: number): boolean {
-	if (!Number.isFinite(bottom) || !Number.isFinite(viewportTop) || !Number.isFinite(scrollRoom)) return false;
-	if (bottomEdgePassed(bottom, viewportTop)) return true;
-	return scrollRoom >= bottom - viewportTop;
+/** The reader is at the end of the page. A pixel of slack covers subpixel layout. */
+export function atEndOfTimeline(scrollRoom: number): boolean {
+	return Number.isFinite(scrollRoom) && scrollRoom <= 1;
 }
 
 /**
@@ -123,7 +118,8 @@ export function readUpToAfterPass(
  * Time to send for this scroll, or null.
  * Programmatic movement and opening send nothing.
  * An entry query sends only when the oldest new bottom crosses the viewport top.
- * With no entry query, a user scroll also sends when the page cannot carry that edge past the top.
+ * With no entry query, a user scroll also sends when the page is at the end
+ * and that edge still cannot sit on the viewport top.
  */
 export function readUpToOnUserScroll(input: ScrollClearInput): string | null {
 	if (!input.userScroll || !input.hasAccount) return null;
@@ -133,17 +129,15 @@ export function readUpToOnUserScroll(input: ScrollClearInput): string | null {
 		bottomEdgePassed(input.bottomAfter, input.viewportTop);
 	if (crossed) return loadedNewestOccurredAt(input.entries);
 	if (input.entryQuery) return null;
-	if (!canScrollBottomPast(input.bottomAfter, input.viewportTop, input.scrollRoom)) {
-		return loadedNewestOccurredAt(input.entries);
-	}
+	if (atEndOfTimeline(input.scrollRoom)) return loadedNewestOccurredAt(input.entries);
 	return null;
 }
 
-/** The five-second timer runs only for a short new block the page cannot scroll away. */
+/** The five-second timer runs only when the page itself cannot scroll. */
 export function fitTimerArmed(input: FitTimerInput): boolean {
 	if (!input.hasAccount || input.entryQuery) return false;
 	if (newEntries(input.entries, input.readUpTo).length === 0) return false;
-	return !canScrollBottomPast(input.bottom, input.viewportTop, input.scrollRoom);
+	return atEndOfTimeline(input.scrollRoom);
 }
 
 export function caughtUpClearedSentence(count: number): string {

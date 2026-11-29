@@ -177,19 +177,19 @@ describe('readUpTo that would be sent', () => {
 				hasAccount: true,
 				entryQuery: false,
 				entries: three,
-				readUpTo: MARK,
-				bottomBefore: 280,
-				bottomAfter: 200,
+				readUpTo: null,
+				bottomBefore: 4000,
+				bottomAfter: 3950,
 				viewportTop: 0,
-				scrollRoom: 40,
+				scrollRoom: 3000,
 				userScroll: true,
 			}),
-		).toBe(NEWEST);
+		).toBeNull();
 	});
 });
 
 describe('fit timer', () => {
-	it('is armed only when an account has something new and the page cannot scroll the edge past the top', () => {
+	it('is armed only when an account has something new and the page cannot scroll', () => {
 		const base = {
 			hasAccount: true,
 			entryQuery: false,
@@ -206,7 +206,8 @@ describe('fit timer', () => {
 		expect(fitTimerArmed({ ...base, entries: [] })).toBe(false);
 		expect(fitTimerArmed({ ...base, entryQuery: true })).toBe(false);
 		expect(fitTimerArmed({ ...base, hasAccount: false })).toBe(false);
-		expect(fitTimerArmed({ ...base, bottom: 0 })).toBe(false);
+		expect(fitTimerArmed({ ...base, bottom: 0 })).toBe(true);
+		expect(fitTimerArmed({ ...base, scrollRoom: 40, bottom: 200 })).toBe(false);
 		expect(FIT_OPEN_MS).toBe(5000);
 	});
 });
