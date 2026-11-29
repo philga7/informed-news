@@ -708,4 +708,21 @@ describe('DashboardHome refresh status', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
 		expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
 	});
+
+	it('shows the login line, not Refresh failed, when the refresh POST is 401', async () => {
+		install(({ url, method }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
+			if (url === '/api/brief/overview') {
+				return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+			}
+			if (url === '/api/fetch' && method === 'POST') return jsonResponse(401, { ok: false });
+			return jsonResponse(404, { ok: false });
+		});
+
+		render(DashboardHome);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+		expect(await screen.findByText('Log in on Topics to refresh')).toBeVisible();
+		expect(screen.queryByText('Refresh failed. Try again.')).not.toBeInTheDocument();
+	});
 });

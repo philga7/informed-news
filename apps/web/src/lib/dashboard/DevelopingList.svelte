@@ -179,6 +179,7 @@
 	let selectedCategoryId = $state<string | null>(null);
 	let hiddenOpen = $state(false);
 	let failure = $state<string | null>(null);
+	let latestRequest = 0;
 
 	const developingShown = $derived(
 		selectedCategoryId === null
@@ -198,6 +199,9 @@
 		failedMessage: string,
 		state?: 'follow' | 'hide',
 	): Promise<void> {
+		// Only the newest request may set the message, so a late failure from an
+		// older one does not show after a newer one has succeeded.
+		const mine = ++latestRequest;
 		failure = null;
 		try {
 			const res = await fetch(`/api/stories/${encodeURIComponent(id)}/follow-state`, {
@@ -218,7 +222,7 @@
 			// Fall through to the message.
 		}
 		// Say so and leave the rows as the last dashboard read painted them.
-		failure = failedMessage;
+		if (mine === latestRequest) failure = failedMessage;
 	}
 
 	function onFollow(row: DashboardStory): void {

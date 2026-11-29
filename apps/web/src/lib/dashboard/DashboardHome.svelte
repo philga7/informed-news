@@ -3,7 +3,8 @@
 	import {
 		parseBriefStatus,
 		postRefresh,
-	REFRESH_ERROR,
+		REFRESH_ERROR,
+		REFRESH_LOGIN,
 		REFRESH_POLL_MAX_MS,
 		REFRESH_POLL_MS,
 		settleRefresh,
@@ -179,7 +180,8 @@
 				if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
 				if (outcome === 'failed') refreshMessage = REFRESH_ERROR;
 			} else if (!result.ok) {
-				refreshMessage = REFRESH_ERROR;
+				// Same wording as the Brief: an expired session is not fixed by retrying.
+				refreshMessage = result.unauthenticated ? REFRESH_LOGIN : REFRESH_ERROR;
 			}
 			const status = await loadStatus();
 			if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;

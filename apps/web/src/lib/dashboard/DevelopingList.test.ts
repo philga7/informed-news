@@ -400,6 +400,53 @@ describe('DevelopingList', () => {
 		await vi.waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
 	});
 
+	it('ignores a late failure from an older request after a newer one succeeded', async () => {
+		let failOlder: (response: Response) => void = () => {};
+		const older = new Promise<Response>((resolve) => {
+			failOlder = resolve;
+		});
+		const onReload = vi.fn();
+		active = installBriefFetchMock(({ url }) =>
+			url.includes('story-1') ? older : jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }),
+		);
+		renderList({
+			hasAccount: true,
+			onReload,
+			developing: [story({ id: 'story-1', title: 'Grid' }), story({ id: 'story-2', title: 'Pipe' })],
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Pipe' }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+		failOlder(jsonResponse(503, { ok: false }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
+	it('still shows the failure of the newest request when an older one succeeds later', async () => {
+		let finishOlder: (response: Response) => void = () => {};
+		const older = new Promise<Response>((resolve) => {
+			finishOlder = resolve;
+		});
+		const onReload = vi.fn();
+		active = installBriefFetchMock(({ url }) =>
+			url.includes('story-1') ? older : jsonResponse(503, { ok: false }),
+		);
+		renderList({
+			hasAccount: true,
+			onReload,
+			developing: [story({ id: 'story-1', title: 'Grid' }), story({ id: 'story-2', title: 'Pipe' })],
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Pipe' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Hide failed. Try again.');
+		finishOlder(jsonResponse(200, { ok: true, state: 'follow', updatedAt: NOW.toISOString() }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+		expect(screen.getByRole('alert')).toHaveTextContent('Hide failed. Try again.');
+	});
+
 	it('toggles the hidden list with aria-expanded and show / hide text', async () => {
 		renderList({ hasAccount: true, hidden: [{ id: 'h1', title: 'Alpha memo' }] });
 

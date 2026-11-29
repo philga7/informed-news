@@ -42,7 +42,8 @@ function expectInstant(iso: string): void {
 
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['Date'] });
-	vi.setSystemTime(new Date('2026-11-12T18:00:00.000Z'));
+	// Local date parts, so "today" is Nov 12 in any time zone.
+	vi.setSystemTime(new Date(2026, 10, 12, 12, 0));
 });
 
 afterEach(() => {
