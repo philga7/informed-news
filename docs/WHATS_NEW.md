@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-11-29
 
+**No user-visible change.** The server now sends cross-origin (CORS) headers only to origins listed in the optional `CORS_ORIGINS` setting. With it unset, browser pages on other origins can no longer read API responses.
+
 **No user-visible change.** For the operator, `users list` now prints each account's id first, so it can be given to a bot as the owner of a private story.
 
 **No user-visible change.** A story's timeline and the read-marker check load faster on long stories. The page and its answers are unchanged.

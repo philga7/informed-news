@@ -362,10 +362,17 @@ export function createApp(deps: CreateAppDeps = {}): Express {
 
   const app = express();
 
+  // NEWS-267: CORS only for origins listed in CORS_ORIGINS (read per request so
+  // tests can change it). Unset or empty means no CORS headers (same-origin only).
   app.use(
-    cors({
-      origin: true,
-      credentials: true,
+    cors((req, callback) => {
+      const allowed = (process.env.CORS_ORIGINS ?? '')
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean);
+      const origin = req.headers.origin;
+      const ok = typeof origin === 'string' && allowed.includes(origin);
+      callback(null, { origin: ok ? origin : false, credentials: ok });
     }),
   );
   // Ingest contract (NEWS-228): token auth, its own body limit, no session.
