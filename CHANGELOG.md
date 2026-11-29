@@ -1,3 +1,9 @@
+## [0.51.0](https://github.com/philga7/informed-news/compare/v0.50.0...v0.51.0) (2026-11-29)
+
+### Features
+
+* **NEWS-226:** add the story timeline with +N clearing and header follow/hide ([#311](https://github.com/philga7/informed-news/issues/311)) ([be384f0](https://github.com/philga7/informed-news/commit/be384f0cb13f0b14ea65ed1e51671edbd580d893))
+
 ## [0.50.0](https://github.com/philga7/informed-news/compare/v0.49.0...v0.50.0) (2026-11-29)
 
 ### Features
