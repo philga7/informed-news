@@ -400,7 +400,32 @@ describe('DevelopingList', () => {
 		await vi.waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
 	});
 
-	it('ignores a late failure from an older request after a newer one succeeded', async () => {
+	it('ignores a late failure from an older request after a newer one for the same story succeeded', async () => {
+		let failOlder: (response: Response) => void = () => {};
+		const older = new Promise<Response>((resolve) => {
+			failOlder = resolve;
+		});
+		const onReload = vi.fn();
+		let calls = 0;
+		active = installBriefFetchMock(() =>
+			++calls === 1 ? older : jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }),
+		);
+		renderList({
+			hasAccount: true,
+			onReload,
+			developing: [story({ id: 'story-1', title: 'Grid' })],
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Grid' }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+		failOlder(jsonResponse(503, { ok: false }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
+	it('shows a late failure for one story even when a newer request for another story succeeded', async () => {
 		let failOlder: (response: Response) => void = () => {};
 		const older = new Promise<Response>((resolve) => {
 			failOlder = resolve;
@@ -419,9 +444,7 @@ describe('DevelopingList', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Hide Pipe' }));
 		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
 		failOlder(jsonResponse(503, { ok: false }));
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		expect(await screen.findByRole('alert')).toHaveTextContent('Follow failed. Try again.');
 	});
 
 	it('still shows the failure of the newest request when an older one succeeds later', async () => {
