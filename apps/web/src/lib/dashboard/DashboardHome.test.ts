@@ -293,7 +293,7 @@ describe('DashboardHome', () => {
 
 		render(DashboardHome);
 
-		const follow = await screen.findByRole('button', { name: 'Follow' });
+		const follow = await screen.findByRole('button', { name: 'Follow Iran talks' });
 		expect(dashboardReads).toBe(1);
 		await fireEvent.click(follow);
 		await vi.waitFor(() => expect(dashboardReads).toBe(2));
@@ -335,10 +335,10 @@ describe('DashboardHome', () => {
 
 		render(DashboardHome);
 
-		await screen.findByRole('button', { name: 'Follow' });
-		await fireEvent.click(screen.getByRole('button', { name: 'Follow' }));
+		await screen.findByRole('button', { name: 'Follow Iran talks' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
 		await vi.waitFor(() => expect(dashboardReads).toBe(2));
-		await fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Iran talks' }));
 		await vi.waitFor(() => expect(dashboardReads).toBe(3));
 
 		hideReload.resolve(
@@ -391,8 +391,11 @@ describe('DashboardHome', () => {
 const FETCH_AT = '2026-11-12T15:04:00.000Z';
 const SINCE_AT = '2026-11-12T18:30:00.000Z';
 
+/** The fixture instants are past days, so the status clock leads with the short weekday. */
 function localTime(iso: string): string {
-	return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	const at = new Date(iso);
+	const weekday = at.toLocaleDateString(undefined, { weekday: 'short' });
+	return `${weekday} ${at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
 }
 
 function overviewBody(partial: {
@@ -683,5 +686,45 @@ describe('DashboardHome refresh status', () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it.each([
+		['a refresh POST that never started', 502],
+		['a refresh POST that is rejected', 500],
+	])('shows Refresh failed for %s', async (_name, status) => {
+		install(({ url, method }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
+			if (url === '/api/brief/overview') {
+				return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+			}
+			if (url === '/api/fetch' && method === 'POST') return jsonResponse(status, { ok: false });
+			return jsonResponse(404, { ok: false });
+		});
+
+		render(DashboardHome);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+		expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+		expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
+	});
+
+	it('shows the login line, not Refresh failed, when the refresh POST is 401', async () => {
+		install(({ url, method }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
+			if (url === '/api/brief/overview') {
+				return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+			}
+			if (url === '/api/fetch' && method === 'POST') return jsonResponse(401, { ok: false });
+			return jsonResponse(404, { ok: false });
+		});
+
+		render(DashboardHome);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+		const login = await screen.findByRole('link', { name: 'Log in on Topics to refresh' });
+		expect(login).toHaveAttribute('href', '/topics');
+		expect(login.closest('[role="alert"]')).not.toBeNull();
+		expect(screen.queryByText('Refresh failed. Try again.')).not.toBeInTheDocument();
 	});
 });

@@ -153,6 +153,10 @@
 		}
 	}
 
+	const FOLLOW_FAILED = 'Follow failed. Try again.';
+	const HIDE_FAILED = 'Hide failed. Try again.';
+	const UNHIDE_FAILED = 'Unhide failed. Try again.';
+
 	function followWord(row: DashboardStory): 'Follow' | 'Following' {
 		return row.followState === 'follow' ? 'Following' : 'Follow';
 	}
@@ -174,6 +178,9 @@
 
 	let selectedCategoryId = $state<string | null>(null);
 	let hiddenOpen = $state(false);
+	let failure = $state<string | null>(null);
+	let requestCount = 0;
+	const latestByStory = new Map<string, number>();
 
 	const developingShown = $derived(
 		selectedCategoryId === null
@@ -187,7 +194,18 @@
 	);
 	const empty = $derived(developing.length === 0 && quiet.length === 0);
 
-	async function send(method: 'PUT' | 'DELETE', id: string, state?: 'follow' | 'hide'): Promise<void> {
+	async function send(
+		method: 'PUT' | 'DELETE',
+		id: string,
+		failedMessage: string,
+		state?: 'follow' | 'hide',
+	): Promise<void> {
+		// Only the newest request for a story may set its message, so a late failure
+		// from an older request for the same story does not show after a newer one.
+		// A failure for a different story is always shown.
+		const mine = ++requestCount;
+		latestByStory.set(id, mine);
+		failure = null;
 		try {
 			const res = await fetch(`/api/stories/${encodeURIComponent(id)}/follow-state`, {
 				method,
@@ -199,26 +217,31 @@
 						}
 					: {}),
 			});
-			if (res.ok) onReload();
+			if (res.ok) {
+				onReload();
+				return;
+			}
 		} catch {
-			// Leave the rows as the last dashboard read painted them.
+			// Fall through to the message.
 		}
+		// Say so and leave the rows as the last dashboard read painted them.
+		if (mine === latestByStory.get(id)) failure = failedMessage;
 	}
 
 	function onFollow(row: DashboardStory): void {
 		if (row.followState === 'follow') {
-			void send('DELETE', row.id);
+			void send('DELETE', row.id, FOLLOW_FAILED);
 			return;
 		}
-		void send('PUT', row.id, 'follow');
+		void send('PUT', row.id, FOLLOW_FAILED, 'follow');
 	}
 
 	function onHide(row: DashboardStory): void {
-		void send('PUT', row.id, 'hide');
+		void send('PUT', row.id, HIDE_FAILED, 'hide');
 	}
 
 	function onUnhide(id: string): void {
-		void send('DELETE', id);
+		void send('DELETE', id, UNHIDE_FAILED);
 	}
 
 	function rowDomId(id: string): string {
@@ -267,14 +290,19 @@
 		{/if}
 		{#if hasAccount}
 			<p class="actions">
-				<button type="button" onclick={() => onFollow(row)}>{followWord(row)}</button>
+				<button type="button" aria-label="{followWord(row)} {row.title}" onclick={() => onFollow(row)}>
+					{followWord(row)}
+				</button>
 				<span> · </span>
-				<button type="button" onclick={() => onHide(row)}>Hide</button>
+				<button type="button" aria-label="Hide {row.title}" onclick={() => onHide(row)}>Hide</button>
 			</p>
 		{/if}
 	</article>
 {/snippet}
 
+{#if failure}
+	<p role="alert" class="failure">{failure}</p>
+{/if}
 {#if empty}
 	<p>nothing yet</p>
 {:else}
@@ -308,7 +336,7 @@
 {/if}
 
 {#if hasAccount && hidden.length >= 1}
-	<p class="foot">{hidden.length} hidden · <button type="button" onclick={() => (hiddenOpen = true)}>show</button></p>
+	<p class="foot">{hidden.length} hidden · <button type="button" aria-expanded={hiddenOpen ? 'true' : 'false'} onclick={() => (hiddenOpen = !hiddenOpen)}>{hiddenOpen ? 'hide' : 'show'}</button></p>
 	{#if hiddenOpen}
 		<ul>
 			{#each hidden as item (item.id)}

@@ -147,7 +147,7 @@ describe('DevelopingList', () => {
 			developing: [story({ id: 'story-9', title: 'Grid' })],
 		});
 		hrefBefore = window.location.href;
-		await fireEvent.click(screen.getByRole('button', { name: 'Follow' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
 		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
 		hrefAfter = window.location.href;
 		expect(hrefAfter).toBe(hrefBefore);
@@ -201,8 +201,8 @@ describe('DevelopingList', () => {
 
 		const open = screen.getByRole('article', { name: 'Open story' });
 		expect(open).not.toHaveTextContent('read up to');
-		expect(within(open).getByRole('button', { name: 'Follow' })).toBeVisible();
-		expect(within(open).getByRole('button', { name: 'Hide' })).toBeVisible();
+		expect(within(open).getByRole('button', { name: 'Follow Open story' })).toBeVisible();
+		expect(within(open).getByRole('button', { name: 'Hide Open story' })).toBeVisible();
 		expect(open).toHaveTextContent('Follow · Hide');
 
 		const heading = screen.getByRole('heading', { name: 'Quiet' });
@@ -305,7 +305,7 @@ describe('DevelopingList', () => {
 			developing: [story({ id: 'story-9', title: 'Grid', followState: null })],
 		});
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Follow' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
 		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
 		expect(active.calls).toEqual([
 			{
@@ -315,10 +315,10 @@ describe('DevelopingList', () => {
 				credentials: 'include',
 			},
 		]);
-		expect(screen.getByRole('button', { name: 'Follow' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Follow Grid' })).toBeVisible();
 		expect(screen.queryByRole('button', { name: 'Following' })).not.toBeInTheDocument();
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Grid' }));
 		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(2));
 		expect(active.calls).toEqual([
 			{
@@ -345,11 +345,142 @@ describe('DevelopingList', () => {
 			developing: [story({ id: 'story-9', title: 'Grid' })],
 		});
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Follow' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
 		await vi.waitFor(() => expect(active?.calls).toHaveLength(1));
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(onReload).not.toHaveBeenCalled();
-		expect(screen.getByRole('button', { name: 'Follow' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Follow Grid' })).toBeVisible();
+	});
+
+	it.each([
+		['Follow', null, 'Follow Grid', 'Follow failed. Try again.'],
+		['Following', 'follow', 'Following Grid', 'Follow failed. Try again.'],
+		['Hide', null, 'Hide Grid', 'Hide failed. Try again.'],
+	] as const)('announces a failed %s and leaves the list unchanged', async (_word, followState, name, message) => {
+		const onReload = vi.fn();
+		active = installBriefFetchMock(() => jsonResponse(503, { ok: false, error: 'data unavailable' }));
+		renderList({
+			hasAccount: true,
+			onReload,
+			developing: [story({ id: 'story-9', title: 'Grid', followState })],
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name }));
+		expect(await screen.findByRole('alert')).toHaveTextContent(message);
+		expect(onReload).not.toHaveBeenCalled();
+		expect(screen.getByRole('article', { name: 'Grid' })).toBeVisible();
+		expect(screen.getByRole('button', { name })).toBeVisible();
+	});
+
+	it('announces a failed Unhide and keeps the hidden list', async () => {
+		const onReload = vi.fn();
+		active = installBriefFetchMock(() => {
+			throw new TypeError('network down');
+		});
+		renderList({ hasAccount: true, onReload, hidden: [{ id: 'h1', title: 'Alpha memo' }] });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Unhide' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Unhide failed. Try again.');
+		expect(onReload).not.toHaveBeenCalled();
+		expect(screen.getByText('Alpha memo')).toBeVisible();
+	});
+
+	it('clears the message when the next action succeeds', async () => {
+		let fail = true;
+		active = installBriefFetchMock(() =>
+			fail ? jsonResponse(503, { ok: false }) : jsonResponse(200, { ok: true, state: 'follow', updatedAt: NOW.toISOString() }),
+		);
+		renderList({ hasAccount: true, developing: [story({ id: 'story-9', title: 'Grid' })] });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		expect(await screen.findByRole('alert')).toBeVisible();
+		fail = false;
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		await vi.waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+	});
+
+	it('ignores a late failure from an older request after a newer one for the same story succeeded', async () => {
+		let failOlder: (response: Response) => void = () => {};
+		const older = new Promise<Response>((resolve) => {
+			failOlder = resolve;
+		});
+		const onReload = vi.fn();
+		let calls = 0;
+		active = installBriefFetchMock(() =>
+			++calls === 1 ? older : jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }),
+		);
+		renderList({
+			hasAccount: true,
+			onReload,
+			developing: [story({ id: 'story-1', title: 'Grid' })],
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Grid' }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+		failOlder(jsonResponse(503, { ok: false }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
+	it('shows a late failure for one story even when a newer request for another story succeeded', async () => {
+		let failOlder: (response: Response) => void = () => {};
+		const older = new Promise<Response>((resolve) => {
+			failOlder = resolve;
+		});
+		const onReload = vi.fn();
+		active = installBriefFetchMock(({ url }) =>
+			url.includes('story-1') ? older : jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }),
+		);
+		renderList({
+			hasAccount: true,
+			onReload,
+			developing: [story({ id: 'story-1', title: 'Grid' }), story({ id: 'story-2', title: 'Pipe' })],
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Pipe' }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+		failOlder(jsonResponse(503, { ok: false }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Follow failed. Try again.');
+	});
+
+	it('still shows the failure of the newest request when an older one succeeds later', async () => {
+		let finishOlder: (response: Response) => void = () => {};
+		const older = new Promise<Response>((resolve) => {
+			finishOlder = resolve;
+		});
+		const onReload = vi.fn();
+		active = installBriefFetchMock(({ url }) =>
+			url.includes('story-1') ? older : jsonResponse(503, { ok: false }),
+		);
+		renderList({
+			hasAccount: true,
+			onReload,
+			developing: [story({ id: 'story-1', title: 'Grid' }), story({ id: 'story-2', title: 'Pipe' })],
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Pipe' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Hide failed. Try again.');
+		finishOlder(jsonResponse(200, { ok: true, state: 'follow', updatedAt: NOW.toISOString() }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+		expect(screen.getByRole('alert')).toHaveTextContent('Hide failed. Try again.');
+	});
+
+	it('toggles the hidden list with aria-expanded and show / hide text', async () => {
+		renderList({ hasAccount: true, hidden: [{ id: 'h1', title: 'Alpha memo' }] });
+
+		const toggle = screen.getByRole('button', { name: 'show' });
+		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await fireEvent.click(toggle);
+		expect(screen.getByRole('button', { name: 'hide' })).toHaveAttribute('aria-expanded', 'true');
+		expect(screen.getByText('Alpha memo')).toBeVisible();
+		await fireEvent.click(screen.getByRole('button', { name: 'hide' }));
+		expect(screen.getByRole('button', { name: 'show' })).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByText('Alpha memo')).not.toBeInTheDocument();
 	});
 
 	it('sends DELETE when the row is already Following', async () => {
@@ -362,7 +493,7 @@ describe('DevelopingList', () => {
 		});
 
 		expect(screen.getByRole('article', { name: 'Grid' })).toHaveTextContent('Following · Hide');
-		await fireEvent.click(screen.getByRole('button', { name: 'Following' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Following Grid' }));
 		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
 		expect(active.calls).toEqual([
 			{

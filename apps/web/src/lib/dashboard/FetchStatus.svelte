@@ -17,8 +17,17 @@
 
 	let { running, runningSince, lastFetchAt, lastFetchOk, keysOn, onRefresh }: Props = $props();
 
+	/** Local clock time, led by the short weekday when it is not the viewer's local today. */
 	function clock(iso: string): string {
-		return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+		const at = new Date(iso);
+		const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+		const now = new Date();
+		const today =
+			at.getFullYear() === now.getFullYear() &&
+			at.getMonth() === now.getMonth() &&
+			at.getDate() === now.getDate();
+		if (today) return time;
+		return `${at.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;
 	}
 
 	function clockTitle(iso: string): string {
