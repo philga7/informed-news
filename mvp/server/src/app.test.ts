@@ -4030,3 +4030,33 @@ test('POST /api/brief/stories/:articleId/full maps results to 200 / 404 / 429 / 
     await close();
   }
 });
+
+test('CORS: unset CORS_ORIGINS sends no CORS headers; listed origins get them with credentials (NEWS-267)', async () => {
+  const prior = process.env.CORS_ORIGINS;
+  const { createApp } = await import('./app.js');
+  const probe = async (origin: string): Promise<Response> => {
+    const { baseUrl, close } = await startServer(createApp({}));
+    try {
+      return await fetch(`${baseUrl}/healthz`, { headers: { Origin: origin } });
+    } finally {
+      await close();
+    }
+  };
+  try {
+    delete process.env.CORS_ORIGINS;
+    const unset = await probe('https://evil.example');
+    assert.equal(unset.headers.get('access-control-allow-origin'), null);
+
+    process.env.CORS_ORIGINS = 'https://news.example, http://localhost:5173';
+    const evil = await probe('https://evil.example');
+    assert.equal(evil.headers.get('access-control-allow-origin'), null);
+    assert.equal(evil.headers.get('access-control-allow-credentials'), null);
+
+    const listed = await probe('http://localhost:5173');
+    assert.equal(listed.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+    assert.equal(listed.headers.get('access-control-allow-credentials'), 'true');
+  } finally {
+    if (prior === undefined) delete process.env.CORS_ORIGINS;
+    else process.env.CORS_ORIGINS = prior;
+  }
+});

@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-11-29
+
+**No user-visible change.** The server now sends cross-origin (CORS) headers only to origins listed in the optional `CORS_ORIGINS` setting. With it unset, only the site's own origin can use the API.
+
 ## 2026-11-28
 
 On the dashboard at `/shell`, a developing, quiet, or branch title opens that story's page at `/shell/story/<id>`. On a branch, the hub name opens the hub's story. Hidden titles in the foot are not links. Follow and Hide stay on each row.
