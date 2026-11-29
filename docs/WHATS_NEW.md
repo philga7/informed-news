@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-11-29
 
+**No user-visible change.**
+
 On the dashboard at `/shell`, a Follow, Hide, or Unhide that fails now says so and leaves the list as it was. A Refresh that fails or never starts says "Refresh failed. Try again.", or "Log in on Topics to refresh" when you are signed out. An older failed request for a story no longer shows after a newer request for the same story; a failure for a different story always shows. Follow and Hide buttons are named with the story title for screen readers. The hidden list's control reads show or hide and can close the list as well as open it. The last fetch time adds the short weekday when it is not today.
 
 **No user-visible change.** The server now sends cross-origin (CORS) headers only to origins listed in the optional `CORS_ORIGINS` setting. With it unset, browser pages on other origins can no longer read API responses.

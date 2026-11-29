@@ -48,7 +48,7 @@ The script runs `git fetch --tags origin`, then checks the tag exists, there are
 
 If HEAD is on a commit of `main` that is past the latest release tag (for example a `docs:` or `chore:` merge, which semantic-release does not tag), the first move to that tag is not a fast-forward and the script refuses it. Wait for the next release, or do a one-time manual move that Phil approves.
 
-The script only moves the checkout. Switching the running server is a separate step that Phil approves. Do not run either from CI or from a pull request. After Phil approves the switch:
+The script only moves the checkout. Switching the running server is a separate step that Phil approves. Do not run either from CI or from a pull request. Confirm CI on `main` is green for the change in a release before deploying it. After Phil approves the switch:
 
 ```bash
 docker compose up -d --build

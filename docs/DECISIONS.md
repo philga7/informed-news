@@ -2,6 +2,14 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-11-29 — CI drops Kite checks and builds the container only on pushes to main (NEWS-290)
+
+**Decision:** Option A, decided 2026-11-29. The CI job `MVP build & typecheck` no longer installs `apps/kite` or runs Kite unit tests, Kite check, or the product-path Kite build. `Build container image` and `Configure and start container` run only on pushes to `main`. Provenance tests (`npm run test:kite`) stay. Accepted cost: a broken container image shows after merge, not before. The Release workflow does not wait for the CI job, so a release tag can be cut for an image that does not build. Check CI on `main` before deploying. Broken Kite code is caught only if it breaks the image build.
+
+**Why:** Phil is not using the live site yet and wants the finished UI and data deployed sooner. The CI run on d0dda66 (run 46289500877) took 6 min 50 s: Kite install, unit tests, check and build 1 min 36 s; container build and start check 2 min 44 s.
+
+**What it rules out:** Keeping the Kite install, unit, check, and product-path build steps in CI; running the container build and start on pull requests; a job-level condition that would skip the rest of `MVP build & typecheck` on a pull request; and treating a green pull-request check as proof the image builds.
+
 ## 2026-11-28 — Story page is the timeline (NEWS-226)
 
 **Decision:** Phil confirmed the story timeline page on 2026-11-28 for [NEWS-226](https://informedcrew.atlassian.net/browse/NEWS-226) part a.

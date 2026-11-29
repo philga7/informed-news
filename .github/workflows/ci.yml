@@ -51,9 +51,6 @@ jobs:
       - name: Install MVP server
         run: npm ci --prefix mvp/server
 
-      - name: Install Kite
-        run: bun install --frozen-lockfile --cwd apps/kite
-
       - name: Install shell
         run: bun install --frozen-lockfile --cwd apps/web
 
@@ -87,19 +84,8 @@ jobs:
       - name: Kite provenance tests
         run: npm run test:kite
 
-      - name: Kite unit tests
-        working-directory: apps/kite
-        run: bun run test:unit
-
-      - name: Kite check
-        working-directory: apps/kite
-        run: bun run check
-
-      - name: Product-path build (Kite)
-        working-directory: apps/kite
-        run: bun run build
-
       - name: Build container image
+        if: github.event_name == 'push'
         shell: bash
         run: |
           set -euo pipefail
@@ -109,6 +95,7 @@ jobs:
           echo "image_build_seconds=$((end - start))" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Configure and start container
+        if: github.event_name == 'push'
         shell: bash
         run: |
           set -euo pipefail
