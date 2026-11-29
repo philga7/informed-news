@@ -722,7 +722,9 @@ describe('DashboardHome refresh status', () => {
 
 		render(DashboardHome);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
-		expect(await screen.findByText('Log in on Topics to refresh')).toBeVisible();
+		const login = await screen.findByRole('link', { name: 'Log in on Topics to refresh' });
+		expect(login).toHaveAttribute('href', '/topics');
+		expect(login.closest('[role="alert"]')).not.toBeNull();
 		expect(screen.queryByText('Refresh failed. Try again.')).not.toBeInTheDocument();
 	});
 });

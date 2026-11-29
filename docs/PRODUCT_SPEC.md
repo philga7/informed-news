@@ -40,11 +40,11 @@ A developing, quiet, or branch title opens that story at `/shell/story/<id>`. On
 
 Morning has four cards: BLUF, Weather, Market, and OSINT. A card with nothing says nothing yet. A card from an earlier day says it is the latest on file and names that day. Weather shows a location's alert in amber where a note would go. Market shows the S&P value and change, the Nasdaq change, the VIX value, and the notes.
 
-The header uses the same refresh line as the Brief. While a refresh is running it says so, including after you reload, and when the run ends it says whether the last fetch succeeded or failed, in your local time, with the short weekday when that is not today. If a refresh started from the dashboard fails or never starts, the header says "Refresh failed. Try again." If the refresh is refused because you are signed out, it says "Log in on Topics to refresh", the same as the Brief.
+The header uses the same refresh line as the Brief. While a refresh is running it says so, including after you reload, and when the run ends it says whether the last fetch succeeded or failed, in your local time, with the short weekday when that is not today. If a refresh started from the dashboard fails or never starts, the header says "Refresh failed. Try again." If the refresh is refused because you are signed out, it says "Log in on Topics to refresh", the same as the Brief, and the line links to Topics.
 
 **Scenario:** Given you are signed in with an account on `/shell`, when a Follow, Hide, or Unhide request fails, then the page says "Follow failed. Try again.", "Hide failed. Try again.", or "Unhide failed. Try again." (a failed Following uses the Follow line), and the list stays as it was. If an older request fails after a newer one succeeded, the older failure is not shown.
 
-**Scenario:** Given you press Refresh on `/shell`, when the refresh fails or never starts, then the header says "Refresh failed. Try again."; when the server refuses it because you are signed out, then it says "Log in on Topics to refresh" instead.
+**Scenario:** Given you press Refresh on `/shell`, when the refresh fails or never starts, then the header says "Refresh failed. Try again."; when the server refuses it because you are signed out, then it says "Log in on Topics to refresh" instead, as a link to Topics.
 
 **Scenario:** Given you are signed out, when you open `/shell`, then it asks you to sign in on Topics and does not list stories.
 

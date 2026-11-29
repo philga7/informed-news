@@ -181,7 +181,7 @@
 				if (outcome === 'failed') refreshMessage = REFRESH_ERROR;
 			} else if (!result.ok) {
 				// Same wording as the Brief: an expired session is not fixed by retrying.
-				refreshMessage = result.unauthenticated ? REFRESH_LOGIN : REFRESH_ERROR;
+				refreshMessage = REFRESH_LOGIN;
 			}
 			const status = await loadStatus();
 			if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
@@ -226,7 +226,11 @@
 					onRefresh={refreshPipeline}
 				/>
 				{#if refreshMessage}
-					<p role="alert">{refreshMessage}</p>
+					{#if refreshMessage === REFRESH_LOGIN}
+						<p role="alert"><a href="/topics">{REFRESH_LOGIN}</a></p>
+					{:else}
+						<p role="alert">{refreshMessage}</p>
+					{/if}
 				{/if}
 			</div>
 		{/if}
