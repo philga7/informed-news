@@ -384,5 +384,9 @@ Grok Bot sends the new dashboard's content to the server: stories, story updates
 
 **Scenario:** Given Grok Bot posted a private story, when another agent posts the same story id, or an update about it, then it is refused and the story is unchanged. Likewise, only the agent that created a shared story can make it private.
 
+**Scenario:** Given Grok Bot wants to see where a story stands before it posts, when it asks for the list of stories, then it gets every shared story and the private stories it created, in pages by story id, each with its status, check times and latest update (or none). Another agent's private stories are not in the list.
+
+**Scenario:** Given an agent asks for the list with a limit that is not a whole number from 1 to 200, or with a page marker the server did not give it, then it is refused as invalid.
+
 **Scenario:** Given the server has no database set up, when Grok Bot posts, then it is told the service is unavailable, and the rest of the site works as before.
 
