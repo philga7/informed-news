@@ -8,7 +8,7 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-11-29
 
-**No user-visible change.** The server now sends cross-origin (CORS) headers only to origins listed in the optional `CORS_ORIGINS` setting. With it unset, only the site's own origin can use the API.
+**No user-visible change.** The server now sends cross-origin (CORS) headers only to origins listed in the optional `CORS_ORIGINS` setting. With it unset, browser pages on other origins can no longer read API responses.
 
 ## 2026-11-28
 
