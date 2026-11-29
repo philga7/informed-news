@@ -1,3 +1,9 @@
+## [0.50.0](https://github.com/philga7/informed-news/compare/v0.49.0...v0.50.0) (2026-11-29)
+
+### Features
+
+* **NEWS-264:** agent list read of stories with their latest entry ([#310](https://github.com/philga7/informed-news/issues/310)) ([66b69ff](https://github.com/philga7/informed-news/commit/66b69ff157b2ec01fbc4978a7c8224929e7bb81b)), closes [#309](https://github.com/philga7/informed-news/issues/309)
+
 ## [0.49.0](https://github.com/philga7/informed-news/compare/v0.48.1...v0.49.0) (2026-11-28)
 
 ### Features
