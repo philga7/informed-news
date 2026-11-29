@@ -18,7 +18,7 @@ Topics is the sign-in screen. The password field is labeled “MVP password.” 
 
 Other pages that need a sign-in say **Log in on Topics** and link to Topics.
 
-Accounts are invite-only, one email and password each. The operator makes them with the `npm run users` script; there is no sign-up page. There is no screen yet for signing in with an email: the sign-in request takes one (`POST /api/login` with an email and password), and the Topics form still sends only the password. When the operator's account is named in the server settings, the Topics password signs in as that account. Each account's place on the dashboard (how far it has read each story, CFP, and Weather, and what it follows or hides) is kept on the account. The dashboard at `/shell` shows the stories and what you follow or hide. How far you have read shows there when a place is already stored. There is no control yet that moves that place forward.
+Accounts are invite-only, one email and password each. The operator makes them with the `npm run users` script; there is no sign-up page. There is no screen yet for signing in with an email: the sign-in request takes one (`POST /api/login` with an email and password), and the Topics form still sends only the password. When the operator's account is named in the server settings, the Topics password signs in as that account. Each account's place on the dashboard (how far it has read each story, CFP, and Weather, and what it follows or hides) is kept on the account. The dashboard at `/shell` shows the stories and what you follow or hide. How far you have read shows there when a place is already stored. Opening a story on its timeline page and scrolling past every new entry moves that place forward for the story. Opening the page alone does not.
 
 **Scenario:** Given an account exists, when you sign in with its email and the right password, then you are signed in as that account. The email is matched in any case.
 
@@ -36,7 +36,7 @@ Signed in, you see how many trackers have news (each story with new entries, the
 
 Developing lists the shared stories you have not hidden, plus your own private stories. The operator's account also sees every private story, and those rows are marked Private. A sign-in that is not tied to an account sees shared stories only. A branch is its own row and says which story it is part of. Category chips include every category, even one with no stories, and choosing one filters the list. Stories you have already read, with nothing newer, sit under Quiet and say how far you had read. Until a read place is stored, every entry counts as new and nothing is Quiet.
 
-With an account, each row offers Follow and Hide. Following records that you follow the story and leaves it in the list. Choosing Following again stops following. Hiding removes it. The foot of the list says how many are hidden, and you can show those titles and unhide one. A sign-in with no account has neither control.
+A developing, quiet, or branch title opens that story at `/shell/story/<id>`. On a branch, the hub name opens the hub's story page. Tracker chips are not links. With an account, each row offers Follow and Hide. Following records that you follow the story and leaves it in the list. Choosing Following again stops following. Hiding removes it. The foot of the list says how many are hidden; hidden titles there are not links, and you can show them and unhide one. A sign-in with no account has neither control.
 
 Morning has four cards: BLUF, Weather, Market, and OSINT. A card with nothing says nothing yet. A card from an earlier day says it is the latest on file and names that day. Weather shows a location's alert in amber where a note would go. Market shows the S&P value and change, the Nasdaq change, the VIX value, and the notes.
 
@@ -51,6 +51,32 @@ The header uses the same refresh line as the Brief. While a refresh is running i
 **Scenario:** Given you have an account and a shared story is in the list, when you choose Hide, then that story leaves the list and the foot counts it as hidden. Choosing Follow on another story leaves that story in the list.
 
 **Scenario:** Given you are signed in with no account, when you look at a story row, then there is no Follow or Hide.
+
+## Story page
+
+The story page is at `/shell/story/<id>`, opened from a title on the dashboard or from a direct link. It uses the same header as the dashboard (Home and Topics). Home is not marked current. Signed out, it asks you to sign in on Topics and does not offer Follow or Hide.
+
+The page shows the story's status, when it was updated, its cadence when there is one, how many entries it has and the date of the oldest, and when you last opened it when that is known. A branch names which story it is part of, as a link to that story. The NOW line is the current summary. With an account, Follow and Hide work here; hiding removes the story from your dashboard list but stays on this page, and you can undo it.
+
+Entries are newest first. A timed entry shows the time in your local zone and a relative age. A day-precision entry shows its UTC date and no clock.
+
+With an account, entries newer than your stored read place are marked NEW, and a "you last opened this story" divider sits under that block. Scrolling past that whole block clears the +N new count on the dashboard. Opening the page does not. After that scroll the page says it is caught up and names how many entries cleared. On a later visit, if nothing is newer, it says caught up without a count. A story with no entries says neither.
+
+A link with `?entry=<id>` highlights that entry. An unknown entry id opens at the top with no error message.
+
+A sign-in with no account sees a shared story only: no Follow, Hide, NEW marks, divider, or caught-up line. A private story opens for its owner and for the operator, and says Private. Anyone else sees Story not found.
+
+**Scenario:** Given you have an account and a story has new entries, when you open its story page and scroll past every entry in the new block, then the dashboard +N for that story clears, and the page says you are caught up and how many entries cleared. Opening the page without scrolling that far does not clear the count.
+
+**Scenario:** Given you have an account and scrolled past the new block on an earlier visit, when you open the story again and nothing is newer than your place, then the page says caught up and does not name a count.
+
+**Scenario:** Given you open a story page with `?entry=<id>` for a real entry, when the page loads, then that entry is highlighted. Given the id does not exist, when the page loads, then it opens at the top with no error.
+
+**Scenario:** Given a branch story, when you open its story page, then it names the hub story it is part of, and that name is a link to the hub's story page.
+
+**Scenario:** Given you are signed out, when you open a story page, then it asks you to sign in on Topics and does not show Follow, Hide, NEW marks, the divider, or caught up.
+
+**Scenario:** Given a private story, when its owner or the operator opens it, then the page opens and says Private. When anyone else opens it, then they see Story not found.
 
 ## Topics
 

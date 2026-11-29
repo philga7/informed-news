@@ -8,6 +8,10 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-11-28
 
+On the dashboard at `/shell`, a developing, quiet, or branch title opens that story's page at `/shell/story/<id>`. On a branch, the hub name opens the hub's story. Hidden titles in the foot are not links. Follow and Hide stay on each row.
+
+The story page uses the same Home and Topics header as the dashboard. Signed out, it asks you to sign in on Topics. It shows status, when the story was updated, cadence when there is one, entry count and oldest date, and when you last opened it when known. The NOW line is the current summary. Follow and Hide work on the page; hiding stays there and can be undone. Entries are newest first, with local time and relative age on timed entries and a UTC date only on day entries. With an account, newer entries than your last place are marked NEW, with a divider under that block. Scrolling past the whole block clears the dashboard +N, and the page says caught up and how many cleared. On a later visit when nothing is newer, it says caught up without a count. A link with `?entry=<id>` highlights that entry. A sign-in with no account sees shared stories only, without follow, hide, or new marks. A private story opens for its owner and the operator and says Private; anyone else sees Story not found.
+
 **No user-visible change.** A bot can now ask the server for the list of stories it may see, each with its status and latest update, so it does not repeat an update. The Brief is unchanged.
 
 ## 2026-11-27

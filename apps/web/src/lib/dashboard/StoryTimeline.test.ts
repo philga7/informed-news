@@ -1,0 +1,1186 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { page } from '$app/state';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import { entryLabelChip, type EntryLabel } from './entryLabels';
+import StoryPage from '../../routes/shell/story/[id]/+page.svelte';
+import StoryTimeline from './StoryTimeline.svelte';
+
+const NOW = new Date('2026-11-26T15:00:00.000Z');
+const DOT = '\u00B7';
+const HOME = '\u2190 Home';
+const CAUGHT_UP = '\u2713 Caught up.';
+const STORY_ID = 'story-1';
+
+const signedIn = { ok: true, user: null };
+const signedOut = { ok: false, error: 'Unauthorized' };
+
+const overviewReady = {
+	ok: true,
+	keysOn: true,
+	signedIn: true,
+	version: 'test',
+	refresh: {
+		running: false,
+		last: {
+			ok: true,
+			startedAt: '2026-11-26T14:00:00.000Z',
+			completedAt: '2026-11-26T14:05:00.000Z',
+			error: null,
+		},
+	},
+};
+
+type Precision = 'time' | 'day';
+type StoryStatus = 'developing' | 'active' | 'stalled' | 'waiting';
+type StoryRole = 'hub' | 'branch';
+
+type FixtureEntry = {
+	id: string;
+	occurredAt: string;
+	occurredUntil: string | null;
+	precision: Precision;
+	label: EntryLabel;
+	headline: string;
+	body: string | null;
+	changes: string[];
+	citations: { outlet: string; url: string | null }[];
+	tags: { slug: string; name: string }[];
+};
+
+type FixtureTimeline = {
+	id: string;
+	role: StoryRole;
+	status: StoryStatus;
+	title: string;
+	nowSummary: string | null;
+	nowUpdatedAt: string | null;
+	cadence: string | null;
+	hubId: string | null;
+	hubTitle: string | null;
+	categories: { id: string; name: string }[];
+	private: boolean;
+	hasAccount: boolean;
+	followState: 'follow' | 'hide' | null;
+	readUpTo: string | null;
+	lastOpenedAt: string | null;
+	entries: FixtureEntry[];
+};
+
+type Mock = ReturnType<typeof installBriefFetchMock>;
+let active: Mock | null = null;
+let scrolled: HTMLElement[] = [];
+const originalScroll = HTMLElement.prototype.scrollIntoView;
+
+function localTime(iso: string): string {
+	return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+function readerMonthDay(iso: string): string {
+	const date = new Date(iso);
+	const showYear = date.getFullYear() !== new Date().getFullYear();
+	return date.toLocaleDateString(undefined, {
+		month: 'short',
+		day: 'numeric',
+		...(showYear ? { year: 'numeric' } : {}),
+	});
+}
+
+function utcMonthDay(iso: string): string {
+	const date = new Date(iso);
+	const showYear = date.getUTCFullYear() !== new Date().getUTCFullYear();
+	return date.toLocaleDateString(undefined, {
+		month: 'short',
+		day: 'numeric',
+		timeZone: 'UTC',
+		...(showYear ? { year: 'numeric' } : {}),
+	});
+}
+
+function weekdayClock(iso: string): string {
+	const weekday = new Date(iso).toLocaleDateString(undefined, { weekday: 'short' });
+	return `${weekday} ${localTime(iso)}`;
+}
+
+function readerWeekdayMonthDay(iso: string): string {
+	return new Date(iso).toLocaleDateString(undefined, {
+		weekday: 'short',
+		month: 'short',
+		day: 'numeric',
+	});
+}
+
+function entry(partial: Partial<FixtureEntry> & Pick<FixtureEntry, 'id'>): FixtureEntry {
+	return {
+		occurredAt: '2026-11-26T14:10:00.000Z',
+		occurredUntil: null,
+		precision: 'time',
+		label: 'reported',
+		headline: partial.id,
+		body: null,
+		changes: [],
+		citations: [],
+		tags: [],
+		...partial,
+	};
+}
+
+function timeline(partial: Partial<FixtureTimeline> = {}): FixtureTimeline {
+	return {
+		id: STORY_ID,
+		role: 'hub',
+		status: 'developing',
+		title: 'Iran talks',
+		nowSummary: null,
+		nowUpdatedAt: '2026-11-26T14:40:00.000Z',
+		cadence: null,
+		hubId: null,
+		hubTitle: null,
+		categories: [],
+		private: false,
+		hasAccount: true,
+		followState: null,
+		readUpTo: null,
+		lastOpenedAt: null,
+		entries: [],
+		...partial,
+	};
+}
+
+function setPage(id: string, query = ''): void {
+	(page.params as { id?: string }).id = id;
+	const suffix = query === '' ? '' : query.startsWith('?') ? query : `?${query}`;
+	page.url.href = `http://localhost/shell/story/${id}${suffix}`;
+}
+
+function install(handler: Parameters<typeof installBriefFetchMock>[0]): Mock {
+	const mock = installBriefFetchMock(handler);
+	active = mock;
+	return mock;
+}
+
+function renderStory(
+	data: FixtureTimeline,
+	options: { query?: string; follow?: (method: string) => Response; marker?: (body: unknown) => Response } = {},
+): Mock {
+	const id = data.id;
+	setPage(id, options.query ?? '');
+	const mock = install(({ url, method, body }) => {
+		if (url === '/api/me') return jsonResponse(200, signedIn);
+		if (url === `/api/stories/${encodeURIComponent(id)}/timeline` && method === 'GET') {
+			return jsonResponse(200, { ok: true, ...data });
+		}
+		if (url === '/api/brief/overview') return jsonResponse(200, overviewReady);
+		if (url === `/api/stories/${encodeURIComponent(id)}/read-marker` && method === 'PUT') {
+			if (options.marker) return options.marker(body);
+			return jsonResponse(404, { ok: false, error: 'Story not found' });
+		}
+		if (url === `/api/stories/${encodeURIComponent(id)}/follow-state`) {
+			if (options.follow) return options.follow(method);
+			if (method === 'DELETE') return new Response(null, { status: 204 });
+			return jsonResponse(200, { ok: true });
+		}
+		return jsonResponse(404, { ok: false, error: 'Story not found' });
+	});
+	render(StoryPage);
+	return mock;
+}
+
+function entryEl(id: string): HTMLElement {
+	const el = document.querySelector(`[data-entry-id="${id}"]`);
+	if (!(el instanceof HTMLElement)) throw new Error(`missing entry ${id}`);
+	return el;
+}
+
+function follows(earlier: HTMLElement, later: HTMLElement): void {
+	expect(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+		Node.DOCUMENT_POSITION_FOLLOWING,
+	);
+}
+
+function readMarkerCalls(mock: Mock): Mock['calls'] {
+	return mock.calls.filter((call) => call.url.includes('/read-marker'));
+}
+
+function markerInits(mock: Mock): Array<RequestInit | undefined> {
+	return mock.fetchMock.mock.calls
+		.filter((call) => String(call[0]).includes('/read-marker'))
+		.map((call) => call[1]);
+}
+
+async function expectOpenedAtOnly(mock: Mock, id = STORY_ID): Promise<void> {
+	await vi.waitFor(() => {
+		expect(readMarkerCalls(mock)).toHaveLength(1);
+	});
+	expect(readMarkerCalls(mock)).toEqual([
+		{
+			url: `/api/stories/${id}/read-marker`,
+			method: 'PUT',
+			body: { openedAt: NOW.toISOString() },
+			credentials: 'include',
+		},
+	]);
+}
+
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(NOW);
+	scrolled = [];
+	HTMLElement.prototype.scrollIntoView = function scrollIntoView(this: HTMLElement) {
+		scrolled.push(this);
+	};
+	setPage(STORY_ID);
+});
+
+afterEach(() => {
+	cleanup();
+	active?.restore();
+	active = null;
+	HTMLElement.prototype.scrollIntoView = originalScroll;
+	vi.useRealTimers();
+	setPage(STORY_ID);
+});
+
+describe('entry label map', () => {
+	it('names the eight stored labels and their tones', () => {
+		const rows: { label: EntryLabel; text: string; tone: 'green' | 'neutral' | 'amber' }[] = [
+			{ label: 'official_ruling', text: 'OFFICIAL RULING', tone: 'green' },
+			{ label: 'official', text: 'OFFICIAL', tone: 'green' },
+			{ label: 'on_record', text: 'ON RECORD', tone: 'green' },
+			{ label: 'reported', text: 'REPORTED', tone: 'neutral' },
+			{ label: 'working', text: 'WORKING', tone: 'amber' },
+			{ label: 'single_outlet', text: 'SINGLE OUTLET', tone: 'amber' },
+			{ label: 'claim_no_new_evidence', text: `CLAIM ${DOT} NO NEW EVIDENCE`, tone: 'amber' },
+			{ label: 'claim_no_evidence_shown', text: `CLAIM ${DOT} NO EVIDENCE SHOWN`, tone: 'amber' },
+		];
+		for (const row of rows) {
+			expect(entryLabelChip(row.label)).toEqual({ text: row.text, tone: row.tone });
+		}
+		expect(rows.filter((row) => row.text.includes(DOT)).map((row) => row.label)).toEqual([
+			'claim_no_new_evidence',
+			'claim_no_evidence_shown',
+		]);
+	});
+});
+
+describe('Story timeline page', () => {
+	it('shows the facts line without cadence or a last open, and the story header', async () => {
+		const updated = '2026-11-26T14:40:00.000Z';
+		const newest = '2026-11-26T14:10:00.000Z';
+		const oldest = '2024-06-15T18:00:00.000Z';
+		const since = readerMonthDay(oldest);
+		expect(since).toContain('2024');
+		const mock = renderStory(
+			timeline({
+				nowSummary: 'Envoy is in Muscat',
+				nowUpdatedAt: updated,
+				cadence: null,
+				lastOpenedAt: null,
+				categories: [{ id: 'cat-1', name: 'Should Not Show Category' }],
+				entries: [
+					entry({
+						id: 'e-new',
+						occurredAt: newest,
+						occurredUntil: 'UNTIL-HIDDEN',
+						headline: 'Envoy lands',
+						body: 'The envoy landed.',
+						changes: ['SHOULD-NOT-LIST'],
+						label: 'reported',
+						citations: [
+							{ outlet: 'Reuters', url: 'https://reuters.example/a' },
+							{ outlet: 'Pool report', url: null },
+						],
+						tags: [{ slug: 'ceasefire', name: 'Ceasefire Desk' }],
+					}),
+					entry({
+						id: 'e-old',
+						occurredAt: oldest,
+						precision: 'time',
+						headline: 'Talks proposed',
+					}),
+				],
+			}),
+		);
+
+		expect(await screen.findByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		expect(screen.queryByRole('button', { name: 'Iran talks' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Iran talks' })).not.toBeInTheDocument();
+		expect(document.title).toBe('Iran talks');
+
+		const home = screen.getByRole('link', { name: 'Home' });
+		expect(home).toHaveAttribute('href', '/shell');
+		expect(home).not.toHaveAttribute('aria-current');
+		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/topics');
+		expect(screen.getByRole('link', { name: HOME })).toHaveAttribute('href', '/shell');
+		expect(screen.getByText('informed-news')).toBeVisible();
+		expect(screen.getByText('Last fetch succeeded')).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Refresh' })).toBeVisible();
+
+		const facts = `Updated ${localTime(updated)} ${DOT} 2 entries since ${since}`;
+		expect(screen.getByText(facts)).toBeVisible();
+		expect(screen.getByText(facts).textContent).not.toContain('you last opened');
+		expect(screen.getByText(facts).textContent).not.toContain('ET');
+		expect(screen.queryByText('Should Not Show Category')).not.toBeInTheDocument();
+
+		expect(screen.getByText('Developing')).toBeVisible();
+		expect(screen.queryByText('Branch')).not.toBeInTheDocument();
+		expect(screen.queryByText('Private')).not.toBeInTheDocument();
+		expect(screen.getByText('NOW')).toBeVisible();
+		expect(screen.queryByRole('button', { name: 'NOW' })).not.toBeInTheDocument();
+		expect(screen.getByText('Envoy is in Muscat')).toBeVisible();
+		expect(screen.getByText(`Timeline ${DOT} newest first`)).toBeVisible();
+
+		const landed = entryEl('e-new');
+		expect(landed).toHaveTextContent(readerWeekdayMonthDay(newest));
+		expect(landed).toHaveTextContent(localTime(newest));
+		expect(landed).toHaveTextContent('50 min ago');
+		expect(landed).toHaveTextContent('REPORTED');
+		expect(landed).toHaveTextContent('#ceasefire');
+		expect(landed).not.toHaveTextContent('Ceasefire Desk');
+		expect(landed).toHaveTextContent('The envoy landed.');
+		expect(landed).not.toHaveTextContent('SHOULD-NOT-LIST');
+		expect(landed).not.toHaveTextContent('UNTIL-HIDDEN');
+		expect(within(landed).getByRole('link', { name: 'Reuters' })).toHaveAttribute(
+			'href',
+			'https://reuters.example/a',
+		);
+		expect(within(landed).getByText('Pool report')).toBeVisible();
+		expect(within(landed).queryByRole('link', { name: 'Pool report' })).not.toBeInTheDocument();
+
+		expect(screen.queryByText(/What changed/i)).not.toBeInTheDocument();
+		expect(screen.queryByText(/New only/i)).not.toBeInTheDocument();
+		expect(screen.queryByText(/Showing/)).not.toBeInTheDocument();
+		expect(screen.queryByText(/Telegram/i)).not.toBeInTheDocument();
+		expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
+
+		await expectOpenedAtOnly(mock);
+		expect(mock.calls.filter((call) => !call.url.includes('/read-marker'))).toEqual([
+			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
+			{
+				url: '/api/stories/story-1/timeline',
+				method: 'GET',
+				body: undefined,
+				credentials: 'include',
+			},
+			{ url: '/api/brief/overview', method: 'GET', body: undefined, credentials: 'include' },
+		]);
+	});
+
+	it('shows a day-precision entry as a UTC date, with no clock and no relative age', async () => {
+		const day = '2024-03-04T00:30:00.000Z';
+		const timed = '2026-11-26T14:00:00.000Z';
+		const utc = utcMonthDay(day);
+		expect(utc).toContain('2024');
+		renderStory(
+			timeline({
+				status: 'waiting',
+				nowSummary: null,
+				entries: [
+					entry({ id: 'timed', occurredAt: timed, headline: 'Timed row', precision: 'time' }),
+					entry({ id: 'day', occurredAt: day, headline: 'Day row', precision: 'day', label: 'official' }),
+				],
+			}),
+		);
+
+		expect(await screen.findByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		expect(screen.queryByText('NOW')).not.toBeInTheDocument();
+		expect(screen.getByText('Waiting')).toBeVisible();
+
+		const facts = screen.getByText(/entries since/);
+		expect(facts).toHaveTextContent(`2 entries since ${utc}`);
+		expect(facts.textContent).not.toContain('ET');
+
+		const dayRow = entryEl('day');
+		expect(dayRow).toHaveTextContent(utc);
+		expect(dayRow).toHaveTextContent('OFFICIAL');
+		expect(dayRow).not.toHaveTextContent('ago');
+		expect(dayRow).not.toHaveTextContent(localTime(day));
+		expect(entryEl('timed')).toHaveTextContent('1 h ago');
+	});
+
+	it('links a branch to the hub it is part of and keeps every facts segment', async () => {
+		const updated = '2026-11-26T14:40:00.000Z';
+		const opened = '2026-11-25T18:30:00.000Z';
+		const oldest = '2026-11-01T16:00:00.000Z';
+		const since = readerMonthDay(oldest);
+		expect(since).not.toContain('2026');
+		renderStory(
+			timeline({
+				role: 'branch',
+				status: 'stalled',
+				title: 'Ceasefire annex',
+				hubId: 'hub-9',
+				hubTitle: 'The hub',
+				cadence: 'When something happens',
+				nowUpdatedAt: updated,
+				lastOpenedAt: opened,
+				entries: [entry({ id: 'only', occurredAt: oldest, headline: 'Annex note' })],
+			}),
+		);
+
+		expect(await screen.findByRole('heading', { name: 'Ceasefire annex' })).toBeVisible();
+		expect(screen.getByText('Stalled')).toBeVisible();
+		expect(screen.getByText('Branch')).toBeVisible();
+		const hub = screen.getByRole('link', { name: 'The hub' });
+		expect(hub).toHaveAttribute('href', '/shell/story/hub-9');
+		expect(hub.textContent).toBe('The hub');
+		expect(hub.parentElement?.textContent).toContain('part of');
+		expect(hub.textContent).not.toContain('part of');
+
+		const facts = `Updated ${localTime(updated)} ${DOT} When something happens ${DOT} 1 entries since ${since} ${DOT} you last opened ${weekdayClock(opened)}`;
+		expect(screen.getByText(facts)).toBeVisible();
+	});
+
+	it('marks a private story Private', async () => {
+		renderStory(timeline({ private: true, status: 'active', title: 'Owner memo' }));
+
+		expect(await screen.findByRole('heading', { name: 'Owner memo' })).toBeVisible();
+		expect(screen.getByText('Active')).toBeVisible();
+		expect(screen.getByText('Private')).toBeVisible();
+	});
+
+	it('shows a no-account story without Follow, Hide, NEW, a divider, or Caught up', async () => {
+		const mock = renderStory(
+			timeline({
+				hasAccount: false,
+				followState: 'hide',
+				readUpTo: '2026-11-26T12:00:00.000Z',
+				lastOpenedAt: '2026-11-25T18:30:00.000Z',
+				entries: [
+					entry({ id: 'newer', occurredAt: '2026-11-26T14:10:00.000Z', headline: 'Still visible' }),
+				],
+			}),
+		);
+
+		expect(await screen.findByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		expect(screen.getByText('Still visible')).toBeVisible();
+		expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Following' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Unhide' })).not.toBeInTheDocument();
+		expect(screen.queryByText('NEW')).not.toBeInTheDocument();
+		expect(screen.queryByText(/you last opened this story/)).not.toBeInTheDocument();
+		expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
+		expect(screen.queryByText('Hidden')).not.toBeInTheDocument();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(readMarkerCalls(mock)).toEqual([]);
+	});
+
+	it('shows no NEW chips and no divider when readUpTo is null', async () => {
+		const rows = [
+			{ id: 'just', at: '2026-11-26T14:59:30.000Z', phrase: 'just now' },
+			{ id: 'min', at: '2026-11-26T14:59:00.000Z', phrase: '1 min ago' },
+			{ id: 'mins', at: '2026-11-26T14:01:00.000Z', phrase: '59 min ago' },
+			{ id: 'hour', at: '2026-11-26T14:00:00.000Z', phrase: '1 h ago' },
+			{ id: 'hours', at: '2026-11-26T12:00:00.000Z', phrase: '3 h ago' },
+			{ id: 'day', at: '2026-11-25T15:00:00.000Z', phrase: '1 day ago' },
+			{ id: 'days', at: '2026-11-23T15:00:00.000Z', phrase: '3 days ago' },
+		];
+		renderStory(
+			timeline({
+				readUpTo: null,
+				hasAccount: true,
+				entries: rows.map((row) => entry({ id: row.id, occurredAt: row.at, headline: row.phrase })),
+			}),
+		);
+
+		expect(await screen.findByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		for (const row of rows) {
+			expect(entryEl(row.id)).toHaveTextContent(row.phrase);
+		}
+		const since = readerMonthDay(rows[rows.length - 1].at);
+		expect(since).not.toContain('2026');
+		const facts = screen.getByText(`7 entries since ${since}`, { exact: false });
+		expect(facts.textContent).not.toContain('2026');
+		expect(screen.queryByText('NEW')).not.toBeInTheDocument();
+		expect(screen.queryByText('you last opened this story')).not.toBeInTheDocument();
+		expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
+	});
+
+	it('says caught up when readUpTo covers the newest entry, with no chips and no divider', async () => {
+		const newest = '2026-11-26T14:10:00.000Z';
+		renderStory(
+			timeline({
+				readUpTo: newest,
+				hasAccount: true,
+				lastOpenedAt: null,
+				entries: [
+					entry({ id: 'newest', occurredAt: newest, headline: 'Newest row' }),
+					entry({ id: 'older', occurredAt: '2026-11-20T12:00:00.000Z', headline: 'Older row' }),
+				],
+			}),
+		);
+
+		expect(await screen.findByText(CAUGHT_UP)).toBeVisible();
+		expect(screen.queryByText('NEW')).not.toBeInTheDocument();
+		expect(screen.queryByText('you last opened this story')).not.toBeInTheDocument();
+		expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
+		expect(entryEl('newest')).not.toHaveAttribute('data-highlight');
+	});
+
+	it('omits Caught up and the entries-since segment when the story has no entries', async () => {
+		const updated = '2026-11-26T14:40:00.000Z';
+		renderStory(
+			timeline({
+				entries: [],
+				readUpTo: updated,
+				hasAccount: true,
+				cadence: 'Daily',
+				nowUpdatedAt: updated,
+				lastOpenedAt: '2026-11-25T18:30:00.000Z',
+			}),
+		);
+
+		expect(await screen.findByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
+		expect(screen.queryByText(/entries since/)).not.toBeInTheDocument();
+		expect(screen.getByText(new RegExp(`Updated ${localTime(updated)}`))).toBeVisible();
+		expect(screen.getByText(/Daily/)).toBeVisible();
+	});
+
+	it('puts NEW on the two newer entries and the divider under that block', async () => {
+		const opened = '2026-11-25T18:30:00.000Z';
+		renderStory(
+			timeline({
+				hasAccount: true,
+				readUpTo: '2026-11-26T12:00:00.000Z',
+				lastOpenedAt: opened,
+				entries: [
+					entry({ id: 'n1', occurredAt: '2026-11-26T14:00:00.000Z', headline: 'Newer one' }),
+					entry({ id: 'n2', occurredAt: '2026-11-26T13:00:00.000Z', headline: 'Newer two' }),
+					entry({ id: 'old', occurredAt: '2026-11-20T12:00:00.000Z', headline: 'Older one' }),
+				],
+			}),
+		);
+
+		expect(await screen.findByText('Newer one')).toBeVisible();
+		const divider = screen.getByText(`you last opened this story ${DOT} ${weekdayClock(opened)}`);
+		follows(entryEl('n1'), entryEl('n2'));
+		follows(entryEl('n2'), divider);
+		follows(divider, entryEl('old'));
+		expect(within(entryEl('n1')).getByText('NEW')).toBeVisible();
+		expect(within(entryEl('n2')).getByText('NEW')).toBeVisible();
+		expect(within(entryEl('old')).queryByText('NEW')).not.toBeInTheDocument();
+		expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
+		expect(screen.getAllByText('NEW')).toHaveLength(2);
+	});
+
+	it('puts the divider after the last entry when every entry is newer, and omits the clock without a last open', async () => {
+		renderStory(
+			timeline({
+				hasAccount: true,
+				readUpTo: '2026-11-01T00:00:00.000Z',
+				lastOpenedAt: null,
+				entries: [
+					entry({ id: 'a', occurredAt: '2026-11-26T14:00:00.000Z', headline: 'First new' }),
+					entry({ id: 'b', occurredAt: '2026-11-26T13:00:00.000Z', headline: 'Second new' }),
+				],
+			}),
+		);
+
+		expect(await screen.findByText('Second new')).toBeVisible();
+		const divider = screen.getByText('you last opened this story');
+		expect(divider.textContent).toBe('you last opened this story');
+		follows(entryEl('a'), entryEl('b'));
+		follows(entryEl('b'), divider);
+		expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
+	});
+
+	it('shows each stored label on its entry', async () => {
+		const rows: { label: EntryLabel; text: string }[] = [
+			{ label: 'official_ruling', text: 'OFFICIAL RULING' },
+			{ label: 'official', text: 'OFFICIAL' },
+			{ label: 'on_record', text: 'ON RECORD' },
+			{ label: 'reported', text: 'REPORTED' },
+			{ label: 'working', text: 'WORKING' },
+			{ label: 'single_outlet', text: 'SINGLE OUTLET' },
+			{ label: 'claim_no_new_evidence', text: `CLAIM ${DOT} NO NEW EVIDENCE` },
+			{ label: 'claim_no_evidence_shown', text: `CLAIM ${DOT} NO EVIDENCE SHOWN` },
+		];
+		renderStory(
+			timeline({
+				entries: rows.map((row, index) =>
+					entry({
+						id: row.label,
+						label: row.label,
+						headline: `Note ${index + 1}`,
+						occurredAt: new Date(NOW.getTime() - index * 60_000).toISOString(),
+					}),
+				),
+			}),
+		);
+
+		expect(await screen.findByText('OFFICIAL RULING')).toBeVisible();
+		for (const row of rows) {
+			expect(within(entryEl(row.label)).getByText(row.text)).toBeVisible();
+		}
+	});
+
+	it('uses the body when it has text, otherwise the change list, and otherwise the headline only', async () => {
+		renderStory(
+			timeline({
+				entries: [
+					entry({
+						id: 'with-body',
+						headline: 'Body headline',
+						body: 'A real sentence.',
+						changes: ['Hidden change'],
+					}),
+					entry({
+						id: 'with-changes',
+						headline: 'Change headline',
+						body: ' \n\t',
+						changes: ['Talks paused', 'Border closed'],
+					}),
+					entry({
+						id: 'headline-only',
+						headline: 'Headline only',
+						body: null,
+						changes: [],
+					}),
+				],
+			}),
+		);
+
+		expect(await screen.findByText('A real sentence.')).toBeVisible();
+		expect(entryEl('with-body')).not.toHaveTextContent('Hidden change');
+		const changes = within(entryEl('with-changes'));
+		expect(changes.getByRole('list')).toBeVisible();
+		expect(changes.getByText('Talks paused')).toBeVisible();
+		expect(changes.getByText('Border closed')).toBeVisible();
+		expect(within(entryEl('headline-only')).getByText('Headline only')).toBeVisible();
+		expect(within(entryEl('headline-only')).queryByRole('list')).not.toBeInTheDocument();
+	});
+
+	it('stays on the page after Hide and shows Hidden and Unhide', async () => {
+		const mock = renderStory(timeline({ followState: null, title: 'Iran talks' }));
+
+		expect(await screen.findByRole('button', { name: 'Follow' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Hide' })).toBeVisible();
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+
+		expect(await screen.findByRole('button', { name: 'Unhide' })).toBeVisible();
+		expect(screen.getByText('Hidden')).toBeVisible();
+		expect(screen.getByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Following' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
+		expect(page.url.pathname).toBe('/shell/story/story-1');
+		expect(mock.calls.filter((call) => call.url.endsWith('/timeline'))).toHaveLength(1);
+		await expectOpenedAtOnly(mock);
+		expect(mock.calls.filter((call) => call.url.endsWith('/follow-state'))).toEqual([
+			{
+				url: '/api/stories/story-1/follow-state',
+				method: 'PUT',
+				body: { state: 'hide' },
+				credentials: 'include',
+			},
+		]);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Unhide' }));
+		expect(await screen.findByRole('button', { name: 'Follow' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Hide' })).toBeVisible();
+		expect(screen.queryByRole('button', { name: 'Unhide' })).not.toBeInTheDocument();
+		expect(screen.queryByText('Hidden')).not.toBeInTheDocument();
+		expect(mock.calls.filter((call) => call.url.endsWith('/follow-state'))).toEqual([
+			{
+				url: '/api/stories/story-1/follow-state',
+				method: 'PUT',
+				body: { state: 'hide' },
+				credentials: 'include',
+			},
+			{
+				url: '/api/stories/story-1/follow-state',
+				method: 'DELETE',
+				body: undefined,
+				credentials: 'include',
+			},
+		]);
+	});
+
+	it('sends PUT follow and DELETE when Following is chosen', async () => {
+		const mock = renderStory(timeline({ followState: null }));
+
+		await screen.findByRole('button', { name: 'Follow' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow' }));
+		expect(await screen.findByRole('button', { name: 'Following' })).toBeVisible();
+		expect(mock.calls.filter((call) => call.url.endsWith('/follow-state'))).toEqual([
+			{
+				url: '/api/stories/story-1/follow-state',
+				method: 'PUT',
+				body: { state: 'follow' },
+				credentials: 'include',
+			},
+		]);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Following' }));
+		expect(await screen.findByRole('button', { name: 'Follow' })).toBeVisible();
+		expect(screen.queryByRole('button', { name: 'Following' })).not.toBeInTheDocument();
+		expect(mock.calls.filter((call) => call.url.endsWith('/follow-state'))).toEqual([
+			{
+				url: '/api/stories/story-1/follow-state',
+				method: 'PUT',
+				body: { state: 'follow' },
+				credentials: 'include',
+			},
+			{
+				url: '/api/stories/story-1/follow-state',
+				method: 'DELETE',
+				body: undefined,
+				credentials: 'include',
+			},
+		]);
+	});
+
+	it('shows Hidden and Unhide for a story that loaded already hidden', async () => {
+		const mock = renderStory(timeline({ followState: 'hide', title: 'Hidden memo' }));
+
+		expect(await screen.findByRole('button', { name: 'Unhide' })).toBeVisible();
+		expect(screen.getByText('Hidden')).toBeVisible();
+		expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Unhide' }));
+		expect(await screen.findByRole('button', { name: 'Follow' })).toBeVisible();
+		expect(mock.calls.filter((call) => call.url.endsWith('/follow-state'))).toEqual([
+			{
+				url: '/api/stories/story-1/follow-state',
+				method: 'DELETE',
+				body: undefined,
+				credentials: 'include',
+			},
+		]);
+	});
+
+	it('leaves Follow and Hide in place when Hide fails', async () => {
+		renderStory(timeline(), {
+			follow: () => jsonResponse(503, { ok: false, error: 'data unavailable' }),
+		});
+
+		await screen.findByRole('button', { name: 'Hide' });
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+		await vi.waitFor(() =>
+			expect(active?.calls.some((call) => call.url.endsWith('/follow-state') && call.method === 'PUT')).toBe(
+				true,
+			),
+		);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(screen.getByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Follow' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Hide' })).toBeVisible();
+		expect(screen.queryByRole('button', { name: 'Unhide' })).not.toBeInTheDocument();
+		expect(screen.queryByText('Hidden')).not.toBeInTheDocument();
+		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
+	});
+
+	it('highlights the deep-linked entry and scrolls it into view', async () => {
+		const mock = renderStory(
+			timeline({
+				entries: [
+					entry({ id: 'e1', headline: 'First' }),
+					entry({ id: 'e2', headline: 'Second', occurredAt: '2026-11-26T13:00:00.000Z' }),
+				],
+			}),
+			{ query: '?entry=e2' },
+		);
+
+		expect(await screen.findByText('Second')).toBeVisible();
+		expect(entryEl('e2')).toHaveAttribute('data-highlight', 'true');
+		expect(entryEl('e1')).not.toHaveAttribute('data-highlight');
+		expect(scrolled).toContain(entryEl('e2'));
+		expect(scrolled).not.toContain(entryEl('e1'));
+		await expectOpenedAtOnly(mock);
+		expect(
+			mock.calls.filter((call) => !call.url.includes('/read-marker')).every((call) => call.body === undefined),
+		).toBe(true);
+	});
+
+	it('leaves an unknown entry id at the top with no error', async () => {
+		renderStory(
+			timeline({
+				entries: [entry({ id: 'e1', headline: 'Only row' })],
+			}),
+			{ query: '?entry=missing' },
+		);
+
+		expect(await screen.findByText('Only row')).toBeVisible();
+		expect(document.querySelector('[data-highlight]')).toBeNull();
+		expect(scrolled).toEqual([]);
+		expect(screen.queryByText(/not found/i)).not.toBeInTheDocument();
+		expect(screen.queryByText('Story not found')).not.toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Iran talks' })).toBeVisible();
+	});
+
+	it('shows Story not found and a home link on 404, with the Informed News title', async () => {
+		const mock = install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/stories/story-1/timeline') {
+				return jsonResponse(404, { ok: false, error: 'Story not found' });
+			}
+			return jsonResponse(200, overviewReady);
+		});
+		render(StoryPage);
+
+		expect(await screen.findByText('Story not found')).toBeVisible();
+		expect(screen.getByRole('link', { name: HOME })).toHaveAttribute('href', '/shell');
+		const home = screen.getByRole('link', { name: 'Home' });
+		expect(home).toHaveAttribute('href', '/shell');
+		expect(home).not.toHaveAttribute('aria-current');
+		expect(screen.queryByRole('link', { name: 'Sign in to see the dashboard' })).not.toBeInTheDocument();
+		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
+		expect(document.title).toBe('Informed News');
+		expect(mock.calls.map((call) => call.url)).toEqual(['/api/me', '/api/stories/story-1/timeline']);
+	});
+
+	it('shows the signed-out line and does not load the timeline', async () => {
+		const mock = install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(401, signedOut);
+			if (url.includes('/timeline')) {
+				return jsonResponse(200, { ok: true, ...timeline({ title: 'Should Not Load' }) });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		render(StoryPage);
+
+		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
+		expect(signIn).toHaveAttribute('href', '/topics');
+		expect(screen.queryByText('Should Not Load')).not.toBeInTheDocument();
+		expect(screen.queryByText('Story not found')).not.toBeInTheDocument();
+		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
+		expect(document.title).toBe('Informed News');
+		expect(mock.calls).toEqual([
+			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
+		]);
+	});
+
+	it('shows data unavailable when the timeline fails or the body is not a timeline', async () => {
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url.includes('/timeline')) return jsonResponse(503, { ok: false, error: 'data unavailable' });
+			return jsonResponse(404, { ok: false });
+		});
+		render(StoryPage);
+
+		expect(await screen.findByText('data unavailable')).toBeVisible();
+		expect(screen.getAllByText('data unavailable')).toHaveLength(1);
+		expect(screen.queryByText('Story not found')).not.toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Sign in to see the dashboard' })).not.toBeInTheDocument();
+		expect(document.title).toBe('Informed News');
+
+		cleanup();
+		active?.restore();
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url.includes('/timeline')) return jsonResponse(200, { ok: true, title: 'Nope' });
+			return jsonResponse(404, { ok: false });
+		});
+		render(StoryPage);
+		expect(await screen.findByText('data unavailable')).toBeVisible();
+		expect(screen.queryByText('Nope')).not.toBeInTheDocument();
+		expect(document.title).toBe('Informed News');
+
+		cleanup();
+		active?.restore();
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url.includes('/timeline')) throw new Error('socket down');
+			return jsonResponse(404, { ok: false });
+		});
+		render(StoryPage);
+		expect(await screen.findByText('data unavailable')).toBeVisible();
+		expect(screen.queryByText(/socket/)).not.toBeInTheDocument();
+	});
+});
+
+const CLEARED_TWO = '\u2713 Caught up. The +2 cleared when you scrolled past the new entries.';
+const NEWEST_AT = '2026-11-26T14:00:00.000Z';
+const MID_AT = '2026-11-26T13:00:00.000Z';
+const MARK_AT = '2026-11-26T12:00:00.000Z';
+
+function wait(ms: number): Promise<void> {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function installGeometry(
+	bottoms: Map<string, number>,
+	room: { scrollHeight: number; clientHeight: number; scrollTop: number },
+): () => void {
+	const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rectFor(
+		this: HTMLElement,
+	) {
+		const bottom = this.dataset.entryId ? (bottoms.get(this.dataset.entryId) ?? 0) : 0;
+		return {
+			x: 0,
+			y: 0,
+			left: 0,
+			right: 100,
+			top: bottom - 24,
+			bottom,
+			width: 100,
+			height: 24,
+			toJSON() {
+				return {};
+			},
+		} as DOMRect;
+	});
+	const roots = new Set<Element>([document.documentElement, document.body]);
+	if (document.scrollingElement) roots.add(document.scrollingElement);
+	const metrics = [...roots].flatMap((el) => [
+		vi.spyOn(el, 'scrollHeight', 'get').mockReturnValue(room.scrollHeight),
+		vi.spyOn(el, 'clientHeight', 'get').mockReturnValue(room.clientHeight),
+		vi.spyOn(el, 'scrollTop', 'get').mockReturnValue(room.scrollTop),
+	]);
+	return () => {
+		rect.mockRestore();
+		for (const spy of metrics) spy.mockRestore();
+	};
+}
+
+async function wheel(): Promise<void> {
+	await fireEvent(window, new WheelEvent('wheel', { deltaY: 600 }));
+	await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+}
+
+describe('Story timeline scroll clearing', () => {
+	const block = () =>
+		timeline({
+			hasAccount: true,
+			readUpTo: MARK_AT,
+			lastOpenedAt: '2026-11-25T18:30:00.000Z',
+			entries: [
+				entry({ id: 'n1', occurredAt: NEWEST_AT, headline: 'Newer one' }),
+				entry({ id: 'n2', occurredAt: MID_AT, headline: 'Newer two' }),
+				entry({ id: 'old', occurredAt: '2026-11-20T12:00:00.000Z', headline: 'Older one' }),
+			],
+		});
+
+	it('sends readUpTo only after the oldest new bottom crosses, then shows the cleared count', async () => {
+		const bottoms = new Map([
+			['n1', 40],
+			['n2', 800],
+			['old', 2400],
+		]);
+		const restore = installGeometry(bottoms, { scrollHeight: 6000, clientHeight: 800, scrollTop: 0 });
+		try {
+			const loadedOpen = '2026-11-25T18:30:00.000Z';
+			const responseOpen = '2030-05-05T08:15:00.000Z';
+			const mock = renderStory(block(), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: responseOpen }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			expect(screen.getAllByText('NEW')).toHaveLength(2);
+			expect(screen.getByText(`you last opened this story ${DOT} ${weekdayClock(loadedOpen)}`)).toBeVisible();
+
+			bottoms.set('n2', 120);
+			await wheel();
+			await wait(1200);
+			expect(readMarkerCalls(mock)).toHaveLength(1);
+			expect(screen.queryByText(CLEARED_TWO)).not.toBeInTheDocument();
+
+			bottoms.set('n2', -8);
+			await wheel();
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2));
+			expect(readMarkerCalls(mock)[1]).toEqual({
+				url: '/api/stories/story-1/read-marker',
+				method: 'PUT',
+				body: { readUpTo: NEWEST_AT },
+				credentials: 'include',
+			});
+			expect(await screen.findByText(CLEARED_TWO)).toBeVisible();
+			expect(screen.getAllByText('NEW')).toHaveLength(2);
+			expect(screen.getByText(`you last opened this story ${DOT} ${weekdayClock(loadedOpen)}`)).toBeVisible();
+			expect(screen.queryByText(weekdayClock(responseOpen))).not.toBeInTheDocument();
+			expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
+		} finally {
+			restore();
+		}
+	});
+
+	it('does not show the cleared sentence when the read marker write fails', async () => {
+		const bottoms = new Map([
+			['n1', 40],
+			['n2', 800],
+			['old', 2400],
+		]);
+		const restore = installGeometry(bottoms, { scrollHeight: 6000, clientHeight: 800, scrollTop: 0 });
+		try {
+			const mock = renderStory(block());
+			expect(await screen.findByText('Newer one')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			bottoms.set('n2', -8);
+			await wheel();
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+			await wait(50);
+			expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
+			expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
+			expect(screen.getAllByText('NEW')).toHaveLength(2);
+		} finally {
+			restore();
+		}
+	});
+
+	it('flushes a pending readUpTo on pagehide with keepalive', async () => {
+		const bottoms = new Map([
+			['n1', 40],
+			['n2', 800],
+			['old', 2400],
+		]);
+		const restore = installGeometry(bottoms, { scrollHeight: 6000, clientHeight: 800, scrollTop: 0 });
+		try {
+			const mock = renderStory(block(), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer one')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			bottoms.set('n2', -8);
+			await wheel();
+			await fireEvent(window, new Event('pagehide'));
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2));
+			const inits = mock.fetchMock.mock.calls
+				.filter((call) => String(call[0]).includes('/read-marker'))
+				.map((call) => call[1]);
+			expect(inits[0]).toMatchObject({ keepalive: true, credentials: 'include', method: 'PUT' });
+			expect(inits[1]).toMatchObject({ keepalive: true, credentials: 'include', method: 'PUT' });
+			expect(JSON.parse(String(inits[1]?.body))).toEqual({ readUpTo: NEWEST_AT });
+			expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
+		} finally {
+			restore();
+		}
+	});
+
+	it('does not send readUpTo when a deep link already left the new block above the viewport', async () => {
+		const bottoms = new Map([
+			['n1', -200],
+			['n2', -40],
+			['old', 200],
+		]);
+		const restore = installGeometry(bottoms, { scrollHeight: 6000, clientHeight: 800, scrollTop: 1800 });
+		try {
+			const mock = renderStory(block(), { query: '?entry=old' });
+			expect(await screen.findByText('Older one')).toBeVisible();
+			expect(entryEl('old')).toHaveAttribute('data-highlight', 'true');
+			await expectOpenedAtOnly(mock);
+			bottoms.set('n2', -90);
+			await wheel();
+			await wait(1300);
+			expect(readMarkerCalls(mock)).toHaveLength(1);
+			expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
+		} finally {
+			restore();
+		}
+	});
+
+	it('sends a queued clear when the reader leaves, and does not clear on open', async () => {
+		const bottoms = new Map([
+			['n1', 40],
+			['n2', 800],
+			['old', 2400],
+		]);
+		const restore = installGeometry(bottoms, { scrollHeight: 6000, clientHeight: 800, scrollTop: 0 });
+		try {
+			const opened = renderStory(block(), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: null, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer one')).toBeVisible();
+			await expectOpenedAtOnly(opened);
+			cleanup();
+			await wait(50);
+			expect(readMarkerCalls(opened)).toHaveLength(1);
+			expect(readMarkerCalls(opened).filter((call) => JSON.stringify(call.body).includes('readUpTo'))).toEqual([]);
+
+			vi.setSystemTime(NOW);
+			const leaving = renderStory(block(), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer one')).toBeVisible();
+			await expectOpenedAtOnly(leaving);
+			bottoms.set('n2', -8);
+			await wheel();
+			expect(readMarkerCalls(leaving)).toHaveLength(1);
+			cleanup();
+			await vi.waitFor(() => expect(readMarkerCalls(leaving)).toHaveLength(2));
+			expect(readMarkerCalls(leaving).filter((call) => call.body && typeof call.body === 'object' && 'openedAt' in call.body)).toHaveLength(1);
+			expect(readMarkerCalls(leaving)[1]).toEqual({
+				url: '/api/stories/story-1/read-marker',
+				method: 'PUT',
+				body: { readUpTo: NEWEST_AT },
+				credentials: 'include',
+			});
+			expect(markerInits(leaving)[1]).toMatchObject({ keepalive: true, method: 'PUT' });
+			expect(markerInits(leaving).filter((init) => JSON.stringify(init?.body).includes('openedAt'))).toHaveLength(1);
+		} finally {
+			restore();
+		}
+	});
+
+	it('sends readUpTo when the scroll event arrives after the gesture frame', async () => {
+		const bottoms = new Map([
+			['n1', 40],
+			['n2', 480],
+			['old', 2400],
+		]);
+		const restore = installGeometry(bottoms, { scrollHeight: 6000, clientHeight: 800, scrollTop: 0 });
+		try {
+			const mock = renderStory(block(), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer one')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, new WheelEvent('wheel', { deltaY: 700 }));
+			await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+			expect(readMarkerCalls(mock)).toHaveLength(1);
+			bottoms.set('n2', 0);
+			window.dispatchEvent(new Event('scroll'));
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+			expect(readMarkerCalls(mock)[1]?.body).toEqual({ readUpTo: NEWEST_AT });
+		} finally {
+			restore();
+		}
+	});
+
+	it('does not send readUpTo for a programmatic scroll after the reader has scrolled', async () => {
+		const bottoms = new Map([
+			['n1', 40],
+			['n2', 500],
+			['old', 2400],
+		]);
+		const restore = installGeometry(bottoms, { scrollHeight: 6000, clientHeight: 800, scrollTop: 0 });
+		const jumpScroll = function jumpScroll(this: HTMLElement) {
+			scrolled.push(this);
+			window.dispatchEvent(new Event('scroll'));
+		};
+		try {
+			const data = block();
+			const mock = install(({ url, method }) => {
+				if (url === `/api/stories/${STORY_ID}/read-marker` && method === 'PUT') {
+					return jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null });
+				}
+				return jsonResponse(404, { ok: false });
+			});
+			const view = render(StoryTimeline, { props: { timeline: data, highlightId: null } });
+			expect(await screen.findByText('Newer one')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, new WheelEvent('wheel', { deltaY: 600 }));
+			HTMLElement.prototype.scrollIntoView = jumpScroll;
+			bottoms.set('n2', -30);
+			await view.rerender({ highlightId: 'old' });
+			expect(scrolled).toContain(entryEl('old'));
+			await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+			await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+			window.dispatchEvent(new Event('scroll'));
+			await wait(1200);
+			expect(readMarkerCalls(mock)).toHaveLength(1);
+
+			bottoms.set('n2', 240);
+			window.dispatchEvent(new Event('scroll'));
+			await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+			bottoms.set('n2', -2);
+			await wheel();
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+			expect(readMarkerCalls(mock)[1]?.body).toEqual({ readUpTo: NEWEST_AT });
+		} finally {
+			restore();
+		}
+	});
+});

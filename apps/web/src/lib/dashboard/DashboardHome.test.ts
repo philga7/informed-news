@@ -32,6 +32,7 @@ const iranTalks = {
 	categories: [],
 	followState: null,
 	hubTitle: null,
+	hubId: null,
 	private: false,
 };
 

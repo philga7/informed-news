@@ -37,6 +37,8 @@ export type DashboardStoryRow = {
   followState: 'follow' | null;
   /** The hub title for a branch, otherwise null. */
   hubTitle: string | null;
+  /** The hub id for a branch, otherwise null. */
+  hubId: string | null;
   /** True when the story has an owner. */
   private: boolean;
 };
@@ -68,6 +70,7 @@ type StorySqlRow = {
   status: string;
   now_summary: string | null;
   owner_user_id: string | null;
+  hub_id: string | null;
   hub_title: string | null;
   latest_entry_at: Date | string | null;
   latest_entry_precision: string | null;
@@ -126,6 +129,7 @@ SELECT
   v.status,
   v.now_summary,
   v.owner_user_id,
+  v.hub_id,
   hub.title AS hub_title,
   l.occurred_at AS latest_entry_at,
   l.occurred_precision AS latest_entry_precision,
@@ -194,6 +198,7 @@ function storyFrom(row: StorySqlRow, followed: boolean): DashboardStoryRow {
     categories: [],
     followState: followed ? 'follow' : null,
     hubTitle: row.hub_title,
+    hubId: row.hub_id,
     private: row.owner_user_id !== null,
   };
 }

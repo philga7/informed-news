@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
-import DevelopingList, { type DashboardStory } from './DevelopingList.svelte';
+import DevelopingList, { type DashboardStory, isDashboardStory } from './DevelopingList.svelte';
 
 const NOW = new Date('2026-11-26T15:00:00.000Z');
 const TIMED_ENTRY = '2026-11-26T14:10:00.000Z';
@@ -23,6 +23,7 @@ function story(partial: Partial<DashboardStory> & Pick<DashboardStory, 'id' | 't
 		categories: [],
 		followState: null,
 		hubTitle: null,
+		hubId: null,
 		private: false,
 		...partial,
 	};
@@ -87,6 +88,7 @@ describe('DevelopingList', () => {
 					latestEntryPrecision: 'time',
 					newCount: 2,
 					hubTitle: 'Iran',
+					hubId: 'iran-hub',
 					private: true,
 				}),
 				story({
@@ -109,15 +111,47 @@ describe('DevelopingList', () => {
 		expect(branch).toHaveTextContent('Envoy is in Muscat');
 		expect(branch).toHaveTextContent(localTime(TIMED_ENTRY));
 		expect(branch).toHaveTextContent('50 min ago');
-		expect(within(branch).queryByRole('link', { name: 'Ceasefire talks' })).not.toBeInTheDocument();
-
+		const titleLink = within(branch).getByRole('link', { name: 'Ceasefire talks' });
+		expect(titleLink).toHaveAttribute('href', '/shell/story/branch-1');
+		const hubLink = within(branch).getByRole('link', { name: 'Iran' });
+		expect(hubLink).toHaveAttribute('href', '/shell/story/iran-hub');
 		const day = screen.getByRole('article', { name: 'Budget vote' });
 		expect(day).toHaveTextContent('Waiting');
 		expect(day).toHaveTextContent('Nov 12');
 		expect(day).not.toHaveTextContent('ago');
 		expect(day).not.toHaveTextContent('Branch');
 		expect(day).not.toHaveTextContent('Private');
+		const dayLink = within(day).getByRole('link', { name: 'Budget vote' });
+		expect(dayLink).toHaveAttribute('href', '/shell/story/day-1');
 		expect(screen.queryByText('nothing yet')).not.toBeInTheDocument();
+	});
+
+	it('isDashboardStory rejects a row without hubId', () => {
+		const base = story({ id: 'x', title: 'X' });
+		expect(isDashboardStory(base)).toBe(true);
+		const { hubId: _omit, ...withoutHubId } = base;
+		expect(isDashboardStory(withoutHubId)).toBe(false);
+		expect(isDashboardStory({ ...base, hubId: 'hub-1' })).toBe(true);
+	});
+
+	it('Follow does not navigate when the title is a link', async () => {
+		const onReload = vi.fn();
+		let hrefBefore = '';
+		let hrefAfter = '';
+		active = installBriefFetchMock(() =>
+			jsonResponse(200, { ok: true, state: 'follow', updatedAt: NOW.toISOString() }),
+		);
+		renderList({
+			hasAccount: true,
+			onReload,
+			developing: [story({ id: 'story-9', title: 'Grid' })],
+		});
+		hrefBefore = window.location.href;
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow' }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+		hrefAfter = window.location.href;
+		expect(hrefAfter).toBe(hrefBefore);
+		expect(screen.getByRole('link', { name: 'Grid' })).toHaveAttribute('href', '/shell/story/story-9');
 	});
 
 	it('phrases a timed entry from just now through several days', () => {
@@ -379,6 +413,8 @@ describe('DevelopingList', () => {
 
 		expect(screen.getByText('Alpha memo')).toBeVisible();
 		expect(screen.getByText('Beta memo')).toBeVisible();
+		expect(screen.queryByRole('link', { name: 'Alpha memo' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Beta memo' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('article', { name: 'Alpha memo' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('article', { name: 'Beta memo' })).not.toBeInTheDocument();
 

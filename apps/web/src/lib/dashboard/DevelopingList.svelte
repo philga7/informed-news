@@ -23,6 +23,7 @@
 		categories: StoryCategoryRef[];
 		followState: 'follow' | null;
 		hubTitle: string | null;
+		hubId: string | null;
 		private: boolean;
 	};
 
@@ -63,6 +64,7 @@
 		if (!Array.isArray(value.categories) || !value.categories.every(isCategoryRef)) return false;
 		if (value.followState !== 'follow' && value.followState !== null) return false;
 		if (typeof value.hubTitle !== 'string' && value.hubTitle !== null) return false;
+		if (typeof value.hubId !== 'string' && value.hubId !== null) return false;
 		if (typeof value.private !== 'boolean') return false;
 		return true;
 	}
@@ -236,12 +238,21 @@
 				<span class="count">+{row.newCount} new</span>
 			{/if}
 		</p>
-		<p class="title" id={rowDomId(row.id)}>{row.title}</p>
+		<p class="title">
+			<a id={rowDomId(row.id)} href="/shell/story/{encodeURIComponent(row.id)}">{row.title}</a>
+		</p>
 		{#if row.private}
 			<p class="meta">Private</p>
 		{/if}
 		{#if row.hubTitle !== null}
-			<p class="part">part of {row.hubTitle}</p>
+			<p class="part">
+				part of
+				{#if row.hubId !== null && row.hubId !== ''}
+					<a href="/shell/story/{encodeURIComponent(row.hubId)}">{row.hubTitle}</a>
+				{:else}
+					{row.hubTitle}
+				{/if}
+			</p>
 		{/if}
 		{#if row.nowSummary !== null}
 			<p class="now">{row.nowSummary}</p>
@@ -378,6 +389,17 @@
 	.title {
 		grid-column: 1;
 		font-size: 1.05rem;
+	}
+
+	.title a,
+	.part a {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.title a:hover,
+	.part a:hover {
+		text-decoration: underline;
 	}
 
 	.part,
