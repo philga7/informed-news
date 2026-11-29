@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-11-29
+
+On the dashboard at `/shell`, a Follow, Hide, or Unhide that fails now says so and leaves the list as it was. A Refresh that fails or never starts says "Refresh failed. Try again." Follow and Hide buttons are named with the story title for screen readers. The hidden list's control reads show or hide and can close the list as well as open it. The last fetch time adds the short weekday when it is not today.
+
 ## 2026-11-28
 
 On the dashboard at `/shell`, a developing, quiet, or branch title opens that story's page at `/shell/story/<id>`. On a branch, the hub name opens the hub's story. Hidden titles in the foot are not links. Follow and Hide stay on each row.

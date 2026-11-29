@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FetchStatus from './FetchStatus.svelte';
 
 const AT = '2026-11-12T15:04:00.000Z';
@@ -40,8 +40,14 @@ function expectInstant(iso: string): void {
 	expect(screen.queryByText(iso)).not.toBeInTheDocument();
 }
 
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(new Date('2026-11-12T18:00:00.000Z'));
+});
+
 afterEach(() => {
 	cleanup();
+	vi.useRealTimers();
 });
 
 describe('FetchStatus', () => {
@@ -103,5 +109,17 @@ describe('FetchStatus', () => {
 		expect(button).toBeDisabled();
 		await fireEvent.click(button);
 		expect(onRefresh).not.toHaveBeenCalled();
+	});
+
+	it('adds the short local weekday when the time is not the local today, and omits it for today', () => {
+		const weekday = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short' });
+		const earlier = '2026-11-09T15:04:00.000Z';
+		const view = renderStatus({ lastFetchAt: earlier, lastFetchOk: true });
+		expect(document.querySelector('time')?.textContent?.trim()).toBe(`${weekday(earlier)} ${localTime(earlier)}`);
+		view.unmount();
+
+		const today = new Date(2026, 10, 12, 9, 30).toISOString();
+		renderStatus({ lastFetchAt: today, lastFetchOk: true });
+		expect(document.querySelector('time')?.textContent?.trim()).toBe(localTime(today));
 	});
 });

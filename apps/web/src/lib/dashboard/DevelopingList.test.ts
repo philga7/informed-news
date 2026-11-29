@@ -147,7 +147,7 @@ describe('DevelopingList', () => {
 			developing: [story({ id: 'story-9', title: 'Grid' })],
 		});
 		hrefBefore = window.location.href;
-		await fireEvent.click(screen.getByRole('button', { name: 'Follow' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
 		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
 		hrefAfter = window.location.href;
 		expect(hrefAfter).toBe(hrefBefore);
@@ -201,8 +201,8 @@ describe('DevelopingList', () => {
 
 		const open = screen.getByRole('article', { name: 'Open story' });
 		expect(open).not.toHaveTextContent('read up to');
-		expect(within(open).getByRole('button', { name: 'Follow' })).toBeVisible();
-		expect(within(open).getByRole('button', { name: 'Hide' })).toBeVisible();
+		expect(within(open).getByRole('button', { name: 'Follow Open story' })).toBeVisible();
+		expect(within(open).getByRole('button', { name: 'Hide Open story' })).toBeVisible();
 		expect(open).toHaveTextContent('Follow · Hide');
 
 		const heading = screen.getByRole('heading', { name: 'Quiet' });
@@ -305,7 +305,7 @@ describe('DevelopingList', () => {
 			developing: [story({ id: 'story-9', title: 'Grid', followState: null })],
 		});
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Follow' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
 		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
 		expect(active.calls).toEqual([
 			{
@@ -315,10 +315,10 @@ describe('DevelopingList', () => {
 				credentials: 'include',
 			},
 		]);
-		expect(screen.getByRole('button', { name: 'Follow' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Follow Grid' })).toBeVisible();
 		expect(screen.queryByRole('button', { name: 'Following' })).not.toBeInTheDocument();
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Grid' }));
 		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(2));
 		expect(active.calls).toEqual([
 			{
@@ -345,11 +345,72 @@ describe('DevelopingList', () => {
 			developing: [story({ id: 'story-9', title: 'Grid' })],
 		});
 
-		await fireEvent.click(screen.getByRole('button', { name: 'Follow' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
 		await vi.waitFor(() => expect(active?.calls).toHaveLength(1));
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(onReload).not.toHaveBeenCalled();
-		expect(screen.getByRole('button', { name: 'Follow' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Follow Grid' })).toBeVisible();
+	});
+
+	it.each([
+		['Follow', null, 'Follow Grid', 'Follow failed. Try again.'],
+		['Following', 'follow', 'Following Grid', 'Follow failed. Try again.'],
+		['Hide', null, 'Hide Grid', 'Hide failed. Try again.'],
+	] as const)('announces a failed %s and leaves the list unchanged', async (_word, followState, name, message) => {
+		const onReload = vi.fn();
+		active = installBriefFetchMock(() => jsonResponse(503, { ok: false, error: 'data unavailable' }));
+		renderList({
+			hasAccount: true,
+			onReload,
+			developing: [story({ id: 'story-9', title: 'Grid', followState })],
+		});
+
+		await fireEvent.click(screen.getByRole('button', { name }));
+		expect(await screen.findByRole('alert')).toHaveTextContent(message);
+		expect(onReload).not.toHaveBeenCalled();
+		expect(screen.getByRole('article', { name: 'Grid' })).toBeVisible();
+		expect(screen.getByRole('button', { name })).toBeVisible();
+	});
+
+	it('announces a failed Unhide and keeps the hidden list', async () => {
+		const onReload = vi.fn();
+		active = installBriefFetchMock(() => {
+			throw new TypeError('network down');
+		});
+		renderList({ hasAccount: true, onReload, hidden: [{ id: 'h1', title: 'Alpha memo' }] });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Unhide' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Unhide failed. Try again.');
+		expect(onReload).not.toHaveBeenCalled();
+		expect(screen.getByText('Alpha memo')).toBeVisible();
+	});
+
+	it('clears the message when the next action succeeds', async () => {
+		let fail = true;
+		active = installBriefFetchMock(() =>
+			fail ? jsonResponse(503, { ok: false }) : jsonResponse(200, { ok: true, state: 'follow', updatedAt: NOW.toISOString() }),
+		);
+		renderList({ hasAccount: true, developing: [story({ id: 'story-9', title: 'Grid' })] });
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		expect(await screen.findByRole('alert')).toBeVisible();
+		fail = false;
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		await vi.waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+	});
+
+	it('toggles the hidden list with aria-expanded and show / hide text', async () => {
+		renderList({ hasAccount: true, hidden: [{ id: 'h1', title: 'Alpha memo' }] });
+
+		const toggle = screen.getByRole('button', { name: 'show' });
+		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await fireEvent.click(toggle);
+		expect(screen.getByRole('button', { name: 'hide' })).toHaveAttribute('aria-expanded', 'true');
+		expect(screen.getByText('Alpha memo')).toBeVisible();
+		await fireEvent.click(screen.getByRole('button', { name: 'hide' }));
+		expect(screen.getByRole('button', { name: 'show' })).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByText('Alpha memo')).not.toBeInTheDocument();
 	});
 
 	it('sends DELETE when the row is already Following', async () => {
@@ -362,7 +423,7 @@ describe('DevelopingList', () => {
 		});
 
 		expect(screen.getByRole('article', { name: 'Grid' })).toHaveTextContent('Following · Hide');
-		await fireEvent.click(screen.getByRole('button', { name: 'Following' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Following Grid' }));
 		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
 		expect(active.calls).toEqual([
 			{

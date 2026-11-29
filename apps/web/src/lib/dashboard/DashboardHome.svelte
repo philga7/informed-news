@@ -3,6 +3,7 @@
 	import {
 		parseBriefStatus,
 		postRefresh,
+	REFRESH_ERROR,
 		REFRESH_POLL_MAX_MS,
 		REFRESH_POLL_MS,
 		settleRefresh,
@@ -43,6 +44,7 @@
 
 	let view = $state<View>({ kind: 'loading' });
 	let refreshing = $state(false);
+	let refreshMessage = $state<string | null>(null);
 	/** A newer load drops an older one that is still in flight. */
 	let loadGeneration = 0;
 	/** False after unmount, so a poll in flight does not schedule another. */
@@ -164,6 +166,7 @@
 			return;
 		}
 		refreshing = true;
+		refreshMessage = null;
 		clearRunningWatch();
 		const generation = loadGeneration;
 		const clickedAt = Date.now();
@@ -172,8 +175,11 @@
 			if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
 			// A dropped POST can still be running on the server. Ask before calling it done.
 			if (!result.ok && !result.unauthenticated) {
-				await settleRefresh(clickedAt);
+				const outcome = await settleRefresh(clickedAt);
 				if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
+				if (outcome === 'failed') refreshMessage = REFRESH_ERROR;
+			} else if (!result.ok) {
+				refreshMessage = REFRESH_ERROR;
 			}
 			const status = await loadStatus();
 			if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
@@ -217,6 +223,9 @@
 					keysOn={view.status.keysOn}
 					onRefresh={refreshPipeline}
 				/>
+				{#if refreshMessage}
+					<p role="alert">{refreshMessage}</p>
+				{/if}
 			</div>
 		{/if}
 	</header>
