@@ -1,15 +1,20 @@
 import { Router, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
 import type { IngestConfig } from '../ingest/openIngest.js';
+import { mayAddressStory } from './storyAccess.js';
 import { readDashboard, type DashboardViewer } from '../store/postgres/dashboardRead.js';
 import { readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
-import { pgErrorCode } from '../store/postgres/storeSupport.js';
+import { markOpened, markRead, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
+import { readStoryTimeline } from '../store/postgres/storyTimelineRead.js';
+import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/storeSupport.js';
 
 /**
  * Dashboard routes (NEWS-225). Mounted on /api after the session guard.
  * GET /api/dashboard reads the home shell.
+ * GET /api/stories/:id/timeline reads the story timeline.
  * PUT and DELETE /api/stories/:id/follow-state set or clear follow and hide.
+ * PUT /api/stories/:id/read-marker records how far the reader has got.
  * A missing database, a rejected ready(), or a failed query is 503 with no
  * SQL in the body.
  */
@@ -18,6 +23,11 @@ const UNAVAILABLE = { ok: false, error: 'data unavailable' } as const;
 const NEEDS_ACCOUNT = { ok: false, error: 'needs an account' } as const;
 const STORY_NOT_FOUND = { ok: false, error: 'Story not found' } as const;
 const BAD_STATE = { ok: false, error: 'state must be follow or hide' } as const;
+const BAD_MARKER_TIME = { ok: false, error: 'readUpTo or openedAt must be a time' } as const;
+const READ_AFTER_NEWEST = { ok: false, error: 'readUpTo is after the newest entry' } as const;
+const OPENED_TOO_AHEAD = { ok: false, error: 'openedAt is too far ahead' } as const;
+
+const OPENED_AHEAD_MS = 5 * 60 * 1000;
 
 type FollowWrite = 'set' | 'clear';
 
@@ -46,20 +56,42 @@ function requestedState(body: unknown): 'follow' | 'hide' | null {
   return null;
 }
 
-/**
- * A story this route may address is shared, owned by the session user, or
- * any story when the viewer is admin. A hide does not take it out of reach.
- */
-function mayAddressStory(ownerUserId: string | null, viewer: DashboardViewer): boolean {
-  if (viewer.admin) return true;
-  if (ownerUserId === null) return true;
-  return ownerUserId === viewer.userId;
-}
-
 async function storyForViewer(pool: Pool, id: string, viewer: DashboardViewer): Promise<StoryRecord | null> {
   const story = await readStory(pool, id);
   if (!story || !mayAddressStory(story.ownerUserId, viewer)) return null;
   return story;
+}
+
+type MarkerFields = { readUpTo?: string; openedAt?: string };
+
+/** At least one of readUpTo or openedAt must be present; each present field must be a string. */
+function markerFields(body: unknown): MarkerFields | null {
+  if (typeof body !== 'object' || body === null) return null;
+  const raw = body as Record<string, unknown>;
+  const readUpTo = raw.readUpTo;
+  const openedAt = raw.openedAt;
+  const hasRead = readUpTo !== undefined;
+  const hasOpen = openedAt !== undefined;
+  if (!hasRead && !hasOpen) return null;
+  if (hasRead && typeof readUpTo !== 'string') return null;
+  if (hasOpen && typeof openedAt !== 'string') return null;
+  const out: MarkerFields = {};
+  if (hasRead) out.readUpTo = readUpTo;
+  if (hasOpen) out.openedAt = openedAt;
+  return out;
+}
+
+function parseMarkerInstant(value: string, label: string): string | null {
+  try {
+    return asInstant(value, label);
+  } catch (error: unknown) {
+    if (error instanceof DashboardStoreError) return null;
+    throw error;
+  }
+}
+
+function markerJson(record: ReadMarkerRecord) {
+  return { ok: true as const, readUpTo: record.readUpTo, lastOpenedAt: record.lastOpenedAt };
 }
 
 export function createDashboardRouter(deps: {
@@ -89,12 +121,41 @@ export function createDashboardRouter(deps: {
     }
   }
 
+  router.get('/stories/:id/timeline', (req, res) => {
+    void readTimeline(req, res);
+  });
+
+  async function readTimeline(req: Request, res: Response): Promise<void> {
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    try {
+      await config.ready();
+      const timeline = await readStoryTimeline(config.pool, storyIdOf(req), viewerFrom(req, res, deps.operatorEmail));
+      if (timeline === null) {
+        res.status(404).json(STORY_NOT_FOUND);
+        return;
+      }
+      if (!res.headersSent) res.json({ ok: true, ...timeline });
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Story timeline read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+    }
+  }
+
   router.put('/stories/:id/follow-state', (req, res) => {
     void writeFollow(req, res, 'set');
   });
 
   router.delete('/stories/:id/follow-state', (req, res) => {
     void writeFollow(req, res, 'clear');
+  });
+
+  router.put('/stories/:id/read-marker', (req, res) => {
+    void writeReadMarker(req, res);
   });
 
   async function writeFollow(req: Request, res: Response, mode: FollowWrite): Promise<void> {
@@ -140,6 +201,87 @@ export function createDashboardRouter(deps: {
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
       console.error(`Follow state failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+    }
+  }
+
+  async function writeReadMarker(req: Request, res: Response): Promise<void> {
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    try {
+      await config.ready();
+      const viewer = viewerFrom(req, res, deps.operatorEmail);
+      const userId = viewer.userId;
+      if (userId === null) {
+        res.status(403).json(NEEDS_ACCOUNT);
+        return;
+      }
+      const story = await storyForViewer(config.pool, storyIdOf(req), viewer);
+      if (!story) {
+        res.status(404).json(STORY_NOT_FOUND);
+        return;
+      }
+      const fields = markerFields(req.body);
+      if (fields === null) {
+        res.status(400).json(BAD_MARKER_TIME);
+        return;
+      }
+      let readUpTo: string | undefined;
+      let openedAt: string | undefined;
+      if (fields.readUpTo !== undefined) {
+        const instant = parseMarkerInstant(fields.readUpTo, 'readUpTo');
+        if (instant === null) {
+          res.status(400).json(BAD_MARKER_TIME);
+          return;
+        }
+        readUpTo = instant;
+      }
+      if (fields.openedAt !== undefined) {
+        const instant = parseMarkerInstant(fields.openedAt, 'openedAt');
+        if (instant === null) {
+          res.status(400).json(BAD_MARKER_TIME);
+          return;
+        }
+        openedAt = instant;
+      }
+      if (readUpTo !== undefined) {
+        const timeline = await readStoryTimeline(config.pool, story.id, viewer);
+        if (!timeline || timeline.entries.length === 0) {
+          res.status(400).json(READ_AFTER_NEWEST);
+          return;
+        }
+        const newest = timeline.entries[0]?.occurredAt;
+        if (newest === undefined || readUpTo > newest) {
+          res.status(400).json(READ_AFTER_NEWEST);
+          return;
+        }
+      }
+      if (openedAt !== undefined) {
+        const aheadLimit = Date.now() + OPENED_AHEAD_MS;
+        if (Date.parse(openedAt) > aheadLimit) {
+          res.status(400).json(OPENED_TOO_AHEAD);
+          return;
+        }
+      }
+      const tracker = { kind: 'story' as const, storyId: story.id };
+      let record: ReadMarkerRecord | undefined;
+      if (readUpTo !== undefined) {
+        record = await markRead(config.pool, userId, tracker, readUpTo);
+      }
+      if (openedAt !== undefined) {
+        record = await markOpened(config.pool, userId, tracker, openedAt);
+      }
+      if (!record) {
+        res.status(400).json(BAD_MARKER_TIME);
+        return;
+      }
+      if (!res.headersSent) res.json(markerJson(record));
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Read marker failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
       if (!res.headersSent) res.status(503).json(UNAVAILABLE);
     }
   }

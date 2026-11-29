@@ -188,6 +188,7 @@ function bare(story: StoryRecord, over: Record<string, unknown> = {}) {
     categories: [],
     followState: null,
     hubTitle: null,
+    hubId: null,
     private: story.ownerUserId !== null,
     ...over,
   };
@@ -316,7 +317,7 @@ test('hide removes a story, follow keeps it, and hiding a hub leaves its branch'
     ...EMPTY,
     developing: [
       bare(followed, { followState: 'follow' }),
-      bare(child, { hubTitle: 'Hub' }),
+      bare(child, { hubTitle: 'Hub', hubId: parent.id }),
     ],
     hidden: [
       { id: parent.id, title: 'Hub' },
@@ -462,6 +463,7 @@ test('a branch row has hubTitle and the latest entry precision', async (t) => {
         latestEntryPrecision: 'time',
         newCount: 2,
         hubTitle: 'Election',
+        hubId: parent.id,
       }),
       bare(parent),
     ],

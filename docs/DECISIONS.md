@@ -2,6 +2,22 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-11-28 — Story page is the timeline (NEWS-226)
+
+**Decision:** Phil confirmed the story timeline page on 2026-11-28 for [NEWS-226](https://informedcrew.atlassian.net/browse/NEWS-226) part a.
+
+- The shell owns `/shell/story/<storyId>`. It reuses the dashboard header (Home and Topics). Home is not marked current.
+- `GET /api/stories/:id/timeline` returns the story header facts and entries for a reader who may see the story. It writes nothing.
+- `PUT /api/stories/:id/read-marker` moves the reader's place forward only. The place advances when the reader scrolls past the whole block of entries newer than the stored place, not when the page opens and not when a deep-link jump highlights one entry. Opening alone does not pass the new block.
+- After the reader passes that block, the page shows Caught up. It names how many entries cleared when something was newer on that visit; on a later visit when nothing is newer, it says caught up without a count. A story with no entries shows neither.
+- On the dashboard, developing, quiet, and branch titles link to the story page. On a branch, the hub name links to the hub's story. Tracker chips are not links. Hidden foot titles are not links. Follow and Hide stay on the row.
+
+**Supersedes:** Two sentences in the 2026-11-26 [dashboard home entry](#2026-11-26--dashboard-home-who-sees-what-and-the-refresh-line-news-225): "Titles are not links." and "There is no route here that sets a read place." Those sentences stay in that entry for history; they no longer hold.
+
+**Why:** The developing list is the front door; the timeline is where the reader catches up on entries. Scrolling past the new block matches the 12 Nov rule that opening is not the same as having seen new entries.
+
+**What it rules out:** Clearing the +N count on open or on `?entry=` alone, dashboard links on tracker chips or hidden foot titles, and choosing a path other than `/shell/story/<storyId>` for this page ( `/desk` stays reserved for Voice).
+
 ## 2026-11-26 — Dashboard home: who sees what, and the refresh line (NEWS-225)
 
 **Decision:** Phil confirmed the rewritten NEWS-225 and took every answer below on 2026-11-26. The dashboard is the home shell at `/shell`. `/` stays the topic Brief. `npm run dev` does not change.
