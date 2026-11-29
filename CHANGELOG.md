@@ -1,3 +1,9 @@
+## [0.52.2](https://github.com/philga7/informed-news/compare/v0.52.1...v0.52.2) (2026-11-29)
+
+### Bug Fixes
+
+* **NEWS-279:** say when dashboard actions fail and label them for assistive tech ([#319](https://github.com/philga7/informed-news/issues/319)) ([d0dda66](https://github.com/philga7/informed-news/commit/d0dda663f54755b098f74f4c2077eee3a3f470e9)), closes [#313](https://github.com/philga7/informed-news/issues/313)
+
 ## [0.52.1](https://github.com/philga7/informed-news/compare/v0.52.0...v0.52.1) (2026-11-29)
 
 ### Bug Fixes
