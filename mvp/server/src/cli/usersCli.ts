@@ -35,7 +35,7 @@ export type UsersCliIo = {
 export const USERS_USAGE = [
   'Usage: npm run users --prefix mvp/server -- <command>',
   '  add --email <email> --name <display name> [--password-stdin]',
-  '  list',
+  '  list    (id, email, display name, status, created; the id is the ownerUserId for a private story)',
   '  disable --email <email>',
   '  set-password --email <email> [--password-stdin]',
   'Without --password-stdin a password is generated and printed once.',
@@ -101,7 +101,7 @@ export async function runUsersCli(argv: string[], pool: Pool, io: UsersCliIo): P
         if (users.length === 0) io.out('No accounts.');
         for (const user of users) {
           const status = user.disabledAt === null ? 'active' : `disabled ${user.disabledAt}`;
-          io.out(`${user.email}\t${user.displayName}\t${status}\tcreated ${user.createdAt}`);
+          io.out(`${user.id}\t${user.email}\t${user.displayName}\t${status}\tcreated ${user.createdAt}`);
         }
         return 0;
       }
