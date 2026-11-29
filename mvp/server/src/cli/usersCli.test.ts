@@ -89,6 +89,13 @@ test('a short stdin password, a missing flag, or an unknown command is a usage e
   assert.equal(await runUsersCli([], pool, io()), 2);
 });
 
+test('list with no accounts prints No accounts.', async () => {
+  const empty = { query: async () => ({ rows: [] }) } as unknown as Pool;
+  const out = io();
+  assert.equal(await runUsersCli(['list'], empty, out), 0);
+  assert.deepEqual(out.lines, ['No accounts.']);
+});
+
 test('a duplicate email is refused', async (t) => {
   const pool = store(t);
   const email = address();
@@ -107,8 +114,17 @@ test('disable and list', async (t) => {
   assert.match(disabled.lines[0] ?? '', new RegExp(`^Disabled ${email} at \\d{4}-`));
   const listed = io();
   assert.equal(await runUsersCli(['list'], pool, listed), 0);
-  const line = listed.lines.find((row) => row.startsWith(`${email}\t`));
+  const account = await findUserByEmail(pool, email);
+  const line = listed.lines.find((row) => row.startsWith(`${account?.id}\t${email}\t`));
   assert.match(line ?? '', /\tReader\tdisabled \d{4}-.*\tcreated \d{4}-/);
+
+  const activeEmail = address();
+  await runUsersCli(['add', '--email', activeEmail, '--name', 'Active'], pool, io());
+  const active = await findUserByEmail(pool, activeEmail);
+  const again = io();
+  assert.equal(await runUsersCli(['list'], pool, again), 0);
+  const activeLine = again.lines.find((row) => row.startsWith(`${active?.id}\t${activeEmail}\t`));
+  assert.match(activeLine ?? '', /\tActive\tactive\tcreated \d{4}-/);
 
   const nobody = io();
   assert.equal(await runUsersCli(['disable', '--email', address()], pool, nobody), 1);
