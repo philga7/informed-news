@@ -133,9 +133,12 @@ export function readUpToOnUserScroll(input: ScrollClearInput): string | null {
 	return null;
 }
 
-/** The five-second timer runs only when the page itself cannot scroll. */
+/**
+ * The five-second timer runs only when the page itself cannot scroll, so the
+ * whole new block is in view. An entry query does not change that.
+ */
 export function fitTimerArmed(input: FitTimerInput): boolean {
-	if (!input.hasAccount || input.entryQuery) return false;
+	if (!input.hasAccount) return false;
 	if (newEntries(input.entries, input.readUpTo).length === 0) return false;
 	return atEndOfTimeline(input.scrollRoom);
 }

@@ -204,7 +204,9 @@ describe('fit timer', () => {
 		expect(fitTimerArmed({ ...base, scrollRoom: 4000 })).toBe(false);
 		expect(fitTimerArmed({ ...base, readUpTo: NEWEST })).toBe(false);
 		expect(fitTimerArmed({ ...base, entries: [] })).toBe(false);
-		expect(fitTimerArmed({ ...base, entryQuery: true })).toBe(false);
+		expect(fitTimerArmed({ ...base, entryQuery: true })).toBe(true);
+		expect(fitTimerArmed({ ...base, entryQuery: true, scrollRoom: 40 })).toBe(false);
+		expect(fitTimerArmed({ ...base, readUpTo: null })).toBe(true);
 		expect(fitTimerArmed({ ...base, hasAccount: false })).toBe(false);
 		expect(fitTimerArmed({ ...base, bottom: 0 })).toBe(true);
 		expect(fitTimerArmed({ ...base, scrollRoom: 40, bottom: 200 })).toBe(false);

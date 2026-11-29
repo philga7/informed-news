@@ -469,7 +469,7 @@ describe('Story timeline page', () => {
 		expect(readMarkerCalls(mock)).toEqual([]);
 	});
 
-	it('shows no NEW chips and no divider when readUpTo is null', async () => {
+	it('marks every entry NEW and shows no divider when readUpTo is null', async () => {
 		const rows = [
 			{ id: 'just', at: '2026-11-26T14:59:30.000Z', phrase: 'just now' },
 			{ id: 'min', at: '2026-11-26T14:59:00.000Z', phrase: '1 min ago' },
@@ -495,8 +495,11 @@ describe('Story timeline page', () => {
 		expect(since).not.toContain('2026');
 		const facts = screen.getByText(`7 entries since ${since}`, { exact: false });
 		expect(facts.textContent).not.toContain('2026');
-		expect(screen.queryByText('NEW')).not.toBeInTheDocument();
-		expect(screen.queryByText('you last opened this story')).not.toBeInTheDocument();
+		expect(screen.getAllByText('NEW')).toHaveLength(rows.length);
+		for (const row of rows) {
+			expect(within(entryEl(row.id)).getByText('NEW')).toBeVisible();
+		}
+		expect(screen.queryByText(/you last opened this story/)).not.toBeInTheDocument();
 		expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
 	});
 
@@ -1182,6 +1185,69 @@ describe('Story timeline scroll clearing', () => {
 			await wheel();
 			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
 			expect(readMarkerCalls(mock)[1]?.body).toEqual({ readUpTo: NEWEST_AT });
+		} finally {
+			restore();
+		}
+	});
+});
+
+describe('Story timeline short page', () => {
+	const shortPage = (readUpTo: string | null) =>
+		timeline({
+			hasAccount: true,
+			readUpTo,
+			entries: [
+				entry({ id: 'n1', occurredAt: NEWEST_AT, headline: 'Newer one' }),
+				entry({ id: 'n2', occurredAt: MID_AT, headline: 'Newer two' }),
+			],
+		});
+	const fits = () =>
+		installGeometry(
+			new Map([
+				['n1', 200],
+				['n2', 400],
+			]),
+			{ scrollHeight: 800, clientHeight: 800, scrollTop: 0 },
+		);
+
+	for (const [name, query, readUpTo] of [
+		['no read place', '', null],
+		['a stored read place', '', MARK_AT],
+		['no read place and an entry query', '?entry=n2', null],
+		['a stored read place and an entry query', '?entry=n2', MARK_AT],
+	] as const) {
+		it(`clears after about five seconds with ${name}`, { timeout: 15_000 }, async () => {
+			const restore = fits();
+			try {
+				const mock = renderStory(shortPage(readUpTo), {
+					query,
+					marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+				});
+				expect(await screen.findByText('Newer two')).toBeVisible();
+				await expectOpenedAtOnly(mock);
+				await wait(1500);
+				expect(readMarkerCalls(mock)).toHaveLength(1);
+				expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
+				await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 8000 });
+				expect(readMarkerCalls(mock)[1]?.body).toEqual({ readUpTo: NEWEST_AT });
+				expect(await screen.findByText(CLEARED_TWO)).toBeVisible();
+			} finally {
+				restore();
+			}
+		});
+	}
+
+	it('does not clear when the page is unmounted before five seconds', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			cleanup();
+			await wait(200);
+			expect(readMarkerCalls(mock)).toHaveLength(1);
 		} finally {
 			restore();
 		}

@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-11-29
 
+On a story page, when no read place is stored yet, every entry is now marked NEW, as on the dashboard, with no "you last opened" divider. A story page too short to scroll now clears the dashboard +N and says you are caught up about five seconds after the new entries are in view, including when opened with `?entry=`. Leaving sooner leaves the count.
+
 **No user-visible change.**
 
 On the dashboard at `/shell`, a Follow, Hide, or Unhide that fails now says so and leaves the list as it was. A Refresh that fails or never starts says "Refresh failed. Try again.", or "Log in on Topics to refresh" when you are signed out. An older failed request for a story no longer shows after a newer request for the same story; a failure for a different story always shows. Follow and Hide buttons are named with the story title for screen readers. The hidden list's control reads show or hide and can close the list as well as open it. The last fetch time adds the short weekday when it is not today.

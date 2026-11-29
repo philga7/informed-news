@@ -64,13 +64,15 @@ The page shows the story's status, when it was updated, its cadence when there i
 
 Entries are newest first. A timed entry shows the time in your local zone and a relative age. A day-precision entry shows its UTC date and no clock.
 
-With an account, entries newer than your stored read place are marked NEW, and a "you last opened this story" divider sits under that block. Scrolling past that whole block clears the +N new count on the dashboard. Opening the page does not. After that scroll the page says it is caught up and names how many entries cleared. On a later visit, if nothing is newer, it says caught up without a count. A story with no entries says neither.
+With an account, entries newer than your stored read place are marked NEW, and a "you last opened this story" divider sits under that block. Until a read place is stored, every entry is marked NEW, as on the dashboard, and the divider is not shown. Scrolling past that whole block clears the +N new count on the dashboard. A page too short to scroll clears it about five seconds after the whole new block is in view, also when opened with `?entry=<id>`; leaving sooner does not clear it. Opening the page alone does not. After that scroll the page says it is caught up and names how many entries cleared. On a later visit, if nothing is newer, it says caught up without a count. A story with no entries says neither.
 
 A link with `?entry=<id>` highlights that entry. An unknown entry id opens at the top with no error message.
 
 A sign-in with no account sees a shared story only: no Follow, Hide, NEW marks, divider, or caught-up line. A private story opens for its owner and for the operator, and says Private. Anyone else sees Story not found.
 
 **Scenario:** Given you have an account and a story has new entries, when you open its story page and scroll past every entry in the new block, then the dashboard +N for that story clears, and the page says you are caught up and how many entries cleared. Opening the page without scrolling that far does not clear the count.
+
+**Scenario:** Given you have an account, a story has no stored read place, and its page is too short to scroll, when you open it, then every entry is marked NEW with no divider. When the whole block has been in view for about five seconds, then the dashboard +N clears and the page says you are caught up. If you leave sooner, the count stays.
 
 **Scenario:** Given you have an account and scrolled past the new block on an earlier visit, when you open the story again and nothing is newer than your place, then the page says caught up and does not name a count.
 

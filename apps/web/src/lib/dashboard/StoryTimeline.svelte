@@ -631,7 +631,9 @@
 	}
 
 	function showNew(item: TimelineEntry): boolean {
-		if (!timeline.hasAccount || timeline.readUpTo === null) return false;
+		if (!timeline.hasAccount) return false;
+		// No stored read place: every entry is new, as on the dashboard.
+		if (timeline.readUpTo === null) return true;
 		return isNewer(item.occurredAt, timeline.readUpTo);
 	}
 
