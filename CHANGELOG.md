@@ -1,3 +1,9 @@
+## [0.52.1](https://github.com/philga7/informed-news/compare/v0.52.0...v0.52.1) (2026-11-29)
+
+### Bug Fixes
+
+* **NEWS-267:** allow CORS only from configured origins ([#317](https://github.com/philga7/informed-news/issues/317)) ([d37c94c](https://github.com/philga7/informed-news/commit/d37c94cf564b4415829781715f6a1af62769317d)), closes [#315](https://github.com/philga7/informed-news/issues/315)
+
 ## [0.52.0](https://github.com/philga7/informed-news/compare/v0.51.1...v0.52.0) (2026-11-29)
 
 ### Features
