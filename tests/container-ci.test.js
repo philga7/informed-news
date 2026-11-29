@@ -6,14 +6,16 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 
-function configureAndStartStep(contents) {
-	const marker = '- name: Configure and start container';
+function stepBlock(contents, name) {
+	const marker = `- name: ${name}`;
 	const start = contents.indexOf(marker);
-	assert.ok(start !== -1, 'missing Configure and start container step');
+	assert.ok(start !== -1, `missing ${name} step`);
 	const next = contents.indexOf('\n      - name:', start + marker.length);
-	const block =
-		next === -1 ? contents.slice(start) : contents.slice(start, next);
-	return block;
+	return next === -1 ? contents.slice(start) : contents.slice(start, next);
+}
+
+function configureAndStartStep(contents) {
+	return stepBlock(contents, 'Configure and start container');
 }
 
 describe('NEWS-109 CI builds and starts the container', () => {
@@ -30,6 +32,21 @@ describe('NEWS-109 CI builds and starts the container', () => {
 		];
 		for (const substring of requiredSubstrings) {
 			assert.ok(contents.includes(substring), `missing required substring: ${substring}`);
+		}
+	});
+
+	it('runs the container build and start only on a push to main', () => {
+		const contents = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+		const stepsAt = contents.indexOf('\n    steps:\n');
+		assert.ok(stepsAt !== -1, 'missing steps list');
+		assert.doesNotMatch(
+			contents.slice(0, stepsAt),
+			/\n\s*if:/,
+			'the push condition belongs on the two container steps, not the job',
+		);
+		for (const name of ['Build container image', 'Configure and start container']) {
+			const block = stepBlock(contents, name);
+			assert.match(block, /^        if: github\.event_name == 'push'$/m);
 		}
 	});
 

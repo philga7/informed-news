@@ -20,15 +20,27 @@ describe('NEWS-103 require green CI before merge', () => {
 		assert.doesNotMatch(ci, /\$\{\{\s*secrets\./);
 	});
 
-	it('typechecks, runs server + kite provenance tests, kite unit + check, and product-path build', () => {
+	it('typechecks, runs server and kite provenance tests, and the shell steps', () => {
 		assert.match(ci, /npm run typecheck/);
 		assert.match(ci, /npm test\b/);
 		assert.match(ci, /npm run test:kite/);
-		assert.match(ci, /bun run test:unit/);
-		assert.match(ci, /bun run check/);
-		assert.match(ci, /bun run build/);
-		assert.match(ci, /apps\/kite/);
+		assert.match(ci, /- name: Install shell\n/);
+		assert.match(ci, /- name: Shell check\n/);
+		assert.match(ci, /- name: Build shell\n/);
+		assert.match(ci, /- name: Shell unit tests\n/);
+		assert.match(ci, /- name: Test shell build\n/);
 		assert.doesNotMatch(ci, /_legacy\/mvp-web/);
+		for (const needle of [
+			'Install Kite',
+			'Kite unit tests',
+			'Kite check',
+			'Product-path build (Kite)',
+			'working-directory: apps/kite',
+			'--cwd apps/kite',
+		]) {
+			assert.equal(ci.includes(needle), false, `CI must not include ${JSON.stringify(needle)}`);
+		}
+		assert.doesNotMatch(ci, /apps\/kite/);
 	});
 
 	it('typechecks e2e after the server typecheck and leaves Playwright e2e local', () => {
@@ -50,11 +62,11 @@ describe('NEWS-103 require green CI before merge', () => {
 		assert.match(ci, /Playwright e2e stays local/);
 	});
 
-	it('installs root, mvp/server, and apps/kite with lockfiles', () => {
+	it('installs root, mvp/server, and the shell with lockfiles', () => {
 		assert.match(ci, /npm ci\b/);
 		assert.match(ci, /npm ci --prefix mvp\/server/);
-		assert.match(ci, /bun install --frozen-lockfile/);
 		assert.match(ci, /bun-version:\s*'1\./);
+		assert.match(ci, /bun install --frozen-lockfile --cwd apps\/web/);
 	});
 
 	it('ship-loop refuses merge when required checks are red or pending', () => {
