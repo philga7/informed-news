@@ -6,7 +6,7 @@ import { readDashboard, type DashboardViewer } from '../store/postgres/dashboard
 import { readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
 import { markOpened, markRead, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
-import { readStoryTimeline } from '../store/postgres/storyTimelineRead.js';
+import { readNewestEntryTime, readStoryTimeline } from '../store/postgres/storyTimelineRead.js';
 import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/storeSupport.js';
 
 /**
@@ -248,13 +248,8 @@ export function createDashboardRouter(deps: {
         openedAt = instant;
       }
       if (readUpTo !== undefined) {
-        const timeline = await readStoryTimeline(config.pool, story.id, viewer);
-        if (!timeline || timeline.entries.length === 0) {
-          res.status(400).json(READ_AFTER_NEWEST);
-          return;
-        }
-        const newest = timeline.entries[0]?.occurredAt;
-        if (newest === undefined || readUpTo > newest) {
+        const newest = await readNewestEntryTime(config.pool, story.id);
+        if (newest === null || readUpTo > newest) {
           res.status(400).json(READ_AFTER_NEWEST);
           return;
         }

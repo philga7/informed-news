@@ -19,7 +19,7 @@ import {
 } from './storyDetailStore.js';
 import { createUser, type UserRecord } from './userStore.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_WRITER } from '../../testing/dashboardTestDb.js';
-import { readStoryTimeline } from './storyTimelineRead.js';
+import { readNewestEntryTime, readStoryTimeline } from './storyTimelineRead.js';
 
 before(async () => {
   const { pool, drop } = await scratchSchemaPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
@@ -297,4 +297,72 @@ test('timeline read does not insert marker or follow rows', async (t) => {
 test('missing id returns null', async (t) => {
   const pool = await scratch(t);
   assert.equal(await readStoryTimeline(pool, randomUUID(), { userId: null, admin: false }), null);
+});
+function countingPool(pool: Pool): { db: Pool; queries: () => number } {
+  let n = 0;
+  const db = new Proxy(pool, {
+    get(target, prop, receiver) {
+      if (prop === 'query') {
+        return (...args: unknown[]) => {
+          n += 1;
+          return (target.query as (...a: unknown[]) => unknown)(...args);
+        };
+      }
+      return Reflect.get(target, prop, receiver) as unknown;
+    },
+  });
+  return { db, queries: () => n };
+}
+
+test('timeline entries load in a fixed number of queries, whatever the entry count', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Batch');
+  const tag = await createStoryTag(pool, TEST_WRITER, { storyId: story.id, slug: 'batch', name: 'Batch' });
+  for (let i = 0; i < 6; i += 1) {
+    const made = await createStoryEntry(pool, TEST_WRITER, {
+      storyId: story.id,
+      occurredAt: `2026-11-1${i}T12:00:00.000Z`,
+      precision: 'time',
+      headline: `Entry ${i}`,
+      label: 'reported',
+      sources: [{ url: `https://example.com/${i}`, label: `Outlet ${i}` }],
+    });
+    await addEntryTag(pool, { entryId: made.id, tagId: tag.id });
+  }
+
+  const counted = countingPool(pool);
+  const timeline = await readStoryTimeline(counted.db, story.id, { userId: null, admin: false });
+  assert.ok(timeline);
+  assert.equal(timeline.entries.length, 6);
+  assert.deepEqual(timeline.entries[0]?.citations, [{ outlet: 'Outlet 5', url: 'https://example.com/5' }]);
+  assert.deepEqual(timeline.entries[5]?.tags, [{ slug: 'batch', name: 'Batch' }]);
+  // story, categories, entries, sources, tags: no query per entry.
+  assert.ok(counted.queries() <= 6, `expected a fixed query count, got ${counted.queries()}`);
+});
+
+test('readNewestEntryTime returns the newest occurred_at in one query, or null', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Newest');
+  const bare = await hub(pool, 'Bare');
+  await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-19T10:00:00.000Z',
+    precision: 'time',
+    headline: 'Older',
+    label: 'reported',
+    sources: [],
+  });
+  await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-20T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Latest',
+    label: 'reported',
+    sources: [],
+  });
+
+  const counted = countingPool(pool);
+  assert.equal(await readNewestEntryTime(counted.db, story.id), '2026-11-20T12:00:00.000Z');
+  assert.equal(counted.queries(), 1);
+  assert.equal(await readNewestEntryTime(pool, bare.id), null);
 });
