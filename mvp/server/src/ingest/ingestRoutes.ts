@@ -1,7 +1,7 @@
 import express, { Router, type ErrorRequestHandler, type Request, type RequestHandler } from 'express';
 import type { Pool } from 'pg';
 import { findAgentByTokenHash } from '../store/postgres/agentStore.js';
-import { readIngested } from '../store/postgres/ingestStore.js';
+import { LIST_LIMIT, listIngestedStories, readIngested } from '../store/postgres/ingestStore.js';
 import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
 import type { Writer } from '../store/postgres/writer.js';
 import { hashAgentToken, looksLikeAgentToken, sameTokenHash } from './agentToken.js';
@@ -28,6 +28,24 @@ type ItemResult = {
 };
 
 const STATUS_BY_REASON = { invalid: 422, missing: 422, conflict: 409 } as const;
+
+/** The cursor is the last story id of a page, in an envelope only this route writes. */
+function makeCursor(after: string): string {
+  return Buffer.from(JSON.stringify({ v: 1, after }), 'utf8').toString('base64url');
+}
+
+function readCursor(cursor: string): string | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(cursor) || cursor.length > 1024) return null;
+  try {
+    const value: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+    const { v, after } = value as Record<string, unknown>;
+    if (v !== 1 || typeof after !== 'string' || after === '') return null;
+    return makeCursor(after) === cursor ? after : null;
+  } catch {
+    return null;
+  }
+}
 
 function bearer(req: Request): string | null {
   const header = req.get('authorization') ?? '';
@@ -198,6 +216,38 @@ export function createIngestRouter(
       results.push({ index, ...(await runParsed(pool, writer, item, warn)) });
     }
     res.status(200).json({ results });
+  });
+
+  // The list read (NEWS-264): the stories this agent may see, by id, in pages.
+  router.get('/story', async (req, res) => {
+    const { limit, cursor } = req.query;
+    let size: number = LIST_LIMIT.default;
+    if (limit !== undefined) {
+      if (typeof limit !== 'string' || !/^[1-9]\d{0,2}$/.test(limit) || Number(limit) > LIST_LIMIT.max) {
+        res.status(422).json({ error: `limit must be an integer from 1 to ${LIST_LIMIT.max}`, reason: 'invalid' });
+        return;
+      }
+      size = Number(limit);
+    }
+    let after: string | null = null;
+    if (cursor !== undefined) {
+      after = typeof cursor === 'string' ? readCursor(cursor) : null;
+      if (after === null) {
+        res.status(422).json({ error: 'cursor is not one this route issued', reason: 'invalid' });
+        return;
+      }
+    }
+    try {
+      const page = await listIngestedStories(
+        config?.pool as Pool,
+        { agentId: res.locals.ingestAgentId as string },
+        { limit: size, after },
+      );
+      res.json({ items: page.items, nextCursor: page.next === null ? null : makeCursor(page.next) });
+    } catch (error) {
+      const { status, ...rest } = failure(error, warn, 'story list');
+      res.status(status).json(rest);
+    }
   });
 
   router.get('/:kind/:id', async (req, res) => {

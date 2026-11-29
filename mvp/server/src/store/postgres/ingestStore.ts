@@ -59,6 +59,14 @@ import {
   type StorySourceRecord,
   type StoryTagRecord,
 } from './storyDetailStore.js';
+import {
+  entryPrecision,
+  storyRole,
+  storyStatus,
+  type EntryPrecision,
+  type StoryRole,
+  type StoryStatus,
+} from './vocabulary.js';
 import { writerName, writerParams, type Writer, type WriterName } from './writer.js';
 
 /**
@@ -736,6 +744,86 @@ export async function readIngested(
       throw new DashboardStoreError(`unexpected kind ${String(unexpected)}`);
     }
   }
+}
+
+export const LIST_LIMIT = { default: 50, max: 200 } as const;
+
+export type StoryListItem = {
+  id: string;
+  role: StoryRole;
+  hubId: string | null;
+  title: string;
+  status: StoryStatus;
+  lastCheckedAt: string | null;
+  nextCheckAt: string | null;
+  latestEntry: { id: string; headline: string; occurredAt: string; precision: EntryPrecision } | null;
+};
+
+type StoryListRow = {
+  id: string;
+  role: string;
+  hub_id: string | null;
+  title: string;
+  status: string;
+  last_checked_at: Date | null;
+  next_check_at: Date | null;
+  entry_id: string | null;
+  entry_headline: string | null;
+  entry_occurred_at: Date | null;
+  entry_precision: string | null;
+};
+
+/**
+ * One page of the stories an agent may see (NEWS-264): every shared story and
+ * the private ones it created, by story id, after `after` when given. The
+ * latest entry follows the Developing list's rule: the greatest `occurred_at`,
+ * then the greatest `id`. It asks for one row more than `limit` to know
+ * whether another page follows.
+ */
+export async function listIngestedStories(
+  pool: Pool,
+  reader: IngestReader,
+  page: { limit: number; after: string | null },
+): Promise<{ items: StoryListItem[]; next: string | null }> {
+  const result = await pool.query<StoryListRow>(
+    `SELECT s.id, s.role, s.hub_id, s.title, s.status, s.last_checked_at, s.next_check_at,
+            l.id AS entry_id, l.headline AS entry_headline, l.occurred_at AS entry_occurred_at,
+            l.occurred_precision AS entry_precision
+     FROM stories s
+     LEFT JOIN LATERAL (
+       SELECT e.id, e.headline, e.occurred_at, e.occurred_precision
+       FROM story_entries e WHERE e.story_id = s.id
+       ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1
+     ) l ON true
+     WHERE (s.owner_user_id IS NULL OR s.created_by_agent_id = $1)
+       AND ($2::text IS NULL OR s.id COLLATE "C" > $2::text COLLATE "C")
+     ORDER BY s.id COLLATE "C"
+     LIMIT $3`,
+    [reader.agentId, page.after, page.limit + 1],
+  );
+  const rows = result.rows.slice(0, page.limit);
+  const items = rows.map(
+    (row): StoryListItem => ({
+      id: row.id,
+      role: storyRole(row.role),
+      hubId: row.hub_id,
+      title: row.title,
+      status: storyStatus(row.status),
+      lastCheckedAt: row.last_checked_at === null ? null : row.last_checked_at.toISOString(),
+      nextCheckAt: row.next_check_at === null ? null : row.next_check_at.toISOString(),
+      latestEntry:
+        row.entry_id === null || row.entry_occurred_at === null
+          ? null
+          : {
+              id: row.entry_id,
+              headline: row.entry_headline ?? '',
+              occurredAt: row.entry_occurred_at.toISOString(),
+              precision: entryPrecision(row.entry_precision ?? ''),
+            },
+    }),
+  );
+  const last = rows[rows.length - 1];
+  return { items, next: result.rows.length > page.limit && last ? last.id : null };
 }
 
 export type { CfpDayNoteRecord };
