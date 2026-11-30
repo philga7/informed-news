@@ -33,6 +33,11 @@ describe('NEWS-46 retire mvp/web', () => {
 		assert.doesNotMatch(vercel.outputDirectory, /mvp\/web/);
 	});
 
+	it('turns off Vercel auto-deployments until hosting cutover', () => {
+		const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
+		assert.equal(vercel.git?.deploymentEnabled, false);
+	});
+
 	it('documents archive in README and AGENTS.md', () => {
 		const readme = readFileSync(join(root, 'README.md'), 'utf8');
 		const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
