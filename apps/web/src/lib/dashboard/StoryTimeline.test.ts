@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import { entryLabelChip, type EntryLabel } from './entryLabels';
 import StoryPage from '../../routes/shell/story/[id]/+page.svelte';
-import StoryTimeline from './StoryTimeline.svelte';
+import StoryTimeline, { entryWhen, shortZoneName } from './StoryTimeline.svelte';
 import { FIT_OPEN_MS, WRITE_GAP_MS } from './timelineClear';
 
 const NOW = new Date('2026-11-26T15:00:00.000Z');
@@ -103,12 +103,23 @@ function weekdayClock(iso: string): string {
 	return `${weekday} ${localTime(iso)}`;
 }
 
-function readerWeekdayMonthDay(iso: string): string {
-	return new Date(iso).toLocaleDateString(undefined, {
-		weekday: 'short',
-		month: 'short',
-		day: 'numeric',
-	});
+/** Date column in the reader's zone, as the mockup draws it: "Thu Nov 26". */
+function readerDateColumn(iso: string): string {
+	const date = new Date(iso);
+	const weekday = date.toLocaleDateString(undefined, { weekday: 'short' });
+	return `${weekday} ${readerMonthDay(iso)}`;
+}
+
+/** Local clock with the short zone name: "9:10 AM ET". */
+function zonedClock(iso: string): string {
+	const zone = shortZoneName(new Date(iso));
+	return zone === null ? localTime(iso) : `${localTime(iso)} ${zone}`;
+}
+
+/** The "you last opened this story" divider's time: weekday, clock, zone. */
+function openedText(iso: string): string {
+	const weekday = new Date(iso).toLocaleDateString(undefined, { weekday: 'short' });
+	return `${weekday} ${zonedClock(iso)}`;
 }
 
 function entry(partial: Partial<FixtureEntry> & Pick<FixtureEntry, 'id'>): FixtureEntry {
@@ -264,6 +275,109 @@ describe('entry label map', () => {
 	});
 });
 
+describe('entry date column (NEWS-298)', () => {
+	const now = new Date('2026-11-30T15:00:00.000Z');
+
+	it('shows weekday and date, then local time with a short zone name, in the reader zone', () => {
+		const item = { occurredAt: '2026-11-13T02:00:00.000Z', precision: 'time' as const };
+		expect(entryWhen(item, { now, timeZone: 'America/New_York', locale: 'en-US' })).toEqual({
+			date: 'Thu Nov 12',
+			clock: '9:00 PM ET',
+		});
+		expect(entryWhen(item, { now, timeZone: 'America/Los_Angeles', locale: 'en-US' })).toEqual({
+			date: 'Thu Nov 12',
+			clock: '6:00 PM PT',
+		});
+	});
+
+	it('falls back to a short zone name and never shows a long generic one', () => {
+		const item = { occurredAt: '2026-11-13T02:00:00.000Z', precision: 'time' as const };
+		const london = entryWhen(item, { now, timeZone: 'Europe/London', locale: 'en-US' });
+		expect(london).toEqual({ date: 'Fri Nov 13', clock: '2:00 AM GMT' });
+		expect(london.clock).not.toContain('United Kingdom');
+		expect(entryWhen(item, { now, timeZone: 'UTC', locale: 'en-US' })).toEqual({
+			date: 'Fri Nov 13',
+			clock: '2:00 AM UTC',
+		});
+		const summer = entryWhen(
+			{ occurredAt: '2026-07-01T12:00:00.000Z', precision: 'time' },
+			{ now, timeZone: 'Europe/Paris', locale: 'en-US' },
+		);
+		expect(summer.clock).toBe('2:00 PM GMT+2');
+	});
+
+	it('adds the year only when it is not the current year in that zone', () => {
+		const lastYear = { occurredAt: '2025-12-31T23:30:00.000Z', precision: 'time' as const };
+		expect(entryWhen(lastYear, { now, timeZone: 'America/New_York', locale: 'en-US' }).date).toBe(
+			'Wed Dec 31, 2025',
+		);
+		// Still 2025 in UTC, but already 2026 in Tokyo, which is the current year there.
+		expect(entryWhen(lastYear, { now, timeZone: 'Asia/Tokyo', locale: 'en-US' }).date).toBe('Thu Jan 1');
+	});
+
+	it('keeps a day-precision entry on its UTC date with no clock, whatever the reader zone', () => {
+		const day = { occurredAt: '2026-11-04T00:30:00.000Z', precision: 'day' as const };
+		expect(entryWhen(day, { now, timeZone: 'America/Los_Angeles', locale: 'en-US' })).toEqual({
+			date: 'Wed Nov 4',
+			clock: null,
+		});
+		expect(
+			entryWhen({ occurredAt: '2024-03-04T00:00:00.000Z', precision: 'day' }, { now, locale: 'en-US' }),
+		).toEqual({ date: 'Mon Mar 4, 2024', clock: null });
+	});
+});
+
+describe('Story timeline layout (NEWS-298)', () => {
+	it('boxes the timeline under its heading and marks new entries for the blue bar', async () => {
+		const opened = '2026-11-25T18:30:00.000Z';
+		renderStory(
+			timeline({
+				readUpTo: '2026-11-26T12:00:00.000Z',
+				lastOpenedAt: opened,
+				entries: [
+					entry({
+						id: 'n1',
+						occurredAt: '2026-11-26T14:10:00.000Z',
+						citations: [
+							{ outlet: 'Reuters', url: 'https://reuters.example/a' },
+							{ outlet: 'Pool report', url: null },
+						],
+						tags: [{ slug: 'knesset', name: 'Knesset' }],
+					}),
+					entry({ id: 'old', occurredAt: '2026-11-20T12:00:00.000Z' }),
+				],
+			}),
+		);
+
+		expect(await screen.findByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		const card = screen.getByRole('region', { name: `Timeline ${DOT} newest first` });
+		expect(within(card).getByRole('heading', { level: 3 })).toHaveTextContent(`Timeline ${DOT} newest first`);
+		expect(card).toContainElement(entryEl('n1'));
+		expect(card).toContainElement(entryEl('old'));
+		expect(screen.getByRole('heading', { name: 'Iran talks' }).closest('section.timeline')).toBeNull();
+
+		expect(entryEl('n1')).toHaveAttribute('data-new', 'true');
+		expect(entryEl('old')).not.toHaveAttribute('data-new');
+
+		const n1 = entryEl('n1');
+		const chips = n1.querySelector('.chips');
+		expect(Array.from(chips?.children ?? []).map((el) => el.textContent?.trim())).toEqual([
+			'NEW',
+			'REPORTED',
+			'#knesset',
+		]);
+		const link = within(n1).getByRole('link', { name: 'Reuters' });
+		expect(link).toHaveTextContent('Reuters\u2197');
+		expect(link.querySelector('[aria-hidden="true"]')?.textContent).toBe('\u2197');
+		expect(within(n1).getByText('Pool report')).not.toHaveTextContent('\u2197');
+
+		const divider = screen.getByText(`you last opened this story ${DOT} ${openedText(opened)}`);
+		expect(card).toContainElement(divider);
+		follows(entryEl('n1'), divider);
+		follows(divider, entryEl('old'));
+	});
+});
+
 describe('Story timeline page', () => {
 	it('shows the facts line without cadence or a last open, and the story header', async () => {
 		const updated = '2026-11-26T14:40:00.000Z';
@@ -333,9 +447,11 @@ describe('Story timeline page', () => {
 		expect(screen.getByText(`Timeline ${DOT} newest first`)).toBeVisible();
 
 		const landed = entryEl('e-new');
-		expect(landed).toHaveTextContent(readerWeekdayMonthDay(newest));
-		expect(landed).toHaveTextContent(localTime(newest));
-		expect(landed).toHaveTextContent('50 min ago');
+		const landedWhen = landed.querySelector('time');
+		expect(landedWhen).toHaveAttribute('datetime', newest);
+		expect(landedWhen?.querySelector('.date')?.textContent).toBe(readerDateColumn(newest));
+		expect(landedWhen?.querySelector('.clock')?.textContent).toBe(zonedClock(newest));
+		expect(landed).not.toHaveTextContent('ago');
 		expect(landed).toHaveTextContent('REPORTED');
 		expect(landed).toHaveTextContent('#ceasefire');
 		expect(landed).not.toHaveTextContent('Ceasefire Desk');
@@ -395,11 +511,15 @@ describe('Story timeline page', () => {
 		expect(facts.textContent).not.toContain('ET');
 
 		const dayRow = entryEl('day');
-		expect(dayRow).toHaveTextContent(utc);
+		const utcWeekday = new Date(day).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' });
+		expect(dayRow.querySelector('.date')?.textContent).toBe(`${utcWeekday} ${utc}`);
+		expect(dayRow.querySelector('.clock')).toBeNull();
+		expect(dayRow.querySelector('time')).toHaveAttribute('datetime', '2024-03-04');
 		expect(dayRow).toHaveTextContent('OFFICIAL');
 		expect(dayRow).not.toHaveTextContent('ago');
 		expect(dayRow).not.toHaveTextContent(localTime(day));
-		expect(entryEl('timed')).toHaveTextContent('1 h ago');
+		expect(entryEl('timed').querySelector('.clock')?.textContent).toBe(zonedClock(timed));
+		expect(entryEl('timed')).not.toHaveTextContent('ago');
 	});
 
 	it('links a branch to the hub it is part of and keeps every facts segment', async () => {
@@ -484,13 +604,15 @@ describe('Story timeline page', () => {
 			timeline({
 				readUpTo: null,
 				hasAccount: true,
-				entries: rows.map((row) => entry({ id: row.id, occurredAt: row.at, headline: row.phrase })),
+				entries: rows.map((row) => entry({ id: row.id, occurredAt: row.at, headline: `Row ${row.id}` })),
 			}),
 		);
 
 		expect(await screen.findByRole('heading', { name: 'Iran talks' })).toBeVisible();
 		for (const row of rows) {
-			expect(entryEl(row.id)).toHaveTextContent(row.phrase);
+			// No relative age: the date column shows the date and the local time only.
+			expect(entryEl(row.id)).not.toHaveTextContent(row.phrase);
+			expect(entryEl(row.id).querySelector('.clock')?.textContent).toBe(zonedClock(row.at));
 		}
 		const since = readerMonthDay(rows[rows.length - 1].at);
 		expect(since).not.toContain('2026');
@@ -561,7 +683,7 @@ describe('Story timeline page', () => {
 		);
 
 		expect(await screen.findByText('Newer one')).toBeVisible();
-		const divider = screen.getByText(`you last opened this story ${DOT} ${weekdayClock(opened)}`);
+		const divider = screen.getByText(`you last opened this story ${DOT} ${openedText(opened)}`);
 		follows(entryEl('n1'), entryEl('n2'));
 		follows(entryEl('n2'), divider);
 		follows(divider, entryEl('old'));
@@ -977,7 +1099,7 @@ describe('Story timeline scroll clearing', () => {
 			expect(await screen.findByText('Newer two')).toBeVisible();
 			await expectOpenedAtOnly(mock);
 			expect(screen.getAllByText('NEW')).toHaveLength(2);
-			expect(screen.getByText(`you last opened this story ${DOT} ${weekdayClock(loadedOpen)}`)).toBeVisible();
+			expect(screen.getByText(`you last opened this story ${DOT} ${openedText(loadedOpen)}`)).toBeVisible();
 
 			bottoms.set('n2', 120);
 			await wheel();
@@ -996,8 +1118,8 @@ describe('Story timeline scroll clearing', () => {
 			});
 			expect(await screen.findByText(CLEARED_TWO)).toBeVisible();
 			expect(screen.getAllByText('NEW')).toHaveLength(2);
-			expect(screen.getByText(`you last opened this story ${DOT} ${weekdayClock(loadedOpen)}`)).toBeVisible();
-			expect(screen.queryByText(weekdayClock(responseOpen))).not.toBeInTheDocument();
+			expect(screen.getByText(`you last opened this story ${DOT} ${openedText(loadedOpen)}`)).toBeVisible();
+			expect(screen.queryByText(openedText(responseOpen), { exact: false })).not.toBeInTheDocument();
 			expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
 		} finally {
 			restore();

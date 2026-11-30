@@ -62,7 +62,7 @@ The story page is at `/shell/story/<id>`, opened from a title on the dashboard o
 
 The page shows the story's status, when it was updated, its cadence when there is one, how many entries it has and the date of the oldest, and when you last opened it when that is known. A branch names which story it is part of, as a link to that story. The NOW line is the current summary. With an account, Follow and Hide work here; hiding removes the story from your dashboard list but stays on this page, and you can undo it.
 
-Entries are newest first. A timed entry shows the time in your local zone and a relative age. A day-precision entry shows its UTC date and no clock.
+Entries are newest first, in a boxed timeline under the heading "Timeline · newest first". Each entry has a date column (weekday and date, then the time in your local zone with a short zone name such as ET) beside its NEW mark, label, tags, headline, body, and source links. There is no relative age. A day-precision entry shows its UTC date and no clock. The year shows only when it is not this year. New entries carry a blue bar and a blue date. Below about 640px wide the page is one column, with the date and time above each entry.
 
 With an account, entries newer than your stored read place are marked NEW, and a "you last opened this story" divider sits under that block. Until a read place is stored, every entry is marked NEW, as on the dashboard, and the divider is not shown. Scrolling past that whole block clears the +N new count on the dashboard. A page too short to scroll clears it about five seconds after the whole new block is in view, also when opened with `?entry=<id>`; leaving sooner does not clear it. Without `?entry=`, trying to scroll such a page (wheel, swipe or scroll key) clears it at once, before the five seconds. Selecting text with the pointer does not count as a scroll and does not clear it early. A tap does not clear it early either, even if the finger moves a little (under 16px); a swipe does. Opening the page alone does not. After that scroll the page says it is caught up and names how many entries cleared. On a later visit, if nothing is newer, it says caught up without a count. A story with no entries says neither.
 
@@ -77,6 +77,8 @@ A sign-in with no account sees a shared story only: no Follow, Hide, NEW marks, 
 **Scenario:** Given you have an account and scrolled past the new block on an earlier visit, when you open the story again and nothing is newer than your place, then the page says caught up and does not name a count.
 
 **Scenario:** Given you open a story page with `?entry=<id>` for a real entry, when the page loads, then that entry is highlighted. Given the id does not exist, when the page loads, then it opens at the top with no error.
+
+**Scenario:** Given a timed entry from 9:00 PM Eastern on Thursday, November 12, when a reader in New York opens the story page that year, then its date column reads "Thu Nov 12" and "9:00 PM ET", with no relative age. On a phone-width screen the same text sits on one line above the entry.
 
 **Scenario:** Given a branch story, when you open its story page, then it names the hub story it is part of, and that name is a link to the hub's story page.
 

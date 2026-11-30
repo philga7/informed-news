@@ -49,6 +49,7 @@
 	const DOT = '\u00B7';
 	const CAUGHT_UP = '\u2713 Caught up.';
 	const HOME = '\u2190 Home';
+	const ARROW = '\u2197';
 
 	function isRecord(value: unknown): value is Record<string, unknown> {
 		return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -171,26 +172,80 @@
 		});
 	}
 
-	function readerWeekdayMonthDay(iso: string): string {
-		return new Date(iso).toLocaleDateString(undefined, {
-			weekday: 'short',
-			month: 'short',
-			day: 'numeric',
-		});
+	export type WhenOptions = {
+		/** Defaults to the current time. Decides whether the year is shown. */
+		now?: Date;
+		/** Defaults to the reader's zone. Tests pass a fixed zone. */
+		timeZone?: string;
+		/** Defaults to the reader's locale. */
+		locale?: string;
+	};
+
+	function yearIn(date: Date, timeZone: string | undefined, locale: string | undefined): string {
+		return date.toLocaleDateString(locale, { year: 'numeric', timeZone });
 	}
 
-	/** Relative phrase for a timed entry. A day-precision entry does not use this. */
-	function relativePhrase(iso: string, nowMs: number): string {
-		const delta = nowMs - new Date(iso).getTime();
-		const minute = 60_000;
-		const hour = 60 * minute;
-		const day = 24 * hour;
-		if (!Number.isFinite(delta) || delta < minute) return 'just now';
-		if (delta < hour) return `${Math.floor(delta / minute)} min ago`;
-		if (delta < day) return `${Math.floor(delta / hour)} h ago`;
-		const days = Math.floor(delta / day);
-		if (days === 1) return '1 day ago';
-		return `${days} days ago`;
+	/** "Thu Nov 12", with the year added when it is not the current year in that zone. */
+	function weekdayDate(date: Date, now: Date, timeZone: string | undefined, locale: string | undefined): string {
+		const weekday = date.toLocaleDateString(locale, { weekday: 'short', timeZone });
+		const showYear = yearIn(date, timeZone, locale) !== yearIn(now, timeZone, locale);
+		const monthDay = date.toLocaleDateString(locale, {
+			month: 'short',
+			day: 'numeric',
+			timeZone,
+			...(showYear ? { year: 'numeric' } : {}),
+		});
+		return `${weekday} ${monthDay}`;
+	}
+
+	function zonePart(date: Date, style: 'shortGeneric' | 'short', timeZone: string | undefined, locale: string | undefined): string | null {
+		try {
+			const parts = new Intl.DateTimeFormat(locale, { timeZoneName: style, timeZone }).formatToParts(date);
+			return parts.find((part) => part.type === 'timeZoneName')?.value ?? null;
+		} catch {
+			return null;
+		}
+	}
+
+	/** Short zone name: "ET" or "PT" where one exists, else "GMT", "UTC", "GMT+1". Never a long name. */
+	export function shortZoneName(date: Date, timeZone?: string, locale?: string): string | null {
+		const generic = zonePart(date, 'shortGeneric', timeZone, locale);
+		if (generic !== null && /^[A-Z]{2,4}$/.test(generic)) return generic;
+		const short = zonePart(date, 'short', timeZone, locale);
+		if (short !== null && !/\s/.test(short)) return short;
+		return null;
+	}
+
+	/** "9:00 PM ET": local time with the short zone name. */
+	function clockWithZone(date: Date, timeZone: string | undefined, locale: string | undefined): string {
+		const clock = date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit', timeZone });
+		const zone = shortZoneName(date, timeZone, locale);
+		return zone === null ? clock : `${clock} ${zone}`;
+	}
+
+	/**
+	 * Date column for one entry: the date, then the local time with a short zone name.
+	 * A day-precision entry keeps its UTC date and has no clock. No relative age.
+	 */
+	export function entryWhen(
+		item: Pick<TimelineEntry, 'occurredAt' | 'precision'>,
+		options: WhenOptions = {},
+	): { date: string; clock: string | null } {
+		const date = new Date(item.occurredAt);
+		const now = options.now ?? new Date();
+		switch (item.precision) {
+			case 'day':
+				return { date: weekdayDate(date, now, 'UTC', options.locale), clock: null };
+			case 'time':
+				return {
+					date: weekdayDate(date, now, options.timeZone, options.locale),
+					clock: clockWithZone(date, options.timeZone, options.locale),
+				};
+			default: {
+				const unexpected: never = item.precision;
+				return unexpected;
+			}
+		}
 	}
 
 	function sinceDate(item: TimelineEntry): string {
@@ -214,19 +269,6 @@
 		if (oldest) parts.push(`${story.entries.length} entries since ${sinceDate(oldest)}`);
 		if (story.lastOpenedAt !== null) parts.push(`you last opened ${weekdayClock(story.lastOpenedAt)}`);
 		return parts.join(` ${DOT} `);
-	}
-
-	function whenLine(item: TimelineEntry, nowMs: number): string {
-		switch (item.precision) {
-			case 'day':
-				return utcMonthDay(item.occurredAt);
-			case 'time':
-				return `${readerWeekdayMonthDay(item.occurredAt)} ${DOT} ${localTime(item.occurredAt)} ${DOT} ${relativePhrase(item.occurredAt, nowMs)}`;
-			default: {
-				const unexpected: never = item.precision;
-				return unexpected;
-			}
-		}
 	}
 
 	function isNewer(occurredAt: string, readUpTo: string): boolean {
@@ -256,7 +298,9 @@
 
 	function dividerLabel(story: Timeline): string {
 		if (story.lastOpenedAt === null) return 'you last opened this story';
-		return `you last opened this story ${DOT} ${weekdayClock(story.lastOpenedAt)}`;
+		const opened = new Date(story.lastOpenedAt);
+		const weekday = opened.toLocaleDateString(undefined, { weekday: 'short' });
+		return `you last opened this story ${DOT} ${weekday} ${clockWithZone(opened, undefined, undefined)}`;
 	}
 
 	function hasBody(body: string | null): boolean {
@@ -752,57 +796,71 @@
 		<button type="button" onclick={onUnhide}>Unhide</button>
 	</p>
 {/if}
-<p class="section">Timeline {DOT} newest first</p>
-{#if clearedSentence !== null}
-	<p class="caught">{clearedSentence}</p>
-{:else if caughtUp}
-	<p class="caught">{CAUGHT_UP}</p>
-{/if}
-{#each timeline.entries as item, index (item.id)}
-	{@const chip = entryLabelChip(item.label)}
-	<article
-		data-entry-id={item.id}
-		data-highlight={highlightId === item.id ? 'true' : undefined}
-		use:scrollHighlighted={highlightId === item.id}
-	>
-		<p class="when">{whenLine(item, Date.now())}</p>
-		<p class="chips">
-			{#if showNew(item)}
-				<span class="chip new">NEW</span>
-			{/if}
-			<span class="chip" class:green={chip.tone === 'green'} class:neutral={chip.tone === 'neutral'} class:amber={chip.tone === 'amber'}>
-				{chip.text}
-			</span>
-			{#each item.tags as tag (tag.slug)}
-				<span class="tag">#{tag.slug}</span>
-			{/each}
-		</p>
-		<p class="headline">{item.headline}</p>
-		{#if hasBody(item.body)}
-			<p class="body">{item.body}</p>
-		{:else if item.changes.length > 0}
-			<ul>
-				{#each item.changes as change, changeIndex (changeIndex)}
-					<li>{change}</li>
-				{/each}
-			</ul>
-		{/if}
-		{#if item.citations.length > 0}
-			<p class="cites">
-				{#each item.citations as cite, citeIndex (citeIndex)}
-					{#if hasCitationUrl(cite.url)}
-						<a href={cite.url}>{cite.outlet}</a>
-					{:else}
-						<span>{cite.outlet}</span>
-					{/if}
-				{/each}
-			</p>
-		{/if}
-	</article>
-	{#if newDividerAt === index}
-		<p class="divider">{openedDivider}</p>
+<section class="timeline" aria-labelledby="timeline-heading">
+	<h3 class="section" id="timeline-heading">Timeline {DOT} newest first</h3>
+	{#if clearedSentence !== null}
+		<p class="caught">{clearedSentence}</p>
+	{:else if caughtUp}
+		<p class="caught">{CAUGHT_UP}</p>
 	{/if}
-{/each}
+	{#each timeline.entries as item, index (item.id)}
+		{@const chip = entryLabelChip(item.label)}
+		{@const when = entryWhen(item)}
+		{@const isNew = showNew(item)}
+		<article
+			data-entry-id={item.id}
+			data-highlight={highlightId === item.id ? 'true' : undefined}
+			data-new={isNew ? 'true' : undefined}
+			use:scrollHighlighted={highlightId === item.id}
+		>
+			<p class="when">
+				<time datetime={item.precision === 'day' ? item.occurredAt.slice(0, 10) : item.occurredAt}>
+					<span class="date">{when.date}</span>
+					{#if when.clock !== null}
+						<span class="clock">{when.clock}</span>
+					{/if}
+				</time>
+			</p>
+			<div class="entry">
+				<p class="chips">
+					{#if isNew}
+						<span class="chip new">NEW</span>
+					{/if}
+					<span class="chip" class:green={chip.tone === 'green'} class:neutral={chip.tone === 'neutral'} class:amber={chip.tone === 'amber'}>
+						{chip.text}
+					</span>
+					{#each item.tags as tag (tag.slug)}
+						<span class="tag">#{tag.slug}</span>
+					{/each}
+				</p>
+				<p class="headline">{item.headline}</p>
+				{#if hasBody(item.body)}
+					<p class="body">{item.body}</p>
+				{:else if item.changes.length > 0}
+					<ul>
+						{#each item.changes as change, changeIndex (changeIndex)}
+							<li>{change}</li>
+						{/each}
+					</ul>
+				{/if}
+				{#if item.citations.length > 0}
+					<p class="cites">
+						{#each item.citations as cite, citeIndex (citeIndex)}
+							{#if hasCitationUrl(cite.url)}
+								<a class="cite" href={cite.url}>{cite.outlet}<span class="arrow" aria-hidden="true">{ARROW}</span></a>
+							{:else}
+								<span class="cite">{cite.outlet}</span>
+							{/if}
+						{/each}
+					</p>
+				{/if}
+			</div>
+		</article>
+		{#if newDividerAt === index}
+			<p class="divider"><span>{openedDivider}</span></p>
+		{/if}
+	{/each}
+</section>
 
 <style>
 	.back {
@@ -810,13 +868,11 @@
 	}
 
 	.back a,
-	.part a,
-	.cites a {
+	.part a {
 		color: #e6e2d8;
 	}
 
-	.kicker,
-	.section {
+	.kicker {
 		font-family: var(--font-mono);
 		margin: 0;
 		font-size: 0.72rem;
@@ -826,14 +882,7 @@
 		color: #9c978c;
 	}
 
-	.section {
-		text-transform: none;
-		letter-spacing: 0.04em;
-		margin-top: 1.3rem;
-	}
-
-	.facts,
-	.when {
+	.facts {
 		font-family: var(--font-mono);
 		margin: 0.35rem 0 0;
 		color: #b7b2a6;
@@ -889,85 +938,164 @@
 		cursor: pointer;
 	}
 
+	/* Timeline card: colours sampled from the Round 2 mockup (NEWS-298). */
+	.timeline {
+		--tl-card: #111114;
+		--tl-line: #232328;
+		--tl-text: #ececee;
+		--tl-body: #9a9aa2;
+		--tl-muted: #62626a;
+		--tl-blue: #8fb0ff;
+		--tl-green: #3ecf8e;
+		--tl-amber: #f2a93b;
+		--tl-highlight: #1c1f2a;
+		margin-top: 1.3rem;
+		padding: 1rem 1.1rem 0.6rem;
+		background: var(--tl-card);
+		border: 1px solid var(--tl-line);
+		border-radius: 8px;
+	}
+
+	.timeline .section {
+		font-family: var(--font-mono);
+		margin: 0 0 0.7rem;
+		font-size: 0.72rem;
+		font-weight: 500;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--tl-muted);
+	}
+
 	.caught {
-		margin: 0.55rem 0 0;
-		color: #8fbf7a;
+		margin: 0 0 0.5rem;
+		padding: 0.4rem 0.75rem;
+		border: 1px dashed color-mix(in srgb, var(--tl-green) 45%, transparent);
+		border-radius: 4px;
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		color: var(--tl-green);
 	}
 
 	article {
-		padding: 0.9rem 0;
-		border-top: 1px solid #2c3038;
+		display: grid;
+		grid-template-columns: 7.75rem minmax(0, 1fr);
+		column-gap: 0.9rem;
+		padding: 0.85rem 0.75rem;
+		/* Every side has a border, so the highlight box recolours it without shifting the row. */
+		border: 1px solid transparent;
+		border-top-color: var(--tl-line);
+		border-radius: 0;
+	}
+
+	/* No rule above the first row, after the divider, or inside the new block.
+	   The highlighted entry keeps its box on all four sides. */
+	.section + article:not([data-highlight='true']),
+	.caught + article:not([data-highlight='true']),
+	.divider + article:not([data-highlight='true']),
+	article[data-new='true']:not([data-highlight='true']),
+	article[data-new='true'] + article:not([data-highlight='true']) {
+		border-top-color: transparent;
+	}
+
+	article[data-new='true'] {
+		box-shadow: inset 2px 0 0 var(--tl-blue);
 	}
 
 	article[data-highlight='true'] {
-		background: #1c2128;
-		box-shadow: inset 2px 0 0 #e6e2d8;
-		padding-left: 0.75rem;
-		padding-right: 0.75rem;
+		background: var(--tl-highlight);
+		border: 1px solid color-mix(in srgb, var(--tl-blue) 45%, transparent);
+		border-radius: 6px;
+	}
+
+	.when {
+		margin: 0;
+		font-family: var(--font-mono);
+		font-size: 0.8rem;
+		line-height: 1.55;
+		color: var(--tl-muted);
+	}
+
+	.when time {
+		display: flex;
+		flex-direction: column;
+	}
+
+	article[data-new='true'] .when {
+		color: var(--tl-blue);
+	}
+
+	.entry {
+		min-width: 0;
 	}
 
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.4rem;
-		margin: 0.45rem 0 0;
+		gap: 0.45rem;
+		margin: 0;
 	}
 
 	.chip,
-	.tag {
+	.tag,
+	.cite {
 		font-family: var(--font-mono);
-		font-size: 0.68rem;
-		font-weight: 600;
+		font-size: 0.7rem;
 		letter-spacing: 0.04em;
 	}
 
 	.chip {
-		border: 1px solid #3c414b;
-		border-radius: 999px;
-		padding: 0.08rem 0.5rem;
-		color: #9c978c;
+		border: 1px solid color-mix(in srgb, var(--tl-body) 45%, transparent);
+		border-radius: 3px;
+		padding: 0.08rem 0.45rem;
+		text-transform: uppercase;
+		color: var(--tl-body);
 	}
 
 	.chip.green {
-		color: #8fbf7a;
-		border-color: #3d5c40;
+		color: var(--tl-green);
+		border-color: color-mix(in srgb, var(--tl-green) 45%, transparent);
 	}
 
 	.chip.neutral {
-		color: #9c978c;
-		border-color: #3c414b;
+		color: var(--tl-body);
+		border-color: color-mix(in srgb, var(--tl-body) 45%, transparent);
 	}
 
 	.chip.amber {
-		color: #c4841d;
-		border-color: #5c4318;
+		color: var(--tl-amber);
+		border-color: color-mix(in srgb, var(--tl-amber) 45%, transparent);
 	}
 
 	.chip.new {
-		color: #f3efe6;
-		border-color: #d9d4c8;
+		color: var(--tl-blue);
+		border-color: color-mix(in srgb, var(--tl-blue) 45%, transparent);
 	}
 
 	.tag {
-		color: #c8c3b8;
+		color: var(--tl-muted);
 	}
 
 	.headline {
-		margin: 0.4rem 0 0;
-		font-size: 1.05rem;
-		color: #f3efe6;
+		margin: 0.45rem 0 0;
+		font-size: 1rem;
+		font-weight: 600;
+		line-height: 1.4;
+		color: var(--tl-text);
 	}
 
 	.body {
-		margin: 0.35rem 0 0;
-		color: #e6e2d8;
+		margin: 0.3rem 0 0;
+		font-size: 0.92rem;
+		line-height: 1.55;
+		color: var(--tl-body);
 	}
 
 	ul {
-		margin: 0.35rem 0 0;
+		margin: 0.3rem 0 0;
 		padding-left: 1.15rem;
-		color: #d9d4c8;
+		font-size: 0.92rem;
+		color: var(--tl-body);
 	}
 
 	li {
@@ -975,21 +1103,69 @@
 	}
 
 	.cites {
-		margin: 0.4rem 0 0;
-		color: #b7b2a6;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		margin: 0.6rem 0 0;
 	}
 
-	.cites a,
-	.cites span {
-		margin-right: 0.75rem;
+	.cite {
+		border: 1px solid var(--tl-line);
+		border-radius: 3px;
+		padding: 0.12rem 0.5rem;
+		color: var(--tl-body);
+		text-decoration: none;
+	}
+
+	a.cite:hover,
+	a.cite:focus-visible {
+		color: var(--tl-text);
+		border-color: var(--tl-muted);
+	}
+
+	.arrow {
+		margin-left: 0.35rem;
 	}
 
 	.divider {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
 		margin: 0;
-		padding: 0.65rem 0;
-		border-top: 1px solid #2c3038;
+		padding: 0.55rem 0;
 		font-family: var(--font-mono);
-		font-size: 0.8rem;
-		color: #9c978c;
+		font-size: 0.78rem;
+		color: var(--tl-blue);
+	}
+
+	.divider::before,
+	.divider::after {
+		content: '';
+		flex: 1;
+		height: 1px;
+		background: color-mix(in srgb, var(--tl-blue) 45%, transparent);
+	}
+
+	.divider span {
+		text-align: center;
+	}
+
+	/* Phone: one column, date and time on one line above each entry. */
+	@media (max-width: 640px) {
+		.timeline {
+			padding: 0.85rem 0.7rem 0.4rem;
+		}
+
+		article {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: 0.35rem;
+			padding: 0.75rem 0.6rem;
+		}
+
+		.when time {
+			flex-direction: row;
+			flex-wrap: wrap;
+			column-gap: 0.6rem;
+		}
 	}
 </style>
