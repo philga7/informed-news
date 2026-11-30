@@ -213,6 +213,29 @@ test('story fields and categories come from the story', async (t) => {
   ]);
 });
 
+test('unchangedNote and earlierSummary come from the story, or are null when unset', async (t) => {
+  const pool = await scratch(t);
+  const noted = await createStory(pool, TEST_WRITER, {
+    role: 'hub',
+    hubId: null,
+    title: 'Noted',
+    status: 'developing',
+    unchangedNote: 'No new filings.',
+    earlierSummary: 'count, certification fight',
+  });
+  const bare = await hub(pool, 'Unnoted');
+
+  const withNotes = await readStoryTimeline(pool, noted.id, { userId: null, admin: false });
+  assert.ok(withNotes);
+  assert.equal(withNotes.unchangedNote, 'No new filings.');
+  assert.equal(withNotes.earlierSummary, 'count, certification fight');
+
+  const without = await readStoryTimeline(pool, bare.id, { userId: null, admin: false });
+  assert.ok(without);
+  assert.equal(without.unchangedNote, null);
+  assert.equal(without.earlierSummary, null);
+});
+
 test('a branch has hub id and title; a hub has neither', async (t) => {
   const pool = await scratch(t);
   const parent = await hub(pool, 'Parent hub');

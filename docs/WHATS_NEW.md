@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-11-29
 
+**No user-visible change.** A story's timeline read now also carries the story's "unchanged" note and earlier summary, or null when none is set. No page shows them yet.
+
 On a story page, when no read place is stored yet, every entry is now marked NEW, as on the dashboard, with no "you last opened" divider. A story page too short to scroll now clears the dashboard +N and says you are caught up about five seconds after the new entries are in view, including when opened with `?entry=`. Leaving sooner leaves the count, unless you try to scroll the page (without `?entry=`), which clears it at once. Selecting text does not clear it early.
 
 The bare address `/latest` now opens the Brief, the same as `/`. It used to show a not-found page. Links like `/latest/world/1` work as before.

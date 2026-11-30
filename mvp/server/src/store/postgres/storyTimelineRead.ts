@@ -37,6 +37,8 @@ export type StoryTimeline = {
   nowSummary: string | null;
   nowUpdatedAt: string | null;
   cadence: string | null;
+  unchangedNote: string | null;
+  earlierSummary: string | null;
   hubId: string | null;
   hubTitle: string | null;
   categories: { id: string; name: string }[];
@@ -181,6 +183,8 @@ export async function readStoryTimeline(
     nowSummary: story.nowSummary,
     nowUpdatedAt: story.nowUpdatedAt,
     cadence: story.cadence,
+    unchangedNote: story.unchangedNote,
+    earlierSummary: story.earlierSummary,
     hubId,
     hubTitle,
     categories,
