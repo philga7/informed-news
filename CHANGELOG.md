@@ -1,3 +1,9 @@
+## [0.52.4](https://github.com/philga7/informed-news/compare/v0.52.3...v0.52.4) (2026-11-30)
+
+### Bug Fixes
+
+* **NEWS-295:** mark unread story entries NEW and reach Caught up on short pages ([#324](https://github.com/philga7/informed-news/issues/324)) ([58a0a3b](https://github.com/philga7/informed-news/commit/58a0a3b64954ec570b4d5951598d85da2d7a47db)), closes [#321](https://github.com/philga7/informed-news/issues/321)
+
 ## [0.52.3](https://github.com/philga7/informed-news/compare/v0.52.2...v0.52.3) (2026-11-30)
 
 ### Bug Fixes
