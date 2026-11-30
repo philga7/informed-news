@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-11-30
+
+**No user-visible change.** A story's timeline read now also carries the story's "unchanged" note and earlier summary, or null when none is set. No page shows them yet.
+
 ## 2026-11-29
 
 On a story page, when no read place is stored yet, every entry is now marked NEW, as on the dashboard, with no "you last opened" divider. A story page too short to scroll now clears the dashboard +N and says you are caught up about five seconds after the new entries are in view, including when opened with `?entry=`. Leaving sooner leaves the count, unless you try to scroll the page (without `?entry=`), which clears it at once. Selecting text does not clear it early.

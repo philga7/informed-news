@@ -225,6 +225,48 @@ test('account sees shared story with entries; private and missing ids are 404', 
   assert.deepEqual(missing.body, { ok: false, error: 'Story not found' });
 });
 
+test('timeline returns unchangedNote and earlierSummary, null when unset; private stays 404', async (t) => {
+  const pool = await scratch(t);
+  const owner = await user(pool, 'owner');
+  const noted = await createStory(pool, TEST_WRITER, {
+    role: 'hub',
+    hubId: null,
+    title: 'Noted',
+    status: 'developing',
+    unchangedNote: 'No new filings.',
+    earlierSummary: 'count, certification fight',
+  });
+  const bare = await hub(pool, 'Unnoted');
+  const personal = await createStory(pool, TEST_WRITER, {
+    role: 'hub',
+    hubId: null,
+    title: 'Private noted',
+    status: 'developing',
+    ownerUserId: owner.id,
+    unchangedNote: 'secret note',
+    earlierSummary: 'secret summary',
+  });
+  const base = await serve(t, { ingest: ingest(pool) });
+  const cookie = await login(base, { password: 'pw' });
+
+  const withNotes = await getTimeline(base, noted.id, cookie);
+  assert.equal(withNotes.status, 200);
+  const notedBody = withNotes.body as Record<string, unknown>;
+  assert.equal(notedBody.unchangedNote, 'No new filings.');
+  assert.equal(notedBody.earlierSummary, 'count, certification fight');
+
+  const without = await getTimeline(base, bare.id, cookie);
+  assert.equal(without.status, 200);
+  const bareBody = without.body as Record<string, unknown>;
+  assert.equal(bareBody.unchangedNote, null);
+  assert.equal(bareBody.earlierSummary, null);
+
+  const denied = await getTimeline(base, personal.id, cookie);
+  assert.equal(denied.status, 404);
+  assert.deepEqual(denied.body, { ok: false, error: 'Story not found' });
+  assert.equal(denied.text.includes('secret'), false);
+});
+
 test('admin account sees another user private story', async (t) => {
   const pool = await scratch(t);
   const owner = await user(pool, 'owner');
