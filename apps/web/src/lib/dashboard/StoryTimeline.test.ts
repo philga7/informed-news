@@ -5,6 +5,7 @@ import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import { entryLabelChip, type EntryLabel } from './entryLabels';
 import StoryPage from '../../routes/shell/story/[id]/+page.svelte';
 import StoryTimeline from './StoryTimeline.svelte';
+import { FIT_OPEN_MS } from './timelineClear';
 
 const NOW = new Date('2026-11-26T15:00:00.000Z');
 const DOT = '\u00B7';
@@ -1264,7 +1265,7 @@ describe('Story timeline short page', () => {
 		});
 	}
 
-	it('does not clear when the page is unmounted before five seconds', async () => {
+	it('does not clear when the page is unmounted before five seconds', { timeout: 15_000 }, async () => {
 		const restore = fits();
 		try {
 			const mock = renderStory(shortPage(null), {
@@ -1273,8 +1274,45 @@ describe('Story timeline short page', () => {
 			expect(await screen.findByText('Newer two')).toBeVisible();
 			await expectOpenedAtOnly(mock);
 			cleanup();
-			await wait(200);
+			await wait(FIT_OPEN_MS + 1000);
 			expect(readMarkerCalls(mock)).toHaveLength(1);
+			expect(readMarkerCalls(mock)[0]?.body).toHaveProperty('openedAt');
+		} finally {
+			restore();
+		}
+	});
+
+	it('does not clear early when a pointer drag selects text on a short page', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, new Event('pointerdown'));
+			const move = new Event('pointermove');
+			Object.defineProperty(move, 'movementX', { value: 12 });
+			Object.defineProperty(move, 'movementY', { value: 3 });
+			await fireEvent(window, move);
+			await wait(300);
+			await fireEvent(window, new Event('pointerup'));
+			expect(readMarkerCalls(mock)).toHaveLength(1);
+		} finally {
+			restore();
+		}
+	});
+
+	it('still clears at once when a wheel scroll is tried on a short page', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, new WheelEvent('wheel', { deltaY: 100 }));
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
 		} finally {
 			restore();
 		}

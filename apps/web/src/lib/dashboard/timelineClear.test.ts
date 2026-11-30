@@ -188,29 +188,46 @@ describe('readUpTo that would be sent', () => {
 	});
 });
 
+describe('pointer drag on a page that cannot scroll', () => {
+	const short = {
+		hasAccount: true,
+		entryQuery: false,
+		entries: three,
+		readUpTo: null,
+		bottomBefore: 280,
+		bottomAfter: 280,
+		viewportTop: 0,
+		scrollRoom: 0,
+		userScroll: true,
+	};
+
+	it('does not clear on a drag when the page cannot scroll at all', () => {
+		expect(readUpToOnUserScroll({ ...short, pointerDrag: true, scrollSpan: 0 })).toBeNull();
+	});
+
+	it('still clears on wheel, swipe or keys, and on a drag at the end of a long page', () => {
+		expect(readUpToOnUserScroll({ ...short, pointerDrag: false, scrollSpan: 0 })).toBe(NEWEST);
+		expect(readUpToOnUserScroll({ ...short, scrollSpan: 0 })).toBe(NEWEST);
+		expect(readUpToOnUserScroll({ ...short, pointerDrag: true, scrollSpan: 2200 })).toBe(NEWEST);
+	});
+});
+
 describe('fit timer', () => {
 	it('is armed only when an account has something new and the page cannot scroll', () => {
 		const base = {
 			hasAccount: true,
-			entryQuery: false,
 			entries: three,
 			readUpTo: MARK,
-			bottom: 320,
-			viewportTop: 0,
 			scrollSpan: 0,
 		};
 		expect(fitTimerArmed(base)).toBe(true);
 		expect(fitTimerArmed({ ...base, scrollSpan: 320 })).toBe(false);
 		expect(fitTimerArmed({ ...base, scrollSpan: 2200 })).toBe(false);
-		expect(fitTimerArmed({ ...base, entryQuery: true, scrollSpan: 2200 })).toBe(false);
 		expect(fitTimerArmed({ ...base, readUpTo: NEWEST })).toBe(false);
 		expect(fitTimerArmed({ ...base, entries: [] })).toBe(false);
-		expect(fitTimerArmed({ ...base, entryQuery: true })).toBe(true);
-		expect(fitTimerArmed({ ...base, entryQuery: true, scrollSpan: 40 })).toBe(false);
+		expect(fitTimerArmed({ ...base, scrollSpan: 40 })).toBe(false);
 		expect(fitTimerArmed({ ...base, readUpTo: null })).toBe(true);
 		expect(fitTimerArmed({ ...base, hasAccount: false })).toBe(false);
-		expect(fitTimerArmed({ ...base, bottom: 0 })).toBe(true);
-		expect(fitTimerArmed({ ...base, scrollSpan: 40, bottom: 200 })).toBe(false);
 		expect(FIT_OPEN_MS).toBe(5000);
 	});
 });

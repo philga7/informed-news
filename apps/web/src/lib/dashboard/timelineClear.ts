@@ -26,15 +26,16 @@ export type ScrollClearInput = {
 	viewportTop: number;
 	scrollRoom: number;
 	userScroll: boolean;
+	/** The gesture is a pointer drag with a button held, such as selecting text. */
+	pointerDrag?: boolean;
+	/** `scrollHeight - clientHeight`. Only a drag on a page that cannot scroll reads it. */
+	scrollSpan?: number;
 };
 
 export type FitTimerInput = {
 	hasAccount: boolean;
-	entryQuery: boolean;
 	entries: readonly TimelineClearEntry[];
 	readUpTo: string | null;
-	bottom: number;
-	viewportTop: number;
 	/** `scrollHeight - clientHeight`: how far the page can scroll at all. */
 	scrollSpan: number;
 };
@@ -130,6 +131,8 @@ export function readUpToOnUserScroll(input: ScrollClearInput): string | null {
 		bottomEdgePassed(input.bottomAfter, input.viewportTop);
 	if (crossed) return loadedNewestOccurredAt(input.entries);
 	if (input.entryQuery) return null;
+	// Selecting text on a page that cannot scroll is not a scroll attempt.
+	if (input.pointerDrag && input.scrollSpan !== undefined && input.scrollSpan <= 1) return null;
 	if (atEndOfTimeline(input.scrollRoom)) return loadedNewestOccurredAt(input.entries);
 	return null;
 }

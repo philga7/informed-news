@@ -331,6 +331,8 @@
 		let frame = 0;
 		let settleFrame = 0;
 		let pointerDown = false;
+		/** The gesture in hold is a pointer drag, not a wheel, swipe or key. */
+		let pointerDrag = false;
 		let lastWriteAt: number | null = null;
 		let writeTimer: number | null = null;
 		let fitTimer: number | null = null;
@@ -452,6 +454,8 @@
 				viewportTop: 0,
 				scrollRoom: scrollRoom(),
 				userScroll: true,
+				pointerDrag,
+				scrollSpan: scrollSpan(),
 			});
 			bottomBefore = bottomAfter;
 			if (time !== null) enqueue({ readUpTo: time });
@@ -482,6 +486,7 @@
 		};
 
 		const noteUserScroll = (): void => {
+			pointerDrag = false;
 			holdGesture();
 			scheduleEvaluate();
 		};
@@ -500,7 +505,9 @@
 		const onPointerMove = (event: PointerEvent): void => {
 			if (!pointerDown) return;
 			if (event.movementX === 0 && event.movementY === 0) return;
-			noteUserScroll();
+			holdGesture();
+			pointerDrag = true;
+			scheduleEvaluate();
 		};
 
 		const onPointerUp = (): void => {
@@ -535,16 +542,11 @@
 
 		const armFit = (): void => {
 			if (fitTimer !== null || sawRead) return;
-			const bottom = oldestBottom();
-			if (bottom === null) return;
 			if (
 				!fitTimerArmed({
 					hasAccount: timeline.hasAccount,
-					entryQuery: highlightId !== null,
 					entries: timeline.entries,
 					readUpTo: timeline.readUpTo,
-					bottom,
-					viewportTop: 0,
 					scrollSpan: scrollSpan(),
 				})
 			) {
