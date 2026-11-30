@@ -1,3 +1,9 @@
+## [0.53.0](https://github.com/philga7/informed-news/compare/v0.52.4...v0.53.0) (2026-11-30)
+
+### Features
+
+* **NEWS-297:** return the unchanged and earlier notes on the story timeline ([#327](https://github.com/philga7/informed-news/issues/327)) ([0f69b19](https://github.com/philga7/informed-news/commit/0f69b19d862651edc0e445afb804e849bd1018b5)), closes [#326](https://github.com/philga7/informed-news/issues/326)
+
 ## [0.52.4](https://github.com/philga7/informed-news/compare/v0.52.3...v0.52.4) (2026-11-30)
 
 ### Bug Fixes
