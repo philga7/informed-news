@@ -505,6 +505,11 @@
 		const onPointerMove = (event: PointerEvent): void => {
 			if (!pointerDown) return;
 			if (event.movementX === 0 && event.movementY === 0) return;
+			// A touch pointer move is a swipe, so it counts as a scroll even with no touchmove.
+			if (event.pointerType === 'touch') {
+				noteUserScroll();
+				return;
+			}
 			holdGesture();
 			pointerDrag = true;
 			scheduleEvaluate();

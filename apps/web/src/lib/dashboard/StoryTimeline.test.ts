@@ -1303,6 +1303,50 @@ describe('Story timeline short page', () => {
 		}
 	});
 
+	for (const pointerType of ['mouse', 'pen'] as const) {
+		it(`does not clear early on a ${pointerType} drag on a short page`, async () => {
+			const restore = fits();
+			try {
+				const mock = renderStory(shortPage(null), {
+					marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+				});
+				expect(await screen.findByText('Newer two')).toBeVisible();
+				await expectOpenedAtOnly(mock);
+				await fireEvent(window, new Event('pointerdown'));
+				const move = new Event('pointermove');
+				Object.defineProperty(move, 'pointerType', { value: pointerType });
+				Object.defineProperty(move, 'movementX', { value: 12 });
+				Object.defineProperty(move, 'movementY', { value: 3 });
+				await fireEvent(window, move);
+				await wait(300);
+				await fireEvent(window, new Event('pointerup'));
+				expect(readMarkerCalls(mock)).toHaveLength(1);
+			} finally {
+				restore();
+			}
+		});
+	}
+
+	it('clears at once on a touch pointer move on a short page, with no touchmove', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, new Event('pointerdown'));
+			const move = new Event('pointermove');
+			Object.defineProperty(move, 'pointerType', { value: 'touch' });
+			Object.defineProperty(move, 'movementX', { value: 0 });
+			Object.defineProperty(move, 'movementY', { value: 20 });
+			await fireEvent(window, move);
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+		} finally {
+			restore();
+		}
+	});
+
 	it('still clears at once when a wheel scroll is tried on a short page', async () => {
 		const restore = fits();
 		try {
