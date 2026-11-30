@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-11-30
 
+The story page timeline now follows the Round 2 design: a boxed card with a date column beside each entry. Each entry shows its weekday and date, then the time in your zone with a short zone name (such as ET), and no longer says how long ago it was. New entries have a blue bar, the highlighted entry is boxed, and source links are small tags with an arrow. On a phone the date sits above each entry.
+
 **No user-visible change.** Pushes to the repository no longer deploy to Vercel.
 
 **No user-visible change.** A story's timeline read now also carries the story's "unchanged" note and earlier summary, or null when none is set. No page shows them yet.

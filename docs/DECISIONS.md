@@ -2,6 +2,20 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-11-29 — Story page: digest, filters, New only, and paging (NEWS-280)
+
+**Decision:** Phil confirmed these on 2026-11-29. The Round 2 mockup controls the look.
+- The digest lists the entries marked NEW and shows the last-opened time. It is hidden with no account, no read place, or nothing new. Entries without bullets show their headline.
+- The server returns all entries; the page shows the newest 10, extended to cover the new block, one read entry below it, and any ?entry= target. The footer line shows 10 more and is hidden under New only.
+- One chip at a time (tags, then Official, which includes official ruling), narrowed by New only. Counts cover loaded entries. Filters are not in the URL.
+- +N clears only while every new entry is shown. Using a control never clears by itself.
+- Entry rows show date and local time with zone, no relative age. Below about 640px the page is one column.
+- NEWS-280 is split: server fields (NEWS-297), restyle (NEWS-298), digest (NEWS-299), filters and paging (NEWS-280). The right rail and two-column frame stay in NEWS-281. The long-page ?entry= bug is NEWS-300; breadcrumb and Telegram items are NEWS-301.
+
+**Why:** The digest, NEW marks and +N then agree, nothing is marked read unseen, and paging in the page keeps counts and links simple at the current size.
+
+**What it rules out:** A digest based on the last-opened time, server paging for now, several chips at once, filters in the URL, and clearing while a new entry is filtered out.
+
 ## 2026-11-29 — CI drops Kite checks and builds the container only on pushes to main (NEWS-290)
 
 **Decision:** Option A, decided 2026-11-29. The CI job `MVP build & typecheck` no longer installs `apps/kite` or runs Kite unit tests, Kite check, or the product-path Kite build. `Build container image` and `Configure and start container` run only on pushes to `main`. Provenance tests (`npm run test:kite`) stay. Accepted cost: a broken container image shows after merge, not before. The Release workflow does not wait for the CI job, so a release tag can be cut for an image that does not build. Check CI on `main` before deploying. Broken Kite code is caught only if it breaks the image build.
