@@ -1,3 +1,9 @@
+## [0.52.3](https://github.com/philga7/informed-news/compare/v0.52.2...v0.52.3) (2026-11-30)
+
+### Bug Fixes
+
+* **NEWS-296:** serve the shell Brief at bare /latest ([#323](https://github.com/philga7/informed-news/issues/323)) ([9222c55](https://github.com/philga7/informed-news/commit/9222c558a3d355a6279e2f258a243bf00e297afa)), closes [#322](https://github.com/philga7/informed-news/issues/322)
+
 ## [0.52.2](https://github.com/philga7/informed-news/compare/v0.52.1...v0.52.2) (2026-11-29)
 
 ### Bug Fixes
