@@ -350,6 +350,12 @@
 			return Math.max(0, room);
 		};
 
+		const scrollSpan = (): number => {
+			const root = scrollRoot();
+			const span = root.scrollHeight - root.clientHeight;
+			return Number.isFinite(span) ? Math.max(0, span) : Number.POSITIVE_INFINITY;
+		};
+
 		const oldestBottom = (): number | null => {
 			const oldest = oldestNewEntry(timeline.entries, timeline.readUpTo);
 			if (!oldest) return null;
@@ -539,7 +545,7 @@
 					readUpTo: timeline.readUpTo,
 					bottom,
 					viewportTop: 0,
-					scrollRoom: scrollRoom(),
+					scrollSpan: scrollSpan(),
 				})
 			) {
 				return;

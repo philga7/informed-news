@@ -197,19 +197,20 @@ describe('fit timer', () => {
 			readUpTo: MARK,
 			bottom: 320,
 			viewportTop: 0,
-			scrollRoom: 0,
+			scrollSpan: 0,
 		};
 		expect(fitTimerArmed(base)).toBe(true);
-		expect(fitTimerArmed({ ...base, scrollRoom: 320 })).toBe(false);
-		expect(fitTimerArmed({ ...base, scrollRoom: 4000 })).toBe(false);
+		expect(fitTimerArmed({ ...base, scrollSpan: 320 })).toBe(false);
+		expect(fitTimerArmed({ ...base, scrollSpan: 2200 })).toBe(false);
+		expect(fitTimerArmed({ ...base, entryQuery: true, scrollSpan: 2200 })).toBe(false);
 		expect(fitTimerArmed({ ...base, readUpTo: NEWEST })).toBe(false);
 		expect(fitTimerArmed({ ...base, entries: [] })).toBe(false);
 		expect(fitTimerArmed({ ...base, entryQuery: true })).toBe(true);
-		expect(fitTimerArmed({ ...base, entryQuery: true, scrollRoom: 40 })).toBe(false);
+		expect(fitTimerArmed({ ...base, entryQuery: true, scrollSpan: 40 })).toBe(false);
 		expect(fitTimerArmed({ ...base, readUpTo: null })).toBe(true);
 		expect(fitTimerArmed({ ...base, hasAccount: false })).toBe(false);
 		expect(fitTimerArmed({ ...base, bottom: 0 })).toBe(true);
-		expect(fitTimerArmed({ ...base, scrollRoom: 40, bottom: 200 })).toBe(false);
+		expect(fitTimerArmed({ ...base, scrollSpan: 40, bottom: 200 })).toBe(false);
 		expect(FIT_OPEN_MS).toBe(5000);
 	});
 });

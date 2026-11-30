@@ -1237,6 +1237,33 @@ describe('Story timeline short page', () => {
 		});
 	}
 
+	for (const [name, query] of [
+		['no entry query', ''],
+		['an entry query', '?entry=n2'],
+	] as const) {
+		it(`does not arm the timer on a scrolled page at its end with ${name}`, { timeout: 15_000 }, async () => {
+			const restore = installGeometry(
+				new Map([
+					['n1', -900],
+					['n2', -700],
+				]),
+				{ scrollHeight: 3000, clientHeight: 800, scrollTop: 2200 },
+			);
+			try {
+				const mock = renderStory(shortPage(null), {
+					query,
+					marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+				});
+				expect(await screen.findByText('Newer two')).toBeVisible();
+				await expectOpenedAtOnly(mock);
+				await wait(6000);
+				expect(readMarkerCalls(mock)).toHaveLength(1);
+			} finally {
+				restore();
+			}
+		});
+	}
+
 	it('does not clear when the page is unmounted before five seconds', async () => {
 		const restore = fits();
 		try {

@@ -35,7 +35,8 @@ export type FitTimerInput = {
 	readUpTo: string | null;
 	bottom: number;
 	viewportTop: number;
-	scrollRoom: number;
+	/** `scrollHeight - clientHeight`: how far the page can scroll at all. */
+	scrollSpan: number;
 };
 
 function occurredMs(iso: string): number {
@@ -135,12 +136,13 @@ export function readUpToOnUserScroll(input: ScrollClearInput): string | null {
 
 /**
  * The five-second timer runs only when the page itself cannot scroll, so the
- * whole new block is in view. An entry query does not change that.
+ * whole new block is in view. Being scrolled to the end of a long page does not
+ * count, and neither does an entry query.
  */
 export function fitTimerArmed(input: FitTimerInput): boolean {
 	if (!input.hasAccount) return false;
 	if (newEntries(input.entries, input.readUpTo).length === 0) return false;
-	return atEndOfTimeline(input.scrollRoom);
+	return Number.isFinite(input.scrollSpan) && input.scrollSpan <= 1;
 }
 
 export function caughtUpClearedSentence(count: number): string {

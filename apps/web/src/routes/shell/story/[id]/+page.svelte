@@ -218,6 +218,7 @@
 	.dash {
 		/* The default 8px body margin on each side would otherwise make a short page scroll by 16px. */
 		min-height: calc(100vh - 16px);
+		min-height: calc(100dvh - 16px);
 		box-sizing: border-box;
 		background: #14161a;
 		color: #e6e2d8;
