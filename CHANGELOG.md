@@ -1,3 +1,9 @@
+## [0.54.0](https://github.com/philga7/informed-news/compare/v0.53.0...v0.54.0) (2026-11-30)
+
+### Features
+
+* **NEWS-298:** restyle the story timeline to the Round 2 mockup ([#329](https://github.com/philga7/informed-news/issues/329)) ([669495f](https://github.com/philga7/informed-news/commit/669495f369edc5887b009d076b3b4109a800cf5f))
+
 ## [0.53.0](https://github.com/philga7/informed-news/compare/v0.52.4...v0.53.0) (2026-11-30)
 
 ### Features
