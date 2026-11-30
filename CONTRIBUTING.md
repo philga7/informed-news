@@ -108,10 +108,10 @@ Inspect the live ruleset with `gh api repos/philga7/informed-news/rulesets/24903
 | Concern | Where |
 |---------|--------|
 | **Versioning** | GitHub Release + tag + `CHANGELOG.md` + `package.json` bump via semantic-release |
-| **Web UI (Vercel)** | Root `vercel.json` builds/publishes `_legacy/mvp-web` static output until hosting cutover — **not** gated by the Release workflow |
+| **Web UI (Vercel)** | Not in use. Root `vercel.json` turns automatic deployments off (`git.deploymentEnabled: false`) until the hosting cutover |
 | **API** | Local `mvp/server` (`npm run server` / `npm run dev`). Not hosted on Vercel in this setup. |
 
-`@semantic-release/npm` uses `npmPublish: false` (private app; no npm registry publish). Do not point Vercel at `_legacy/` or restore the legacy monolith as the deploy entrypoint.
+`@semantic-release/npm` uses `npmPublish: false` (private app; no npm registry publish). Do not turn Vercel deployments back on while `vercel.json` still builds `_legacy/`, or restore the legacy monolith as the deploy entrypoint.
 
 ### Version line (0.x)
 

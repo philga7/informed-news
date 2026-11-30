@@ -86,7 +86,7 @@ Kite UI env: `apps/kite/.env.example`. Brief guide: [docs/BRIEF.md](docs/BRIEF.m
 | `npm test` | MVP server unit tests, run against a fresh temp `MVP_DATA_DIR` (never `mvp/data`); fails if a test leaves files there |
 | `npm run test:kite` | Kite provenance + default-entrypoint checks |
 | `npm run test:e2e:kite` | Playwright smoke on its own seeded stack (shell Brief at `/` via :5174, API :3101) |
-| `npm run build` | Build archived `_legacy/mvp-web` (current Vercel artifact) |
+| `npm run build` | Build archived `_legacy/mvp-web` (the build in `vercel.json`) |
 
 ## Versioning & CI
 
@@ -99,12 +99,12 @@ Process model matches HARN: **`main` + short-lived branches**, Conventional Comm
 
 ## Hosting (Vercel)
 
-Root [`vercel.json`](vercel.json) still deploys the **archived** `_legacy/mvp-web` static build until a later hosting cutover to Kite. Local `npm run dev` UI is Kite. The image serves the shell Brief at `/`.
+Vercel is not in use. Automatic deployments are off (`git.deploymentEnabled` is `false` in [`vercel.json`](vercel.json)) until the hosting cutover. The file keeps the build settings for the **archived** `_legacy/mvp-web` static build. The UI runs on the VPS, and moves to Vercel only once it is fully off Kite and running well ([DECISIONS](docs/DECISIONS.md), 2026-11-24). Local `npm run dev` UI is Kite. The image serves the shell Brief at `/`.
 
 | Concern | Where |
 |---------|--------|
 | **Local product UI** | `apps/kite` via `npm run dev` |
-| **Vercel (today)** | `_legacy/mvp-web` → `_legacy/mvp-web/dist` |
+| **Vercel (today)** | Not in use; automatic deployments are off |
 | **API** | Local `mvp/server` — not on Vercel serverless |
 | **Versioning** | GitHub Release via semantic-release |
 

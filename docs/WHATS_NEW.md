@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-11-30
 
+**No user-visible change.** Pushes to the repository no longer deploy to Vercel.
+
 **No user-visible change.** A story's timeline read now also carries the story's "unchanged" note and earlier summary, or null when none is set. No page shows them yet.
 
 ## 2026-11-29
