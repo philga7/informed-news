@@ -289,6 +289,20 @@ test('a mouse drag on a short timeline does not clear early', async ({ page }) =
 test.describe('touch swipe', () => {
 	test.use({ hasTouch: true, viewport: { width: 1280, height: 1400 } });
 
+	test('a tap that moves 8px on a short timeline does not clear early', async ({ page }) => {
+		const puts: MarkerPut[] = [];
+		await installStory(page, timeline(SHORT_ROWS(), null), puts);
+		await page.goto('/shell/story/story-1');
+		await expect(page.getByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		await expect.poll(() => puts.some((put) => put.body.openedAt !== undefined)).toBe(true);
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 400, y: 600 }] });
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 400, y: 608 }] });
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await page.waitForTimeout(1_800);
+		expect(puts.some((put) => put.body.readUpTo !== undefined)).toBe(false);
+	});
+
 	test('a touch swipe on a short timeline clears at once', async ({ page }) => {
 		const puts: MarkerPut[] = [];
 		await installStory(page, timeline(SHORT_ROWS(), null), puts);

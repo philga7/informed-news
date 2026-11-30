@@ -5,7 +5,7 @@ import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import { entryLabelChip, type EntryLabel } from './entryLabels';
 import StoryPage from '../../routes/shell/story/[id]/+page.svelte';
 import StoryTimeline from './StoryTimeline.svelte';
-import { FIT_OPEN_MS } from './timelineClear';
+import { FIT_OPEN_MS, WRITE_GAP_MS } from './timelineClear';
 
 const NOW = new Date('2026-11-26T15:00:00.000Z');
 const DOT = '\u00B7';
@@ -1192,6 +1192,27 @@ describe('Story timeline scroll clearing', () => {
 	});
 });
 
+function pointerEvent(
+	type: string,
+	pointerType: string,
+	clientX: number,
+	clientY: number,
+	movementX = 0,
+	movementY = 0,
+): Event {
+	const event = new Event(type);
+	for (const [key, value] of Object.entries({ pointerType, clientX, clientY, movementX, movementY })) {
+		Object.defineProperty(event, key, { value });
+	}
+	return event;
+}
+
+function touchMoveEvent(clientX: number, clientY: number): Event {
+	const event = new Event('touchmove');
+	Object.defineProperty(event, 'touches', { value: [{ clientX, clientY }] });
+	return event;
+}
+
 describe('Story timeline short page', () => {
 	const shortPage = (readUpTo: string | null) =>
 		timeline({
@@ -1295,7 +1316,7 @@ describe('Story timeline short page', () => {
 			Object.defineProperty(move, 'movementX', { value: 12 });
 			Object.defineProperty(move, 'movementY', { value: 3 });
 			await fireEvent(window, move);
-			await wait(300);
+			await wait(WRITE_GAP_MS + 500);
 			await fireEvent(window, new Event('pointerup'));
 			expect(readMarkerCalls(mock)).toHaveLength(1);
 		} finally {
@@ -1318,7 +1339,7 @@ describe('Story timeline short page', () => {
 				Object.defineProperty(move, 'movementX', { value: 12 });
 				Object.defineProperty(move, 'movementY', { value: 3 });
 				await fireEvent(window, move);
-				await wait(300);
+				await wait(WRITE_GAP_MS + 500);
 				await fireEvent(window, new Event('pointerup'));
 				expect(readMarkerCalls(mock)).toHaveLength(1);
 			} finally {
@@ -1335,12 +1356,43 @@ describe('Story timeline short page', () => {
 			});
 			expect(await screen.findByText('Newer two')).toBeVisible();
 			await expectOpenedAtOnly(mock);
-			await fireEvent(window, new Event('pointerdown'));
-			const move = new Event('pointermove');
-			Object.defineProperty(move, 'pointerType', { value: 'touch' });
-			Object.defineProperty(move, 'movementX', { value: 0 });
-			Object.defineProperty(move, 'movementY', { value: 20 });
-			await fireEvent(window, move);
+			await fireEvent(window, pointerEvent('pointerdown', 'touch', 100, 300));
+			await fireEvent(window, pointerEvent('pointermove', 'touch', 100, 320, 0, 20));
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+		} finally {
+			restore();
+		}
+	});
+
+	it('does not clear early on a tap that moves 8px on a short page', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, pointerEvent('pointerdown', 'touch', 100, 300));
+			await fireEvent(window, pointerEvent('pointermove', 'touch', 105, 306, 5, 6));
+			await fireEvent(window, touchMoveEvent(105, 306));
+			await wait(WRITE_GAP_MS + 500);
+			await fireEvent(window, pointerEvent('pointerup', 'touch', 105, 306));
+			expect(readMarkerCalls(mock)).toHaveLength(1);
+		} finally {
+			restore();
+		}
+	});
+
+	it('clears at once on a touchmove of 20px on a short page', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, pointerEvent('pointerdown', 'touch', 100, 300));
+			await fireEvent(window, touchMoveEvent(100, 320));
 			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
 		} finally {
 			restore();

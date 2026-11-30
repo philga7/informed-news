@@ -13,6 +13,8 @@ import {
 	openedAtBody,
 	readUpToAfterPass,
 	readUpToOnUserScroll,
+	SWIPE_MIN_PX,
+	swipeTravelled,
 	type TimelineClearEntry,
 } from './timelineClear';
 
@@ -275,5 +277,22 @@ describe('marker writes', () => {
 		expect(nextWriteDelayMs(1_000, 2_500, 'wait')).toBe(0);
 		expect(nextWriteDelayMs(1_000, 1_100, 'pagehide')).toBe(0);
 		expect(nextWriteDelayMs(null, 0, 'pagehide')).toBe(0);
+	});
+});
+
+describe('swipeTravelled', () => {
+	it('needs at least 16px from the pointerdown point', () => {
+		expect(SWIPE_MIN_PX).toBe(16);
+		const origin = { x: 100, y: 100 };
+		expect(swipeTravelled(origin, 108, 100)).toBe(false);
+		expect(swipeTravelled(origin, 100, 115)).toBe(false);
+		expect(swipeTravelled(origin, 100, 116)).toBe(true);
+		expect(swipeTravelled(origin, 100, 60)).toBe(true);
+		expect(swipeTravelled(origin, 112, 112)).toBe(true);
+	});
+
+	it('counts as a swipe when the origin or the point is unknown', () => {
+		expect(swipeTravelled(null, 5, 5)).toBe(true);
+		expect(swipeTravelled({ x: 0, y: 0 }, Number.NaN, 5)).toBe(true);
 	});
 });

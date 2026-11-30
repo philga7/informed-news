@@ -6,6 +6,21 @@
 
 export const WRITE_GAP_MS = 1000;
 export const FIT_OPEN_MS = 5000;
+/** A touch must travel this far (by client coordinates) from pointerdown to count as a swipe. */
+export const SWIPE_MIN_PX = 16;
+
+/**
+ * True when a touch point is at least `SWIPE_MIN_PX` from where it went down.
+ * An unknown origin or point counts as a swipe, so a missing coordinate never blocks one.
+ */
+export function swipeTravelled(
+	origin: { x: number; y: number } | null,
+	x: number,
+	y: number,
+): boolean {
+	if (origin === null || !Number.isFinite(x) || !Number.isFinite(y)) return true;
+	return Math.hypot(x - origin.x, y - origin.y) >= SWIPE_MIN_PX;
+}
 
 export type TimelineClearEntry = {
 	id: string;
