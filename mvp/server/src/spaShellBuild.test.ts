@@ -153,3 +153,40 @@ test('built shell serves /shell and /shell/deep; GET / stays the JSON message', 
     await jsonServer.close();
   }
 });
+
+test('built shell serves the Brief at bare /latest and /latest/world/1', async () => {
+  if (!existsSync(handlerPath)) {
+    throw new Error('apps/web build is missing; run `bun run build` in apps/web');
+  }
+
+  const mod = (await import(pathToFileURL(handlerPath).href)) as { handler: RequestHandler };
+  process.env.SESSION_SECRET = 'test-secret';
+  process.env.MVP_PASSWORD = 'pw';
+  delete process.env.MVP_PASSWORD_HASH;
+
+  const kiteSeen: string[] = [];
+  const kiteHandler: RequestHandler = (req, res) => {
+    kiteSeen.push(req.path);
+    res.status(200).send('kite-page');
+  };
+
+  const app = createApp({
+    refreshRunner: makeRefreshRunner(),
+    shellHandler: mod.handler,
+    kiteHandler,
+  });
+  const { baseUrl, close } = await startServer(app);
+
+  try {
+    for (const pathname of ['/latest', '/latest/world/1']) {
+      const resp = await fetch(`${baseUrl}${pathname}`);
+      assert.equal(resp.status, 200, pathname);
+      const html = await resp.text();
+      assert.ok(html.includes('/shell/_app/'), `${pathname} should be the shell, not Kite`);
+      assert.notEqual(html, 'kite-page', pathname);
+    }
+    assert.deepEqual(kiteSeen, []);
+  } finally {
+    await close();
+  }
+});
