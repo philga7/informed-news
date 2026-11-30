@@ -8,9 +8,11 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-11-29
 
+On a story page, when no read place is stored yet, every entry is now marked NEW, as on the dashboard, with no "you last opened" divider. A story page too short to scroll now clears the dashboard +N and says you are caught up about five seconds after the new entries are in view, including when opened with `?entry=`. Leaving sooner leaves the count, unless you try to scroll the page (without `?entry=`), which clears it at once. Selecting text does not clear it early.
+
 The bare address `/latest` now opens the Brief, the same as `/`. It used to show a not-found page. Links like `/latest/world/1` work as before.
 
-**No user-visible change.**
+**No user-visible change.** Pull request checks no longer install, check or build the Kite app, and the container image is built and started only on pushes to `main`.
 
 On the dashboard at `/shell`, a Follow, Hide, or Unhide that fails now says so and leaves the list as it was. A Refresh that fails or never starts says "Refresh failed. Try again.", or "Log in on Topics to refresh" when you are signed out. An older failed request for a story no longer shows after a newer request for the same story; a failure for a different story always shows. Follow and Hide buttons are named with the story title for screen readers. The hidden list's control reads show or hide and can close the list as well as open it. The last fetch time adds the short weekday when it is not today.
 

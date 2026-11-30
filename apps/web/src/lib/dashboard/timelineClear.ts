@@ -6,6 +6,21 @@
 
 export const WRITE_GAP_MS = 1000;
 export const FIT_OPEN_MS = 5000;
+/** A touch must travel this far (by client coordinates) from pointerdown to count as a swipe. */
+export const SWIPE_MIN_PX = 16;
+
+/**
+ * True when a touch point is at least `SWIPE_MIN_PX` from where it went down.
+ * An unknown origin or point counts as a swipe, so a missing coordinate never blocks one.
+ */
+export function swipeTravelled(
+	origin: { x: number; y: number } | null,
+	x: number,
+	y: number,
+): boolean {
+	if (origin === null || !Number.isFinite(x) || !Number.isFinite(y)) return true;
+	return Math.hypot(x - origin.x, y - origin.y) >= SWIPE_MIN_PX;
+}
 
 export type TimelineClearEntry = {
 	id: string;
@@ -26,16 +41,18 @@ export type ScrollClearInput = {
 	viewportTop: number;
 	scrollRoom: number;
 	userScroll: boolean;
+	/** The gesture is a pointer drag with a button held, such as selecting text. */
+	pointerDrag?: boolean;
+	/** `scrollHeight - clientHeight`. Only a drag on a page that cannot scroll reads it. */
+	scrollSpan?: number;
 };
 
 export type FitTimerInput = {
 	hasAccount: boolean;
-	entryQuery: boolean;
 	entries: readonly TimelineClearEntry[];
 	readUpTo: string | null;
-	bottom: number;
-	viewportTop: number;
-	scrollRoom: number;
+	/** `scrollHeight - clientHeight`: how far the page can scroll at all. */
+	scrollSpan: number;
 };
 
 function occurredMs(iso: string): number {
@@ -129,15 +146,21 @@ export function readUpToOnUserScroll(input: ScrollClearInput): string | null {
 		bottomEdgePassed(input.bottomAfter, input.viewportTop);
 	if (crossed) return loadedNewestOccurredAt(input.entries);
 	if (input.entryQuery) return null;
+	// Selecting text on a page that cannot scroll is not a scroll attempt.
+	if (input.pointerDrag && input.scrollSpan !== undefined && input.scrollSpan <= 1) return null;
 	if (atEndOfTimeline(input.scrollRoom)) return loadedNewestOccurredAt(input.entries);
 	return null;
 }
 
-/** The five-second timer runs only when the page itself cannot scroll. */
+/**
+ * The five-second timer runs only when the page itself cannot scroll, so the
+ * whole new block is in view. Being scrolled to the end of a long page does not
+ * count, and neither does an entry query.
+ */
 export function fitTimerArmed(input: FitTimerInput): boolean {
-	if (!input.hasAccount || input.entryQuery) return false;
+	if (!input.hasAccount) return false;
 	if (newEntries(input.entries, input.readUpTo).length === 0) return false;
-	return atEndOfTimeline(input.scrollRoom);
+	return Number.isFinite(input.scrollSpan) && input.scrollSpan <= 1;
 }
 
 export function caughtUpClearedSentence(count: number): string {

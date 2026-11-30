@@ -231,3 +231,93 @@ test('a short timeline with no entry query clears after about five seconds', asy
 		page.getByText('\u2713 Caught up. The +1 cleared when you scrolled past the new entries.'),
 	).toBeVisible();
 });
+
+for (const [name, query, readUpTo, newCount] of [
+	['no read place', '', null, 2],
+	['no read place and an entry query', '?entry=second', null, 2],
+	['a stored read place and an entry query', '?entry=second', MARK, 2],
+] as const) {
+	test(`a short timeline with ${name} marks new entries and clears after about five seconds`, async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 1400 });
+		const puts: MarkerPut[] = [];
+		await installStory(
+			page,
+			timeline(
+				[
+					entry('first', NEWEST, 'First row', 'One short paragraph.'),
+					entry('second', '2026-11-26T13:00:00.000Z', 'Second row', 'Another short paragraph.'),
+				],
+				readUpTo,
+			),
+			puts,
+		);
+		await page.goto(`/shell/story/story-1${query}`);
+		await expect(page.getByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		await expect(page.getByText('NEW', { exact: true })).toHaveCount(newCount);
+		if (readUpTo === null) await expect(page.getByText(/you last opened this story/)).toHaveCount(0);
+		await page.waitForTimeout(3_500);
+		expect(puts.some((put) => put.body.readUpTo !== undefined)).toBe(false);
+		await expect
+			.poll(() => puts.find((put) => put.body.readUpTo !== undefined)?.body.readUpTo, { timeout: 4_000 })
+			.toBe(NEWEST);
+		await expect(
+			page.getByText('✓ Caught up. The +2 cleared when you scrolled past the new entries.'),
+		).toBeVisible();
+	});
+}
+
+const SHORT_ROWS = (): TimelineEntry[] => [
+	entry('first', NEWEST, 'First row', 'One short paragraph.'),
+	entry('second', '2026-11-26T13:00:00.000Z', 'Second row', 'Another short paragraph.'),
+];
+
+test('a mouse drag on a short timeline does not clear early', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 1400 });
+	const puts: MarkerPut[] = [];
+	await installStory(page, timeline(SHORT_ROWS(), null), puts);
+	await page.goto('/shell/story/story-1');
+	await expect(page.getByRole('heading', { name: 'Iran talks' })).toBeVisible();
+	await expect.poll(() => puts.some((put) => put.body.openedAt !== undefined)).toBe(true);
+	await page.mouse.move(100, 300);
+	await page.mouse.down();
+	await page.mouse.move(600, 320, { steps: 10 });
+	await page.mouse.up();
+	await page.waitForTimeout(1_500);
+	expect(puts.some((put) => put.body.readUpTo !== undefined)).toBe(false);
+});
+
+test.describe('touch swipe', () => {
+	test.use({ hasTouch: true, viewport: { width: 1280, height: 1400 } });
+
+	test('a tap that moves 8px on a short timeline does not clear early', async ({ page }) => {
+		const puts: MarkerPut[] = [];
+		await installStory(page, timeline(SHORT_ROWS(), null), puts);
+		await page.goto('/shell/story/story-1');
+		await expect(page.getByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		await expect.poll(() => puts.some((put) => put.body.openedAt !== undefined)).toBe(true);
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 400, y: 600 }] });
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 400, y: 608 }] });
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await page.waitForTimeout(1_800);
+		expect(puts.some((put) => put.body.readUpTo !== undefined)).toBe(false);
+	});
+
+	test('a touch swipe on a short timeline clears at once', async ({ page }) => {
+		const puts: MarkerPut[] = [];
+		await installStory(page, timeline(SHORT_ROWS(), null), puts);
+		await page.goto('/shell/story/story-1');
+		await expect(page.getByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		await expect.poll(() => puts.some((put) => put.body.openedAt !== undefined)).toBe(true);
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Input.synthesizeScrollGesture', {
+			x: 400,
+			y: 600,
+			yDistance: -300,
+			gestureSourceType: 'touch',
+		});
+		await expect
+			.poll(() => puts.find((put) => put.body.readUpTo !== undefined)?.body.readUpTo, { timeout: 3_000 })
+			.toBe(NEWEST);
+	});
+});

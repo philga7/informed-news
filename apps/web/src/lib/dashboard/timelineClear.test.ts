@@ -13,6 +13,8 @@ import {
 	openedAtBody,
 	readUpToAfterPass,
 	readUpToOnUserScroll,
+	SWIPE_MIN_PX,
+	swipeTravelled,
 	type TimelineClearEntry,
 } from './timelineClear';
 
@@ -188,26 +190,46 @@ describe('readUpTo that would be sent', () => {
 	});
 });
 
+describe('pointer drag on a page that cannot scroll', () => {
+	const short = {
+		hasAccount: true,
+		entryQuery: false,
+		entries: three,
+		readUpTo: null,
+		bottomBefore: 280,
+		bottomAfter: 280,
+		viewportTop: 0,
+		scrollRoom: 0,
+		userScroll: true,
+	};
+
+	it('does not clear on a drag when the page cannot scroll at all', () => {
+		expect(readUpToOnUserScroll({ ...short, pointerDrag: true, scrollSpan: 0 })).toBeNull();
+	});
+
+	it('still clears on wheel, swipe or keys, and on a drag at the end of a long page', () => {
+		expect(readUpToOnUserScroll({ ...short, pointerDrag: false, scrollSpan: 0 })).toBe(NEWEST);
+		expect(readUpToOnUserScroll({ ...short, scrollSpan: 0 })).toBe(NEWEST);
+		expect(readUpToOnUserScroll({ ...short, pointerDrag: true, scrollSpan: 2200 })).toBe(NEWEST);
+	});
+});
+
 describe('fit timer', () => {
 	it('is armed only when an account has something new and the page cannot scroll', () => {
 		const base = {
 			hasAccount: true,
-			entryQuery: false,
 			entries: three,
 			readUpTo: MARK,
-			bottom: 320,
-			viewportTop: 0,
-			scrollRoom: 0,
+			scrollSpan: 0,
 		};
 		expect(fitTimerArmed(base)).toBe(true);
-		expect(fitTimerArmed({ ...base, scrollRoom: 320 })).toBe(false);
-		expect(fitTimerArmed({ ...base, scrollRoom: 4000 })).toBe(false);
+		expect(fitTimerArmed({ ...base, scrollSpan: 320 })).toBe(false);
+		expect(fitTimerArmed({ ...base, scrollSpan: 2200 })).toBe(false);
 		expect(fitTimerArmed({ ...base, readUpTo: NEWEST })).toBe(false);
 		expect(fitTimerArmed({ ...base, entries: [] })).toBe(false);
-		expect(fitTimerArmed({ ...base, entryQuery: true })).toBe(false);
+		expect(fitTimerArmed({ ...base, scrollSpan: 40 })).toBe(false);
+		expect(fitTimerArmed({ ...base, readUpTo: null })).toBe(true);
 		expect(fitTimerArmed({ ...base, hasAccount: false })).toBe(false);
-		expect(fitTimerArmed({ ...base, bottom: 0 })).toBe(true);
-		expect(fitTimerArmed({ ...base, scrollRoom: 40, bottom: 200 })).toBe(false);
 		expect(FIT_OPEN_MS).toBe(5000);
 	});
 });
@@ -255,5 +277,22 @@ describe('marker writes', () => {
 		expect(nextWriteDelayMs(1_000, 2_500, 'wait')).toBe(0);
 		expect(nextWriteDelayMs(1_000, 1_100, 'pagehide')).toBe(0);
 		expect(nextWriteDelayMs(null, 0, 'pagehide')).toBe(0);
+	});
+});
+
+describe('swipeTravelled', () => {
+	it('needs at least 16px from the pointerdown point', () => {
+		expect(SWIPE_MIN_PX).toBe(16);
+		const origin = { x: 100, y: 100 };
+		expect(swipeTravelled(origin, 108, 100)).toBe(false);
+		expect(swipeTravelled(origin, 100, 115)).toBe(false);
+		expect(swipeTravelled(origin, 100, 116)).toBe(true);
+		expect(swipeTravelled(origin, 100, 60)).toBe(true);
+		expect(swipeTravelled(origin, 112, 112)).toBe(true);
+	});
+
+	it('counts as a swipe when the origin or the point is unknown', () => {
+		expect(swipeTravelled(null, 5, 5)).toBe(true);
+		expect(swipeTravelled({ x: 0, y: 0 }, Number.NaN, 5)).toBe(true);
 	});
 });

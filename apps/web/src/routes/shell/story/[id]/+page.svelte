@@ -216,7 +216,10 @@
 
 <style>
 	.dash {
-		min-height: 100vh;
+		/* The 16px offsets the 8px body margin on each side, so a short page cannot scroll.
+		   The short-page Playwright cases in e2e/story-timeline-clear.spec.ts cover it. */
+		min-height: calc(100vh - 16px);
+		min-height: calc(100dvh - 16px);
 		box-sizing: border-box;
 		background: #14161a;
 		color: #e6e2d8;

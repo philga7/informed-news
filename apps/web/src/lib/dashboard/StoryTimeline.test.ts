@@ -5,6 +5,7 @@ import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import { entryLabelChip, type EntryLabel } from './entryLabels';
 import StoryPage from '../../routes/shell/story/[id]/+page.svelte';
 import StoryTimeline from './StoryTimeline.svelte';
+import { FIT_OPEN_MS, WRITE_GAP_MS } from './timelineClear';
 
 const NOW = new Date('2026-11-26T15:00:00.000Z');
 const DOT = '\u00B7';
@@ -469,7 +470,7 @@ describe('Story timeline page', () => {
 		expect(readMarkerCalls(mock)).toEqual([]);
 	});
 
-	it('shows no NEW chips and no divider when readUpTo is null', async () => {
+	it('marks every entry NEW and shows no divider when readUpTo is null', async () => {
 		const rows = [
 			{ id: 'just', at: '2026-11-26T14:59:30.000Z', phrase: 'just now' },
 			{ id: 'min', at: '2026-11-26T14:59:00.000Z', phrase: '1 min ago' },
@@ -495,8 +496,11 @@ describe('Story timeline page', () => {
 		expect(since).not.toContain('2026');
 		const facts = screen.getByText(`7 entries since ${since}`, { exact: false });
 		expect(facts.textContent).not.toContain('2026');
-		expect(screen.queryByText('NEW')).not.toBeInTheDocument();
-		expect(screen.queryByText('you last opened this story')).not.toBeInTheDocument();
+		expect(screen.getAllByText('NEW')).toHaveLength(rows.length);
+		for (const row of rows) {
+			expect(within(entryEl(row.id)).getByText('NEW')).toBeVisible();
+		}
+		expect(screen.queryByText(/you last opened this story/)).not.toBeInTheDocument();
 		expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
 	});
 
@@ -1182,6 +1186,229 @@ describe('Story timeline scroll clearing', () => {
 			await wheel();
 			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
 			expect(readMarkerCalls(mock)[1]?.body).toEqual({ readUpTo: NEWEST_AT });
+		} finally {
+			restore();
+		}
+	});
+});
+
+function pointerEvent(
+	type: string,
+	pointerType: string,
+	clientX: number,
+	clientY: number,
+	movementX = 0,
+	movementY = 0,
+): Event {
+	const event = new Event(type);
+	for (const [key, value] of Object.entries({ pointerType, clientX, clientY, movementX, movementY })) {
+		Object.defineProperty(event, key, { value });
+	}
+	return event;
+}
+
+function touchMoveEvent(clientX: number, clientY: number): Event {
+	const event = new Event('touchmove');
+	Object.defineProperty(event, 'touches', { value: [{ clientX, clientY }] });
+	return event;
+}
+
+describe('Story timeline short page', () => {
+	const shortPage = (readUpTo: string | null) =>
+		timeline({
+			hasAccount: true,
+			readUpTo,
+			entries: [
+				entry({ id: 'n1', occurredAt: NEWEST_AT, headline: 'Newer one' }),
+				entry({ id: 'n2', occurredAt: MID_AT, headline: 'Newer two' }),
+			],
+		});
+	const fits = () =>
+		installGeometry(
+			new Map([
+				['n1', 200],
+				['n2', 400],
+			]),
+			{ scrollHeight: 800, clientHeight: 800, scrollTop: 0 },
+		);
+
+	for (const [name, query, readUpTo] of [
+		['no read place', '', null],
+		['a stored read place', '', MARK_AT],
+		['no read place and an entry query', '?entry=n2', null],
+		['a stored read place and an entry query', '?entry=n2', MARK_AT],
+	] as const) {
+		it(`clears after about five seconds with ${name}`, { timeout: 15_000 }, async () => {
+			const restore = fits();
+			try {
+				const mock = renderStory(shortPage(readUpTo), {
+					query,
+					marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+				});
+				expect(await screen.findByText('Newer two')).toBeVisible();
+				await expectOpenedAtOnly(mock);
+				await wait(1500);
+				expect(readMarkerCalls(mock)).toHaveLength(1);
+				expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
+				await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 8000 });
+				expect(readMarkerCalls(mock)[1]?.body).toEqual({ readUpTo: NEWEST_AT });
+				expect(await screen.findByText(CLEARED_TWO)).toBeVisible();
+			} finally {
+				restore();
+			}
+		});
+	}
+
+	for (const [name, query] of [
+		['no entry query', ''],
+		['an entry query', '?entry=n2'],
+	] as const) {
+		it(`does not arm the timer on a scrolled page at its end with ${name}`, { timeout: 15_000 }, async () => {
+			const restore = installGeometry(
+				new Map([
+					['n1', -900],
+					['n2', -700],
+				]),
+				{ scrollHeight: 3000, clientHeight: 800, scrollTop: 2200 },
+			);
+			try {
+				const mock = renderStory(shortPage(null), {
+					query,
+					marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+				});
+				expect(await screen.findByText('Newer two')).toBeVisible();
+				await expectOpenedAtOnly(mock);
+				await wait(6000);
+				expect(readMarkerCalls(mock)).toHaveLength(1);
+			} finally {
+				restore();
+			}
+		});
+	}
+
+	it('does not clear when the page is unmounted before five seconds', { timeout: 15_000 }, async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			cleanup();
+			await wait(FIT_OPEN_MS + 1000);
+			expect(readMarkerCalls(mock)).toHaveLength(1);
+			expect(readMarkerCalls(mock)[0]?.body).toHaveProperty('openedAt');
+		} finally {
+			restore();
+		}
+	});
+
+	it('does not clear early when a pointer drag selects text on a short page', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, new Event('pointerdown'));
+			const move = new Event('pointermove');
+			Object.defineProperty(move, 'movementX', { value: 12 });
+			Object.defineProperty(move, 'movementY', { value: 3 });
+			await fireEvent(window, move);
+			await wait(WRITE_GAP_MS + 500);
+			await fireEvent(window, new Event('pointerup'));
+			expect(readMarkerCalls(mock)).toHaveLength(1);
+		} finally {
+			restore();
+		}
+	});
+
+	for (const pointerType of ['mouse', 'pen'] as const) {
+		it(`does not clear early on a ${pointerType} drag on a short page`, async () => {
+			const restore = fits();
+			try {
+				const mock = renderStory(shortPage(null), {
+					marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+				});
+				expect(await screen.findByText('Newer two')).toBeVisible();
+				await expectOpenedAtOnly(mock);
+				await fireEvent(window, new Event('pointerdown'));
+				const move = new Event('pointermove');
+				Object.defineProperty(move, 'pointerType', { value: pointerType });
+				Object.defineProperty(move, 'movementX', { value: 12 });
+				Object.defineProperty(move, 'movementY', { value: 3 });
+				await fireEvent(window, move);
+				await wait(WRITE_GAP_MS + 500);
+				await fireEvent(window, new Event('pointerup'));
+				expect(readMarkerCalls(mock)).toHaveLength(1);
+			} finally {
+				restore();
+			}
+		});
+	}
+
+	it('clears at once on a touch pointer move on a short page, with no touchmove', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, pointerEvent('pointerdown', 'touch', 100, 300));
+			await fireEvent(window, pointerEvent('pointermove', 'touch', 100, 320, 0, 20));
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+		} finally {
+			restore();
+		}
+	});
+
+	it('does not clear early on a tap that moves 8px on a short page', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, pointerEvent('pointerdown', 'touch', 100, 300));
+			await fireEvent(window, pointerEvent('pointermove', 'touch', 105, 306, 5, 6));
+			await fireEvent(window, touchMoveEvent(105, 306));
+			await wait(WRITE_GAP_MS + 500);
+			await fireEvent(window, pointerEvent('pointerup', 'touch', 105, 306));
+			expect(readMarkerCalls(mock)).toHaveLength(1);
+		} finally {
+			restore();
+		}
+	});
+
+	it('clears at once on a touchmove of 20px on a short page', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, pointerEvent('pointerdown', 'touch', 100, 300));
+			await fireEvent(window, touchMoveEvent(100, 320));
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+		} finally {
+			restore();
+		}
+	});
+
+	it('still clears at once when a wheel scroll is tried on a short page', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, new WheelEvent('wheel', { deltaY: 100 }));
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
 		} finally {
 			restore();
 		}

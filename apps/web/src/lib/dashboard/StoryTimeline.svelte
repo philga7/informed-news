@@ -282,6 +282,7 @@
 		openedAtBody,
 		readUpToAfterPass,
 		readUpToOnUserScroll,
+		swipeTravelled,
 		type MarkerWrite,
 	} from './timelineClear';
 
@@ -331,6 +332,9 @@
 		let frame = 0;
 		let settleFrame = 0;
 		let pointerDown = false;
+		let downAt: { x: number; y: number } | null = null;
+		/** The gesture in hold is a pointer drag, not a wheel, swipe or key. */
+		let pointerDrag = false;
 		let lastWriteAt: number | null = null;
 		let writeTimer: number | null = null;
 		let fitTimer: number | null = null;
@@ -348,6 +352,12 @@
 			const room = root.scrollHeight - root.clientHeight - root.scrollTop;
 			if (!Number.isFinite(room)) return 0;
 			return Math.max(0, room);
+		};
+
+		const scrollSpan = (): number => {
+			const root = scrollRoot();
+			const span = root.scrollHeight - root.clientHeight;
+			return Number.isFinite(span) ? Math.max(0, span) : Number.POSITIVE_INFINITY;
 		};
 
 		const oldestBottom = (): number | null => {
@@ -446,6 +456,8 @@
 				viewportTop: 0,
 				scrollRoom: scrollRoom(),
 				userScroll: true,
+				pointerDrag,
+				scrollSpan: scrollSpan(),
 			});
 			bottomBefore = bottomAfter;
 			if (time !== null) enqueue({ readUpTo: time });
@@ -476,6 +488,7 @@
 		};
 
 		const noteUserScroll = (): void => {
+			pointerDrag = false;
 			holdGesture();
 			scheduleEvaluate();
 		};
@@ -487,18 +500,44 @@
 			noteUserScroll();
 		};
 
-		const onPointerDown = (): void => {
+		// A small movement is a tap with jitter or a drag, not a scroll. On a page that
+		// cannot scroll it must not clear early. A long page behaves as before.
+		const noteSmallMove = (): void => {
+			holdGesture();
+			pointerDrag = true;
+			scheduleEvaluate();
+		};
+
+		const onPointerDown = (event: PointerEvent): void => {
 			pointerDown = true;
+			downAt = Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
+				? { x: event.clientX, y: event.clientY }
+				: null;
+		};
+
+		const onTouchMove = (event: TouchEvent): void => {
+			const point = event.touches?.[0];
+			if (!point || swipeTravelled(downAt, point.clientX, point.clientY)) {
+				noteUserScroll();
+				return;
+			}
+			noteSmallMove();
 		};
 
 		const onPointerMove = (event: PointerEvent): void => {
 			if (!pointerDown) return;
 			if (event.movementX === 0 && event.movementY === 0) return;
-			noteUserScroll();
+			// A touch pointer move is a swipe once it is 16px from pointerdown, even with no touchmove.
+			if (event.pointerType === 'touch' && swipeTravelled(downAt, event.clientX, event.clientY)) {
+				noteUserScroll();
+				return;
+			}
+			noteSmallMove();
 		};
 
 		const onPointerUp = (): void => {
 			pointerDown = false;
+			downAt = null;
 		};
 
 		const onWindowScroll = (): void => {
@@ -529,17 +568,12 @@
 
 		const armFit = (): void => {
 			if (fitTimer !== null || sawRead) return;
-			const bottom = oldestBottom();
-			if (bottom === null) return;
 			if (
 				!fitTimerArmed({
 					hasAccount: timeline.hasAccount,
-					entryQuery: highlightId !== null,
 					entries: timeline.entries,
 					readUpTo: timeline.readUpTo,
-					bottom,
-					viewportTop: 0,
-					scrollRoom: scrollRoom(),
+					scrollSpan: scrollSpan(),
 				})
 			) {
 				return;
@@ -566,7 +600,7 @@
 		});
 
 		window.addEventListener('wheel', noteUserScroll, { passive: true });
-		window.addEventListener('touchmove', noteUserScroll, { passive: true });
+		window.addEventListener('touchmove', onTouchMove, { passive: true });
 		window.addEventListener('keydown', onKey);
 		window.addEventListener('pointerdown', onPointerDown);
 		window.addEventListener('pointermove', onPointerMove);
@@ -587,7 +621,7 @@
 			// Home is an in-app link, so pagehide does not run. Flush the queued clear.
 			flushPending();
 			window.removeEventListener('wheel', noteUserScroll);
-			window.removeEventListener('touchmove', noteUserScroll);
+			window.removeEventListener('touchmove', onTouchMove);
 			window.removeEventListener('keydown', onKey);
 			window.removeEventListener('pointerdown', onPointerDown);
 			window.removeEventListener('pointermove', onPointerMove);
@@ -631,7 +665,9 @@
 	}
 
 	function showNew(item: TimelineEntry): boolean {
-		if (!timeline.hasAccount || timeline.readUpTo === null) return false;
+		if (!timeline.hasAccount) return false;
+		// No stored read place: every entry is new, as on the dashboard.
+		if (timeline.readUpTo === null) return true;
 		return isNewer(item.occurredAt, timeline.readUpTo);
 	}
 
