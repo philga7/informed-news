@@ -144,10 +144,6 @@
 		}
 	}
 
-	function localTime(iso: string): string {
-		return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-	}
-
 	function readerMonthDay(iso: string): string {
 		const date = new Date(iso);
 		const showYear = date.getFullYear() !== new Date().getFullYear();
@@ -267,7 +263,7 @@
 
 	function factsLine(story: Timeline): string {
 		const parts: string[] = [];
-		if (story.nowUpdatedAt !== null) parts.push(`Updated ${localTime(story.nowUpdatedAt)}`);
+		if (story.nowUpdatedAt !== null) parts.push(`Updated ${clockWithZone(new Date(story.nowUpdatedAt), undefined, undefined)}`);
 		if (story.cadence !== null && story.cadence.trim() !== '') parts.push(story.cadence);
 		const oldest = story.entries[story.entries.length - 1];
 		if (oldest) parts.push(`${story.entries.length} entries since ${sinceDate(oldest)}`);

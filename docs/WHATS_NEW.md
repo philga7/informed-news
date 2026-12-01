@@ -12,6 +12,8 @@ On a story page with an account, a box above the timeline now lists what changed
 
 On a story page, a long string with no spaces, such as a web address, in the NOW line or in an entry's text, headline, tag or source name now wraps inside the card, so a phone no longer scrolls sideways.
 
+On a story page, the story's Updated time in the header now ends with the short zone name (such as ET), like the last-opened time and the timeline.
+
 ## 2026-11-30
 
 **No user-visible change.** The story timeline's muted grey stays as the Round 2 design draws it.
