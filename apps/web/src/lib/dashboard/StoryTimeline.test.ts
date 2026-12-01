@@ -710,7 +710,9 @@ describe('Story timeline page', () => {
 		const text = openedText(opened);
 		expect(divider.textContent?.endsWith(text)).toBe(true);
 		expect(facts.textContent?.endsWith(text)).toBe(true);
-		expect(text).toMatch(/ [A-Z]{2,5}$/);
+		const zone = shortZoneName(new Date(opened));
+		expect(zone).not.toBeNull();
+		expect(text.endsWith(` ${zone}`)).toBe(true);
 	});
 
 	it('puts the divider after the last entry when every entry is newer, and omits the clock without a last open', async () => {
