@@ -61,6 +61,7 @@ function timeline(entries: TimelineEntry[], readUpTo: string | null): Record<str
 		followState: null,
 		readUpTo,
 		lastOpenedAt: LOADED_OPEN,
+		unchangedNote: null,
 		entries,
 	};
 }
