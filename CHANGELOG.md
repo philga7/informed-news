@@ -1,3 +1,9 @@
+## [0.56.0](https://github.com/philga7/informed-news/compare/v0.55.2...v0.56.0) (2026-12-01)
+
+### Features
+
+* **NEWS-285:** add an email and password sign-in form in the shell ([#340](https://github.com/philga7/informed-news/issues/340)) ([92f67fc](https://github.com/philga7/informed-news/commit/92f67fcf169d7a0a1efb411d3182bc9d7ee2a2de))
+
 ## [0.55.2](https://github.com/philga7/informed-news/compare/v0.55.1...v0.55.2) (2026-12-01)
 
 ### Bug Fixes
