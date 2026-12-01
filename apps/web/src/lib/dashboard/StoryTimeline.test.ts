@@ -1618,6 +1618,13 @@ describe('What changed digest (NEWS-299)', () => {
 		region = await screen.findByRole('region', { name: HEADING });
 		expect(within(region).getByText('Unchanged: Talks location')).toBeVisible();
 		expect(region.textContent).not.toContain('Unchanged: Unchanged');
+		cleanup();
+		active?.restore();
+		const note = 'Unchanged since Tuesday: seats 53 / 48 / 19.';
+		renderStory(digest({ unchangedNote: note }));
+		region = await screen.findByRole('region', { name: HEADING });
+		expect(within(region).getByText(note)).toBeVisible();
+		expect(region.textContent).not.toContain('Unchanged: Unchanged');
 	});
 
 	it('hides + and = from assistive tech', async () => {

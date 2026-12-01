@@ -27,7 +27,7 @@
 	export function unchangedLine(note: string | null): string | null {
 		if (note === null || note.trim() === '') return null;
 		const text = note.trim();
-		return /^unchanged\s*:/i.test(text) ? text : `Unchanged: ${text}`;
+		return /^unchanged\b/i.test(text) ? text : `Unchanged: ${text}`;
 	}
 </script>
 
@@ -108,7 +108,7 @@
 	li {
 		display: grid;
 		grid-template-columns: 1.1rem minmax(0, 1fr);
-		margin: 0.3rem 0;
+		margin: 0.55rem 0;
 		color: var(--tl-text);
 	}
 
