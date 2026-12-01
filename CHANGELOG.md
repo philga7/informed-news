@@ -1,3 +1,9 @@
+## [0.55.2](https://github.com/philga7/informed-news/compare/v0.55.1...v0.55.2) (2026-12-01)
+
+### Bug Fixes
+
+* **NEWS-305:** show the time zone in the story page's Updated line ([#338](https://github.com/philga7/informed-news/issues/338)) ([0b4bd09](https://github.com/philga7/informed-news/commit/0b4bd09c556173d6327e8f7586ca50483870138d))
+
 ## [0.55.1](https://github.com/philga7/informed-news/compare/v0.55.0...v0.55.1) (2026-12-01)
 
 ### Bug Fixes
