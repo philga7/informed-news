@@ -98,11 +98,6 @@ function utcMonthDay(iso: string): string {
 	});
 }
 
-function weekdayClock(iso: string): string {
-	const weekday = new Date(iso).toLocaleDateString(undefined, { weekday: 'short' });
-	return `${weekday} ${localTime(iso)}`;
-}
-
 /** Date column in the reader's zone, as the mockup draws it: "Thu Nov 26". */
 function readerDateColumn(iso: string): string {
 	const date = new Date(iso);
@@ -551,7 +546,7 @@ describe('Story timeline page', () => {
 		expect(hub.parentElement?.textContent).toContain('part of');
 		expect(hub.textContent).not.toContain('part of');
 
-		const facts = `Updated ${localTime(updated)} ${DOT} When something happens ${DOT} 1 entries since ${since} ${DOT} you last opened ${weekdayClock(opened)}`;
+		const facts = `Updated ${localTime(updated)} ${DOT} When something happens ${DOT} 1 entries since ${since} ${DOT} you last opened ${openedText(opened)}`;
 		expect(screen.getByText(facts)).toBeVisible();
 	});
 
@@ -692,6 +687,32 @@ describe('Story timeline page', () => {
 		expect(within(entryEl('old')).queryByText('NEW')).not.toBeInTheDocument();
 		expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
 		expect(screen.getAllByText('NEW')).toHaveLength(2);
+	});
+
+	it('ends the facts line and the divider with the same weekday, clock and zone text', async () => {
+		const opened = '2026-11-25T18:30:00.000Z';
+		renderStory(
+			timeline({
+				hasAccount: true,
+				readUpTo: '2026-11-26T12:00:00.000Z',
+				lastOpenedAt: opened,
+				nowUpdatedAt: '2026-11-26T14:40:00.000Z',
+				entries: [
+					entry({ id: 'newer', occurredAt: '2026-11-26T14:00:00.000Z', headline: 'Newer row' }),
+					entry({ id: 'older', occurredAt: '2026-11-20T12:00:00.000Z', headline: 'Older row' }),
+				],
+			}),
+		);
+
+		expect(await screen.findByText('Newer row')).toBeVisible();
+		const divider = screen.getByText(/^you last opened this story/);
+		const facts = screen.getByText(/^Updated .* you last opened /);
+		const text = openedText(opened);
+		expect(divider.textContent?.endsWith(text)).toBe(true);
+		expect(facts.textContent?.endsWith(text)).toBe(true);
+		const zone = shortZoneName(new Date(opened));
+		expect(zone).not.toBeNull();
+		expect(text.endsWith(` ${zone}`)).toBe(true);
 	});
 
 	it('puts the divider after the last entry when every entry is newer, and omits the clock without a last open', async () => {

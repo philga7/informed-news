@@ -146,11 +146,6 @@
 		return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 	}
 
-	function weekdayClock(iso: string): string {
-		const weekday = new Date(iso).toLocaleDateString(undefined, { weekday: 'short' });
-		return `${weekday} ${localTime(iso)}`;
-	}
-
 	function readerMonthDay(iso: string): string {
 		const date = new Date(iso);
 		const showYear = date.getFullYear() !== new Date().getFullYear();
@@ -223,6 +218,13 @@
 		return zone === null ? clock : `${clock} ${zone}`;
 	}
 
+	/** "Wed 10:00 PM ET": weekday, clock and short zone. Shared by the facts line and the divider. */
+	function openedAtText(iso: string): string {
+		const opened = new Date(iso);
+		const weekday = opened.toLocaleDateString(undefined, { weekday: 'short' });
+		return `${weekday} ${clockWithZone(opened, undefined, undefined)}`;
+	}
+
 	/**
 	 * Date column for one entry: the date, then the local time with a short zone name.
 	 * A day-precision entry keeps its UTC date and has no clock. No relative age.
@@ -267,7 +269,7 @@
 		if (story.cadence !== null && story.cadence.trim() !== '') parts.push(story.cadence);
 		const oldest = story.entries[story.entries.length - 1];
 		if (oldest) parts.push(`${story.entries.length} entries since ${sinceDate(oldest)}`);
-		if (story.lastOpenedAt !== null) parts.push(`you last opened ${weekdayClock(story.lastOpenedAt)}`);
+		if (story.lastOpenedAt !== null) parts.push(`you last opened ${openedAtText(story.lastOpenedAt)}`);
 		return parts.join(` ${DOT} `);
 	}
 
@@ -298,9 +300,7 @@
 
 	function dividerLabel(story: Timeline): string {
 		if (story.lastOpenedAt === null) return 'you last opened this story';
-		const opened = new Date(story.lastOpenedAt);
-		const weekday = opened.toLocaleDateString(undefined, { weekday: 'short' });
-		return `you last opened this story ${DOT} ${weekday} ${clockWithZone(opened, undefined, undefined)}`;
+		return `you last opened this story ${DOT} ${openedAtText(story.lastOpenedAt)}`;
 	}
 
 	function hasBody(body: string | null): boolean {
