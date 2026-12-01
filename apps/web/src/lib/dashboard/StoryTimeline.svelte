@@ -1102,11 +1102,11 @@
 	}
 
 	.body {
-		overflow-wrap: anywhere;
 		margin: 0.3rem 0 0;
 		font-size: 0.92rem;
 		line-height: 1.55;
 		color: var(--tl-body);
+		overflow-wrap: anywhere;
 	}
 
 	ul {
@@ -1117,8 +1117,8 @@
 	}
 
 	li {
-		overflow-wrap: anywhere;
 		margin: 0.15rem 0;
+		overflow-wrap: anywhere;
 	}
 
 	.cites {

@@ -75,23 +75,37 @@ for (const width of [375, 390]) {
 		}));
 		expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
 
+		await expect(page.getByRole('heading', { name: /What changed/i })).toBeVisible();
+
 		const rights = await page.evaluate(() => {
 			const cardRight = document.querySelector('.timeline')!.getBoundingClientRect().right;
 			const viewRight = document.documentElement.clientWidth;
-			const right = (el: Element) => el.getBoundingClientRect().right;
+			const measure = (name: string, el: Element, limit: number) => ({
+				name,
+				right: el.getBoundingClientRect().right,
+				spill: el.scrollWidth - el.clientWidth,
+				limit,
+			});
 			const row = (id: string) => document.querySelector(`[data-entry-id="${id}"]`)!;
+			const digestTexts = Array.from(document.querySelectorAll('.digest .text')).map((el, i) =>
+				measure(`digest text ${i + 1}`, el, cardRight),
+			);
 			return [
-				{ name: '.now', right: right(document.querySelector('.now')!), limit: viewRight },
-				{ name: 'body', right: right(row('body').querySelector('.body')!), limit: cardRight },
-				{ name: 'headline', right: right(row('headline').querySelector('.headline')!), limit: cardRight },
-				{ name: 'change bullet', right: right(row('changes').querySelector('li')!), limit: cardRight },
-				{ name: 'tag', right: right(row('tag').querySelector('.tag')!), limit: cardRight },
-				{ name: 'cite', right: right(row('cite').querySelector('.cite')!), limit: cardRight },
-				{ name: 'label chip', right: right(row('label').querySelector('.chip')!), limit: cardRight },
+				measure('.now', document.querySelector('.now')!, viewRight),
+				measure('body', row('body').querySelector('.body')!, cardRight),
+				measure('headline', row('headline').querySelector('.headline')!, cardRight),
+				measure('change bullet', row('changes').querySelector('li')!, cardRight),
+				measure('tag', row('tag').querySelector('.tag')!, cardRight),
+				measure('cite', row('cite').querySelector('.cite')!, cardRight),
+				measure('label chip', row('label').querySelector('.chip:not(.new)')!, cardRight),
+				measure('.digest', document.querySelector('.digest')!, viewRight),
+				...digestTexts,
 			];
 		});
+		expect(rights.some((r) => r.name.startsWith('digest text'))).toBe(true);
 		for (const r of rights) {
 			expect(r.right, `${r.name} stays inside its box`).toBeLessThanOrEqual(r.limit + 0.5);
+			expect(r.spill, `${r.name} text stays inside its box`).toBeLessThanOrEqual(1);
 		}
 	});
 }
