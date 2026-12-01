@@ -429,10 +429,10 @@ describe('Story timeline page', () => {
 		expect(screen.getByText('Last fetch succeeded')).toBeVisible();
 		expect(screen.getByRole('button', { name: 'Refresh' })).toBeVisible();
 
-		const facts = `Updated ${localTime(updated)} ${DOT} 2 entries since ${since}`;
+		expect(shortZoneName(new Date(updated))).not.toBeNull();
+		const facts = `Updated ${zonedClock(updated)} ${DOT} 2 entries since ${since}`;
 		expect(screen.getByText(facts)).toBeVisible();
 		expect(screen.getByText(facts).textContent).not.toContain('you last opened');
-		expect(screen.getByText(facts).textContent).not.toContain('ET');
 		expect(screen.queryByText('Should Not Show Category')).not.toBeInTheDocument();
 
 		expect(screen.getByText('Developing')).toBeVisible();
@@ -548,7 +548,7 @@ describe('Story timeline page', () => {
 		expect(hub.parentElement?.textContent).toContain('part of');
 		expect(hub.textContent).not.toContain('part of');
 
-		const facts = `Updated ${localTime(updated)} ${DOT} When something happens ${DOT} 1 entries since ${since} ${DOT} you last opened ${openedText(opened)}`;
+		const facts = `Updated ${zonedClock(updated)} ${DOT} When something happens ${DOT} 1 entries since ${since} ${DOT} you last opened ${openedText(opened)}`;
 		expect(screen.getByText(facts)).toBeVisible();
 	});
 
@@ -660,7 +660,7 @@ describe('Story timeline page', () => {
 		expect(await screen.findByRole('heading', { name: 'Iran talks' })).toBeVisible();
 		expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
 		expect(screen.queryByText(/entries since/)).not.toBeInTheDocument();
-		expect(screen.getByText(new RegExp(`Updated ${localTime(updated)}`))).toBeVisible();
+		expect(screen.getByText(new RegExp(`Updated ${zonedClock(updated).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))).toBeVisible();
 		expect(screen.getByText(/Daily/)).toBeVisible();
 	});
 
