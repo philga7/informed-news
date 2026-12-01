@@ -689,6 +689,30 @@ describe('Story timeline page', () => {
 		expect(screen.getAllByText('NEW')).toHaveLength(2);
 	});
 
+	it('ends the facts line and the divider with the same weekday, clock and zone text', async () => {
+		const opened = '2026-11-25T18:30:00.000Z';
+		renderStory(
+			timeline({
+				hasAccount: true,
+				readUpTo: '2026-11-26T12:00:00.000Z',
+				lastOpenedAt: opened,
+				nowUpdatedAt: '2026-11-26T14:40:00.000Z',
+				entries: [
+					entry({ id: 'newer', occurredAt: '2026-11-26T14:00:00.000Z', headline: 'Newer row' }),
+					entry({ id: 'older', occurredAt: '2026-11-20T12:00:00.000Z', headline: 'Older row' }),
+				],
+			}),
+		);
+
+		expect(await screen.findByText('Newer row')).toBeVisible();
+		const divider = screen.getByText(/^you last opened this story/);
+		const facts = screen.getByText(/^Updated .* you last opened /);
+		const text = openedText(opened);
+		expect(divider.textContent?.endsWith(text)).toBe(true);
+		expect(facts.textContent?.endsWith(text)).toBe(true);
+		expect(text).toMatch(/ [A-Z]{2,5}$/);
+	});
+
 	it('puts the divider after the last entry when every entry is newer, and omits the clock without a last open', async () => {
 		renderStory(
 			timeline({

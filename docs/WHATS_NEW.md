@@ -6,11 +6,9 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
-## 2026-12-01
+## 2026-11-30
 
 On a story page, the "you last opened" time in the header now ends with the short zone name (such as ET), matching the divider in the timeline.
-
-## 2026-11-30
 
 The story page timeline now follows the Round 2 design: a boxed card with a date column beside each entry. Each entry shows its weekday and date, then the time in your zone with a short zone name (such as ET), and no longer says how long ago it was. New entries have a blue bar, the highlighted entry is boxed, and source links are small tags with an arrow. On a phone the date sits above each entry.
 
