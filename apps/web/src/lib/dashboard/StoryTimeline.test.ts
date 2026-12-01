@@ -98,11 +98,6 @@ function utcMonthDay(iso: string): string {
 	});
 }
 
-function weekdayClock(iso: string): string {
-	const weekday = new Date(iso).toLocaleDateString(undefined, { weekday: 'short' });
-	return `${weekday} ${localTime(iso)}`;
-}
-
 /** Date column in the reader's zone, as the mockup draws it: "Thu Nov 26". */
 function readerDateColumn(iso: string): string {
 	const date = new Date(iso);
@@ -551,7 +546,7 @@ describe('Story timeline page', () => {
 		expect(hub.parentElement?.textContent).toContain('part of');
 		expect(hub.textContent).not.toContain('part of');
 
-		const facts = `Updated ${localTime(updated)} ${DOT} When something happens ${DOT} 1 entries since ${since} ${DOT} you last opened ${weekdayClock(opened)}`;
+		const facts = `Updated ${localTime(updated)} ${DOT} When something happens ${DOT} 1 entries since ${since} ${DOT} you last opened ${openedText(opened)}`;
 		expect(screen.getByText(facts)).toBeVisible();
 	});
 
