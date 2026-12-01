@@ -2,6 +2,20 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-11-30 — Story timeline: keep the mockup's muted grey (NEWS-304)
+
+**Decision:** Phil decided on 2026-11-30 to keep the story timeline's muted grey, `--tl-muted: #62626a`, as the Round 2 mockup draws it.
+
+- Its contrast is about 3.1:1 on the card `#111114` and about 2.7:1 on the highlight `#1c1f2a`. Both are below the WCAG AA 4.5:1 for small text.
+- It is used for read-entry dates and times, tags and the timeline heading (and for a source link's border on hover and keyboard focus).
+- As that border it is not text, so the measure is 3:1 (WCAG 1.4.11): it passes on the card and falls short on the highlight. Keeping the value leaves that as it is.
+- NEWS-299 and NEWS-280 reuse `--tl-muted` as it is.
+- A future change to the value is filed as its own ticket.
+
+**Why:** The mockup controls the UI.
+
+**What it rules out:** Raising the value as part of NEWS-299, NEWS-280 or other timeline work.
+
 ## 2026-11-29 — Story page: digest, filters, New only, and paging (NEWS-280)
 
 **Decision:** Phil confirmed these on 2026-11-29. The Round 2 mockup controls the look.
