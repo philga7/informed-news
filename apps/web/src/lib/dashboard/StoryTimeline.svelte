@@ -920,6 +920,7 @@
 	.now {
 		margin: 0.55rem 0 0;
 		color: #e6e2d8;
+		overflow-wrap: anywhere;
 	}
 
 	.now-word {
@@ -1056,6 +1057,7 @@
 		font-family: var(--font-mono);
 		font-size: 0.7rem;
 		letter-spacing: 0.04em;
+		overflow-wrap: anywhere;
 	}
 
 	.chip {
@@ -1096,9 +1098,11 @@
 		font-weight: 600;
 		line-height: 1.4;
 		color: var(--tl-text);
+		overflow-wrap: anywhere;
 	}
 
 	.body {
+		overflow-wrap: anywhere;
 		margin: 0.3rem 0 0;
 		font-size: 0.92rem;
 		line-height: 1.55;
@@ -1113,6 +1117,7 @@
 	}
 
 	li {
+		overflow-wrap: anywhere;
 		margin: 0.15rem 0;
 	}
 

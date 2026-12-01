@@ -10,6 +10,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 On a story page with an account, a box above the timeline now lists what changed since you last opened the story. Its heading is "What changed since you last opened this story", and on the right it shows when you last opened it and how many entries are new (for example "Wed 10:00 PM ET → now · 2 entries"). Each new change is a line marked +, newest entry first; an entry with no change bullets shows its headline. When the story has an "unchanged" note, it follows as a line marked =. The box stays for that visit after the dashboard +N clears, and is not shown when you have no account, no stored read place, or nothing new.
 
+On a story page, a long string with no spaces, such as a web address, in the NOW line or in an entry's text, headline, tag or source name now wraps inside the card, so a phone no longer scrolls sideways.
+
 ## 2026-11-30
 
 **No user-visible change.** The story timeline's muted grey stays as the Round 2 design draws it.
