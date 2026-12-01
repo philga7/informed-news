@@ -1,3 +1,9 @@
+## [0.55.1](https://github.com/philga7/informed-news/compare/v0.55.0...v0.55.1) (2026-12-01)
+
+### Bug Fixes
+
+* **NEWS-306:** wrap long unbroken text on the story page ([#336](https://github.com/philga7/informed-news/issues/336)) ([94c4657](https://github.com/philga7/informed-news/commit/94c4657b54a0c66ba5312a286a8c13fa6fc66c80))
+
 ## [0.55.0](https://github.com/philga7/informed-news/compare/v0.54.1...v0.55.0) (2026-12-01)
 
 ### Features
