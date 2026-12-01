@@ -505,7 +505,7 @@ describe('Story timeline page', () => {
 
 		const facts = screen.getByText(/entries since/);
 		expect(facts).toHaveTextContent(`2 entries since ${utc}`);
-		expect(facts.textContent).not.toContain('ET');
+		expect(facts.textContent?.endsWith(`2 entries since ${utc}`)).toBe(true);
 
 		const dayRow = entryEl('day');
 		const utcWeekday = new Date(day).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' });
