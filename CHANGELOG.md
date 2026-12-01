@@ -1,3 +1,9 @@
+## [0.55.0](https://github.com/philga7/informed-news/compare/v0.54.1...v0.55.0) (2026-12-01)
+
+### Features
+
+* **NEWS-299:** add the "What changed" digest to the story page ([#334](https://github.com/philga7/informed-news/issues/334)) ([daacb9b](https://github.com/philga7/informed-news/commit/daacb9bf39b995a61a886fd234d5f0d988f64dee))
+
 ## [0.54.1](https://github.com/philga7/informed-news/compare/v0.54.0...v0.54.1) (2026-12-01)
 
 ### Bug Fixes
