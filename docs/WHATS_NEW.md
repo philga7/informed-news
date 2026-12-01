@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-11-30
 
+**No user-visible change.** The story timeline's muted grey stays as the Round 2 design draws it.
+
 On a story page, the "you last opened" time in the header now ends with the short zone name (such as ET), matching the divider in the timeline.
 
 The story page timeline now follows the Round 2 design: a boxed card with a date column beside each entry. Each entry shows its weekday and date, then the time in your zone with a short zone name (such as ET), and no longer says how long ago it was. New entries have a blue bar, the highlighted entry is boxed, and source links are small tags with an arrow. On a phone the date sits above each entry.
