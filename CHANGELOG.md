@@ -1,3 +1,9 @@
+## [0.54.1](https://github.com/philga7/informed-news/compare/v0.54.0...v0.54.1) (2026-12-01)
+
+### Bug Fixes
+
+* **NEWS-303:** show the time zone on the story page last-opened line ([#331](https://github.com/philga7/informed-news/issues/331)) ([7810435](https://github.com/philga7/informed-news/commit/781043518675ab3958b39078c81412cb9852e9ce)), closes [#330](https://github.com/philga7/informed-news/issues/330)
+
 ## [0.54.0](https://github.com/philga7/informed-news/compare/v0.53.0...v0.54.0) (2026-11-30)
 
 ### Features
