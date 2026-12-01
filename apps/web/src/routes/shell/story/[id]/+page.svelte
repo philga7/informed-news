@@ -203,7 +203,7 @@
 	</header>
 
 	{#if view.kind === 'signed-out'}
-		<p class="notice"><a href="/topics">Sign in to see the dashboard</a></p>
+		<p class="notice"><a href="/shell/sign-in">Sign in to see the dashboard</a></p>
 	{:else if view.kind === 'unavailable'}
 		<p class="notice">data unavailable</p>
 	{:else if view.kind === 'missing'}

@@ -88,7 +88,7 @@ describe('DashboardHome', () => {
 		render(DashboardHome);
 
 		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
-		expect(signIn).toHaveAttribute('href', '/topics');
+		expect(signIn).toHaveAttribute('href', '/shell/sign-in');
 		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('heading', { name: 'Breaking' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
@@ -110,7 +110,7 @@ describe('DashboardHome', () => {
 		render(DashboardHome);
 
 		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
-		expect(signIn).toHaveAttribute('href', '/topics');
+		expect(signIn).toHaveAttribute('href', '/shell/sign-in');
 		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		expect(mock.calls.map((call) => call.url)).toEqual(['/api/me', '/api/dashboard']);

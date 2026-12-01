@@ -8,7 +8,7 @@ The home page is the Brief, on the shell at `/`. Shared story links are `/latest
 
 ## Sign in
 
-Topics is the sign-in screen. The password field is labeled “MVP password.” Signing in is what unlocks refresh, filtered-out stories, Feedback, adding or removing a story, “Less like this,” on-demand summaries, on-demand full stories, and remembering what you have read. You can read a Brief that is already loaded without signing in. **Log out** is on the Topics page.
+There are two places to sign in: the sign-in page at `/shell/sign-in` (email and password), and Topics (a password field labeled “MVP password,” password only). Signing in is what unlocks refresh, filtered-out stories, Feedback, adding or removing a story, “Less like this,” on-demand summaries, on-demand full stories, and remembering what you have read. You can read a Brief that is already loaded without signing in. **Log out** is on the Topics page.
 
 **Scenario:** Given you are not signed in, when you open Topics, then you see a sign-in form and no topic list.
 
@@ -18,11 +18,13 @@ Topics is the sign-in screen. The password field is labeled “MVP password.” 
 
 Other pages that need a sign-in say **Log in on Topics** and link to Topics.
 
-Accounts are invite-only, one email and password each. The operator makes them with the `npm run users` script; there is no sign-up page. There is no screen yet for signing in with an email: the sign-in request takes one (`POST /api/login` with an email and password), and the Topics form still sends only the password. When the operator's account is named in the server settings, the Topics password signs in as that account. Each account's place on the dashboard (how far it has read each story, CFP, and Weather, and what it follows or hides) is kept on the account. The dashboard at `/shell` shows the stories and what you follow or hide. How far you have read shows there when a place is already stored. Opening a story on its timeline page and scrolling past every new entry moves that place forward for the story. Opening the page alone does not.
+Accounts are invite-only, one email and password each. The operator makes them with the `npm run users` script; there is no sign-up page. The sign-in page at `/shell/sign-in` takes an email and a password and sends them to `POST /api/login`; the Topics form still sends only the password. When the operator's account is named in the server settings, the Topics password signs in as that account. Each account's place on the dashboard (how far it has read each story, CFP, and Weather, and what it follows or hides) is kept on the account. The dashboard at `/shell` shows the stories and what you follow or hide. How far you have read shows there when a place is already stored. Opening a story on its timeline page and scrolling past every new entry moves that place forward for the story. Opening the page alone does not.
 
 **Scenario:** Given an account exists, when you sign in with its email and the right password, then you are signed in as that account. The email is matched in any case.
 
 **Scenario:** Given you sign in with an email that has no account, or with the wrong password, then you stay signed out and get the same refusal either way.
+
+**Scenario:** Given you are on the sign-in page at `/shell/sign-in`, when you enter an account's email (in any case) and the right password, then you are signed in as that account and land on `/shell`; given a wrong password or an email with no account, you stay on the page and get the same refusal either way.
 
 **Scenario:** Given the operator disables your account, or sets a new password for it, while you are signed in, when you next do something that needs a sign-in, then you are signed out.
 
@@ -46,7 +48,7 @@ The header uses the same refresh line as the Brief. While a refresh is running i
 
 **Scenario:** Given you press Refresh on `/shell`, when the refresh fails or never starts, then the header says "Refresh failed. Try again."; when the server refuses it because you are signed out, then it says "Log in on Topics to refresh" instead, as a link to Topics.
 
-**Scenario:** Given you are signed out, when you open `/shell`, then it asks you to sign in on Topics and does not list stories.
+**Scenario:** Given you are signed out, when you open `/shell`, then it links to the sign-in page and does not list stories.
 
 **Scenario:** Given you are signed in and the database is unavailable, when you open `/shell`, then the page says data unavailable and the blocks are empty.
 
@@ -58,7 +60,7 @@ The header uses the same refresh line as the Brief. While a refresh is running i
 
 ## Story page
 
-The story page is at `/shell/story/<id>`, opened from a title on the dashboard or from a direct link. It uses the same header as the dashboard (Home and Topics). Home is not marked current. Signed out, it asks you to sign in on Topics and does not offer Follow or Hide.
+The story page is at `/shell/story/<id>`, opened from a title on the dashboard or from a direct link. It uses the same header as the dashboard (Home and Topics). Home is not marked current. Signed out, it links to the sign-in page and does not offer Follow or Hide.
 
 The page shows the story's status, when it was updated, its cadence when there is one, how many entries it has and the date of the oldest, and when you last opened it when that is known. The updated time and the last-opened time each carry the same short zone name as the entries (such as ET); the last-opened text is the same as the "you last opened this story" divider. A branch names which story it is part of, as a link to that story. The NOW line is the current summary. With an account, Follow and Hide work here; hiding removes the story from your dashboard list but stays on this page, and you can undo it.
 
@@ -86,7 +88,7 @@ A sign-in with no account sees a shared story only: no Follow, Hide, NEW marks, 
 
 **Scenario:** Given a branch story, when you open its story page, then it names the hub story it is part of, and that name is a link to the hub's story page.
 
-**Scenario:** Given you are signed out, when you open a story page, then it asks you to sign in on Topics and does not show Follow, Hide, NEW marks, the divider, or caught up.
+**Scenario:** Given you are signed out, when you open a story page, then it links to the sign-in page and does not show Follow, Hide, NEW marks, the divider, or caught up.
 
 **Scenario:** Given a private story, when its owner or the operator opens it, then the page opens and says Private. When anyone else opens it, then they see Story not found.
 
