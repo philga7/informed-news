@@ -994,7 +994,7 @@ describe('Story timeline page', () => {
 		render(StoryPage);
 
 		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
-		expect(signIn).toHaveAttribute('href', '/topics');
+		expect(signIn).toHaveAttribute('href', '/shell/sign-in');
 		expect(screen.queryByText('Should Not Load')).not.toBeInTheDocument();
 		expect(screen.queryByText('Story not found')).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
