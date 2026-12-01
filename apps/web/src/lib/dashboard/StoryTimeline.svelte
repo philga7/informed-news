@@ -43,6 +43,7 @@
 		followState: 'follow' | 'hide' | null;
 		readUpTo: string | null;
 		lastOpenedAt: string | null;
+		unchangedNote: string | null;
 		entries: TimelineEntry[];
 	};
 
@@ -108,6 +109,7 @@
 			return false;
 		}
 		if (!isStringOrNull(value.readUpTo) || !isStringOrNull(value.lastOpenedAt)) return false;
+		if (!isStringOrNull(value.unchangedNote)) return false;
 		if (!Array.isArray(value.entries) || !value.entries.every(isEntry)) return false;
 		return true;
 	}
@@ -315,6 +317,7 @@
 
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
 	import {
 		FIT_OPEN_MS,
 		caughtUpLineAfterWrite,
@@ -681,6 +684,9 @@
 	const caughtUp = $derived(isCaughtUp(timeline));
 	const openedDivider = $derived(dividerLabel(timeline));
 	const branch = $derived(branchMark(timeline.role));
+	// Built from the loaded read place, so it stays for the visit after the +N clears.
+	const digest = $derived(whatChanged(timeline.entries, timeline.readUpTo, timeline.hasAccount));
+	const digestSince = $derived(timeline.lastOpenedAt === null ? null : openedAtText(timeline.lastOpenedAt));
 
 	function scrollHighlighted(node: HTMLElement, active: boolean) {
 		let pending = 0;
@@ -796,6 +802,10 @@
 		<button type="button" onclick={onUnhide}>Unhide</button>
 	</p>
 {/if}
+<div class="tl-scope">
+{#if digest !== null}
+	<WhatChanged {digest} since={digestSince} unchangedNote={timeline.unchangedNote} />
+{/if}
 <section class="timeline" aria-labelledby="timeline-heading">
 	<h3 class="section" id="timeline-heading">Timeline {DOT} newest first</h3>
 	{#if clearedSentence !== null}
@@ -861,6 +871,7 @@
 		{/if}
 	{/each}
 </section>
+</div>
 
 <style>
 	.back {
@@ -938,8 +949,8 @@
 		cursor: pointer;
 	}
 
-	/* Timeline card: colours sampled from the Round 2 mockup (NEWS-298). */
-	.timeline {
+	/* Colours sampled from the Round 2 mockup (NEWS-298). One set, shared by the card and the digest. */
+	.tl-scope {
 		--tl-card: #111114;
 		--tl-line: #232328;
 		--tl-text: #ececee;
@@ -950,6 +961,9 @@
 		--tl-amber: #f2a93b;
 		--tl-highlight: #1c1f2a;
 		margin-top: 1.3rem;
+	}
+
+	.timeline {
 		padding: 1rem 1.1rem 0.6rem;
 		background: var(--tl-card);
 		border: 1px solid var(--tl-line);

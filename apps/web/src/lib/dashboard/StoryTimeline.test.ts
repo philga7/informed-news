@@ -65,6 +65,7 @@ type FixtureTimeline = {
 	followState: 'follow' | 'hide' | null;
 	readUpTo: string | null;
 	lastOpenedAt: string | null;
+	unchangedNote: string | null;
 	entries: FixtureEntry[];
 };
 
@@ -149,6 +150,7 @@ function timeline(partial: Partial<FixtureTimeline> = {}): FixtureTimeline {
 		followState: null,
 		readUpTo: null,
 		lastOpenedAt: null,
+		unchangedNote: null,
 		entries: [],
 		...partial,
 	};
@@ -677,7 +679,7 @@ describe('Story timeline page', () => {
 			}),
 		);
 
-		expect(await screen.findByText('Newer one')).toBeVisible();
+		expect(await findInTimeline('Newer one')).toBeVisible();
 		const divider = screen.getByText(`you last opened this story ${DOT} ${openedText(opened)}`);
 		follows(entryEl('n1'), entryEl('n2'));
 		follows(entryEl('n2'), divider);
@@ -704,7 +706,7 @@ describe('Story timeline page', () => {
 			}),
 		);
 
-		expect(await screen.findByText('Newer row')).toBeVisible();
+		expect(await findInTimeline('Newer row')).toBeVisible();
 		const divider = screen.getByText(/^you last opened this story/);
 		const facts = screen.getByText(/^Updated .* you last opened /);
 		const text = openedText(opened);
@@ -728,7 +730,7 @@ describe('Story timeline page', () => {
 			}),
 		);
 
-		expect(await screen.findByText('Second new')).toBeVisible();
+		expect(await findInTimeline('Second new')).toBeVisible();
 		const divider = screen.getByText('you last opened this story');
 		expect(divider.textContent).toBe('you last opened this story');
 		follows(entryEl('a'), entryEl('b'));
@@ -1117,7 +1119,7 @@ describe('Story timeline scroll clearing', () => {
 			const mock = renderStory(block(), {
 				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: responseOpen }),
 			});
-			expect(await screen.findByText('Newer two')).toBeVisible();
+			expect(await findInTimeline('Newer two')).toBeVisible();
 			await expectOpenedAtOnly(mock);
 			expect(screen.getAllByText('NEW')).toHaveLength(2);
 			expect(screen.getByText(`you last opened this story ${DOT} ${openedText(loadedOpen)}`)).toBeVisible();
@@ -1156,7 +1158,7 @@ describe('Story timeline scroll clearing', () => {
 		const restore = installGeometry(bottoms, { scrollHeight: 6000, clientHeight: 800, scrollTop: 0 });
 		try {
 			const mock = renderStory(block());
-			expect(await screen.findByText('Newer one')).toBeVisible();
+			expect(await findInTimeline('Newer one')).toBeVisible();
 			await expectOpenedAtOnly(mock);
 			bottoms.set('n2', -8);
 			await wheel();
@@ -1181,7 +1183,7 @@ describe('Story timeline scroll clearing', () => {
 			const mock = renderStory(block(), {
 				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
 			});
-			expect(await screen.findByText('Newer one')).toBeVisible();
+			expect(await findInTimeline('Newer one')).toBeVisible();
 			await expectOpenedAtOnly(mock);
 			bottoms.set('n2', -8);
 			await wheel();
@@ -1232,7 +1234,7 @@ describe('Story timeline scroll clearing', () => {
 			const opened = renderStory(block(), {
 				marker: () => jsonResponse(200, { ok: true, readUpTo: null, lastOpenedAt: null }),
 			});
-			expect(await screen.findByText('Newer one')).toBeVisible();
+			expect(await findInTimeline('Newer one')).toBeVisible();
 			await expectOpenedAtOnly(opened);
 			cleanup();
 			await wait(50);
@@ -1243,7 +1245,7 @@ describe('Story timeline scroll clearing', () => {
 			const leaving = renderStory(block(), {
 				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
 			});
-			expect(await screen.findByText('Newer one')).toBeVisible();
+			expect(await findInTimeline('Newer one')).toBeVisible();
 			await expectOpenedAtOnly(leaving);
 			bottoms.set('n2', -8);
 			await wheel();
@@ -1275,7 +1277,7 @@ describe('Story timeline scroll clearing', () => {
 			const mock = renderStory(block(), {
 				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
 			});
-			expect(await screen.findByText('Newer one')).toBeVisible();
+			expect(await findInTimeline('Newer one')).toBeVisible();
 			await expectOpenedAtOnly(mock);
 			await fireEvent(window, new WheelEvent('wheel', { deltaY: 700 }));
 			await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
@@ -1309,7 +1311,7 @@ describe('Story timeline scroll clearing', () => {
 				return jsonResponse(404, { ok: false });
 			});
 			const view = render(StoryTimeline, { props: { timeline: data, highlightId: null } });
-			expect(await screen.findByText('Newer one')).toBeVisible();
+			expect(await findInTimeline('Newer one')).toBeVisible();
 			await expectOpenedAtOnly(mock);
 			await fireEvent(window, new WheelEvent('wheel', { deltaY: 600 }));
 			HTMLElement.prototype.scrollIntoView = jumpScroll;
@@ -1388,7 +1390,7 @@ describe('Story timeline short page', () => {
 					query,
 					marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
 				});
-				expect(await screen.findByText('Newer two')).toBeVisible();
+				expect(await findInTimeline('Newer two')).toBeVisible();
 				await expectOpenedAtOnly(mock);
 				await wait(1500);
 				expect(readMarkerCalls(mock)).toHaveLength(1);
@@ -1557,3 +1559,130 @@ describe('Story timeline short page', () => {
 		}
 	});
 });
+
+describe('What changed digest (NEWS-299)', () => {
+	const HEADING = 'What changed since you last opened this story';
+	const OPENED_AT = '2026-11-25T03:00:00.000Z';
+	const box = () => screen.queryByRole('region', { name: HEADING });
+	const digest = (partial: Partial<FixtureTimeline> = {}) =>
+		timeline({
+			readUpTo: MARK_AT,
+			lastOpenedAt: OPENED_AT,
+			entries: [
+				entry({ id: 'n1', occurredAt: NEWEST_AT, headline: 'Newer one', changes: ['A1', 'A2'] }),
+				entry({ id: 'n2', occurredAt: MID_AT, headline: 'Newer two', changes: [] }),
+				entry({ id: 'o1', occurredAt: '2026-11-26T11:00:00.000Z', headline: 'Old one', changes: ['Old change'] }),
+			],
+			...partial,
+		});
+
+	it('lists every change newest entry first, the headline when an entry has none, and skips old entries', async () => {
+		renderStory(digest());
+		const region = await screen.findByRole('region', { name: HEADING });
+		const lines = within(region).getAllByRole('listitem').map((li) => li.textContent?.replace(/^\s*[+=]\s*/, ''));
+		expect(lines).toEqual(['A1', 'A2', 'Newer two']);
+		expect(within(region).queryByText('Old change')).not.toBeInTheDocument();
+	});
+
+	it('sits above the timeline card', async () => {
+		renderStory(digest());
+		const region = await screen.findByRole('region', { name: HEADING });
+		follows(region, document.querySelector('.timeline') as HTMLElement);
+	});
+
+	it('shows last opened, an arrow, now and the entry count', async () => {
+		renderStory(digest());
+		const region = await screen.findByRole('region', { name: HEADING });
+		expect(within(region).getByText(`${openedText(OPENED_AT)} \u2192 now ${DOT} 2 entries`)).toBeVisible();
+	});
+
+	it('says "1 entry" for one and only the count with no last-opened time', async () => {
+		renderStory(
+			digest({
+				lastOpenedAt: null,
+				readUpTo: NEWEST_AT.replace('14:00', '13:30'),
+			}),
+		);
+		const region = await screen.findByRole('region', { name: HEADING });
+		expect(within(region).getByText(`1 entry`)).toBeVisible();
+		expect(region.textContent).not.toContain('\u2192');
+	});
+
+	it('adds the unchanged line without doubling the word', async () => {
+		renderStory(digest({ unchangedNote: 'Talks location' }));
+		let region = await screen.findByRole('region', { name: HEADING });
+		expect(within(region).getByText('Unchanged: Talks location')).toBeVisible();
+		cleanup();
+		active?.restore();
+		renderStory(digest({ unchangedNote: 'Unchanged: Talks location' }));
+		region = await screen.findByRole('region', { name: HEADING });
+		expect(within(region).getByText('Unchanged: Talks location')).toBeVisible();
+		expect(region.textContent).not.toContain('Unchanged: Unchanged');
+		cleanup();
+		active?.restore();
+		const note = 'Unchanged since Tuesday: seats 53 / 48 / 19.';
+		renderStory(digest({ unchangedNote: note }));
+		region = await screen.findByRole('region', { name: HEADING });
+		expect(within(region).getByText(note)).toBeVisible();
+		expect(region.textContent).not.toContain('Unchanged: Unchanged');
+	});
+
+	it('hides + and = from assistive tech', async () => {
+		renderStory(digest({ unchangedNote: 'Same' }));
+		const region = await screen.findByRole('region', { name: HEADING });
+		const marks = region.querySelectorAll('.mark');
+		expect(marks.length).toBe(4);
+		for (const mark of marks) expect(mark).toHaveAttribute('aria-hidden', 'true');
+	});
+
+	it('is hidden with no account, no read place, or nothing new, even with a note', async () => {
+		const cases = [
+			digest({ hasAccount: false, unchangedNote: 'Note' }),
+			digest({ readUpTo: null, unchangedNote: 'Note' }),
+			digest({ readUpTo: NEWEST_AT, unchangedNote: 'Note' }),
+		];
+		for (const data of cases) {
+			renderStory(data);
+			await screen.findByText('Newer one');
+			expect(box()).not.toBeInTheDocument();
+			cleanup();
+			active?.restore();
+		}
+	});
+
+	it('keeps rows bullets-only-without-body in the timeline and stays after a clear', { timeout: 15_000 }, async () => {
+		const restore = installGeometry(
+			new Map([
+				['n1', 200],
+				['n2', 400],
+			]),
+			{ scrollHeight: 800, clientHeight: 800, scrollTop: 0 },
+		);
+		try {
+			const mock = renderStory(
+				timeline({
+					readUpTo: MARK_AT,
+					lastOpenedAt: OPENED_AT,
+					entries: [
+						entry({ id: 'n1', occurredAt: NEWEST_AT, headline: 'Newer one', body: 'Body text', changes: ['A1'] }),
+						entry({ id: 'n2', occurredAt: MID_AT, headline: 'Newer two' }),
+					],
+				}),
+				{ marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }) },
+			);
+			expect(await screen.findByRole('region', { name: HEADING })).toBeVisible();
+			expect(within(entryEl('n1')).queryByText('A1')).not.toBeInTheDocument();
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 8000 });
+			expect(await screen.findByText(CLEARED_TWO)).toBeVisible();
+			expect(box()).toBeInTheDocument();
+		} finally {
+			restore();
+		}
+	});
+});
+
+/** Finds text inside the timeline card only. The digest above it repeats headlines. */
+async function findInTimeline(text: string): Promise<HTMLElement> {
+	const card = await screen.findByRole('region', { name: /^Timeline/ });
+	return within(card).findByText(text);
+}
