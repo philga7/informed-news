@@ -8,6 +8,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 - Its contrast is about 3.1:1 on the card `#111114` and about 2.7:1 on the highlight `#1c1f2a`. Both are below the WCAG AA 4.5:1 for small text.
 - It is used for read-entry dates and times, tags and the timeline heading (and for a source link's border on hover and keyboard focus).
+- As that border it is not text, so the measure is 3:1 (WCAG 1.4.11): it passes on the card and falls short on the highlight. Keeping the value leaves that as it is.
 - NEWS-299 and NEWS-280 reuse `--tl-muted` as it is.
 - A future change to the value is filed as its own ticket.
 
