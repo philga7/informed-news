@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { readBreaking, type BreakingItemRow } from './breakingRead.js';
 import { readCfp, type CfpRead } from './cfpRead.js';
 import { DashboardStoreError, type JsonObject } from './storeSupport.js';
 import {
@@ -61,6 +62,7 @@ export type DashboardRead = {
     stories: { id: string; title: string; newCount: number }[];
     weather: { newCount: 1 } | null;
   };
+  breaking: BreakingItemRow[];
   cfp: CfpRead;
   morning: Record<MorningKind, MorningCard | null>;
 };
@@ -246,7 +248,11 @@ function weatherTracker(
   return null;
 }
 
-export async function readDashboard(pool: Pool, viewer: DashboardViewer): Promise<DashboardRead> {
+export async function readDashboard(
+  pool: Pool,
+  viewer: DashboardViewer,
+  now: Date = new Date(),
+): Promise<DashboardRead> {
   const stories = await pool.query<StorySqlRow>(STORY_SQL, [viewer.admin, viewer.userId]);
   const developing: DashboardStoryRow[] = [];
   const quiet: DashboardStoryRow[] = [];
@@ -331,6 +337,7 @@ export async function readDashboard(pool: Pool, viewer: DashboardViewer): Promis
         .map((row) => ({ id: row.id, title: row.title, newCount: row.newCount })),
       weather: weatherTracker(morning.weather, weatherMark),
     },
+    breaking: await readBreaking(pool, viewer, now),
     cfp: await readCfp(pool, viewer.userId),
     morning,
   };

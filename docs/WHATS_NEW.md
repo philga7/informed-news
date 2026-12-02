@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-02
 
+**No user-visible change.** The dashboard API now returns the last 24 hours of Breaking items, for the Breaking block that comes next.
+
 The dashboard home now shows the CFP block: the newest roundup items with their time, topic, source link and status, a blue mark and +N on what you have not read, a read-up-to line, Show all, and the footer. Scroll past the line and the +N clears. A CFP item can now be posted as confirmed.
 
 ## 2026-12-01

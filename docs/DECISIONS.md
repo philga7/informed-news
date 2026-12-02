@@ -2,6 +2,18 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-02 — Breaking items on the dashboard (NEWS-322)
+
+**Decision:** `GET /api/dashboard` returns `breaking`, an array (`[]` when empty) of `{ id, occurredAt, headline, label, sourceName, via, url, storyId, entryId, private }`.
+- **Which items.** `occurredAt` from 24 hours before the read (exactly 24 hours old is included) up to now, newest first, ties by `id` ascending, at most 100. Visibility and hide rules apply before the limit.
+- **Who sees an item.** Same rule as the Developing list, read at the story as it is now, whoever posted the item: no story or a shared story, every signed-in session; a private story, only its owner and the admin (`OPERATOR_EMAIL`). A session with no account is not the admin. `private` is true when the story has an owner.
+- **Hidden.** An item about a story the reader has hidden is left out, the admin's own hides included. Another user's hide and a follow change nothing. Hiding a hub does not hide its branches' items. A session with no account has no hides.
+- **For the block (NEWS-323).** The heading says the last 24 hours and every item in them is shown. No new marks, no read place, no `+N`. The headline links to the story, at the entry when one is named. The source name links to the item's `url`. The mockup's note about Telegram pings is left out until NEWS-229. A row about a private story says "Private".
+
+**Why:** Breaking is a recent-events strip, not a backlog, so a fixed window needs no read state. Reusing the story rule keeps one meaning of "may see".
+
+**What it rules out:** Breaking marks or a read marker route, an entry on `trackers`, and any change to what ingest accepts.
+
 ## 2026-12-02 — The CFP block: Show all, heading and clearing (NEWS-317)
 
 **Decision:** The dashboard shows CFP as one card in the API's order.

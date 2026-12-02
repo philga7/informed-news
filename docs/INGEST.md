@@ -153,7 +153,7 @@ Nested rows are created or updated by their own id (tags by slug, links by the s
 | `storyId` | story id | Optional. The ping opens this story |
 | `entryId` | entry id | Optional. Needs `storyId`, and must be an entry of that story |
 
-A Breaking item may point at a private story. Users other than its owner and the admin (the `OPERATOR_EMAIL` account) will not see it; that rule is applied when the Breaking block is built.
+A Breaking item may point at a private story. Users other than its owner and the admin (the `OPERATOR_EMAIL` account) will not see it; `GET /api/dashboard` applies that rule, and leaves out items about a story the reader has hidden.
 
 ### `cfp_item`
 
