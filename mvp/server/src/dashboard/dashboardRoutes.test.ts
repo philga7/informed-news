@@ -129,6 +129,7 @@ const EMPTY = {
   hidden: [],
   categories: [],
   trackers: { stories: [], weather: null },
+  cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
   morning: { bluf: null, weather: null, market: null, osint: null },
 };
 

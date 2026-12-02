@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { readCfp, type CfpRead } from './cfpRead.js';
 import { DashboardStoreError, type JsonObject } from './storeSupport.js';
 import {
   entryPrecision,
@@ -60,6 +61,7 @@ export type DashboardRead = {
     stories: { id: string; title: string; newCount: number }[];
     weather: { newCount: 1 } | null;
   };
+  cfp: CfpRead;
   morning: Record<MorningKind, MorningCard | null>;
 };
 
@@ -329,6 +331,7 @@ export async function readDashboard(pool: Pool, viewer: DashboardViewer): Promis
         .map((row) => ({ id: row.id, title: row.title, newCount: row.newCount })),
       weather: weatherTracker(morning.weather, weatherMark),
     },
+    cfp: await readCfp(pool, viewer.userId),
     morning,
   };
 }
