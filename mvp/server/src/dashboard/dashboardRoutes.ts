@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { mayAddressStory } from './storyAccess.js';
+import { readNewestCfpRoundupTime } from '../store/postgres/cfpRead.js';
 import { readDashboard, type DashboardViewer } from '../store/postgres/dashboardRead.js';
 import { readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
@@ -15,6 +16,7 @@ import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/s
  * GET /api/stories/:id/timeline reads the story timeline.
  * PUT and DELETE /api/stories/:id/follow-state set or clear follow and hide.
  * PUT /api/stories/:id/read-marker records how far the reader has got.
+ * PUT /api/cfp/read-marker does the same for the CFP block (NEWS-227).
  * A missing database, a rejected ready(), or a failed query is 503 with no
  * SQL in the body.
  */
@@ -25,6 +27,8 @@ const STORY_NOT_FOUND = { ok: false, error: 'Story not found' } as const;
 const BAD_STATE = { ok: false, error: 'state must be follow or hide' } as const;
 const BAD_MARKER_TIME = { ok: false, error: 'readUpTo or openedAt must be a time' } as const;
 const READ_AFTER_NEWEST = { ok: false, error: 'readUpTo is after the newest entry' } as const;
+const BAD_CFP_TIME = { ok: false, error: 'readUpTo must be a time' } as const;
+const READ_AFTER_NEWEST_ROUNDUP = { ok: false, error: 'readUpTo is after the newest roundup' } as const;
 const OPENED_TOO_AHEAD = { ok: false, error: 'openedAt is too far ahead' } as const;
 
 const OPENED_AHEAD_MS = 5 * 60 * 1000;
@@ -277,6 +281,43 @@ export function createDashboardRouter(deps: {
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
       console.error(`Read marker failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+    }
+  }
+
+  router.put('/cfp/read-marker', (req, res) => {
+    void writeCfpReadMarker(req, res);
+  });
+
+  async function writeCfpReadMarker(req: Request, res: Response): Promise<void> {
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    try {
+      await config.ready();
+      const userId = viewerFrom(req, res, deps.operatorEmail).userId;
+      if (userId === null) {
+        res.status(403).json(NEEDS_ACCOUNT);
+        return;
+      }
+      const raw = typeof req.body === 'object' && req.body !== null ? (req.body as { readUpTo?: unknown }).readUpTo : undefined;
+      const readUpTo = typeof raw === 'string' ? parseMarkerInstant(raw, 'readUpTo') : null;
+      if (readUpTo === null) {
+        res.status(400).json(BAD_CFP_TIME);
+        return;
+      }
+      const newest = await readNewestCfpRoundupTime(config.pool);
+      if (newest === null || readUpTo > newest) {
+        res.status(400).json(READ_AFTER_NEWEST_ROUNDUP);
+        return;
+      }
+      const record = await markRead(config.pool, userId, { kind: 'cfp' }, readUpTo);
+      if (!res.headersSent) res.json(markerJson(record));
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`CFP read marker failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
       if (!res.headersSent) res.status(503).json(UNAVAILABLE);
     }
   }
