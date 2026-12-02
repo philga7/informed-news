@@ -70,6 +70,11 @@
 		return true;
 	}
 
+	/** Same key, same block: item ids, newCount and readUpTo. */
+	function cfpKey(cfp: CfpBlock): string {
+		return JSON.stringify([cfp.items.map((entry) => entry.id), cfp.newCount, cfp.readUpTo]);
+	}
+
 	/** Overview status only. The shell does not render the Brief's stories. */
 	async function loadStatus(): Promise<BriefStatus | null> {
 		try {
@@ -265,7 +270,10 @@
 			<MorningCards morning={view.dashboard.morning} />
 		</section>
 		<section>
-			<CfpList cfp={view.dashboard.cfp} hasAccount={view.hasAccount} />
+			<!-- A reload with new CFP data remounts the block, so its clearing starts afresh. -->
+			{#key cfpKey(view.dashboard.cfp)}
+				<CfpList cfp={view.dashboard.cfp} hasAccount={view.hasAccount} />
+			{/key}
 		</section>
 		<section>
 			<h2>My topics</h2>

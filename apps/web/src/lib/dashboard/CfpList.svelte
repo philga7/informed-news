@@ -450,7 +450,7 @@
 
 	li {
 		display: grid;
-		grid-template-columns: 6.5rem minmax(0, 1fr);
+		grid-template-columns: 4.5rem minmax(0, 1fr);
 		gap: 0 0.75rem;
 		padding: 0.5rem 0 0.5rem 0.5rem;
 		border-top: 1px solid #232328;
@@ -491,6 +491,7 @@
 		font-family: var(--font-mono);
 		font-size: 0.75rem;
 		color: #62626a;
+		overflow-wrap: anywhere;
 	}
 
 	.topic {
