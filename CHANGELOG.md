@@ -1,3 +1,9 @@
+## [0.63.0](https://github.com/philga7/informed-news/compare/v0.62.0...v0.63.0) (2026-12-02)
+
+### Features
+
+* **NEWS-323:** show the Breaking block on the dashboard home ([#354](https://github.com/philga7/informed-news/issues/354)) ([7d72bc5](https://github.com/philga7/informed-news/commit/7d72bc594d259db1f57b55025e6ed916ae38b49b))
+
 ## [0.62.0](https://github.com/philga7/informed-news/compare/v0.61.0...v0.62.0) (2026-12-02)
 
 ### Features
