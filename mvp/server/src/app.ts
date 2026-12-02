@@ -364,7 +364,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     cors((req, callback) => {
       const allowed = (process.env.CORS_ORIGINS ?? '')
         .split(',')
-        .map((o) => o.trim())
+        .map((o) => o.trim().replace(/\/+$/, ''))
         .filter(Boolean);
       const origin = req.headers.origin;
       const ok = typeof origin === 'string' && allowed.includes(origin);
