@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
-    "users": "tsx src/cli/users.ts",
+    "users": "node dist/cli/users.js",
+    "users:dev": "tsx src/cli/users.ts",
     "agents": "node dist/cli/agents.js",
     "agents:dev": "tsx src/cli/agents.ts",
     "build": "tsc -p tsconfig.build.json && mkdir -p dist/store/postgres && cp src/store/postgres/schema.sql dist/store/postgres/schema.sql",

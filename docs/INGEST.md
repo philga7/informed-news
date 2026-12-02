@@ -15,7 +15,7 @@ This is version 1 of the contract. A breaking change would come at a new path, `
 
 ### Agents
 
-An agent is added, listed, turned off and given a new token with `npm run agents --prefix mvp/server -- <command>`, run where the server runs with the same env file, like `npm run users` for accounts. In the container image the script runs the compiled `dist/cli/agents.js`, so it needs no `tsx`. In a local checkout run `npm run build --prefix mvp/server` once first, or use `npm run agents:dev --prefix mvp/server -- <command>`, which runs the TypeScript source with no build:
+An agent is added, listed, turned off and given a new token with `npm run agents --prefix mvp/server -- <command>`, run where the server runs with the same env file, like `npm run users` for accounts. In the container image the script runs the compiled `dist/cli/agents.js`, so it needs no `tsx`. In a local checkout run `npm run build --prefix mvp/server` once first, or use `npm run agents:dev --prefix mvp/server -- <command>`, which runs the TypeScript source with no build. `npm run users --prefix mvp/server -- <command>` works the same way: it runs the compiled `dist/cli/users.js`, and `npm run users:dev --prefix mvp/server -- <command>` runs the source with no build:
 
 | Command | What it does |
 |---|---|
