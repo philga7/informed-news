@@ -1,3 +1,9 @@
+## [0.63.1](https://github.com/philga7/informed-news/compare/v0.63.0...v0.63.1) (2026-12-02)
+
+### Bug Fixes
+
+* **NEWS-289:** write both read-marker times in one transaction ([#358](https://github.com/philga7/informed-news/issues/358)) ([ed8e162](https://github.com/philga7/informed-news/commit/ed8e16240a17cca5a6f05dd93b6476ef729af976))
+
 ## [0.63.0](https://github.com/philga7/informed-news/compare/v0.62.0...v0.63.0) (2026-12-02)
 
 ### Features
