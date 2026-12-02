@@ -1,3 +1,9 @@
+## [0.59.0](https://github.com/philga7/informed-news/compare/v0.58.0...v0.59.0) (2026-12-02)
+
+### Features
+
+* **NEWS-227:** add the CFP list, footer and read marker to the dashboard API ([#347](https://github.com/philga7/informed-news/issues/347)) ([2bba535](https://github.com/philga7/informed-news/commit/2bba5352ffd7b554054d8a174de4e5c746548705))
+
 ## [0.58.0](https://github.com/philga7/informed-news/compare/v0.57.0...v0.58.0) (2026-12-02)
 
 ### Features
