@@ -13,7 +13,7 @@ const emptyDashboard = {
 	trackers: { stories: [], weather: null },
 	morning: { bluf: null, weather: null, market: null, osint: null },
 	breaking: [{ title: 'Missile test headline' }],
-	cfp: [{ title: 'Roundup headline' }],
+	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 const signedOut = { ok: false, error: 'Unauthorized' };
@@ -58,7 +58,7 @@ async function flushPaint(): Promise<void> {
 	await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function block(name: string) {
+function block(name: string | RegExp) {
 	const heading = screen.getByRole('heading', { name });
 	const region = heading.parentElement;
 	if (!(region instanceof HTMLElement)) throw new Error(`missing block for ${name}`);
@@ -160,7 +160,7 @@ describe('DashboardHome', () => {
 		const breaking = screen.getByRole('heading', { name: 'Breaking' });
 		const developing = screen.getByRole('heading', { name: 'Developing stories' });
 		const morning = screen.getByRole('heading', { name: 'Morning' });
-		const cfp = screen.getByRole('heading', { name: 'CFP' });
+		const cfp = screen.getByRole('heading', { name: /^CFP/ });
 		const topics = screen.getByRole('heading', { name: 'My topics' });
 
 		follows(trackers, breaking);
@@ -171,9 +171,9 @@ describe('DashboardHome', () => {
 
 		expect(block('Developing stories').getByText('nothing yet')).toBeVisible();
 		expect(block('Breaking').getByText('Not on this page yet')).toBeVisible();
-		expect(block('CFP').getByText('Not on this page yet')).toBeVisible();
+		expect(block(/^CFP/).getByText('nothing yet')).toBeVisible();
 		expect(block('My topics').getByText('Not on this page yet')).toBeVisible();
-		expect(screen.getAllByText('Not on this page yet')).toHaveLength(3);
+		expect(screen.getAllByText('Not on this page yet')).toHaveLength(2);
 
 		const cards = ['BLUF', 'Weather', 'Market', 'OSINT'] as const;
 		for (const title of cards) {
@@ -182,7 +182,7 @@ describe('DashboardHome', () => {
 		follows(screen.getByRole('heading', { name: 'BLUF' }), screen.getByRole('heading', { name: 'Weather' }));
 		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market' }));
 		follows(screen.getByRole('heading', { name: 'Market' }), screen.getByRole('heading', { name: 'OSINT' }));
-		expect(screen.getAllByText('nothing yet')).toHaveLength(5);
+		expect(screen.getAllByText('nothing yet')).toHaveLength(6);
 
 		expect(screen.queryByText('Missile test headline')).not.toBeInTheDocument();
 		expect(screen.queryByText('Roundup headline')).not.toBeInTheDocument();
@@ -307,6 +307,100 @@ describe('DashboardHome', () => {
 		]);
 		expect(mock.calls.filter((call) => call.url === '/api/dashboard')).toHaveLength(2);
 		expect(mock.calls.every((call) => call.credentials === 'include')).toBe(true);
+	});
+
+	describe('CFP block across reloads', () => {
+		const older = {
+			id: 'c1',
+			roundupAt: '2026-12-02T14:00:00.000Z',
+			title: 'Older call',
+			url: null,
+			topic: null,
+			sourceName: null,
+			status: null,
+		};
+		const newer = { ...older, id: 'c2', roundupAt: '2026-12-02T15:00:00.000Z', title: 'Newer call' };
+
+		function installReloading(reads: Array<{ items: unknown[]; newCount: number; readUpTo: string | null }>) {
+			let dashboardReads = 0;
+			const mock = install(({ url, method }) => {
+				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+				if (url === '/api/dashboard') {
+					const read = reads[Math.min(dashboardReads, reads.length - 1)];
+					dashboardReads += 1;
+					return jsonResponse(200, {
+						...emptyDashboard,
+						developing: [iranTalks],
+						cfp: { ...read, footer: null },
+					});
+				}
+				if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
+					return jsonResponse(200, { ok: true, state: 'follow', updatedAt: '2026-12-02T15:00:00.000Z' });
+				}
+				if (url === '/api/cfp/read-marker' && method === 'PUT') return jsonResponse(200, { ok: true });
+				return jsonResponse(404, { ok: false });
+			});
+			return { mock, reads: () => dashboardReads };
+		}
+
+		const markerWrites = (mock: Mock) =>
+			mock.calls.filter((call) => call.url === '/api/cfp/read-marker');
+
+		async function reload(count: () => number, before: number) {
+			await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
+			await vi.waitFor(() => expect(count()).toBe(before + 1));
+			await vi.advanceTimersByTimeAsync(0);
+		}
+
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it('starts afresh when a reload brings new CFP data, so +N can clear', async () => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+			const { mock, reads } = installReloading([
+				{ items: [older], newCount: 0, readUpTo: older.roundupAt },
+				{ items: [newer, older], newCount: 1, readUpTo: older.roundupAt },
+			]);
+			render(DashboardHome);
+			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP/ })).toBeVisible());
+			await reload(reads, 1);
+			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP.*\+1/ })).toBeVisible());
+			await vi.advanceTimersByTimeAsync(5100);
+			await vi.waitFor(() => expect(markerWrites(mock)).toHaveLength(1));
+			expect(markerWrites(mock)[0].body).toEqual({ readUpTo: newer.roundupAt });
+			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP/ }).textContent).not.toMatch(/\+1/));
+		});
+
+		it('shows +N again after a clear when a reload brings newer items', async () => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+			const { mock, reads } = installReloading([
+				{ items: [older], newCount: 1, readUpTo: null },
+				{ items: [newer, older], newCount: 1, readUpTo: older.roundupAt },
+			]);
+			render(DashboardHome);
+			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP.*\+1/ })).toBeVisible());
+			await vi.advanceTimersByTimeAsync(5100);
+			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP/ }).textContent).not.toMatch(/\+1/));
+			await reload(reads, 1);
+			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP.*\+1/ })).toBeVisible());
+			await vi.advanceTimersByTimeAsync(5100);
+			await vi.waitFor(() => expect(markerWrites(mock)).toHaveLength(2));
+		});
+
+		it('keeps its cleared state when a reload brings the same CFP data', async () => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+			const same = { items: [older], newCount: 1, readUpTo: null };
+			const { mock, reads } = installReloading([same, same]);
+			render(DashboardHome);
+			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP.*\+1/ })).toBeVisible());
+			await vi.advanceTimersByTimeAsync(5100);
+			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP/ }).textContent).not.toMatch(/\+1/));
+			await reload(reads, 1);
+			await vi.advanceTimersByTimeAsync(6000);
+			expect(screen.getByRole('heading', { name: /^CFP/ }).textContent).not.toMatch(/\+1/);
+			expect(markerWrites(mock)).toHaveLength(1);
+		});
 	});
 
 	it('does not let an earlier follow reload paint over a later hide', async () => {

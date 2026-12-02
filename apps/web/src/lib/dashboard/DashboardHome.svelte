@@ -18,6 +18,7 @@
 		type DashboardStory,
 		type HiddenStory,
 	} from './DevelopingList.svelte';
+	import CfpList, { isCfpBlock, type CfpBlock } from './CfpList.svelte';
 	import MorningCards, { type MorningDeck } from './MorningCards.svelte';
 	import FetchStatus from './FetchStatus.svelte';
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
@@ -35,6 +36,7 @@
 		categories: DashboardCategory[];
 		trackers: Trackers;
 		morning: MorningDeck;
+		cfp: CfpBlock;
 	};
 
 	type View =
@@ -64,7 +66,13 @@
 		if (!Array.isArray(value.categories) || !value.categories.every(isDashboardCategory)) return false;
 		if (!isRecord(value.trackers) || !Array.isArray(value.trackers.stories)) return false;
 		if (!isRecord(value.morning)) return false;
+		if (!isCfpBlock(value.cfp)) return false;
 		return true;
+	}
+
+	/** Same key, same block: item ids, newCount and readUpTo. */
+	function cfpKey(cfp: CfpBlock): string {
+		return JSON.stringify([cfp.items.map((entry) => entry.id), cfp.newCount, cfp.readUpTo]);
 	}
 
 	/** Overview status only. The shell does not render the Brief's stories. */
@@ -262,8 +270,10 @@
 			<MorningCards morning={view.dashboard.morning} />
 		</section>
 		<section>
-			<h2>CFP</h2>
-			<p class="empty">Not on this page yet</p>
+			<!-- A reload with new CFP data remounts the block, so its clearing starts afresh. -->
+			{#key cfpKey(view.dashboard.cfp)}
+				<CfpList cfp={view.dashboard.cfp} hasAccount={view.hasAccount} />
+			{/key}
 		</section>
 		<section>
 			<h2>My topics</h2>
