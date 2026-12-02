@@ -110,7 +110,7 @@ async function getBreaking(base: string, cookie: string): Promise<{ id: string; 
   const resp = await fetch(`${base}/api/dashboard`, { headers: { cookie } });
   const body = (await resp.json()) as { breaking: { id: string; private: boolean }[] };
   assert.equal(resp.status, 200);
-  return body.breaking;
+  return body.breaking.map((item) => ({ id: item.id, private: item.private }));
 }
 
 const NOW = new Date('2026-12-02T12:00:00.000Z');
