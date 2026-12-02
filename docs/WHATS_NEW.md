@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-02
+
+**No user-visible change.**
+
 ## 2026-12-01
 
 The old Kite pages are gone. The app is now the dashboard and the Brief only: `/` and `/latest/…` are the Brief, `/shell` is the dashboard, and Topics and Filtered out are at `/shell/topics` and `/shell/filtered`. Any other address, including `/about`, `/transparency`, `/feedback`, and the old `/radar`, now shows a plain not-found. The Brief refresh bar no longer has a Feedback link and the footer no longer has Transparency. Your Like / Not relevant choices are still saved and still shape the next refresh; in a Filtered reason the `feedback:<id>` citation is now plain text instead of a link. Running locally, `npm run dev` now starts the server and the dashboard.

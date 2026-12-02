@@ -1,3 +1,9 @@
+## [0.57.0](https://github.com/philga7/informed-news/compare/v0.56.1...v0.57.0) (2026-12-02)
+
+### Features
+
+* **NEWS-311:** add Topics and Filtered out pages to the shell ([#343](https://github.com/philga7/informed-news/issues/343)) ([697573e](https://github.com/philga7/informed-news/commit/697573e9213298865f564aacecf016508bf4d2b7))
+
 ## [0.56.1](https://github.com/philga7/informed-news/compare/v0.56.0...v0.56.1) (2026-12-02)
 
 ### Bug Fixes
