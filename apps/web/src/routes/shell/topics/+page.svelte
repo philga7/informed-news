@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
-		import { onMount } from 'svelte';
+	import { onMount } from 'svelte';
 	import TopicCard from '$lib/topics/TopicCard.svelte';
 	import TopicForm from '$lib/topics/TopicForm.svelte';
 	import TopicsMuteSection from '$lib/topics/TopicsMuteSection.svelte';

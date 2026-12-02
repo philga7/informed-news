@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
-		import { onMount } from 'svelte';
+	import { onMount } from 'svelte';
 	import FilteredGroupSection from '$lib/topics/FilteredGroupSection.svelte';
 	import {
 		FILTERED_BACK_TO_BRIEF,
