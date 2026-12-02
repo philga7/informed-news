@@ -93,8 +93,8 @@ test('built shell serves /shell and /shell/deep; GET / stays the JSON message', 
       'expected a Home link to /shell',
     );
     assert.ok(
-      shellLinks.some((link) => link.href === '/topics' && link.text === 'Topics'),
-      'expected a Topics link to /topics',
+      shellLinks.some((link) => link.href === '/shell/topics' && link.text === 'Topics'),
+      'expected a Topics link to /shell/topics',
     );
     assert.equal(
       shellLinks.some((link) => link.text === 'Brief'),
