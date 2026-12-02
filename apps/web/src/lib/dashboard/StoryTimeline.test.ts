@@ -1950,6 +1950,67 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 			}
 		});
 
+		it.each(['PageDown', 'ArrowDown', 'End'])(
+			'counts %s as a scroll while a chip has focus',
+			async (key) => {
+				const at = bottoms();
+				const room = long();
+				const restore = installGeometry(at, room);
+				try {
+					const mock = await shown(data());
+					await expectOpenedAtOnly(mock);
+					await wait(100);
+					await fireEvent.keyDown(chip('All'), { key });
+					room.scrollTop = 1000;
+					at.set('n2', -8);
+					await fireEvent(window, new Event('scroll'));
+					await vi.waitFor(() => expect(reads(mock)).toHaveLength(1), { timeout: WRITE_GAP_MS + 1000 });
+				} finally {
+					restore();
+				}
+			},
+		);
+
+		it('does not count Space on a control as a scroll', async () => {
+			const at = bottoms();
+			const room = long();
+			const restore = installGeometry(at, room);
+			try {
+				const mock = await shown(data());
+				await expectOpenedAtOnly(mock);
+				await wait(100);
+				await fireEvent.keyDown(chip('All'), { key: ' ' });
+				at.set('n2', -8);
+				await fireEvent(window, new Event('scroll'));
+				await wait(WRITE_GAP_MS + 300);
+				expect(reads(mock)).toHaveLength(0);
+			} finally {
+				restore();
+			}
+		});
+
+		it('counts a real swipe that starts on a control', async () => {
+			const at = bottoms();
+			const room = long();
+			const restore = installGeometry(at, room);
+			try {
+				const mock = await shown(data());
+				await expectOpenedAtOnly(mock);
+				await wait(100);
+				const down = new MouseEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 400 });
+				await fireEvent(chip('All'), down);
+				const move = new Event('touchmove', { bubbles: true });
+				Object.defineProperty(move, 'touches', { value: [{ clientX: 100, clientY: 300 }] });
+				await fireEvent(chip('All'), move);
+				room.scrollTop = 1000;
+				at.set('n2', -8);
+				await fireEvent(window, new Event('scroll'));
+				await vi.waitFor(() => expect(reads(mock)).toHaveLength(1), { timeout: WRITE_GAP_MS + 1000 });
+			} finally {
+				restore();
+			}
+		});
+
 		it('drops a held scroll gesture when a control changes the list', async () => {
 			const at = bottoms();
 			const room = long();
@@ -1959,6 +2020,8 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 				await expectOpenedAtOnly(mock);
 				await wheel();
 				await fireEvent.click(newOnly());
+				// Let the list change settle, still inside the gesture hold.
+				await wait(100);
 				// The shorter list clamps the scroll position and fires a scroll of its own.
 				room.scrollTop = 5200;
 				at.set('n2', -8);

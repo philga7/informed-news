@@ -580,7 +580,11 @@
 		const onKey = (event: KeyboardEvent): void => {
 			if (!SCROLL_KEYS.has(event.key)) return;
 			const target = event.target;
-			if (target instanceof Element && target.closest('button, a, input, textarea, select')) return;
+			if (target instanceof Element) {
+				if (target.closest('input, textarea, select')) return;
+				// Space presses a focused control; the other keys still scroll the page.
+				if (event.key === ' ' && target.closest('button, a')) return;
+			}
 			noteUserScroll();
 		};
 
