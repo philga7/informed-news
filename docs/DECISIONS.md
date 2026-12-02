@@ -10,6 +10,8 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 - **Hidden.** An item about a story the reader has hidden is left out, the admin's own hides included. Another user's hide and a follow change nothing. Hiding a hub does not hide its branches' items. A session with no account has no hides.
 - **For the block (NEWS-323).** The heading says the last 24 hours and every item in them is shown. No new marks, no read place, no `+N`. The headline links to the story, at the entry when one is named. The source name links to the item's `url`. The mockup's note about Telegram pings is left out until NEWS-229. A row about a private story says "Private".
 
+**Layout (NEWS-323).** Rows have a time column, the headline, then the label chip and the source. Wide screens (640px and up) put each row on one line with the chip and source at the right edge. Narrow screens put the chip and source under the headline. The card has a 3px red left edge. Times are in the reader's zone and are worked out again on every reload. A source name is the link; with no source name, a `↗` is.
+
 **Why:** Breaking is a recent-events strip, not a backlog, so a fixed window needs no read state. Reusing the story rule keeps one meaning of "may see".
 
 **What it rules out:** Breaking marks or a read marker route, an entry on `trackers`, and any change to what ingest accepts.
