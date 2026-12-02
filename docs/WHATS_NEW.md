@@ -8,7 +8,7 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-02
 
-**No user-visible change.** The dashboard API now returns the CFP list, its footer and a +N count, and accepts a read place for CFP, ready for the dashboard block to use. A CFP item can now be posted as confirmed.
+The dashboard home now shows the CFP block: the newest roundup items with their time, topic, source link and status, a blue mark and +N on what you have not read, a read-up-to line, Show all, and the footer. Scroll past the line and the +N clears. A CFP item can now be posted as confirmed.
 
 ## 2026-12-01
 

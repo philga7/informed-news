@@ -34,7 +34,7 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 The dashboard is at `/shell`. The home page stays the Brief at `/`. The dashboard is dark, with dividers rather than boxes. The dashboard nav is Home and Topics.
 
-Signed in, you see how many trackers have news (each story with new entries, then Weather when it has news), then Breaking, Developing stories, Morning, CFP, and My topics. Breaking, CFP, and My topics say they are not on this page yet.
+Signed in, you see how many trackers have news (each story with new entries, then Weather when it has news), then Breaking, Developing stories, Morning, CFP, and My topics. Breaking and My topics say they are not on this page yet. CFP shows the newest roundup items, newest first, each with its roundup time, topic, headline, source (a link when the item has an address) and status (working, unconfirmed or confirmed). Rows you have not scrolled past show a blue bar and a +N in the CFP heading. A read-up-to line separates them from the rest. The block shows 10 rows, or more to include every new row and the first read row, and Show all opens the rest. A footer lists what is still being worked and what was dropped. Scrolling past the read-up-to line (or to the end of the page, or waiting 5 seconds on a page that cannot scroll) clears the +N for your account. Opening the page alone does not.
 
 Developing lists the shared stories you have not hidden, plus your own private stories. The operator's account also sees every private story, and those rows are marked Private. A sign-in that is not tied to an account sees shared stories only. A branch is its own row and says which story it is part of. Category chips include every category, even one with no stories, and choosing one filters the list. Stories you have already read, with nothing newer, sit under Quiet and say how far you had read. Until a read place is stored, every entry counts as new and nothing is Quiet.
 
@@ -52,7 +52,11 @@ The header uses the same refresh line as the Brief. While a refresh is running i
 
 **Scenario:** Given you are signed in and the database is unavailable, when you open `/shell`, then the page says data unavailable and the blocks are empty.
 
-**Scenario:** Given you are signed in and nothing has been posted, when you open `/shell`, then each filled block says nothing yet, and Breaking, CFP, and My topics say they are not on this page yet.
+**Scenario:** Given you are signed in and nothing has been posted, when you open `/shell`, then each filled block, including CFP, says nothing yet, and Breaking and My topics say they are not on this page yet.
+
+**Scenario:** Given you are signed in with CFP items, when you open `/shell`, then CFP lists them newest first with a +N for the rows after your place and a read-up-to line before the first row you have read. When you scroll past that line, then the +N goes and the blue marks stay until you reload.
+
+**Scenario:** Given CFP has more than 10 rows to show, when you open `/shell`, then a Show all button opens the rest and Show fewer closes them again.
 
 **Scenario:** Given you have an account and a shared story is in the list, when you choose Hide, then that story leaves the list and the foot counts it as hidden. Choosing Follow on another story leaves that story in the list.
 
@@ -398,7 +402,7 @@ The shell is set in Geist Sans, with Geist Mono for times, kickers, uppercase la
 
 ## Posts from Grok Bot
 
-Grok Bot sends the new dashboard's content to the server: stories, story updates, Breaking items, CFP items and the CFP footer, and the Morning cards. Grok Bot is the first of the bots (agents) that may post. Each agent signs in with a token of its own, not a user account. The operator adds agents, turns one off, or gives one a new token with the `npm run agents` script, and each token is shown once. The server records which agent wrote each item. Sending the same item twice changes nothing. A story can be private to one user; only the agent that created it can read it back. The server keeps what it receives. The dashboard at `/shell` shows the stories and the Morning cards; Breaking and CFP are not shown yet. The contract is in [INGEST.md](INGEST.md).
+Grok Bot sends the new dashboard's content to the server: stories, story updates, Breaking items, CFP items and the CFP footer, and the Morning cards. Grok Bot is the first of the bots (agents) that may post. Each agent signs in with a token of its own, not a user account. The operator adds agents, turns one off, or gives one a new token with the `npm run agents` script, and each token is shown once. The server records which agent wrote each item. Sending the same item twice changes nothing. A story can be private to one user; only the agent that created it can read it back. The server keeps what it receives. The dashboard at `/shell` shows the stories and the Morning cards; Breaking is not shown yet. The contract is in [INGEST.md](INGEST.md).
 
 **Scenario:** Given Grok Bot has its own token, when it posts a story and then posts it again unchanged, then the story is stored once, the second post reports nothing changed, and the story is recorded as written by Grok Bot.
 

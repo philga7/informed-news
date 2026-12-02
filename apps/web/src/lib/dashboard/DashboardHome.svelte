@@ -18,6 +18,7 @@
 		type DashboardStory,
 		type HiddenStory,
 	} from './DevelopingList.svelte';
+	import CfpList, { isCfpBlock, type CfpBlock } from './CfpList.svelte';
 	import MorningCards, { type MorningDeck } from './MorningCards.svelte';
 	import FetchStatus from './FetchStatus.svelte';
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
@@ -35,6 +36,7 @@
 		categories: DashboardCategory[];
 		trackers: Trackers;
 		morning: MorningDeck;
+		cfp: CfpBlock;
 	};
 
 	type View =
@@ -64,6 +66,7 @@
 		if (!Array.isArray(value.categories) || !value.categories.every(isDashboardCategory)) return false;
 		if (!isRecord(value.trackers) || !Array.isArray(value.trackers.stories)) return false;
 		if (!isRecord(value.morning)) return false;
+		if (!isCfpBlock(value.cfp)) return false;
 		return true;
 	}
 
@@ -262,8 +265,7 @@
 			<MorningCards morning={view.dashboard.morning} />
 		</section>
 		<section>
-			<h2>CFP</h2>
-			<p class="empty">Not on this page yet</p>
+			<CfpList cfp={view.dashboard.cfp} hasAccount={view.hasAccount} />
 		</section>
 		<section>
 			<h2>My topics</h2>

@@ -2,6 +2,17 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-02 — The CFP block: Show all, heading and clearing (NEWS-317)
+
+**Decision:** The dashboard shows CFP as one card in the API's order.
+- **Heading.** `CFP · today, newest first · +N`. `today` only when every shown row is from today in the reader's zone. `+N` is `newCount` and is left out at 0 or after a clear.
+- **Show all.** Collapsed, 10 rows, or more to include every new row and the first read row, so the read-up-to line always has a row on each side. Nothing hidden means no button.
+- **Clearing.** With an account and `newCount > 0`, the reader's own scroll past the bottom of the read-up-to line (or of the oldest new row), reaching the end of the page, or 5 seconds on a page that cannot scroll sends `PUT /api/cfp/read-marker` with `{ readUpTo }` of the newest item. It reuses `timelineClear.ts`. Opening the page sends no `openedAt`. After a successful write the +N and its note go; the blue marks and the line stay until a reload. A failed write keeps the +N and a later scroll may retry.
+
+**Why:** CFP is shared; only the place is per reader. Showing every new row keeps the +N honest. Sharing the timeline's rules keeps one meaning of "read".
+
+**What it rules out:** Re-sorting rows, a +N from the shown rows, clearing on load, an `openedAt` for CFP, and CFP on the trackers line.
+
 ## 2026-12-02 — A CFP item may be confirmed (NEWS-270)
 
 **Decision:** The CFP statuses are `working`, `unconfirmed` and `confirmed`. `confirmed` is drawn green. A status is still optional. Dashboard schema version 6 replaces the status check, so a database that already has the `status` column accepts the new value.

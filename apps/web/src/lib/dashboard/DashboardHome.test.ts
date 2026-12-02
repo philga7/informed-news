@@ -13,7 +13,7 @@ const emptyDashboard = {
 	trackers: { stories: [], weather: null },
 	morning: { bluf: null, weather: null, market: null, osint: null },
 	breaking: [{ title: 'Missile test headline' }],
-	cfp: [{ title: 'Roundup headline' }],
+	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 const signedOut = { ok: false, error: 'Unauthorized' };
@@ -58,7 +58,7 @@ async function flushPaint(): Promise<void> {
 	await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function block(name: string) {
+function block(name: string | RegExp) {
 	const heading = screen.getByRole('heading', { name });
 	const region = heading.parentElement;
 	if (!(region instanceof HTMLElement)) throw new Error(`missing block for ${name}`);
@@ -160,7 +160,7 @@ describe('DashboardHome', () => {
 		const breaking = screen.getByRole('heading', { name: 'Breaking' });
 		const developing = screen.getByRole('heading', { name: 'Developing stories' });
 		const morning = screen.getByRole('heading', { name: 'Morning' });
-		const cfp = screen.getByRole('heading', { name: 'CFP' });
+		const cfp = screen.getByRole('heading', { name: /^CFP/ });
 		const topics = screen.getByRole('heading', { name: 'My topics' });
 
 		follows(trackers, breaking);
@@ -171,9 +171,9 @@ describe('DashboardHome', () => {
 
 		expect(block('Developing stories').getByText('nothing yet')).toBeVisible();
 		expect(block('Breaking').getByText('Not on this page yet')).toBeVisible();
-		expect(block('CFP').getByText('Not on this page yet')).toBeVisible();
+		expect(block(/^CFP/).getByText('nothing yet')).toBeVisible();
 		expect(block('My topics').getByText('Not on this page yet')).toBeVisible();
-		expect(screen.getAllByText('Not on this page yet')).toHaveLength(3);
+		expect(screen.getAllByText('Not on this page yet')).toHaveLength(2);
 
 		const cards = ['BLUF', 'Weather', 'Market', 'OSINT'] as const;
 		for (const title of cards) {
@@ -182,7 +182,7 @@ describe('DashboardHome', () => {
 		follows(screen.getByRole('heading', { name: 'BLUF' }), screen.getByRole('heading', { name: 'Weather' }));
 		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market' }));
 		follows(screen.getByRole('heading', { name: 'Market' }), screen.getByRole('heading', { name: 'OSINT' }));
-		expect(screen.getAllByText('nothing yet')).toHaveLength(5);
+		expect(screen.getAllByText('nothing yet')).toHaveLength(6);
 
 		expect(screen.queryByText('Missile test headline')).not.toBeInTheDocument();
 		expect(screen.queryByText('Roundup headline')).not.toBeInTheDocument();
