@@ -51,10 +51,10 @@ describe('NEWS-43 MVP API compat surface', () => {
 		assert.match(src, /createKiteBriefRouter/);
 	});
 
-	it('default npm run dev still starts mvp/server with Kite', () => {
+	it('default npm run dev still starts mvp/server with the shell', () => {
 		const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 		assert.match(pkg.scripts.dev, /npm run server/);
-		assert.match(pkg.scripts.dev, /npm run kite/);
+		assert.match(pkg.scripts.dev, /npm run shell/);
 		assert.match(pkg.scripts.server, /mvp\/server/);
 	});
 

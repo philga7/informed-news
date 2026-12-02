@@ -57,7 +57,7 @@ describe('VerdictReasonExpander (NEWS-167)', () => {
 		expect(screen.getByText('Muted by rule or undesired topic gossip.')).toBeInTheDocument();
 	});
 
-	it('renders feedback criteriaRef as a link and keeps other refs plain text', async () => {
+	it('renders a known feedback criteriaRef as plain text and keeps other refs plain text', async () => {
 		const fetchMock = vi.fn().mockResolvedValueOnce(
 			jsonResponse(200, {
 				entries: [{ id: 'fb-1', itemId: 'story-1', signal: 'like', comment: '' }],
@@ -74,10 +74,8 @@ describe('VerdictReasonExpander (NEWS-167)', () => {
 		await vi.waitFor(() =>
 			expect(screen.getByTestId('feedback-criteria-link')).toBeInTheDocument(),
 		);
-		expect(screen.getByRole('link', { name: 'feedback:fb-1' })).toHaveAttribute(
-			'href',
-			'/feedback#fb-1',
-		);
+		expect(screen.getByTestId('feedback-criteria-link')).toHaveTextContent('feedback:fb-1');
+		expect(screen.queryByRole('link', { name: 'feedback:fb-1' })).not.toBeInTheDocument();
 
 		render(VerdictReasonExpander, {
 			props: {

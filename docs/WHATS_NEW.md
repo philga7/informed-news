@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-01
 
+The old Kite pages are gone. The app is now the dashboard and the Brief only: `/` and `/latest/…` are the Brief, `/shell` is the dashboard, and Topics and Filtered out are at `/shell/topics` and `/shell/filtered`. Any other address, including `/about`, `/transparency`, `/feedback`, and the old `/radar`, now shows a plain not-found. The Brief refresh bar no longer has a Feedback link and the footer no longer has Transparency. Your Like / Not relevant choices are still saved and still shape the next refresh; in a Filtered reason the `feedback:<id>` citation is now plain text instead of a link. Running locally, `npm run dev` now starts the server and the dashboard.
+
 **No user-visible change.** The operator's `npm run users` now works in the container image.
 
 The dashboard now has a sign-in page at `/shell/sign-in`. Enter your email and password to sign in as your account and land on `/shell`; the email can be in any case. A wrong password and an email with no account get the same refusal. Signed out, `/shell` and a story page now link to this page instead of Topics. Topics keeps its MVP password field.

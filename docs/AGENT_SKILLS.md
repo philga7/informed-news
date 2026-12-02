@@ -154,6 +154,6 @@ In Cursor Agent chat: `/skill-name` (e.g. `/grill-me`) or `@` attach. Model-invo
 ## Informed News notes
 
 - Tracker: **NEWS** (`informedcrew.atlassian.net`). Prefer JQL `project = NEWS`.
-- Product path: `npm run dev` → Kite Brief + `mvp/server`. Prototypes stay off that default entrypoint.
+- Product path: `npm run dev` → shell Brief + `mvp/server`. Prototypes stay off that default entrypoint.
 - Skills do not replace [AGENTS.md](../AGENTS.md). Always-on guardrails stay in `.cursor/rules/` (`jira-news`, `news-roadmap`, `no-subagent-timers`); personas live as skills.
 - Ship ritual: `/news-ship-loop`.

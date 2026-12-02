@@ -37,13 +37,12 @@ function makeRefreshRunner(): RefreshRunner {
   };
 }
 
-test('with both handlers: shell paths hit the shell only, other pages hit kite only, Express keeps healthz and /api/fetch', async () => {
+test('shell paths hit the shell, other pages are 404, Express keeps healthz and /api/fetch', async () => {
   process.env.SESSION_SECRET = 'test-secret';
   process.env.MVP_PASSWORD = 'pw';
   delete process.env.MVP_PASSWORD_HASH;
 
   const shellSeen: string[] = [];
-  const kiteSeen: string[] = [];
   let fetchRequestCount = 0;
   const shellHandler: RequestHandler = (req, res) => {
     shellSeen.push(req.path);
@@ -52,15 +51,8 @@ test('with both handlers: shell paths hit the shell only, other pages hit kite o
     }
     res.status(200).send('shell-page');
   };
-  const kiteHandler: RequestHandler = (req, res) => {
-    kiteSeen.push(req.path);
-    if (req.path === '/api/fetch') {
-      fetchRequestCount += 1;
-    }
-    res.status(200).send('kite-page');
-  };
 
-  const app = createApp({ refreshRunner: makeRefreshRunner(), shellHandler, kiteHandler });
+  const app = createApp({ refreshRunner: makeRefreshRunner(), shellHandler });
   const { baseUrl, close } = await startServer(app);
 
   try {
@@ -72,8 +64,8 @@ test('with both handlers: shell paths hit the shell only, other pages hit kite o
 
     for (const pathname of ['/topics', '/transparency', '/map', '/signals']) {
       const response = await fetch(`${baseUrl}${pathname}`);
-      assert.equal(response.status, 200, pathname);
-      assert.equal(await response.text(), 'kite-page', pathname);
+      assert.equal(response.status, 404, pathname);
+      await response.arrayBuffer();
     }
 
     const healthz = await fetch(`${baseUrl}/healthz`);
@@ -86,16 +78,15 @@ test('with both handlers: shell paths hit the shell only, other pages hit kite o
       body: '{}',
     });
     assert.equal(fetchResp.status, 401);
-    assert.equal(fetchRequestCount, 0, 'neither handler sees /api/fetch; Express answered');
+    assert.equal(fetchRequestCount, 0, 'the shell does not see /api/fetch; Express answered');
 
     assert.deepEqual(shellSeen, ['/shell', '/shell/deep', '/shell/missing', '/', '/latest/world/1']);
-    assert.deepEqual(kiteSeen, ['/topics', '/transparency', '/map', '/signals']);
   } finally {
     await close();
   }
 });
 
-test('with shell handler and no kite handler: GET / stays the JSON message and GET /shell is the shell', async () => {
+test('with a shell handler GET / and GET /shell are the shell; without one GET / is the JSON message', async () => {
   process.env.SESSION_SECRET = 'test-secret';
   process.env.MVP_PASSWORD = 'pw';
   delete process.env.MVP_PASSWORD_HASH;
@@ -112,24 +103,32 @@ test('with shell handler and no kite handler: GET / stays the JSON message and G
   try {
     const root = await fetch(`${baseUrl}/`);
     assert.equal(root.status, 200);
-    assert.deepEqual(await root.json(), { message: 'Informed News MVP server' });
-    assert.equal(shellRequestCount, 0);
+    assert.equal(await root.text(), 'shell-page');
+    assert.equal(shellRequestCount, 1);
 
     const shell = await fetch(`${baseUrl}/shell`);
     assert.equal(shell.status, 200);
     assert.equal(await shell.text(), 'shell-page');
-    assert.equal(shellRequestCount, 1);
+    assert.equal(shellRequestCount, 2);
   } finally {
     await close();
   }
+
+  const bare = await startServer(createApp({ refreshRunner: makeRefreshRunner() }));
+  try {
+    const root = await fetch(`${bare.baseUrl}/`);
+    assert.equal(root.status, 200);
+    assert.deepEqual(await root.json(), { message: 'Informed News MVP server' });
+  } finally {
+    await bare.close();
+  }
 });
 
-test('shell next() with no error on /shell/missing is 404 and does not reach Kite', async () => {
+test('shell next() with no error on /shell/missing is 404', async () => {
   process.env.SESSION_SECRET = 'test-secret';
   process.env.MVP_PASSWORD = 'pw';
   delete process.env.MVP_PASSWORD_HASH;
 
-  const kiteSeen: string[] = [];
   const shellHandler: RequestHandler = (req, res, next) => {
     if (req.path === '/shell/missing') {
       next();
@@ -137,18 +136,12 @@ test('shell next() with no error on /shell/missing is 404 and does not reach Kit
     }
     res.status(200).send('shell-page');
   };
-  const kiteHandler: RequestHandler = (req, res) => {
-    kiteSeen.push(req.path);
-    res.status(200).send('kite-page');
-  };
-
-  const app = createApp({ refreshRunner: makeRefreshRunner(), shellHandler, kiteHandler });
+  const app = createApp({ refreshRunner: makeRefreshRunner(), shellHandler });
   const { baseUrl, close } = await startServer(app);
 
   try {
     const missing = await fetch(`${baseUrl}/shell/missing`);
     assert.equal(missing.status, 404);
-    assert.deepEqual(kiteSeen, []);
   } finally {
     await close();
   }

@@ -89,7 +89,7 @@ export const TOPIC_SCENARIO = {
 	quiet: [{ id: 'e2e-topic-space', name: 'Space launches', level: 'watch' }],
 	/**
 	 * NEWS-97: story card category labels use topic names (never upstream "WORLD").
-	 * Owned category route slug stays `world` so Kite's default-enabled categories still match.
+	 * Owned category route slug stays `world`.
 	 */
 	forbiddenCardCategoryLabel: 'WORLD',
 	/** Energy grid: 3 top stories + 1 behind "More" */
@@ -536,7 +536,7 @@ function topicsScenario(now, imageBaseUrl) {
 			},
 			updatedAt: hoursAgo(now, 0.95),
 		},
-		// Keep the full-story smoke hermetic: Kite hydrates this cached record and
+		// Keep the full-story smoke hermetic: the shell hydrates this cached record and
 		// expands it without an Ollama key or a live generation request.
 		'brief-full-stories.json': {
 			fullStories: {

@@ -2,7 +2,7 @@
 
 Informed News vendors kite-public (MIT) but does **not** operate Kagi Search / Maps / Translate / sync backends. After product chrome (NEWS-45) and owned brief (NEWS-44), leftover service UX is gated off.
 
-Flags live in [`apps/kite/src/lib/features.ts`](../apps/kite/src/lib/features.ts). Default: all `false`.
+Flags lived in `apps/kite/src/lib/features.ts`. Kite was removed in NEWS-313, so this cleanup is complete: no Kagi Search, Maps, Translate or sync UI ships.
 
 | Surface | Decision | Notes |
 |---------|----------|-------|

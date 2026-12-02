@@ -6,7 +6,7 @@ Triage decides which new stories are worth a reader's attention. Kept stories ar
 
 ## When it runs
 
-In every refresh — the auto-refresh timer, the startup catch-up, the Kite **Refresh** button, or `POST /api/fetch` ([BRIEF.md](BRIEF.md#refresh)): CFP → curated RSS → topic search → clustering → **triage** → Brief summaries. It runs inline (4 story groups in flight at once).
+In every refresh — the auto-refresh timer, the startup catch-up, the **Refresh** button, or `POST /api/fetch` ([BRIEF.md](BRIEF.md#refresh)): CFP → curated RSS → topic search → clustering → **triage** → Brief summaries. It runs inline (4 story groups in flight at once).
 
 **Candidates** are articles that:
 
@@ -175,7 +175,7 @@ curl -s -b /tmp/mvp-cookies http://127.0.0.1:3001/api/triage
 
 ## Filtered out view
 
-Ticket: [NEWS-90](https://informedcrew.atlassian.net/browse/NEWS-90). The Kite page **`/filtered`** (session) lists what triage dropped and why, for spot checks and trust. Nothing on it needs action, and there is no "Show anyway". It is linked from the Brief refresh bar (**N filtered out** when the last run dropped any, else **Filtered out** — [BRIEF.md](BRIEF.md#refresh)) and from the Topics page (**See what was filtered out**). Without a login it shows "Log in on Topics to see filtered stories", linking to `/topics`.
+Ticket: [NEWS-90](https://informedcrew.atlassian.net/browse/NEWS-90). The shell page **`/shell/filtered`** (session) lists what triage dropped and why, for spot checks and trust. Nothing on it needs action, and there is no "Show anyway". It is linked from the Brief refresh bar (**N filtered out** when the last run dropped any, else **Filtered out** — [BRIEF.md](BRIEF.md#refresh)) and from the Topics page (**See what was filtered out**). Without a login it shows "Log in on Topics to see filtered stories", linking to `/topics`.
 
 - **Last refresh** (default): every record with `status: 'dropped'` whose `triagedAt` equals the last run's `at` (`meta.json` → `triage`). Every record a run writes gets that run's time, so this is exactly what the latest refresh dropped. No run yet → nothing listed ("No refresh has triaged stories yet.").
 - **Last 48 hours**: dropped records with `triagedAt` in the last 48 hours (the triage window), across refreshes.

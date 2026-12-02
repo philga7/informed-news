@@ -89,7 +89,7 @@ function errorMessage(err: unknown): string {
 
 /**
  * Public Kite-shaped brief endpoints (no session).
- * Proxied from apps/kite via KITE_API_BASE → this server's /api.
+ * Called by the shell, same origin as this server's /api.
  */
 export function createKiteBriefRouter(
   deps: CreateKiteBriefRouterDeps = {},

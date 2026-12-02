@@ -2,6 +2,16 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-01 — Kite removed: fallback stays, Feedback and Transparency pages dropped (NEWS-313)
+
+**Decision:** Kite is removed from the repo, the dev entry, the image and the server (NEWS-313). Phil chose the smallest change for the Brief: it stays at `/` and `/latest/…` in the shell, with no per-topic pages and no redirect, so row 14 (NEWS-312) is folded into this change. Two things follow from taking Kite out whole:
+- The Kite-only pages `/about`, `/transparency`, `/feedback`, `/contribute` and `/radar` are gone and return `404`. The shell Brief no longer links to Feedback or Transparency, and a `feedback:<id>` citation is plain text. The server routes stay, including `/api/feedback`.
+- The password-only operator fallback and the Topics "MVP password" field are **not** retired here. The hermetic e2e stack has no Postgres and signs in with that password, so retiring it needs the stack to run with a database first. That is a separate ticket.
+
+**Why:** Kite was the last user of the old pages and of the `KITE_BUILD_DIR` / `KITE_API_BASE` plumbing. Phil asked for Kite out as soon as possible, accepting larger steps.
+
+**What it rules out:** Keeping a Kite build or handler in the image. Re-adding Feedback, Transparency or About as Kite pages; they come back only as shell pages, if wanted. The Kite Brief end-to-end spec was deleted with Kite and has no shell replacement yet.
+
 ## 2026-12-01 — Get Kite out first: Topics and Filtered port only (NEWS-311)
 
 **Decision:** Phil decided on 2026-12-01 to get Kite out of the app as soon as possible, because the app is not in use. The remaining rows are built as larger steps without per-step QA: row 13 (NEWS-311), row 14 (NEWS-312), the `claude.yml` cleanup for Cursor (NEWS-314), then row 15 (NEWS-313). Phil gave his ship word in advance for these four pull requests (a standing "ship on green"): once CI is green and every review finding is answered, Claude merges without asking again. This is Phil's ship request under CLAUDE.md, given in advance in the session on 2026-12-01. CLAUDE.md's rule that only Phil merges, on his ship word, is unchanged for every other pull request. It covers only these pull requests, and no pull request is merged on red CI.

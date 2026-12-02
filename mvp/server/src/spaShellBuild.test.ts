@@ -58,7 +58,7 @@ function anchors(html: string): { href: string; text: string }[] {
   return found;
 }
 
-test('built shell serves /shell and /shell/deep; GET / stays the JSON message', async () => {
+test('built shell serves /shell and /shell/deep; GET / is the shell', async () => {
   if (!existsSync(handlerPath)) {
     throw new Error('apps/web build is missing; run `bun run build` in apps/web');
   }
@@ -68,16 +68,9 @@ test('built shell serves /shell and /shell/deep; GET / stays the JSON message', 
   process.env.MVP_PASSWORD = 'pw';
   delete process.env.MVP_PASSWORD_HASH;
 
-  const kiteSeen: string[] = [];
-  const kiteHandler: RequestHandler = (req, res) => {
-    kiteSeen.push(req.path);
-    res.status(200).send('kite-page');
-  };
-
   const app = createApp({
     refreshRunner: makeRefreshRunner(),
     shellHandler: mod.handler,
-    kiteHandler,
   });
   const { baseUrl, close } = await startServer(app);
 
@@ -119,7 +112,6 @@ test('built shell serves /shell and /shell/deep; GET / stays the JSON message', 
     const missing = await fetch(`${baseUrl}/shell/missing`);
     assert.equal(missing.status, 404);
     await missing.arrayBuffer();
-    assert.deepEqual(kiteSeen, []);
 
     const scriptSrc = [
       ...shellHtml.matchAll(/<script\b[^>]*\bsrc\s*=\s*"([^"]+)"/gi),
@@ -134,15 +126,13 @@ test('built shell serves /shell and /shell/deep; GET / stays the JSON message', 
     const contentType = asset.headers.get('content-type') ?? '';
     assert.match(contentType, /javascript/i);
     await asset.arrayBuffer();
-    assert.deepEqual(kiteSeen, []);
   } finally {
     await close();
   }
 
-  // The JSON home page is registered only when no Kite handler is mounted.
+  // The JSON home page is registered only when no shell handler is mounted.
   const jsonApp = createApp({
     refreshRunner: makeRefreshRunner(),
-    shellHandler: mod.handler,
   });
   const jsonServer = await startServer(jsonApp);
   try {
@@ -164,16 +154,9 @@ test('built shell serves the Brief at bare /latest and /latest/world/1', async (
   process.env.MVP_PASSWORD = 'pw';
   delete process.env.MVP_PASSWORD_HASH;
 
-  const kiteSeen: string[] = [];
-  const kiteHandler: RequestHandler = (req, res) => {
-    kiteSeen.push(req.path);
-    res.status(200).send('kite-page');
-  };
-
   const app = createApp({
     refreshRunner: makeRefreshRunner(),
     shellHandler: mod.handler,
-    kiteHandler,
   });
   const { baseUrl, close } = await startServer(app);
 
@@ -182,10 +165,8 @@ test('built shell serves the Brief at bare /latest and /latest/world/1', async (
       const resp = await fetch(`${baseUrl}${pathname}`);
       assert.equal(resp.status, 200, pathname);
       const html = await resp.text();
-      assert.ok(html.includes('/shell/_app/'), `${pathname} should be the shell, not Kite`);
-      assert.notEqual(html, 'kite-page', pathname);
+      assert.ok(html.includes('/shell/_app/'), `${pathname} should be the shell`);
     }
-    assert.deepEqual(kiteSeen, []);
   } finally {
     await close();
   }

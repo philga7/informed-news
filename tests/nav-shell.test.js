@@ -45,7 +45,6 @@ describe('NEWS-42 nav shell route map', () => {
 		const map = readFileSync(join(root, 'docs/ROUTE_MAP.md'), 'utf8');
 		assert.match(map, /NEWS-42/);
 		assert.match(map, /`\/`/);
-		assert.match(map, /`\/transparency`/);
 		assert.match(map, /Session-required/);
 		assert.match(map, /CFP \+ curated RSS/);
 		assert.match(map, /`\/finance`/);
@@ -56,8 +55,8 @@ describe('NEWS-42 nav shell route map', () => {
 		const shippedSection = map.split('## Shipped (live)')[1]?.split('## Retired')[0];
 		assert.ok(shippedSection, 'expected a Shipped section before Retired');
 		assert.ok(!shippedSection.includes('`/radar`'), 'did not expect /radar in Shipped section');
-		assert.ok(shippedSection.includes('`/topics`'), 'expected /topics in Shipped section');
-		assert.ok(shippedSection.includes('`/filtered`'), 'expected /filtered in Shipped section');
+		assert.ok(shippedSection.includes('`/shell/topics`'), 'expected /shell/topics in Shipped section');
+		assert.ok(shippedSection.includes('`/shell/filtered`'), 'expected /shell/filtered in Shipped section');
 	});
 
 	it('documents /radar as retired with a redirect to /topics (NEWS-91)', () => {
@@ -78,67 +77,12 @@ describe('NEWS-42 nav shell route map', () => {
 		assert.match(doc, /POST \/api\/claims\/enrich/);
 	});
 
-	it('ships the session /filtered page (NEWS-90)', () => {
-		assert.equal(
-			existsSync(join(root, 'apps/kite/src/routes/filtered/+page.svelte')),
-			true,
-		);
-	});
-
-	it('ships /topics page with footer link (NEWS-85)', () => {
-		assert.equal(
-			existsSync(join(root, 'apps/kite/src/routes/topics/+page.svelte')),
-			true,
-		);
-		const footer = readFileSync(
-			join(root, 'apps/kite/src/lib/components/Footer.svelte'),
-			'utf8',
-		);
-		assert.match(footer, /href="\/topics"/);
-	});
-
-	it('ships /transparency with a footer link and retires the /radar page (NEWS-91)', () => {
-		assert.equal(
-			existsSync(
-				join(root, 'apps/kite/src/routes/transparency/+page.svelte'),
-			),
-			true,
-		);
-		assert.equal(
-			existsSync(join(root, 'apps/kite/src/routes/radar/+page.svelte')),
-			false,
-		);
-		const redirectFile = join(root, 'apps/kite/src/routes/radar/+page.server.ts');
-		assert.equal(existsSync(redirectFile), true);
-		assert.match(readFileSync(redirectFile, 'utf8'), /redirect\(307, '\/topics'\)/);
-		const footer = readFileSync(
-			join(root, 'apps/kite/src/lib/components/Footer.svelte'),
-			'utf8',
-		);
-		assert.match(footer, /href="\/transparency"/);
-		assert.match(footer, /href="\/topics"/);
-		assert.doesNotMatch(footer, /href="\/radar"/);
-		assert.doesNotMatch(footer, /href="\/finance"/);
-		assert.doesNotMatch(footer, /href="\/situation"/);
-		assert.doesNotMatch(footer, /href="\/listen"/);
-		assert.equal(
-			existsSync(join(root, 'apps/kite/src/routes/topics/+page.svelte')),
-			true,
-		);
-		assert.equal(
-			existsSync(join(root, 'apps/kite/src/routes/filtered/+page.svelte')),
-			true,
-		);
-	});
-
-	it('does not add empty Finance/Situation/Listen chrome in Header', () => {
-		const header = readFileSync(
-			join(root, 'apps/kite/src/lib/components/Header.svelte'),
-			'utf8',
-		);
-		assert.doesNotMatch(header, /href="\/finance"/);
-		assert.doesNotMatch(header, /href="\/situation"/);
-		assert.doesNotMatch(header, /href="\/listen"/);
+	it('ships /shell/topics and /shell/filtered in the shell, and Kite is gone (NEWS-311, NEWS-313)', () => {
+		assert.equal(existsSync(join(root, 'apps/web/src/routes/shell/topics/+page.svelte')), true);
+		assert.equal(existsSync(join(root, 'apps/web/src/routes/shell/filtered/+page.svelte')), true);
+		assert.equal(existsSync(join(root, 'apps/kite')), false);
+		assert.equal(shellOwnsPath('/shell/topics'), true);
+		assert.equal(shellOwnsPath('/shell/filtered'), true);
 	});
 
 	it('keeps Map/Signals/Finance/Situation/Listen out of the SPA shell (NEWS-195)', () => {

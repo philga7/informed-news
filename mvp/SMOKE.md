@@ -18,10 +18,10 @@ There is no review step: a refresh runs the whole pipeline (sources → topic se
    ```bash
    npm install
    npm run install:all
-   npm run server   # or npm run dev (server + Kite)
+   npm run server   # or npm run dev (server + shell)
    ```
 
-3. API health: [http://localhost:3001/health](http://localhost:3001/health). Product UI is Kite on :5173; this checklist is **API-oriented** (the old React feed is archived at `_legacy/mvp-web/`).
+3. API health: [http://localhost:3001/health](http://localhost:3001/health). Product UI is the shell on :5173; this checklist is **API-oriented** (the old React feed is archived at `_legacy/mvp-web/`).
 
 ## Checklist (CFP-only)
 
@@ -57,7 +57,7 @@ Empty or missing `radar-sources.json` keeps CFP-only Refresh green (`curated.ski
 
 ## Optional API-only checks
 
-Frozen compat surface (health + articles/fetch/classify while Kite is the UI): [docs/MVP_API_COMPAT.md](../docs/MVP_API_COMPAT.md).
+Frozen compat surface (health + articles/fetch/classify while the shell is the UI): [docs/MVP_API_COMPAT.md](../docs/MVP_API_COMPAT.md).
 
 With a valid session cookie (after browser login), or via curl after `POST /api/login`:
 

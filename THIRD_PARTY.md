@@ -8,14 +8,13 @@ This repository includes third-party code under their original licenses. Informe
 
 | Field | Value |
 |-------|-------|
-| Location | `apps/kite/` |
+| Location | Derived code in `apps/web/` (the vendored `apps/kite/` app was removed, NEWS-313) |
 | Upstream | https://github.com/kagisearch/kite-public |
 | License | MIT |
 | Copyright | Copyright (c) 2024 Kagi Search |
 | Pinned SHA | `c4fc3b579c3bbdcce5277d1956347131283170e5` |
-| Sync docs | [docs/UPSTREAM_KITE.md](docs/UPSTREAM_KITE.md) |
 
-Full MIT text: [`apps/kite/LICENSE`](apps/kite/LICENSE).
+Full MIT text: [`NOTICE`](NOTICE). Kite is no longer synced from upstream.
 
 ### jev agent skill (dev tooling)
 
