@@ -63,6 +63,7 @@ describe('/shell/filtered', () => {
 		expect(active.calls[0]).toMatchObject({ url: '/api/triage/filtered?scope=last', credentials: 'include' });
 		expect(screen.getByTestId('filtered-reasons')).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
+		expect(screen.getByRole('link', { name: 'Topics' })).not.toHaveAttribute('aria-current');
 		expect(screen.getByRole('link', { name: '← Back to Brief' })).toHaveAttribute('href', '/');
 	});
 

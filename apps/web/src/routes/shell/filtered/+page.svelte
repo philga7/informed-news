@@ -1,70 +1,70 @@
 <script lang="ts">
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
-import { onMount } from 'svelte';
-import FilteredGroupSection from '$lib/topics/FilteredGroupSection.svelte';
-import {
-	FILTERED_BACK_TO_BRIEF,
-	FILTERED_DISCLAIMER,
-	FILTERED_EMPTY,
-	FILTERED_HEADING,
-	FILTERED_INTRO,
-	FILTERED_LOADING_LABEL,
-	FILTERED_LOGIN_HINT,
-	FILTERED_PAGE_DESCRIPTION,
-	FILTERED_PAGE_TITLE,
-	FILTERED_SCOPES,
-	FILTERED_SCOPE_LABEL,
-	fetchFilteredOut,
-	groupFilteredItems,
-	reasonCounts,
-	runSummaryLine,
-	type FilteredOut,
-	type FilteredOutScope,
-} from '$lib/topics/filteredOut';
+		import { onMount } from 'svelte';
+	import FilteredGroupSection from '$lib/topics/FilteredGroupSection.svelte';
+	import {
+		FILTERED_BACK_TO_BRIEF,
+		FILTERED_DISCLAIMER,
+		FILTERED_EMPTY,
+		FILTERED_HEADING,
+		FILTERED_INTRO,
+		FILTERED_LOADING_LABEL,
+		FILTERED_LOGIN_HINT,
+		FILTERED_PAGE_DESCRIPTION,
+		FILTERED_PAGE_TITLE,
+		FILTERED_SCOPES,
+		FILTERED_SCOPE_LABEL,
+		fetchFilteredOut,
+		groupFilteredItems,
+		reasonCounts,
+		runSummaryLine,
+		type FilteredOut,
+		type FilteredOutScope,
+	} from '$lib/topics/filteredOut';
 
-let scope = $state<FilteredOutScope>('last');
-let loading = $state(true);
-let unauthenticated = $state(false);
-let loadError = $state<string | null>(null);
-let data = $state<FilteredOut | null>(null);
-let now = $state(new Date());
+	let scope = $state<FilteredOutScope>('last');
+	let loading = $state(true);
+	let unauthenticated = $state(false);
+	let loadError = $state<string | null>(null);
+	let data = $state<FilteredOut | null>(null);
+	let now = $state(new Date());
 
-let requestId = 0;
+	let requestId = 0;
 
-const groups = $derived(data ? groupFilteredItems(data.items) : []);
-const summaryRow = $derived(data ? reasonCounts(data.counts) : []);
-const summaryLine = $derived(data ? runSummaryLine(data.run) : null);
+	const groups = $derived(data ? groupFilteredItems(data.items) : []);
+	const summaryRow = $derived(data ? reasonCounts(data.counts) : []);
+	const summaryLine = $derived(data ? runSummaryLine(data.run) : null);
 
 
-async function load(next: FilteredOutScope): Promise<void> {
-	const id = ++requestId;
-	scope = next;
-	loading = true;
-	loadError = null;
+	async function load(next: FilteredOutScope): Promise<void> {
+		const id = ++requestId;
+		scope = next;
+		loading = true;
+		loadError = null;
 
-	const result = await fetchFilteredOut(next);
-	if (id !== requestId) return;
-	loading = false;
-	now = new Date();
+		const result = await fetchFilteredOut(next);
+		if (id !== requestId) return;
+		loading = false;
+		now = new Date();
 
-	if (result.ok) {
-		unauthenticated = false;
-		data = result.data;
-		return;
+		if (result.ok) {
+			unauthenticated = false;
+			data = result.data;
+			return;
+		}
+		data = null;
+		unauthenticated = result.unauthenticated;
+		if (!result.unauthenticated) loadError = result.error;
 	}
-	data = null;
-	unauthenticated = result.unauthenticated;
-	if (!result.unauthenticated) loadError = result.error;
-}
 
-function selectScope(next: FilteredOutScope): void {
-	if (next === scope && !loadError) return;
-	void load(next);
-}
+	function selectScope(next: FilteredOutScope): void {
+		if (next === scope && !loadError) return;
+		void load(next);
+	}
 
-onMount(() => {
-	void load('last');
-});
+	onMount(() => {
+		void load('last');
+	});
 </script>
 
 <svelte:head>
@@ -72,7 +72,7 @@ onMount(() => {
 	<meta name="description" content={FILTERED_PAGE_DESCRIPTION} />
 </svelte:head>
 
-<ShellFrame current="topics">
+<ShellFrame>
 	<h1 class="page">{FILTERED_HEADING}</h1>
 	<p class="intro">{FILTERED_INTRO}</p>
 
