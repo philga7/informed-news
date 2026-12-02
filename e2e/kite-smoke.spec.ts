@@ -714,7 +714,7 @@ test.describe('Less like this keyboard, focus and name taken (NEWS-125)', () => 
 		);
 		await expect(alert.getByRole('link', { name: 'View Topics', exact: true })).toHaveAttribute(
 			'href',
-			'/topics',
+			'/shell/topics',
 		);
 		await expect(nameInput).toHaveValue(taken);
 		await expect(card.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
