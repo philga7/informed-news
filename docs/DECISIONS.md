@@ -2,6 +2,14 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-02 — A CFP item may be confirmed (NEWS-270)
+
+**Decision:** The CFP statuses are `working`, `unconfirmed` and `confirmed`. `confirmed` is drawn green. A status is still optional. Dashboard schema version 6 replaces the status check, so a database that already has the `status` column accepts the new value.
+
+**Why:** The Round 2 mockup shows confirmed CFP items, and Grok Bot's export had to leave their status out. The v2 `ADD COLUMN IF NOT EXISTS` skips a column that exists, so editing its check there would not reach a deployed database.
+
+**What it rules out:** Any other CFP status, and backfilling a status onto items already posted without one (a CFP item is fixed once stored).
+
 ## 2026-12-02 — CFP list, footer and read marker on the dashboard API (NEWS-227)
 
 **Decision:** `GET /api/dashboard` gains `cfp: { items, newCount, readUpTo, footer }`, and `PUT /api/cfp/read-marker` records the reader's place.
@@ -225,7 +233,7 @@ The rules behind the tables:
 | Waiting on a set date (Fed meeting; `Cert granted; argument Dec 2, 2026`) | `waiting` |
 | Retired; Lifted … recovery underway (closed) | not moved; ask Phil |
 
-**CFP status:** `(working)` is `working` and `(unconfirmed)` is `unconfirmed`. `(confirmed)` becomes `confirmed` once [NEWS-270](https://informedcrew.atlassian.net/browse/NEWS-270) adds that status; until then the export leaves `status` out for a confirmed item.
+**CFP status:** `(working)` is `working`, `(unconfirmed)` is `unconfirmed` and `(confirmed)` is `confirmed` (added by [NEWS-270](https://informedcrew.atlassian.net/browse/NEWS-270)).
 
 **Breaking:** a Breaking post's flag is already one of the eight (`Official ruling` is `official_ruling`, and so on). If it is not, the tables above apply.
 
@@ -431,6 +439,7 @@ The Round 2 mockup controls what the story screen shows. The dossier blocks on G
 | Entries and Breaking | Claim · no evidence shown | Amber |
 | CFP items | Working | Amber |
 | CFP items | Unconfirmed | Red |
+| CFP items | Confirmed | Green |
 | Story status | Developing | Amber |
 | Story status | Active | Red |
 | Story status | Stalled | Neutral |
