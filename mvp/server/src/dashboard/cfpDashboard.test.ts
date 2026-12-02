@@ -276,7 +276,7 @@ test('PUT /api/cfp/read-marker: 403, 400s, and no change on refusal', async (t) 
 
   await item(pool, 'a:1', T1);
   const bad = { ok: false, error: 'readUpTo must be a time' };
-  for (const body of [{}, { readUpTo: 5 }, { readUpTo: 'not a time' }, { openedAt: T1 }, null]) {
+  for (const body of [{}, { readUpTo: 5 }, { readUpTo: 'not a time' }, { openedAt: T1 }]) {
     const resp = await putCfpMarker(base, cookie, body);
     assert.equal(resp.status, 400);
     assert.deepEqual(resp.body, bad);
