@@ -2,6 +2,14 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-02 — Claude build job drops Kite before apps/kite is deleted (NEWS-314)
+
+**Decision:** The `@claude` build job no longer installs `apps/kite` and no longer allows the `bun run --cwd apps/kite` scripts. It still installs Bun 1.4.3 and `apps/web` with `bun install --frozen-lockfile --cwd apps/web` before Claude starts. Claude may still run `bun run --cwd apps/web test:unit` and `bun run --cwd apps/web check`. `bun install` stays disallowed for Claude. This is the `claude.yml` cleanup named in the [2026-12-01 get-Kite-out entry](#2026-12-01--get-kite-out-first-topics-and-filtered-port-only-news-311). It supersedes the Kite install in the Bun bullet of the 2026-11-01 entry (NEWS-184 through NEWS-188) and the sentence "Kite stays on the existing frozen `bun install`" in the 2026-11-02 lockfile entry (NEWS-189). Those sentences stay for history. [VISION.md](VISION.md) is unchanged.
+
+**Why:** [NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313) deletes `apps/kite`. The frozen Kite install and the allowed Kite scripts would fail once that directory is gone. The shell install and its allowed scripts stay, so the build job can still run the shell tests.
+
+**What it rules out:** Deleting `apps/kite` in this change, editing the Dockerfile, and changing any other workflow. `ci.yml`, `claude-review.yml`, and `release.yml` have no `apps/kite` path, so they stay as they are.
+
 ## 2026-12-01 — Get Kite out first: Topics and Filtered port only (NEWS-311)
 
 **Decision:** Phil decided on 2026-12-01 to get Kite out of the app as soon as possible, because the app is not in use. The remaining rows are built as larger steps without per-step QA: row 13 (NEWS-311), row 14 (NEWS-312), the `claude.yml` cleanup for Cursor (NEWS-314), then row 15 (NEWS-313). Phil gave his ship word in advance for these four pull requests (a standing "ship on green"): once CI is green and every review finding is answered, Claude merges without asking again. This is Phil's ship request under CLAUDE.md, given in advance in the session on 2026-12-01. CLAUDE.md's rule that only Phil merges, on his ship word, is unchanged for every other pull request. It covers only these pull requests, and no pull request is merged on red CI.
