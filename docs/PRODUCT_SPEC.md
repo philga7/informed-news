@@ -112,7 +112,7 @@ Topics (`/shell/topics`) is your list of what the Brief looks for and what it fi
 
 **Scenario:** Given the server fails while saving, when the error comes back, then Topics shows a short “try again” message. A conflict such as a duplicate name still shows the specific message.
 
-Opening `/radar` sends you to Topics. There is no Radar page.
+There is no Radar page. `/radar` is not found.
 
 ## The Brief
 
