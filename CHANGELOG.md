@@ -1,3 +1,9 @@
+## [0.60.0](https://github.com/philga7/informed-news/compare/v0.59.0...v0.60.0) (2026-12-02)
+
+### Features
+
+* **NEWS-270:** add a confirmed CFP status ([#348](https://github.com/philga7/informed-news/issues/348)) ([659fa1a](https://github.com/philga7/informed-news/commit/659fa1acea34d46b6795a2c28520959622cc230e))
+
 ## [0.59.0](https://github.com/philga7/informed-news/compare/v0.58.0...v0.59.0) (2026-12-02)
 
 ### Features
