@@ -1,3 +1,9 @@
+## [0.58.0](https://github.com/philga7/informed-news/compare/v0.57.0...v0.58.0) (2026-12-02)
+
+### Features
+
+* **NEWS-313:** remove Kite and make the shell the only UI ([#344](https://github.com/philga7/informed-news/issues/344)) ([5ba4b99](https://github.com/philga7/informed-news/commit/5ba4b9962a3b190a4cbd3956d6b9e665137bc067))
+
 ## [0.57.0](https://github.com/philga7/informed-news/compare/v0.56.1...v0.57.0) (2026-12-02)
 
 ### Features
