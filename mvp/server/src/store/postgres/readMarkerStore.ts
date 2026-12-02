@@ -1,5 +1,5 @@
-import type { Pool } from 'pg';
-import { DashboardStoreError, asInstant, pgErrorCode, requiredText } from './storeSupport.js';
+import type { Pool, PoolClient } from 'pg';
+import { DashboardStoreError, asInstant, inTransaction, pgErrorCode, requiredText } from './storeSupport.js';
 import { trackerKind, type TrackerKind } from './vocabulary.js';
 
 /**
@@ -77,7 +77,7 @@ function toRecord(row: MarkerRow): ReadMarkerRecord {
 }
 
 async function upsert(
-  pool: Pool,
+  pool: Pool | PoolClient,
   userId: string,
   tracker: Tracker,
   column: 'read_up_to' | 'last_opened_at',
@@ -132,6 +132,23 @@ export function markOpened(
   openedAt: string,
 ): Promise<ReadMarkerRecord> {
   return upsert(pool, userId, tracker, 'last_opened_at', openedAt, 'openedAt');
+}
+
+/**
+ * Record both times in one transaction: if the second write fails, the first
+ * is rolled back. Returns the marker after both writes.
+ */
+export function markReadAndOpened(
+  pool: Pool,
+  userId: string,
+  tracker: Tracker,
+  readUpTo: string,
+  openedAt: string,
+): Promise<ReadMarkerRecord> {
+  return inTransaction(pool, async (client) => {
+    await upsert(client, userId, tracker, 'read_up_to', readUpTo, 'readUpTo');
+    return upsert(client, userId, tracker, 'last_opened_at', openedAt, 'openedAt');
+  });
 }
 
 export async function readMarker(
