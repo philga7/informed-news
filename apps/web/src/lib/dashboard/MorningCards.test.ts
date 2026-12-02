@@ -373,6 +373,9 @@ describe('MorningCards', () => {
 			expect(styles).toMatch(/@media \(max-width: 39\.99rem\)\s*\{[^@]*grid-template-columns:\s*1fr;/);
 			expect(styles).toMatch(/@media \(max-width: 52rem\)\s*\{[^@]*grid-template-columns:\s*1fr 1fr;/);
 			expect(styles).toMatch(/39\.99rem\)[\s\S]*section\s*\{[^}]*padding-left:\s*0/);
+			// Both blocks match below 640px, so the one-column block must come last to win.
+			expect(styles.indexOf('max-width: 39.99rem')).toBeGreaterThan(styles.indexOf('max-width: 52rem'));
+			expect(styles).toMatch(/@media \(max-width: 39\.99rem\)\s*\{[^@]*row-gap:\s*1rem;/);
 		});
 	});
 });

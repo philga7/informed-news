@@ -443,23 +443,25 @@
 		color: #c4841d;
 	}
 
-	@media (max-width: 39.99rem) {
-		.row {
-			grid-template-columns: 1fr;
-		}
-
-		section {
-			padding-left: 0;
-			border-left: 0;
-		}
-	}
-
 	@media (max-width: 52rem) {
 		.row {
 			grid-template-columns: 1fr 1fr;
 		}
 
 		section:nth-child(odd) {
+			padding-left: 0;
+			border-left: 0;
+		}
+	}
+
+	/* Must stay after the 52rem block: both match below 640px and the later rule wins. */
+	@media (max-width: 39.99rem) {
+		.row {
+			grid-template-columns: 1fr;
+			row-gap: 1rem;
+		}
+
+		section {
 			padding-left: 0;
 			border-left: 0;
 		}
