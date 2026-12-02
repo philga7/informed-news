@@ -1,0 +1,89 @@
+import type { Pool } from 'pg';
+import { DashboardStoreError } from './storeSupport.js';
+import { entryLabel, type EntryLabel } from './vocabulary.js';
+
+/**
+ * The Breaking block of the dashboard (NEWS-322): items of the last 24 hours,
+ * newest first. A row about a private story is only for its owner and the
+ * admin (same rule as the Developing list), and a story the reader has hidden
+ * leaves its items out. Both rules apply before the limit.
+ */
+
+export const BREAKING_ITEM_LIMIT = 100;
+export const BREAKING_WINDOW_HOURS = 24;
+
+export type BreakingViewer = { userId: string | null; admin: boolean };
+
+export type BreakingItemRow = {
+  id: string;
+  occurredAt: string;
+  headline: string;
+  label: EntryLabel;
+  sourceName: string | null;
+  via: string | null;
+  url: string | null;
+  storyId: string | null;
+  entryId: string | null;
+  /** True when the item's story has an owner. */
+  private: boolean;
+};
+
+type BreakingSql = {
+  id: string;
+  occurred_at: Date | string;
+  headline: string;
+  label: string;
+  source_name: string | null;
+  via: string | null;
+  url: string | null;
+  story_id: string | null;
+  entry_id: string | null;
+  owner_user_id: string | null;
+};
+
+const BREAKING_SQL = `SELECT b.id, b.occurred_at, b.headline, b.label, b.source_name, b.via, b.url,
+  b.story_id, b.entry_id, s.owner_user_id
+FROM breaking_items b
+LEFT JOIN stories s ON s.id = b.story_id
+WHERE b.occurred_at >= $3::timestamptz - make_interval(hours => ${BREAKING_WINDOW_HOURS})
+  AND b.occurred_at <= $3::timestamptz
+  AND ($1::boolean OR s.owner_user_id IS NULL OR s.owner_user_id = $2::text)
+  AND NOT EXISTS (
+    SELECT 1 FROM user_follows f
+    WHERE f.story_id = b.story_id AND f.user_id = $2::text AND f.state = 'hide'
+  )
+ORDER BY b.occurred_at DESC, b.id COLLATE "C" ASC
+LIMIT ${BREAKING_ITEM_LIMIT}`;
+
+function isoTime(value: Date | string): string {
+  const parsed = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new DashboardStoreError('a Breaking time is not a timestamp');
+  }
+  return parsed.toISOString();
+}
+
+/** `now` is injectable so tests do not depend on the clock. */
+export async function readBreaking(
+  pool: Pool,
+  viewer: BreakingViewer,
+  now: Date = new Date(),
+): Promise<BreakingItemRow[]> {
+  const result = await pool.query<BreakingSql>(BREAKING_SQL, [
+    viewer.admin,
+    viewer.userId,
+    now.toISOString(),
+  ]);
+  return result.rows.map((row) => ({
+    id: row.id,
+    occurredAt: isoTime(row.occurred_at),
+    headline: row.headline,
+    label: entryLabel(row.label),
+    sourceName: row.source_name,
+    via: row.via,
+    url: row.url,
+    storyId: row.story_id,
+    entryId: row.entry_id,
+    private: row.owner_user_id !== null,
+  }));
+}
