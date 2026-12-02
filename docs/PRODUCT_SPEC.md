@@ -54,7 +54,7 @@ The header uses the same refresh line as the Brief. While a refresh is running i
 
 **Scenario:** Given you are signed in and nothing has been posted, when you open `/shell`, then each filled block, including CFP, says nothing yet, and My topics says it is not on this page yet.
 
-**Scenario:** Given Breaking items from the last 24 hours, when you open `/shell`, then Breaking lists every one, newest first, with no Show all. Each row has its time (with the weekday when it is not today), the headline, a label chip, and the source as "name via agent". The headline opens the story, at the entry when the item names one, and is plain text when the item has no story. The source name links to the item's address when it is an http or https address. A row about a private story says Private. With none, Breaking says nothing yet.
+**Scenario:** Given Breaking items from the last 24 hours, when you open `/shell`, then Breaking lists every one, newest first, with no Show all. Each row has its time (with the weekday when it is not today), the headline, a label chip, and the source, with what it came through when the item names it (for example "Reuters via CFP"). The headline opens the story, at the entry when the item names one, and is plain text when the item has no story. The source name links to the item's address when it is an http or https address. A row about a private story says Private. With none, Breaking says nothing yet.
 
 **Scenario:** Given a Breaking item is about a private story, when you open `/shell`, then only the story's owner and the operator's account see it. Given an item is about a story you have hidden, then it is left out for you, and hiding a story removes its Breaking rows after the page reloads.
 

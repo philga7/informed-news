@@ -432,9 +432,12 @@ describe('DashboardHome', () => {
 	});
 
 	it('shows the Breaking rows and drops one after Hide and the reload', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		// Local-field dates keep this independent of the time zone.
+		vi.setSystemTime(new Date(2026, 11, 2, 22, 0, 0));
 		const row = (id: string, storyId: string | null) => ({
 			id,
-			occurredAt: new Date().toISOString(),
+			occurredAt: new Date(2026, 11, 2, 21, 0, 0).toISOString(),
 			headline: `Headline ${id}`,
 			label: 'reported',
 			sourceName: null,
@@ -471,13 +474,18 @@ describe('DashboardHome', () => {
 			'/shell/story/s1',
 		);
 		expect(breaking.getByText('Headline b2')).toBeVisible();
+		expect(breaking.getAllByText('9:00 PM')).toHaveLength(2);
 
+		vi.setSystemTime(new Date(2026, 11, 3, 22, 0, 0));
 		await fireEvent.click(screen.getByRole('button', { name: 'Hide Iran talks' }));
 		await vi.waitFor(() => expect(reads).toBe(2));
 		await vi.waitFor(() =>
 			expect(screen.queryByRole('link', { name: 'Headline b1' })).not.toBeInTheDocument(),
 		);
 		expect(screen.getByText('Headline b2')).toBeVisible();
+		expect(screen.getByText('Wed 9:00 PM')).toBeVisible();
+		expect(screen.queryByText('9:00 PM')).not.toBeInTheDocument();
+		vi.useRealTimers();
 	});
 
 	it('does not let an earlier follow reload paint over a later hide', async () => {

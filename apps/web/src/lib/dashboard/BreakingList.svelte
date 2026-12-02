@@ -231,11 +231,12 @@
 
 	@media (min-width: 640px) {
 		li {
-			grid-template-columns: 6rem minmax(0, 1fr) auto;
+			grid-template-columns: 6rem minmax(0, 1fr) fit-content(40%);
 			grid-template-areas: 'time headline meta';
 		}
 
 		.meta {
+			overflow-wrap: anywhere;
 			justify-content: flex-end;
 			text-align: right;
 		}
