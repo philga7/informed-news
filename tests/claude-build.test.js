@@ -90,10 +90,11 @@ describe('NEWS-180 claude build workflow', () => {
 		assert.deepEqual(runs, [
 			'npm ci',
 			'npm ci --prefix mvp/server',
-			'bun install --frozen-lockfile --cwd apps/kite',
 			'bun install --frozen-lockfile --cwd apps/web',
 			'node scripts/stage-claude-checkout-auth.mjs',
 		]);
+		assert.equal(workflow.includes('bun install --frozen-lockfile --cwd apps/kite'), false);
+		assert.equal(workflow.includes('Install Kite dependencies'), false);
 		const allowed = claudeArgsToolString(workflow, '--allowedTools');
 		const disallowed = claudeArgsToolString(workflow, '--disallowedTools');
 		for (const needle of [
@@ -196,20 +197,37 @@ describe('NEWS-180 claude build workflow', () => {
 		}
 	});
 
-	it('installs bun 1.4.3 and Kite deps before Claude, and still denies bun install', () => {
+	it('installs bun 1.4.3 and shell deps before Claude, keeps Kite out, and still denies bun install', () => {
 		const setup = workflow.indexOf('oven-sh/setup-bun@v2');
-		const install = workflow.indexOf('bun install --frozen-lockfile --cwd apps/kite');
 		const shellInstall = workflow.indexOf('bun install --frozen-lockfile --cwd apps/web');
 		const action = workflow.indexOf('anthropics/claude-code-action@v1');
+		assert.equal(
+			workflow.includes('apps/kite'),
+			false,
+			'apps/kite must stay out of the Claude build job',
+		);
 		assert.ok(setup !== -1 && setup < action, 'setup-bun before the Claude step');
-		assert.ok(install > setup && install < action, 'frozen Kite install before the Claude step');
 		assert.ok(
-			shellInstall > install && shellInstall < action,
-			'frozen shell install after Kite and before the Claude step',
+			shellInstall > setup && shellInstall < action,
+			'frozen shell install after setup-bun and before the Claude step',
 		);
 		assert.match(workflow, /bun-version:\s*1\.4\.3/);
 		const allowed = claudeArgsToolString(workflow, '--allowedTools');
+		const tools = allowed.split(',');
 		const disallowed = claudeArgsToolString(workflow, '--disallowedTools');
+		for (const entry of [
+			'Bash(bun run --cwd apps/web test:unit)',
+			'Bash(bun run --cwd apps/web test:unit:*)',
+			'Bash(bun run --cwd apps/web check)',
+			'Bash(bun run --cwd apps/web check:*)',
+		]) {
+			assert.ok(tools.includes(entry), `${entry} must be allowed`);
+		}
+		assert.equal(
+			tools.some((entry) => entry.includes('apps/kite')),
+			false,
+			'apps/kite must stay out of --allowedTools',
+		);
 		assert.match(disallowed, /bun install/);
 		assert.doesNotMatch(allowed, /bun install/);
 	});

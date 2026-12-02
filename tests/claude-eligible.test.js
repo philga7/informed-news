@@ -18,6 +18,19 @@ const reviewWorkflow = readFileSync(
 );
 
 describe('NEWS-180 Claude-eligible work docs', () => {
+	it('CLAUDE.md build job installs the shell and does not install Kite', () => {
+		const bullet = claudeMd
+			.split('\n')
+			.find((line) => line.includes('The build job installs Bun 1.4.3'));
+		assert.ok(bullet, 'build-job paragraph missing');
+		assert.match(bullet, /bun install --frozen-lockfile --cwd apps\/web/);
+		assert.match(bullet, /bun run --cwd apps\/web test:unit/);
+		assert.match(bullet, /bun run --cwd apps\/web check/);
+		assert.match(bullet, /`bun install` stays disallowed for Claude/);
+		assert.equal(bullet.includes('apps/kite'), false, bullet);
+		assert.equal(bullet.includes('Kite'), false, bullet);
+	});
+
 	it('CLAUDE.md documents builder-claude rules and workflow names', () => {
 		assert.match(claudeMd, /## Claude-eligible work/);
 		assert.match(claudeMd, /builder-claude/);
