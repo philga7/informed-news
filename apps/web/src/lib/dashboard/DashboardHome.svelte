@@ -18,6 +18,7 @@
 		type DashboardStory,
 		type HiddenStory,
 	} from './DevelopingList.svelte';
+	import BreakingList, { isBreakingList, type BreakingItem } from './BreakingList.svelte';
 	import CfpList, { isCfpBlock, type CfpBlock } from './CfpList.svelte';
 	import MorningCards, { type MorningDeck } from './MorningCards.svelte';
 	import FetchStatus from './FetchStatus.svelte';
@@ -36,6 +37,7 @@
 		categories: DashboardCategory[];
 		trackers: Trackers;
 		morning: MorningDeck;
+		breaking: BreakingItem[];
 		cfp: CfpBlock;
 	};
 
@@ -66,6 +68,7 @@
 		if (!Array.isArray(value.categories) || !value.categories.every(isDashboardCategory)) return false;
 		if (!isRecord(value.trackers) || !Array.isArray(value.trackers.stories)) return false;
 		if (!isRecord(value.morning)) return false;
+		if (!isBreakingList(value.breaking)) return false;
 		if (!isCfpBlock(value.cfp)) return false;
 		return true;
 	}
@@ -251,8 +254,7 @@
 	{:else if view.kind === 'ready'}
 		<TrackersLine trackers={view.dashboard.trackers} />
 		<section>
-			<h2>Breaking</h2>
-			<p class="empty">Not on this page yet</p>
+			<BreakingList breaking={view.dashboard.breaking} />
 		</section>
 		<section>
 			<h2>Developing stories</h2>

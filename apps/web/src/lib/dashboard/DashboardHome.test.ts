@@ -12,7 +12,7 @@ const emptyDashboard = {
 	categories: [],
 	trackers: { stories: [], weather: null },
 	morning: { bluf: null, weather: null, market: null, osint: null },
-	breaking: [{ title: 'Missile test headline' }],
+	breaking: [],
 	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
@@ -90,7 +90,7 @@ describe('DashboardHome', () => {
 		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
 		expect(signIn).toHaveAttribute('href', '/shell/sign-in');
 		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('heading', { name: 'Breaking' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Refreshing…' })).not.toBeInTheDocument();
 		expect(screen.queryByText('No fetch yet')).not.toBeInTheDocument();
@@ -128,7 +128,7 @@ describe('DashboardHome', () => {
 
 		expect(await screen.findByText('data unavailable')).toBeVisible();
 		expect(screen.getAllByText('data unavailable')).toHaveLength(1);
-		expect(screen.queryByRole('heading', { name: 'Breaking' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: 'Sign in to see the dashboard' })).not.toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Home' })).toBeVisible();
 	});
@@ -143,7 +143,7 @@ describe('DashboardHome', () => {
 		render(DashboardHome);
 
 		expect(await screen.findByText('data unavailable')).toBeVisible();
-		expect(screen.queryByRole('heading', { name: 'Breaking' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
 		expect(screen.queryByText('nope')).not.toBeInTheDocument();
 	});
 
@@ -157,7 +157,7 @@ describe('DashboardHome', () => {
 		render(DashboardHome);
 
 		const trackers = await screen.findByText('0 trackers have news');
-		const breaking = screen.getByRole('heading', { name: 'Breaking' });
+		const breaking = screen.getByRole('heading', { name: 'Breaking · last 24 h' });
 		const developing = screen.getByRole('heading', { name: 'Developing stories' });
 		const morning = screen.getByRole('heading', { name: 'Morning' });
 		const cfp = screen.getByRole('heading', { name: /^CFP/ });
@@ -170,10 +170,10 @@ describe('DashboardHome', () => {
 		follows(cfp, topics);
 
 		expect(block('Developing stories').getByText('nothing yet')).toBeVisible();
-		expect(block('Breaking').getByText('Not on this page yet')).toBeVisible();
+		expect(block('Breaking · last 24 h').getByText('nothing yet')).toBeVisible();
 		expect(block(/^CFP/).getByText('nothing yet')).toBeVisible();
 		expect(block('My topics').getByText('Not on this page yet')).toBeVisible();
-		expect(screen.getAllByText('Not on this page yet')).toHaveLength(2);
+		expect(screen.getAllByText('Not on this page yet')).toHaveLength(1);
 
 		const cards = ['BLUF', 'Weather', 'Market', 'OSINT'] as const;
 		for (const title of cards) {
@@ -182,7 +182,7 @@ describe('DashboardHome', () => {
 		follows(screen.getByRole('heading', { name: 'BLUF' }), screen.getByRole('heading', { name: 'Weather' }));
 		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market' }));
 		follows(screen.getByRole('heading', { name: 'Market' }), screen.getByRole('heading', { name: 'OSINT' }));
-		expect(screen.getAllByText('nothing yet')).toHaveLength(6);
+		expect(screen.getAllByText('nothing yet')).toHaveLength(7);
 
 		expect(screen.queryByText('Missile test headline')).not.toBeInTheDocument();
 		expect(screen.queryByText('Roundup headline')).not.toBeInTheDocument();
@@ -403,6 +403,91 @@ describe('DashboardHome', () => {
 		});
 	});
 
+	it('shows data unavailable when breaking has a bad shape', async () => {
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/dashboard') {
+				return jsonResponse(200, { ...emptyDashboard, breaking: [{ title: 'Missile test headline' }] });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+
+		render(DashboardHome);
+
+		expect(await screen.findByText('data unavailable')).toBeVisible();
+		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
+	});
+
+	it('shows data unavailable when breaking is missing', async () => {
+		const { breaking: _breaking, ...without } = emptyDashboard;
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/dashboard') return jsonResponse(200, without);
+			return jsonResponse(404, { ok: false });
+		});
+
+		render(DashboardHome);
+
+		expect(await screen.findByText('data unavailable')).toBeVisible();
+	});
+
+	it('shows the Breaking rows and drops one after Hide and the reload', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		// Local-field dates keep this independent of the time zone.
+		vi.setSystemTime(new Date(2026, 11, 2, 22, 0, 0));
+		const row = (id: string, storyId: string | null) => ({
+			id,
+			occurredAt: new Date(2026, 11, 2, 21, 0, 0).toISOString(),
+			headline: `Headline ${id}`,
+			label: 'reported',
+			sourceName: null,
+			via: null,
+			url: null,
+			storyId,
+			entryId: null,
+			private: false,
+		});
+		let reads = 0;
+		install(({ url, method }) => {
+			if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+			if (url === '/api/dashboard') {
+				reads += 1;
+				return jsonResponse(
+					200,
+					reads === 1
+						? { ...emptyDashboard, developing: [iranTalks], breaking: [row('b1', 's1'), row('b2', null)] }
+						: { ...emptyDashboard, hidden: [{ id: 's1', title: 'Iran talks' }], breaking: [row('b2', null)] },
+				);
+			}
+			if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
+				return jsonResponse(200, { ok: true, state: 'hide', updatedAt: '2026-11-26T15:00:00.000Z' });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+
+		render(DashboardHome);
+
+		await screen.findByRole('link', { name: 'Headline b1' });
+		const breaking = block('Breaking · last 24 h');
+		expect(breaking.getByRole('link', { name: 'Headline b1' })).toHaveAttribute(
+			'href',
+			'/shell/story/s1',
+		);
+		expect(breaking.getByText('Headline b2')).toBeVisible();
+		expect(breaking.getAllByText('9:00 PM')).toHaveLength(2);
+
+		vi.setSystemTime(new Date(2026, 11, 3, 22, 0, 0));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Iran talks' }));
+		await vi.waitFor(() => expect(reads).toBe(2));
+		await vi.waitFor(() =>
+			expect(screen.queryByRole('link', { name: 'Headline b1' })).not.toBeInTheDocument(),
+		);
+		expect(screen.getByText('Headline b2')).toBeVisible();
+		expect(screen.getByText('Wed 9:00 PM')).toBeVisible();
+		expect(screen.queryByText('9:00 PM')).not.toBeInTheDocument();
+		vi.useRealTimers();
+	});
+
 	it('does not let an earlier follow reload paint over a later hide', async () => {
 		const followReload = deferredResponse();
 		const hideReload = deferredResponse();
@@ -477,7 +562,7 @@ describe('DashboardHome', () => {
 		expect(screen.queryByRole('link', { name: 'Stories' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: 'Sources' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: 'Brief' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('heading', { name: 'Breaking' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
 		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
 	});
 });
