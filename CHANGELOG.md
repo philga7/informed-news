@@ -1,3 +1,9 @@
+## [0.61.0](https://github.com/philga7/informed-news/compare/v0.60.0...v0.61.0) (2026-12-02)
+
+### Features
+
+* **NEWS-317:** show the CFP block on the dashboard home ([#350](https://github.com/philga7/informed-news/issues/350)) ([61b1494](https://github.com/philga7/informed-news/commit/61b14940c3f274a05461e113e707ac136a4ba43f))
+
 ## [0.60.0](https://github.com/philga7/informed-news/compare/v0.59.0...v0.60.0) (2026-12-02)
 
 ### Features
