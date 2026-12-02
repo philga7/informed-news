@@ -1,11 +1,5 @@
 # syntax=docker/dockerfile:1
 
-FROM oven/bun:1.4.3 AS kite-build
-WORKDIR /src
-COPY apps/kite /src/apps/kite
-WORKDIR /src/apps/kite
-RUN bun install --frozen-lockfile && bun run build
-
 FROM node:22-bookworm-slim AS server-build
 WORKDIR /src/mvp/server
 COPY mvp/server/package.json mvp/server/package-lock.json ./
@@ -27,16 +21,12 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY package.json /app/package.json
 COPY mvp/server/config /app/mvp/server/config
 COPY --from=server-build /src/mvp/server/dist /app/mvp/server/dist
-COPY --from=kite-build /src/apps/kite/build /app/apps/kite/build
-COPY --from=kite-build /src/apps/kite/node_modules /app/apps/kite/node_modules
-COPY --from=kite-build /src/apps/kite/package.json /app/apps/kite/package.json
 COPY --from=web-build /src/apps/web/build /app/apps/web/build
 COPY --from=web-build /src/apps/web/package.json /app/apps/web/package.json
 RUN mkdir -p /app/mvp/data && chown -R node:node /app
 USER node
 ENV NODE_ENV=production
 ENV PORT=3001
-ENV KITE_BUILD_DIR=/app/apps/kite/build
 ENV WEB_BUILD_DIR=/app/apps/web/build
 ENV PUBLIC_SHELL_OWNS_BRIEF=1
 EXPOSE 3001

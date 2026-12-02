@@ -4,9 +4,9 @@
 
 Informed News is pivoting to an OSINT-oriented product shell:
 
-1. **UI:** Vendored Kite soft fork under `apps/kite/` (MIT) — default `npm run dev` entry
+1. **UI:** The SvelteKit shell under `apps/web/` (code derived from the removed Kite fork, MIT) — default `npm run dev` entry
 2. **API / pipeline:** `mvp/server` — CFP / curated RSS / topic-search ingest, JSON store, Ollama framing (X history via [birdclaw](docs/BIRDCLAW.md), not xcancel)
-3. **Owned brief:** Pipeline output maps into the Kite Brief (not Kagi-hosted `kite.json` long-term)
+3. **Owned brief:** Pipeline output maps into the shell Brief (not Kagi-hosted `kite.json` long-term)
 4. **Archived:** `_legacy/mvp-web/` (former React feed, NEWS-46) — reference only; not started by default scripts
 
 `_legacy/` (including the OSINT/Supabase monolith and `mvp-web`) is historical — never the default `npm run dev` path.
@@ -14,7 +14,7 @@ Informed News is pivoting to an OSINT-oriented product shell:
 ## Architecture
 
 ```
-apps/kite (SvelteKit Brief UI)
+apps/web (SvelteKit shell UI)
     ← owned brief adapter on mvp/server (topic Brief: sections per topic, docs/BRIEF.md)
 mvp/server (Express)
     → mvp/data/*.json
@@ -26,21 +26,19 @@ mvp/server (Express)
     → Ollama Cloud (framing)
 ```
 
-When the image is served (`WEB_BUILD_DIR` set), `/` and `/latest/…` are the shell Brief and Kite still owns the other pages. `npm run dev` is unchanged. The server starts an auto-refresh scheduler (`startRefreshScheduler` in `mvp/server/src/index.ts`) that spends real API budget (CFP, search, Jev, Ollama). Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without refreshing. `npm run test:e2e:kite` and the Kite integration suite use their own hermetic stack (`e2e/stack/`: own ports, seeded temp data dir, generated env file with refresh off and no AI keys) — never the dev server, `mvp/data` or `mvp/.env`. `npm test` in `mvp/server` runs through `src/testing/withTempDataDir.ts`, which points `MVP_DATA_DIR` at a fresh temp dir and fails the run if any test leaves files there, so a test that forgets a store stub or temp path is caught instead of touching `mvp/data`. Running a test file directly with `node --test` skips that net; wrap it the same way (`node --import tsx src/testing/withTempDataDir.ts node --import tsx --test <file>`). `createApp` never starts timers.
+The shell (`apps/web`) is the only UI. The server serves the built shell when `WEB_BUILD_DIR` is set; `npm run dev` runs the Vite dev server with an `/api` proxy. The server starts an auto-refresh scheduler (`startRefreshScheduler` in `mvp/server/src/index.ts`) that spends real API budget (CFP, search, Jev, Ollama). Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without refreshing. `npm run test:e2e:kite` uses its own hermetic stack (`e2e/stack/`: own ports, seeded temp data dir, generated env file with refresh off and no AI keys) — never the dev server, `mvp/data` or `mvp/.env`. `npm test` in `mvp/server` runs through `src/testing/withTempDataDir.ts`, which points `MVP_DATA_DIR` at a fresh temp dir and fails the run if any test leaves files there, so a test that forgets a store stub or temp path is caught instead of touching `mvp/data`. Running a test file directly with `node --test` skips that net; wrap it the same way (`node --import tsx src/testing/withTempDataDir.ts node --import tsx --test <file>`). `createApp` never starts timers.
 
 ### Layout
 
 ```
 apps/
-├── kite/            # Vendored kite-public @ pinned SHA (see UPSTREAM.md)
-└── web/             # Shell Brief at / and /latest/… when the image is served. Kite still owns the other pages. npm run dev is still mvp/server + Kite
+└── web/             # Shell UI: Brief at / and /latest/…, /shell dashboard, Topics, Filtered
 mvp/
 ├── server/          # Express API (auth, fetch, classify, articles) — keep
 ├── data/            # Runtime JSON (gitignored)
 ├── .env.example
 └── SMOKE.md         # API smoke (classify + citations)
 docs/
-├── UPSTREAM_KITE.md
 └── AGENT_SKILLS.md   # Portable repo-local skills recipe
 .cursor/skills/         # Cursor agent skills (shape → gate → build)
 _legacy/
@@ -50,13 +48,13 @@ _legacy/
 
 ## Default commands
 
-- `npm run install:all` — `mvp/server`, `apps/kite` (Bun), and `install:shell`
+- `npm run install:all` — `mvp/server` and `install:shell` (Bun)
 - `npm run install:shell` — `apps/web` (Bun)
-- `npm run dev` — **mvp/server + Kite** (UI http://localhost:5173, API :3001)
+- `npm run dev` — **mvp/server + shell** (UI http://localhost:5173, API :3001)
 - `npm run typecheck` — `mvp/server`
 - `npm run test:kite` — provenance + default-entrypoint + retire-mvp-web checks
 - `npm run test:e2e:kite` — Playwright Brief smoke (own seeded stack; shell Brief at `/`, public :5174)
-- `cd apps/kite && bun run check` — svelte-check (expect 0 errors, 0 warnings); `bun run test:unit` / `bun run test:integration` — Kite vitest
+- `cd apps/web && bun run check` — svelte-check (expect 0 errors, 0 warnings); `bun run test:unit` — shell vitest
 
 Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product UI.
 
@@ -64,7 +62,6 @@ Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product
 
 ### Code generation
 
-- Prefer changes in `apps/kite` wrappers / Informed News glue over rewriting upstream kite files
 - Put pipeline/business logic in `mvp/server`; keep UI thin
 - TypeScript with strict checking where the package already uses it
 - Do not reintroduce Supabase, multi-tenant orgs, or full OSINT topic/watch/indicator models into the live path
@@ -91,14 +88,14 @@ Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product
 - Never commit secrets (`.env`, API keys, passwords)
 - SSH key files `informed_news` / `informed_news.pub` are a separate rotate-and-untrack chore
 - Prefer `MVP_PASSWORD_HASH` over plaintext password in shared environments
-- Keep MIT attribution (`NOTICE`, `THIRD_PARTY.md`, `apps/kite/LICENSE`); do not ship Kagi trademarks as product chrome (NEWS-45)
+- Keep MIT attribution (`NOTICE`, `THIRD_PARTY.md`); do not ship Kagi trademarks as product chrome (NEWS-45)
 - Default brief API is owned `mvp/server` adapter ([docs/OWNED_BRIEF.md](docs/OWNED_BRIEF.md)); `kite.kagi.com` is opt-in CC BY-NC only
 - Product routes: Brief `/` + Transparency `/transparency` + Topics `/topics` (session) + Filtered out `/filtered` (session); Finance/Situation/Listen reserved in docs only ([docs/ROUTE_MAP.md](docs/ROUTE_MAP.md), NEWS-42)
 - Leftover Kagi Maps / Translate / account-sync UX stays gated off ([docs/KAGI_SERVICE_CLEANUP.md](docs/KAGI_SERVICE_CLEANUP.md), NEWS-47)
 
 ## When adding features
 
-1. When the image is served, `/` is the shell Brief (`apps/web`) and Kite still owns the other pages. Kite Brief code stays until NEWS-202/NEWS-203. `npm run dev` is unchanged (`mvp/server + Kite`; `WEB_BUILD_DIR` unset)
+1. The shell (`apps/web`) is the only UI: Brief at `/` and `/latest/…`, dashboard at `/shell`, Topics at `/shell/topics`, Filtered at `/shell/filtered`. Kite is removed (NEWS-313). `npm run dev` is `mvp/server + shell`
 2. Pipeline types/services under `mvp/server`
 3. Routes live in `mvp/server/src/app.ts` (`createApp`) (plus auth router)
 4. Update README / this file / smoke docs when the operator path changes
@@ -128,7 +125,7 @@ Repo-local skills live under `.cursor/skills/` (see [docs/AGENT_SKILLS.md](docs/
 2. **Gate:** create or update a **NEWS** issue only when scope, UX direction, and open questions are resolved.
 3. **Build:** `/tdd` or `/subagent-driven-development` per `/news-ship-loop` Approach → `/agent-browser` / `/diagnosing-bugs` → `/skill-creator` / `/mcp-builder` as needed.
 4. **Ship:** `/news-ship-loop` — In Progress → (chosen approach) → update `docs/PRODUCT_SPEC.md` when behavior changes and add a `docs/WHATS_NEW.md` entry for what is true at merge (or **No user-visible change.**) → Claude Code review → resolve findings → merge when asked → Done → delete SDD plan. Do not bump Last checked on an unchanged spec. The next ship-loop PR corrects a line that is no longer true ([docs/DECISIONS.md](docs/DECISIONS.md)).
-5. **Product invariants still win** (Kite + `mvp/server`, no `_legacy/` default, no Supabase on the live path). Keep throwaway prototypes off the default `npm run dev` entrypoint.
+5. **Product invariants still win** (shell + `mvp/server`, no `_legacy/` default, no Supabase on the live path). Keep throwaway prototypes off the default `npm run dev` entrypoint.
 
 ### Skill cheat sheet
 
@@ -142,7 +139,7 @@ Repo-local skills live under `.cursor/skills/` (see [docs/AGENT_SKILLS.md](docs/
 | `/subagent-driven-development` | Fresh implementer subagent per task + review loop | Executing a **grilled** multi-step plan |
 | `/tdd` | Red → green loop; tests at agreed seams through public interfaces | Building a feature or fixing a bug test-first |
 | `/codebase-design` | Deep-module vocabulary (module, interface, seam, adapter) + design-it-twice | Shaping a module interface or deciding where a seam goes |
-| `/svelte5-best-practices` | Svelte 5 runes, snippets, SvelteKit load/SSR patterns | Writing Kite components (leave upstream legacy-syntax files alone) |
+| `/svelte5-best-practices` | Svelte 5 runes, snippets, SvelteKit load/SSR patterns | Writing shell components |
 | `/code-review` | Two parallel reviews of a diff: repo standards + code smells, and spec (the NEWS ticket) | Before opening a PR; "review since `main`" |
 | `/playwright-best-practices` | Playwright locators, waiting, fixtures, flaky-test fixes | Writing or debugging `test:e2e:kite` specs (keep the hermetic `e2e/stack/`) |
 | `/news-ship-loop` | NEWS Jira In Progress → PR/merge → Done + plan cleanup | Starting/finishing a NEWS-* item or merging its PR (only ship entry point) |
@@ -168,8 +165,8 @@ Full install/copy recipe and licenses: [docs/AGENT_SKILLS.md](docs/AGENT_SKILLS.
 
 ## Decision order
 
-1. Keep `npm run dev` → Kite Brief + `mvp/server` healthy
-2. Type safety on the live path (`mvp/server`, `apps/kite`)
+1. Keep `npm run dev` → shell Brief + `mvp/server` healthy
+2. Type safety on the live path (`mvp/server`, `apps/web`)
 3. Thin UI / server-side pipeline logic
 4. Clear errors and honesty about AI framing
 5. Avoid scope creep from `_legacy/`

@@ -1013,7 +1013,6 @@
 					<span>{nextRefreshLabel(overview.refresh?.nextAt, clockNow)}</span>
 				{/if}
 				<a href="/shell/filtered" data-testid="brief-filtered-link">{filteredOutLinkLabel(overview.filteredOut)}</a>
-				<a href="/feedback" data-testid="brief-feedback-link">Feedback</a>
 			</p>
 			{#if overview.notices.length > 0}
 				<p>{overview.notices.join(' · ')}</p>
@@ -1121,7 +1120,6 @@
 
 	<footer>
 		<a href="/shell/topics">Topics</a>
-		<a href="/transparency">Transparency</a>
 	</footer>
 </div>
 

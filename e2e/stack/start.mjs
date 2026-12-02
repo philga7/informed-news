@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // Hermetic test stack. Express (mvp/server src/index.ts) listens on E2E_API_PORT
-// with WEB_BUILD_DIR and KITE_BUILD_DIR set, so it serves the shell Brief at /
-// and Kite everywhere else. A TCP proxy on E2E_KITE_PORT forwards every
+// with WEB_BUILD_DIR set, so it serves the shell. A TCP proxy on E2E_KITE_PORT forwards every
 // connection, including upgrades, to 127.0.0.1:E2E_API_PORT. Playwright's
-// baseURL stays the public port. No Kite vite process.
+// baseURL stays the public port. No separate vite process.
 //
 // Also: a fresh data dir seeded with E2E_SCENARIO (default "topics"), a
 // generated env file in place of mvp/.env (no AI keys, auto-refresh off,
@@ -59,7 +58,6 @@ function ensureBuild(appDir) {
 }
 
 const webBuildDir = ensureBuild('apps/web');
-const kiteBuildDir = ensureBuild('apps/kite');
 
 const scenarioName = process.env.E2E_SCENARIO ?? 'topics';
 if (scenarioName !== 'topics' && scenarioName !== 'empty') {
@@ -113,9 +111,6 @@ fixtures.on('error', (err) => {
 });
 fixtures.listen(E2E_FIXTURE_PORT, '127.0.0.1');
 
-// Kite's server proxy reads KITE_API_BASE at runtime ($env/dynamic/private).
-// The built handler runs inside this Express process; without this it would
-// call 127.0.0.1:3001 (the dev default) instead of the hermetic API.
 const api = spawn(path.join(root, 'mvp/server/node_modules/.bin/tsx'), ['src/index.ts'], {
 	cwd: path.join(root, 'mvp/server'),
 	env: {
@@ -124,9 +119,7 @@ const api = spawn(path.join(root, 'mvp/server/node_modules/.bin/tsx'), ['src/ind
 		MVP_DATA_DIR: E2E_DATA_DIR,
 		PORT: String(E2E_API_PORT),
 		WEB_BUILD_DIR: webBuildDir,
-		KITE_BUILD_DIR: kiteBuildDir,
-		KITE_API_BASE: `http://127.0.0.1:${E2E_API_PORT}/api`,
-		// Kite full-page-loads Brief URLs only when the shell owns them.
+		// Brief URLs are the shell's.
 		PUBLIC_SHELL_OWNS_BRIEF: '1',
 	},
 	stdio: 'inherit',

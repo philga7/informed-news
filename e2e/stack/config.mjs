@@ -1,4 +1,4 @@
-// Hermetic test stack (e2e + Kite integration): own ports, own data dir, own env file.
+// Hermetic test stack (e2e): own ports, own data dir, own env file.
 // Never the developer's mvp/data or mvp/.env, so runs are deterministic and spend no budget.
 import os from 'node:os';
 import path from 'node:path';

@@ -1,6 +1,6 @@
 # MVP API compat surface (NEWS-43)
 
-While the product UI is Kite (`apps/kite`), **`mvp/server` remains the CFP / curated RSS / topic-search / framing backend**. This document freezes the compat surface so the UI pivot does not silently drop ingest or classify. Optional xcancel ingest was retired ([NEWS-123](https://informedcrew.atlassian.net/browse/NEWS-123)); X/Twitter history, when needed, is via [birdclaw](BIRDCLAW.md) locally — not an in-pipeline scrape.
+While the product UI is the shell (`apps/web`), **`mvp/server` remains the CFP / curated RSS / topic-search / framing backend**. This document freezes the compat surface so the UI pivot does not silently drop ingest or classify. Optional xcancel ingest was retired ([NEWS-123](https://informedcrew.atlassian.net/browse/NEWS-123)); X/Twitter history, when needed, is via [birdclaw](BIRDCLAW.md) locally — not an in-pipeline scrape.
 
 Owned brief (public, no login) is documented separately in [OWNED_BRIEF.md](OWNED_BRIEF.md).
 
@@ -27,7 +27,7 @@ curl -s -b /tmp/mvp-cookies http://127.0.0.1:3001/api/articles
 curl -s -b /tmp/mvp-cookies "http://127.0.0.1:3001/api/articles/<id>"
 ```
 
-Kite does **not** need to proxy these routes. Hit the API on `:3001` directly (default `PORT`).
+The shell calls these routes directly (Vite proxies `/api` in dev). Hit the API on `:3001` directly (default `PORT`).
 
 ## Frozen routes
 
@@ -92,9 +92,9 @@ Public Kite brief routes under `/api/batches…` are **in addition** to this sur
 
 ## Guarantees
 
-- Default `npm run dev` still starts **`mvp/server`** alongside Kite.
+- Default `npm run dev` still starts **`mvp/server`** alongside the shell.
 - Refresh never attempts xcancel ingest ([NEWS-123](https://informedcrew.atlassian.net/browse/NEWS-123)); leftover `XCANCEL_*` env vars are ignored.
-- Framing/classify stays on this API; Kite Brief consumes adapted JSON via the owned-brief adapter, not by deleting these endpoints.
+- Framing/classify stays on this API; the shell Brief consumes adapted JSON via the owned-brief adapter, not by deleting these endpoints.
 - Retiring the React feed (`_legacy/mvp-web`, NEWS-46) must not remove these routes.
 
 ## Public owned-brief routes (NEWS-44 / NEWS-76)

@@ -78,11 +78,7 @@
 {#if !loadFinished || loadFailed}
 	<span class="font-mono text-[10px]">{criteriaLabel}</span>
 {:else if idPresent}
-	<a
-		class="font-mono text-[10px] underline-offset-2 hover:underline"
-		href="/feedback#{feedbackId}"
-		data-testid="feedback-criteria-link"
-	>{criteriaLabel}</a>
+	<span class="font-mono text-[10px]" data-testid="feedback-criteria-link">{criteriaLabel}</span>
 {:else}
 	<span class="font-mono text-[10px]" data-testid="feedback-criteria-removed">feedback removed</span>
 {/if}

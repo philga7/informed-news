@@ -4,14 +4,14 @@ Repo-specific notes. Shared rules live in `~/.claude/CLAUDE.md`. Product invaria
 
 ## What this is
 
-Informed News: an OSINT-oriented product shell. The operator's topics drive sources and filtering. When the image is served, `/` is the shell Brief and Kite still owns the other pages. `npm run dev` is unchanged (server plus Kite, because `WEB_BUILD_DIR` is unset). `mvp/server` owns the pipeline and owned-brief adapter.
+Informed News: an OSINT-oriented product shell. The operator's topics drive sources and filtering. The shell (`apps/web`) is the only UI; Kite was removed (NEWS-313). `npm run dev` runs the server plus the shell dev server. `mvp/server` owns the pipeline and owned-brief adapter.
 
 Jira: project **NEWS** (informedcrew.atlassian.net, cloudId `ebcd227d-1f6d-4a54-a6d7-cfe70e377a50`). Details are in `.cursor/rules/jira-news.mdc`. Ordering lives in `docs/ROADMAP.md`.
 
 ## Stack
 
 - **API / pipeline:** `mvp/server` — Node 22, TypeScript, Express. Flat JSON under `mvp/data/` (gitignored).
-- **UI:** `apps/kite` — Bun 1.4.3, SvelteKit (vendored kite-public soft fork).
+- **UI:** `apps/web` — Bun 1.4.3, SvelteKit shell (code derived from the removed kite-public fork).
 - **E2E:** Playwright (`npm run test:e2e:kite`) stays local — hermetic `e2e/stack/`, not CI.
 - **Release:** semantic-release on merge to `main` (Conventional Commit squash title sets the bump).
 - **CI:** `.github/workflows/ci.yml` job `MVP build & typecheck` (typecheck, e2e typecheck, shell install, check, build, and `test:shell-build`, server tests, provenance tests via `npm run test:kite`). The container image build and start run only on pushes to `main`.
@@ -21,14 +21,14 @@ Do not revive `_legacy/` (including `_legacy/mvp-web`) as the default `npm run d
 ## Commands
 
 ```bash
-npm run install:all          # mvp/server + apps/kite (Bun)
-npm run dev                  # mvp/server :3001 + Kite :5173
+npm run install:all          # mvp/server + apps/web (Bun)
+npm run dev                  # mvp/server :3001 + shell :5173
 npm run typecheck            # mvp/server
 npm test                     # mvp/server (temp MVP_DATA_DIR net)
 npm run test:kite            # provenance / config-contract tests at repo root
-cd apps/kite && bun run test:unit
-cd apps/kite && bun run check
-cd apps/kite && bun run build
+cd apps/web && bun run test:unit
+cd apps/web && bun run check
+cd apps/web && bun run build
 npm run test:e2e:kite        # local only; hermetic stack, not CI
 ```
 
@@ -38,8 +38,7 @@ Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without spending re
 
 | Path | Role |
 |---|---|
-| `apps/kite/` | Kite UI (SvelteKit). Owns the pages other than the shell Brief. `npm run dev` still serves it at `/` |
-| `apps/web/` | Shell Brief at `/` and `/latest/…` when the image is served. `/shell` is the dashboard. Unit tests live there. Kite still owns the other pages. `npm run dev` is still Kite plus the server |
+| `apps/web/` | The UI (SvelteKit shell): Brief at `/` and `/latest/…`, `/shell` dashboard, Topics, Filtered. Unit tests live there |
 | `mvp/server/` | Express API + pipeline |
 | `mvp/data/` | Runtime JSON (never commit) |
 | `mvp/.env` | Secrets (never commit); see `mvp/.env.example` |
@@ -121,6 +120,6 @@ The automatic job `claude-review` checks the diff against the acceptance criteri
 - `docs/WHATS_NEW.md` has a new dated entry for what is true at merge, or states **No user-visible change.** A line that is no longer true is corrected in this PR. `CHANGELOG.md` is left to semantic-release.
 - No secrets, `.env`, or `mvp/data/*.json` in the diff.
 - Follow-up tickets proposed (or explicitly None).
-- Product path: when the image is served, `/` is the shell Brief and Kite still owns the other pages. `npm run dev` is unchanged. No `_legacy/` default, no Supabase on the live path.
+- Product path: the shell is the only UI (Kite is removed). `npm run dev` is server plus shell. No `_legacy/` default, no Supabase on the live path.
 
 Smoke test 3 (Nov 2026): claude[bot] opened this PR from an @claude issue.

@@ -16,7 +16,7 @@ describe('NEWS-46 retire mvp/web', () => {
 
 	it('removes mvp/web from default install/dev/typecheck scripts', () => {
 		const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-		assert.match(pkg.scripts.dev, /npm run kite/);
+		assert.match(pkg.scripts.dev, /npm run shell/);
 		assert.match(pkg.scripts.dev, /npm run server/);
 		assert.equal(pkg.scripts.web, undefined);
 		assert.equal(pkg.scripts['dev:mvp-web'], undefined);

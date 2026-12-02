@@ -9,7 +9,6 @@ import { REFRESH_CHECK_MINUTES } from './services/briefConfig.js';
 import { exitIfRadarConfigInvalid } from './services/loadRadarSources.js';
 import { startRefreshScheduler } from './services/index.js';
 import { warnIfSearxngUnset } from './services/searxngSearch.js';
-import { kiteHandlerPath } from './serveKite.js';
 import { shellHandlerPath } from './serveShell.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -20,18 +19,6 @@ warnIfSearxngUnset();
 exitIfRadarConfigInvalid();
 
 const port = Number(process.env.PORT) || 3001;
-
-async function loadKiteHandler(): Promise<RequestHandler | undefined> {
-  const handlerPath = kiteHandlerPath(process.env);
-  if (!handlerPath) return undefined;
-  try {
-    const mod = await import(pathToFileURL(handlerPath).href);
-    return mod.handler;
-  } catch (err) {
-    console.error(`Failed to load Kite handler at ${handlerPath}:`, err);
-    process.exit(1);
-  }
-}
 
 async function loadShellHandler(): Promise<RequestHandler | undefined> {
   const handlerPath = shellHandlerPath(process.env);
@@ -45,7 +32,6 @@ async function loadShellHandler(): Promise<RequestHandler | undefined> {
   }
 }
 
-const kiteHandler = await loadKiteHandler();
 const shellHandler = await loadShellHandler();
 
 const accounts = openAccounts(process.env);
@@ -53,7 +39,6 @@ const accounts = openAccounts(process.env);
 const ingest = openIngest(process.env);
 
 const app = createApp({
-  kiteHandler,
   shellHandler,
   accounts,
   ingest,

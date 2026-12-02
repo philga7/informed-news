@@ -144,13 +144,9 @@ export type CreateAppDeps = {
   generateFullStory?: typeof generateFullStory;
   now?: () => Date;
   /**
-   * Built Kite app handler (NEWS-109). When present, mounted after every API
-   * route and `GET /` is not the JSON message — the handler serves the UI.
-   */
-  kiteHandler?: RequestHandler;
-  /**
    * Built shell app handler (NEWS-170). When present, mounted after every API
-   * route and before `kiteHandler`. Brief (`/`, `/latest`, …) and `/shell` paths reach it.
+   * route, and `GET /` is not the JSON message. Brief (`/`, `/latest`, …) and
+   * `/shell` paths reach it; any other path is a 404.
    */
   shellHandler?: RequestHandler;
   /**
@@ -390,13 +386,13 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     res.json({ status: 'ok' });
   });
 
-  if (!deps.kiteHandler) {
+  if (!deps.shellHandler) {
     app.get('/', (_req, res) => {
       res.json({ message: 'Informed News MVP server' });
     });
   }
 
-  // Public Kite brief adapter (NEWS-44) — must stay before the API session guard.
+  // Public brief adapter (NEWS-44) — must stay before the API session guard.
   app.use(
     '/api',
     createKiteBriefRouter({
@@ -1531,9 +1527,8 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }
   });
 
-  // Shell UI (NEWS-170 / NEWS-200): after every API route, before Kite. Paths
-  // the shell does not own fall through. Brief and `/shell` paths are handled
-  // here and do not reach Kite.
+  // Shell UI (NEWS-170 / NEWS-200): after every API route. Paths the shell does
+  // not own fall through to Express' 404.
   if (deps.shellHandler) {
     const shellHandler = deps.shellHandler;
     app.use((req, res, next) => {
@@ -1549,12 +1544,6 @@ export function createApp(deps: CreateAppDeps = {}): Express {
         if (!res.headersSent) res.status(404).end();
       });
     });
-  }
-
-  // Built Kite UI (NEWS-109): mounted last so every API route above (and
-  // /healthz) stays on Express; the handler only sees what Express didn't.
-  if (deps.kiteHandler) {
-    app.use(deps.kiteHandler);
   }
 
   return app;

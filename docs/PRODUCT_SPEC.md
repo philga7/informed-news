@@ -112,7 +112,7 @@ Topics (`/shell/topics`) is your list of what the Brief looks for and what it fi
 
 **Scenario:** Given the server fails while saving, when the error comes back, then Topics shows a short “try again” message. A conflict such as a duplicate name still shows the specific message.
 
-Opening `/radar` sends you to Topics. There is no Radar page.
+There is no Radar page. `/radar` is not found.
 
 ## The Brief
 
@@ -247,17 +247,9 @@ An expanded Brief card, and every card under Filtered, has two toggle buttons, *
 
 **Scenario:** Given the server refuses a save, when you press a button or Save, then its message shows under the buttons and your typed comment stays.
 
-The Brief refresh bar has a **Feedback** link beside Filtered out. It opens Feedback (`/feedback`). You must be signed in; otherwise the page says “Log in on Topics to see feedback.” The page lists your saved choices, newest first. Each entry shows the headline, the outlet, a link to the story, the topics, the choice, the comment, and when you saved it. There is no paging.
+There is no Feedback page. The old Feedback list (`/feedback`) went away with Kite ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313)). Your saved choices and comments are kept on the server and still shape the next refresh. When an advisory reason cites one of these entries, the citation reads `feedback:<id>` as plain text. After you delete the entry, the reason text stays and the citation reads “feedback removed”.
 
-**Scenario:** Given you saved Like or Not relevant on a story, when you open Feedback from the refresh bar, then that story is on the list with its headline, outlet, link, topics, choice, comment, and time.
-
-**Scenario:** Given an entry on the list, when you press the other choice, then the choice switches and the comment box opens. Edit comment opens that box without switching. Save stores the comment. Cancel closes the box without saving. Pressing the choice that is already selected does not remove the entry.
-
-**Scenario:** Given an entry on the list, when you press Delete and then No, then the entry stays. When you press Delete and then Yes, then the entry is removed. The page does not use a browser confirm dialog.
-
-When an advisory reason cites one of these entries, that citation is a link to the entry on the Feedback page, and the page scrolls to it and marks it. After you delete the entry, the reason text stays and the citation reads “feedback removed”.
-
-**Scenario:** Given a Filtered reason cites feedback you still have, when you open the reason and follow the citation, then the Feedback page shows that entry.
+**Scenario:** Given a Filtered reason cites feedback you still have, when you open the reason, then the citation shows as text and is not a link.
 
 **Scenario:** Given you deleted that entry, when you open the same reason, then the reason text is still there and the citation says “feedback removed”.
 
@@ -301,7 +293,7 @@ Signed in and the keys are on: one click starts one fetch, and the button stays 
 
 The empty Brief (no stories saved yet) shows the same status line and, when signed in, the same button.
 
-The bar links to Filtered out and, beside it, to Feedback. It says **N filtered out** when the last refresh dropped stories, and **Filtered out** otherwise.
+The bar links to Filtered out. It says **N filtered out** when the last refresh dropped stories, and **Filtered out** otherwise.
 
 Beside that link, an **Approved / Filtered / All** toggle chooses what the Brief shows. Every load starts on **Approved**. The choice is not remembered across reloads. **Approved** is today’s topic Brief (kept stories). **Filtered** lists stories the last refresh dropped, each with a short advisory reason you can open — separate from the Filtered out page, which stays for spot checks. **All** shows the Approved topic sections, then the Filtered list below (Filtered cards are not mixed into topic ranks).
 
@@ -390,11 +382,7 @@ The selection stays on the same story when the list changes (for example after A
 
 ## About and Transparency
 
-The footer **About** opens a short introduction to the product (`/about`).
-
-**Transparency** (`/transparency`) is public. No sign-in. It describes funding, how Brief analysis is produced, how to report a mistake, and who builds the product. It states that AI-written analysis is not ground truth, and that the product does not show a bias meter, a trust grid, or a verified / false badge. A link returns to the Brief.
-
-The footer also links to Topics. The old Radar link is gone.
+There is no About page and no public Transparency page. Both went away with Kite ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313)); a shell replacement is not scheduled. The Brief footer links to Topics only. The old Radar link is gone.
 
 ## Shell
 
