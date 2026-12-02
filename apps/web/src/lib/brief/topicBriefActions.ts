@@ -14,7 +14,7 @@ export const BRIEF_REMOVE_PENDING = 'Removing…';
 export const BRIEF_REMOVE_ERROR = 'Could not remove this story. Try again.';
 export const BRIEF_REMOVE_LOGIN_HINT = 'Log in on Topics to remove stories';
 /** Login happens on the Topics page. */
-export const BRIEF_SEED_LOGIN_HREF = '/topics';
+export const BRIEF_SEED_LOGIN_HREF = '/shell/topics';
 
 export const LESS_LIKE_THIS_LABEL = 'Less like this';
 export const LESS_LIKE_THIS_SUBJECT_HEADING = 'Not interested in this subject';

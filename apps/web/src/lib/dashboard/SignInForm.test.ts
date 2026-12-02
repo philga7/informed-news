@@ -147,7 +147,7 @@ describe('sign-in page', () => {
 		render(SignInPage);
 
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
-		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/topics');
+		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/shell/topics');
 		expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
 
 		await fill('a@b.co', 'pw');

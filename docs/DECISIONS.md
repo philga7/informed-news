@@ -2,6 +2,17 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-01 — Get Kite out first: Topics and Filtered port only (NEWS-311)
+
+**Decision:** Phil decided on 2026-12-01 to get Kite out of the app as soon as possible, because the app is not in use. The remaining rows are built as larger steps without per-step QA: row 13 (NEWS-311), row 14 (NEWS-312), the `claude.yml` cleanup for Cursor (NEWS-314), then row 15 (NEWS-313). Phil gave his ship word in advance for these four pull requests (a standing "ship on green"): once CI is green and every review finding is answered, Claude merges without asking again. It covers only these pull requests, and no pull request is merged on red CI.
+- Row 13 is narrowed to a port: the Topics page and the filtered-out view move to `/shell/topics` and `/shell/filtered`, with the shell's look, and the shell's links point at them.
+- The My topics block with shown and filtered counts, topic follow and hide, and applying topic hide are deferred. They are new features and Kite does not need them gone. They get their own tickets once Kite is removed.
+- The password-only operator fallback and the Topics "MVP password" field stay until row 15 retires them, after NEWS-282 (done) lets the operator make accounts in the container.
+
+**Why:** The Topics port is about 1,100 lines of UI that already works against existing routes. Adding follow and hide and the counts to it would add server and data work that Kite's removal does not need.
+
+**What it rules out:** Folding topic follow and hide into the port, and keeping Kite for those features.
+
 ## 2026-11-30 — Story timeline: keep the mockup's muted grey (NEWS-304)
 
 **Decision:** Phil decided on 2026-11-30 to keep the story timeline's muted grey, `--tl-muted: #62626a`, as the Round 2 mockup draws it.

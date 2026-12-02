@@ -423,7 +423,7 @@ describe('Story timeline page', () => {
 		const home = screen.getByRole('link', { name: 'Home' });
 		expect(home).toHaveAttribute('href', '/shell');
 		expect(home).not.toHaveAttribute('aria-current');
-		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/topics');
+		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/shell/topics');
 		expect(screen.getByRole('link', { name: HOME })).toHaveAttribute('href', '/shell');
 		expect(screen.getByText('informed-news')).toBeVisible();
 		expect(screen.getByText('Last fetch succeeded')).toBeVisible();

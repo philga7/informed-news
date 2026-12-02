@@ -966,7 +966,7 @@
 					onRefresh={refreshBrief}
 				/>
 				{#if refreshMessage === REFRESH_LOGIN}
-					<p role="alert"><a href="/topics">{REFRESH_LOGIN}</a></p>
+					<p role="alert"><a href="/shell/topics">{REFRESH_LOGIN}</a></p>
 				{:else if refreshMessage}
 					<p role="alert">{refreshMessage}</p>
 				{/if}
@@ -1012,7 +1012,7 @@
 				{#if nextRefreshLabel(overview.refresh?.nextAt, clockNow)}
 					<span>{nextRefreshLabel(overview.refresh?.nextAt, clockNow)}</span>
 				{/if}
-				<a href="/filtered" data-testid="brief-filtered-link">{filteredOutLinkLabel(overview.filteredOut)}</a>
+				<a href="/shell/filtered" data-testid="brief-filtered-link">{filteredOutLinkLabel(overview.filteredOut)}</a>
 				<a href="/feedback" data-testid="brief-feedback-link">Feedback</a>
 			</p>
 			{#if overview.notices.length > 0}
@@ -1048,7 +1048,7 @@
 				<p>
 					{#if overview.quiet.length === 0}
 						No topics yet.
-						<a href="/topics">Add topics</a>
+						<a href="/shell/topics">Add topics</a>
 						to build your Brief.
 					{:else}
 						No new stories for your topics.
@@ -1120,7 +1120,7 @@
 	{/if}
 
 	<footer>
-		<a href="/topics">Topics</a>
+		<a href="/shell/topics">Topics</a>
 		<a href="/transparency">Transparency</a>
 	</footer>
 </div>

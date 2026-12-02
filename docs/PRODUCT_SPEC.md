@@ -94,7 +94,7 @@ A sign-in with no account sees a shared story only: no Follow, Hide, NEW marks, 
 
 ## Topics
 
-Topics (`/topics`) is your list of what the Brief looks for and what it filters out. Changes save immediately.
+Topics (`/shell/topics`) is your list of what the Brief looks for and what it filters out. Changes save immediately. It uses the dashboard's dark look and header (Home and Topics links). Signed out, it shows the password field and a link to the sign-in page at `/shell/sign-in`.
 
 - **Core** and **Watch** are desired topics. Core topics are not held to a significance bar. Watch topics keep a story only when it is judged a significant development.
 - **Undesired** topics describe what to filter out. They never get a Brief section.
@@ -343,7 +343,7 @@ The Brief can keep running while this computer is off. Stories already saved are
 
 ## Filtered out
 
-Filtered out (`/filtered`) lists stories the last refresh dropped, and why. It is for spot checks. There is no action to put a story back. You must be signed in; otherwise the page says “Log in on Topics to see filtered stories.”
+Filtered out (`/shell/filtered`) lists stories the last refresh dropped, and why. It uses the dashboard's dark look and header. It is for spot checks. There is no action to put a story back. You must be signed in; otherwise the page says “Log in on Topics to see filtered stories.”
 
 You can switch between **Last refresh** and **Last 48 hours**. Stories are grouped by reason, including Muted, **Blocklist**, Off-topic, Clickbait, Opinion, Rewrite / roundup, Sponsored, Not significant, Duplicate, Undated, Too old, and Not scored. A configured junk term drops the story before scoring (before Jev). Filtered out shows that drop under **Blocklist** with the exact machine reason `blocklist:<term>` (the matched config term, not an AI judgment). The committed blocklist is empty (`"blocklist": []` in server config), so this group stays empty until terms are added in config. When a curated RSS source has a scoring note (`criteria`), Jev-driven keeps and drops on that outlet can show advisory `criteriaRef` as `source:<id>`; no source note is set in the shipped config. Items can show the outlet, when they were published, the topics, “Muted by: …”, “Duplicate of: …”, and “Retried next refresh” when the drop is not final. The page says these scoring reasons are AI-assisted judgments, not ground truth (blocklist drops are config, not AI).
 

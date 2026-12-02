@@ -195,7 +195,7 @@ describe('BriefScreen empty topic copy', () => {
 		render(BriefScreen);
 		expect(await screen.findByRole('heading', { name: 'Your topics', level: 2 })).toBeVisible();
 		expect(screen.getByText(/No topics yet\./)).toBeVisible();
-		expect(screen.getByRole('link', { name: 'Add topics' })).toHaveAttribute('href', '/topics');
+		expect(screen.getByRole('link', { name: 'Add topics' })).toHaveAttribute('href', '/shell/topics');
 		expect(screen.queryByText('No new stories for your topics.')).not.toBeInTheDocument();
 		mock.restore();
 	});
@@ -264,7 +264,7 @@ describe('BriefScreen summary request', () => {
 
 		release(jsonResponse(401, { ok: false }));
 		const login = await screen.findByRole('link', { name: 'Log in on Topics to load summaries' });
-		expect(login).toHaveAttribute('href', '/topics');
+		expect(login).toHaveAttribute('href', '/shell/topics');
 		await tick();
 		expect(mock.summaryPosts()).toBe(1);
 
@@ -347,7 +347,7 @@ describe('BriefScreen full story, seen marks, and refresh clock', () => {
 		render(BriefScreen);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Battery storage rises' }));
 		const login = await screen.findByRole('link', { name: 'Log in on Topics to load full stories' });
-		expect(login).toHaveAttribute('href', '/topics');
+		expect(login).toHaveAttribute('href', '/shell/topics');
 		expect(mock.fullPosts()).toBe(1);
 		mock.restore();
 	});
