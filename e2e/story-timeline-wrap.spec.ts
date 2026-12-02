@@ -44,6 +44,7 @@ async function installStory(page: Page): Promise<void> {
 		readUpTo: '2026-11-26T09:00:00.000Z',
 		lastOpenedAt: '2026-11-26T09:30:00.000Z',
 		unchangedNote: null,
+		earlierSummary: null,
 		entries: [
 			entry('body', '2026-11-26T14:00:00.000Z', { body: LONG }),
 			entry('headline', '2026-11-26T13:00:00.000Z', { headline: LONG }),

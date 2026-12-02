@@ -40,6 +40,7 @@ async function installStory(page: Page, readUpTo: string | null): Promise<void> 
 		readUpTo,
 		lastOpenedAt: null,
 		unchangedNote: null,
+		earlierSummary: null,
 		entries: [
 			entry('a', '2026-11-26T14:00:00.000Z'),
 			entry('b', '2026-11-26T13:00:00.000Z'),

@@ -3,6 +3,7 @@
 	 * Story body for /shell/story/<id>. The page owns the header and the load.
 	 * An account writes one openedAt on load. readUpTo follows only after the
 	 * new block is passed. The loaded "you last opened" line stays as the GET sent it.
+	 * Chips, "New only" and paging (NEWS-280) only choose which entries are drawn.
 	 */
 
 	import { entryLabelChip, isEntryLabel, type EntryLabel } from './entryLabels';
@@ -44,6 +45,7 @@
 		readUpTo: string | null;
 		lastOpenedAt: string | null;
 		unchangedNote: string | null;
+		earlierSummary: string | null;
 		entries: TimelineEntry[];
 	};
 
@@ -109,7 +111,7 @@
 			return false;
 		}
 		if (!isStringOrNull(value.readUpTo) || !isStringOrNull(value.lastOpenedAt)) return false;
-		if (!isStringOrNull(value.unchangedNote)) return false;
+		if (!isStringOrNull(value.unchangedNote) || !isStringOrNull(value.earlierSummary)) return false;
 		if (!Array.isArray(value.entries) || !value.entries.every(isEntry)) return false;
 		return true;
 	}
@@ -271,23 +273,6 @@
 		return parts.join(` ${DOT} `);
 	}
 
-	function isNewer(occurredAt: string, readUpTo: string): boolean {
-		const at = new Date(occurredAt).getTime();
-		const mark = new Date(readUpTo).getTime();
-		if (!Number.isFinite(at) || !Number.isFinite(mark)) return false;
-		return at > mark;
-	}
-
-	function dividerAfter(story: Timeline): number | null {
-		if (!story.hasAccount || story.readUpTo === null) return null;
-		let lastNew = -1;
-		for (let index = 0; index < story.entries.length; index += 1) {
-			if (!isNewer(story.entries[index].occurredAt, story.readUpTo)) break;
-			lastNew = index;
-		}
-		return lastNew === -1 ? null : lastNew;
-	}
-
 	function isCaughtUp(story: Timeline): boolean {
 		if (!story.hasAccount || story.readUpTo === null || story.entries.length === 0) return false;
 		const newest = new Date(story.entries[0].occurredAt).getTime();
@@ -312,8 +297,17 @@
 </script>
 
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
+	import {
+		PAGE_SIZE,
+		chipsFor,
+		dividerIndex,
+		filterEntries,
+		firstViewCount,
+		footerText,
+		type ChipKey,
+	} from './storyFilters';
 	import {
 		FIT_OPEN_MS,
 		caughtUpLineAfterWrite,
@@ -344,6 +338,51 @@
 	/** Scrolls this view starts, including scrollIntoView. They must not send readUpTo. */
 	let programmaticScroll = 0;
 	let afterProgrammaticScroll: (() => void) | null = null;
+	/** Set while mounted with an account: a chip, switch or footer click changed the list. */
+	let afterListChange: (() => void) | null = null;
+	/** The `?entry=` target already scrolled to. A filter that redraws it does not jump again. */
+	let jumpedTo: string | null = null;
+
+	// Filter and paging choices live only here: not in the URL, and gone on reload.
+	let chipKey = $state<ChipKey>('all');
+	let newOnly = $state(false);
+	let pagedTo = $state(0);
+
+	// Built from the loaded read place, so NEW stays for the visit. With no stored place, all are new.
+	const newIds = $derived(
+		new Set(timeline.hasAccount ? newEntries(timeline.entries, timeline.readUpTo).map((item) => item.id) : []),
+	);
+	const loadedCount = $derived(
+		Math.min(timeline.entries.length, Math.max(pagedTo, firstViewCount(timeline.entries, newIds, highlightId))),
+	);
+	const loaded = $derived(timeline.entries.slice(0, loadedCount));
+	/** What the chips count: the loaded entries, or only the new ones under "New only". */
+	const counted = $derived(newOnly ? loaded.filter((item) => newIds.has(item.id)) : loaded);
+	const visible = $derived(filterEntries(counted, chipKey));
+	const chips = $derived(chipsFor(timeline.entries, counted, chipKey));
+	/** False while a filter hides a new entry. Nothing clears then. */
+	const everyNewShown = $derived(visible.filter((item) => newIds.has(item.id)).length === newIds.size);
+	const footer = $derived(
+		newOnly || loadedCount >= timeline.entries.length
+			? null
+			: footerText(loadedCount, timeline.entries.length, timeline.entries.slice(loadedCount), timeline.earlierSummary),
+	);
+
+	function choose(key: ChipKey): void {
+		if (key === chipKey) return;
+		chipKey = key;
+		afterListChange?.();
+	}
+
+	function toggleNewOnly(): void {
+		newOnly = !newOnly;
+		afterListChange?.();
+	}
+
+	function showMore(): void {
+		pagedTo = loadedCount + PAGE_SIZE;
+		afterListChange?.();
+	}
 
 	/** How long a wheel, touch, key, or pointer drag still owns the scroll events that follow it. */
 	const GESTURE_HOLD_MS = 700;
@@ -376,6 +415,8 @@
 		let settleFrame = 0;
 		let pointerDown = false;
 		let downAt: { x: number; y: number } | null = null;
+		/** The pointer went down on a chip, the switch or the footer. Its jitter is not a gesture. */
+		let pressedControl = false;
 		/** The gesture in hold is a pointer drag, not a wheel, swipe or key. */
 		let pointerDrag = false;
 		let lastWriteAt: number | null = null;
@@ -486,7 +527,7 @@
 		};
 
 		const evaluate = (): void => {
-			if (!alive || !gesture) return;
+			if (!alive || !gesture || !everyNewShown) return;
 			const bottomAfter = oldestBottom();
 			if (bottomAfter === null) return;
 			const time = readUpToOnUserScroll({
@@ -553,6 +594,7 @@
 
 		const onPointerDown = (event: PointerEvent): void => {
 			pointerDown = true;
+			pressedControl = event.target instanceof Element && event.target.closest('[data-tl-control]') !== null;
 			downAt = Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
 				? { x: event.clientX, y: event.clientY }
 				: null;
@@ -564,7 +606,7 @@
 				noteUserScroll();
 				return;
 			}
-			noteSmallMove();
+			if (!pressedControl) noteSmallMove();
 		};
 
 		const onPointerMove = (event: PointerEvent): void => {
@@ -575,11 +617,12 @@
 				noteUserScroll();
 				return;
 			}
-			noteSmallMove();
+			if (!pressedControl) noteSmallMove();
 		};
 
 		const onPointerUp = (): void => {
 			pointerDown = false;
+			pressedControl = false;
 			downAt = null;
 		};
 
@@ -609,8 +652,14 @@
 			bottomBefore = bottom;
 		};
 
+		const clearFit = (): void => {
+			if (fitTimer === null) return;
+			window.clearTimeout(fitTimer);
+			fitTimer = null;
+		};
+
 		const armFit = (): void => {
-			if (fitTimer !== null || sawRead) return;
+			if (fitTimer !== null || sawRead || !everyNewShown) return;
 			if (
 				!fitTimerArmed({
 					hasAccount: timeline.hasAccount,
@@ -623,6 +672,7 @@
 			}
 			fitTimer = window.setTimeout(() => {
 				fitTimer = null;
+				if (!everyNewShown) return;
 				const time = readUpToAfterPass(timeline.entries, timeline.readUpTo, true);
 				if (time !== null) enqueue({ readUpTo: time });
 			}, FIT_OPEN_MS);
@@ -642,6 +692,25 @@
 			armFit();
 		});
 
+		// A control never clears by itself: drop any held gesture, and treat the scroll the
+		// redraw may cause as ours. Then the timer runs only if every new entry shows on a
+		// page that cannot scroll.
+		afterListChange = () => {
+			gesture = false;
+			if (gestureTimer !== null) window.clearTimeout(gestureTimer);
+			gestureTimer = null;
+			programmaticScroll += 1;
+			void tick().then(() => {
+				window.requestAnimationFrame(() => {
+					programmaticScroll = Math.max(0, programmaticScroll - 1);
+					if (!alive) return;
+					captureBottom();
+					if (!everyNewShown || scrollSpan() > 1) clearFit();
+					else armFit();
+				});
+			});
+		};
+
 		window.addEventListener('wheel', noteUserScroll, { passive: true });
 		window.addEventListener('touchmove', onTouchMove, { passive: true });
 		window.addEventListener('keydown', onKey);
@@ -655,6 +724,7 @@
 		return () => {
 			alive = false;
 			afterProgrammaticScroll = null;
+			afterListChange = null;
 			if (gestureTimer !== null) window.clearTimeout(gestureTimer);
 			gestureTimer = null;
 			if (frame !== 0) window.cancelAnimationFrame(frame);
@@ -676,7 +746,11 @@
 	});
 
 	const facts = $derived(factsLine(timeline));
-	const newDividerAt = $derived(dividerAfter(timeline));
+	const newDividerAt = $derived(
+		timeline.hasAccount && timeline.readUpTo !== null
+			? dividerIndex(visible, (item) => newIds.has(item.id))
+			: null,
+	);
 	const caughtUp = $derived(isCaughtUp(timeline));
 	const openedDivider = $derived(dividerLabel(timeline));
 	const branch = $derived(branchMark(timeline.role));
@@ -687,7 +761,9 @@
 	function scrollHighlighted(node: HTMLElement, active: boolean) {
 		let pending = 0;
 		const run = (on: boolean): void => {
-			if (!on) return;
+			if (highlightId === null) jumpedTo = null;
+			if (!on || jumpedTo === highlightId) return;
+			jumpedTo = highlightId;
 			programmaticScroll += 1;
 			pending += 1;
 			node.scrollIntoView({ block: 'nearest' });
@@ -708,13 +784,6 @@
 				pending = 0;
 			},
 		};
-	}
-
-	function showNew(item: TimelineEntry): boolean {
-		if (!timeline.hasAccount) return false;
-		// No stored read place: every entry is new, as on the dashboard.
-		if (timeline.readUpTo === null) return true;
-		return isNewer(item.occurredAt, timeline.readUpTo);
 	}
 
 	async function send(method: 'PUT' | 'DELETE', state?: 'follow' | 'hide'): Promise<boolean> {
@@ -803,16 +872,46 @@
 	<WhatChanged {digest} since={digestSince} unchangedNote={timeline.unchangedNote} />
 {/if}
 <section class="timeline" aria-labelledby="timeline-heading">
-	<h3 class="section" id="timeline-heading">Timeline {DOT} newest first</h3>
+	<div class="top">
+		<h3 class="section" id="timeline-heading">Timeline {DOT} newest first</h3>
+		{#if timeline.hasAccount && timeline.entries.length > 0}
+			<span data-tl-control>
+				<button
+					type="button"
+					class="new-only"
+					role="switch"
+					aria-checked={newOnly ? 'true' : 'false'}
+					disabled={newIds.size === 0}
+					onclick={toggleNewOnly}
+				>
+					<span class="track" aria-hidden="true"></span>
+					New only
+				</button>
+			</span>
+		{/if}
+	</div>
+	{#if timeline.entries.length > 0}
+		<div class="filters" role="group" aria-label="Filter entries" data-tl-control>
+			{#each chips as option (option.key)}
+				<button type="button" aria-pressed={chipKey === option.key ? 'true' : 'false'} onclick={() => choose(option.key)}>
+					{option.label}
+					{#if option.count !== null}
+						<span class="count">{option.count}</span>
+					{/if}
+				</button>
+			{/each}
+		</div>
+	{/if}
 	{#if clearedSentence !== null}
 		<p class="caught">{clearedSentence}</p>
 	{:else if caughtUp}
 		<p class="caught">{CAUGHT_UP}</p>
 	{/if}
-	{#each timeline.entries as item, index (item.id)}
+	<div class="list">
+	{#each visible as item, index (item.id)}
 		{@const chip = entryLabelChip(item.label)}
 		{@const when = entryWhen(item)}
-		{@const isNew = showNew(item)}
+		{@const isNew = newIds.has(item.id)}
 		<article
 			data-entry-id={item.id}
 			data-highlight={highlightId === item.id ? 'true' : undefined}
@@ -866,6 +965,13 @@
 			<p class="divider"><span>{openedDivider}</span></p>
 		{/if}
 	{/each}
+	</div>
+	{#if timeline.entries.length > 0 && visible.length === 0}
+		<p class="none">No entries match.</p>
+	{/if}
+	{#if footer !== null}
+		<p class="more" data-tl-control><button type="button" onclick={showMore}>{footer}</button></p>
+	{/if}
 </section>
 </div>
 
@@ -967,14 +1073,140 @@
 		border-radius: 8px;
 	}
 
+	.top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+		margin: 0 0 0.7rem;
+	}
+
 	.timeline .section {
 		font-family: var(--font-mono);
-		margin: 0 0 0.7rem;
+		margin: 0;
 		font-size: 0.72rem;
 		font-weight: 500;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: var(--tl-muted);
+	}
+
+	.new-only,
+	.filters button,
+	.more button {
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: var(--tl-body);
+		background: transparent;
+		border: 1px solid var(--tl-line);
+		cursor: pointer;
+	}
+
+	.new-only {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.55rem;
+		padding: 0.35rem 0.7rem;
+		border-radius: 6px;
+	}
+
+	.new-only:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	/* The switch: a dark knob on a grey track, blue when on. */
+	.track {
+		position: relative;
+		width: 1.6rem;
+		height: 0.9rem;
+		border-radius: 999px;
+		background: #34343a;
+	}
+
+	.track::after {
+		content: '';
+		position: absolute;
+		top: 0.15rem;
+		left: 0.15rem;
+		width: 0.6rem;
+		height: 0.6rem;
+		border-radius: 50%;
+		background: #0b0b0d;
+	}
+
+	.new-only[aria-checked='true'] {
+		color: var(--tl-text);
+	}
+
+	.new-only[aria-checked='true'] .track {
+		background: var(--tl-blue);
+	}
+
+	.new-only[aria-checked='true'] .track::after {
+		left: 0.85rem;
+	}
+
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+		margin: 0 0 0.6rem;
+	}
+
+	.filters button {
+		max-width: 100%;
+		padding: 0.22rem 0.75rem;
+		border-radius: 999px;
+		overflow-wrap: anywhere;
+		text-align: left;
+	}
+
+	.filters button[aria-pressed='true'] {
+		color: var(--tl-text);
+		background: var(--tl-highlight);
+		border-color: var(--tl-blue);
+	}
+
+	.count {
+		margin-left: 0.25rem;
+		color: var(--tl-muted);
+	}
+
+	.new-only:focus-visible,
+	.filters button:focus-visible,
+	.more button:focus-visible {
+		outline: 2px solid var(--tl-blue);
+		outline-offset: 2px;
+	}
+
+	.none {
+		margin: 0;
+		padding: 0.85rem 0.75rem;
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		color: var(--tl-body);
+	}
+
+	.more {
+		margin: 0;
+		border-top: 1px solid var(--tl-line);
+	}
+
+	.more button {
+		display: block;
+		width: 100%;
+		padding: 0.7rem 0.1rem 0.35rem;
+		border: 0;
+		text-align: left;
+		line-height: 1.5;
+		color: var(--tl-muted);
+		overflow-wrap: anywhere;
+	}
+
+	.more button:hover {
+		color: var(--tl-text);
 	}
 
 	.caught {
@@ -1000,8 +1232,7 @@
 
 	/* No rule above the first row, after the divider, or inside the new block.
 	   The highlighted entry keeps its box on all four sides. */
-	.section + article:not([data-highlight='true']),
-	.caught + article:not([data-highlight='true']),
+	.list > article:first-child:not([data-highlight='true']),
 	.divider + article:not([data-highlight='true']),
 	article[data-new='true']:not([data-highlight='true']),
 	article[data-new='true'] + article:not([data-highlight='true']) {
@@ -1175,6 +1406,11 @@
 			grid-template-columns: minmax(0, 1fr);
 			row-gap: 0.35rem;
 			padding: 0.75rem 0.6rem;
+		}
+
+		.new-only,
+		.filters button {
+			min-height: 2rem;
 		}
 
 		.when time {

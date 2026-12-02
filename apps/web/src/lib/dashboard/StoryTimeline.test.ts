@@ -66,6 +66,7 @@ type FixtureTimeline = {
 	readUpTo: string | null;
 	lastOpenedAt: string | null;
 	unchangedNote: string | null;
+	earlierSummary: string | null;
 	entries: FixtureEntry[];
 };
 
@@ -151,6 +152,7 @@ function timeline(partial: Partial<FixtureTimeline> = {}): FixtureTimeline {
 		readUpTo: null,
 		lastOpenedAt: null,
 		unchangedNote: null,
+		earlierSummary: null,
 		entries: [],
 		...partial,
 	};
@@ -465,7 +467,6 @@ describe('Story timeline page', () => {
 		expect(within(landed).queryByRole('link', { name: 'Script' })).not.toBeInTheDocument();
 
 		expect(screen.queryByText(/What changed/i)).not.toBeInTheDocument();
-		expect(screen.queryByText(/New only/i)).not.toBeInTheDocument();
 		expect(screen.queryByText(/Showing/)).not.toBeInTheDocument();
 		expect(screen.queryByText(/Telegram/i)).not.toBeInTheDocument();
 		expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
@@ -717,7 +718,7 @@ describe('Story timeline page', () => {
 		expect(text.endsWith(` ${zone}`)).toBe(true);
 	});
 
-	it('puts the divider after the last entry when every entry is newer, and omits the clock without a last open', async () => {
+	it('draws no divider when no older entry is under the new block', async () => {
 		renderStory(
 			timeline({
 				hasAccount: true,
@@ -731,10 +732,8 @@ describe('Story timeline page', () => {
 		);
 
 		expect(await findInTimeline('Second new')).toBeVisible();
-		const divider = screen.getByText('you last opened this story');
-		expect(divider.textContent).toBe('you last opened this story');
 		follows(entryEl('a'), entryEl('b'));
-		follows(entryEl('b'), divider);
+		expect(screen.queryByText(/^you last opened this story/)).not.toBeInTheDocument();
 		expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
 	});
 
@@ -1078,9 +1077,10 @@ function installGeometry(
 	const roots = new Set<Element>([document.documentElement, document.body]);
 	if (document.scrollingElement) roots.add(document.scrollingElement);
 	const metrics = [...roots].flatMap((el) => [
-		vi.spyOn(el, 'scrollHeight', 'get').mockReturnValue(room.scrollHeight),
-		vi.spyOn(el, 'clientHeight', 'get').mockReturnValue(room.clientHeight),
-		vi.spyOn(el, 'scrollTop', 'get').mockReturnValue(room.scrollTop),
+		// Read at call time, so a test can change the page size after a list change.
+		vi.spyOn(el, 'scrollHeight', 'get').mockImplementation(() => room.scrollHeight),
+		vi.spyOn(el, 'clientHeight', 'get').mockImplementation(() => room.clientHeight),
+		vi.spyOn(el, 'scrollTop', 'get').mockImplementation(() => room.scrollTop),
 	]);
 	return () => {
 		rect.mockRestore();
@@ -1686,3 +1686,288 @@ async function findInTimeline(text: string): Promise<HTMLElement> {
 	const card = await screen.findByRole('region', { name: /^Timeline/ });
 	return within(card).findByText(text);
 }
+
+describe('Story timeline filters, New only and paging (NEWS-280)', () => {
+	const knesset = { slug: 'knesset', name: 'knesset' };
+	const claims = { slug: 'fraud-claims', name: 'fraud-claims' };
+	/** e0 is the newest. Each is one hour older than the one before. */
+	const run = (count: number, over: (index: number) => Partial<FixtureEntry> = () => ({})) =>
+		Array.from({ length: count }, (_, index) =>
+			entry({
+				id: `e${index}`,
+				occurredAt: new Date(Date.parse(NEWEST_AT) - index * 3_600_000).toISOString(),
+				headline: `Row ${index}`,
+				...over(index),
+			}),
+		);
+	/** A mark that leaves the newest `count` entries new. */
+	const markAfter = (count: number) =>
+		new Date(Date.parse(NEWEST_AT) - count * 3_600_000).toISOString();
+	const ids = () =>
+		[...document.querySelectorAll('[data-entry-id]')].map((el) => el.getAttribute('data-entry-id'));
+	const chip = (name: string | RegExp) =>
+		within(screen.getByRole('group', { name: 'Filter entries' })).getByRole('button', { name });
+	const newOnly = () => screen.getByRole('switch', { name: 'New only' });
+	const footer = () => screen.queryByRole('button', { name: /^Showing / });
+	const divider = () => screen.queryByText(/^you last opened this story/);
+	async function shown(data: FixtureTimeline, query = ''): Promise<Mock> {
+		const mock = renderStory(data, {
+			query,
+			marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+		});
+		await screen.findByRole('region', { name: /^Timeline/ });
+		return mock;
+	}
+
+	it('loads the newest 10 and shows 10 more from the footer until all are shown', async () => {
+		await shown(timeline({ readUpTo: NEWEST_AT, earlierSummary: 'count night', entries: run(25) }));
+		expect(ids()).toHaveLength(10);
+		expect(footer()?.textContent?.trim()).toMatch(
+			new RegExp(`^Showing 10 of 25 entries ${DOT} earlier: count night \\(.+\\)$`),
+		);
+		await fireEvent.click(footer() as HTMLElement);
+		expect(ids()).toHaveLength(20);
+		await fireEvent.click(footer() as HTMLElement);
+		expect(ids()).toHaveLength(25);
+		expect(footer()).not.toBeInTheDocument();
+	});
+
+	it('extends the first view over the new block and one read entry, and to the ?entry= target', async () => {
+		await shown(timeline({ readUpTo: markAfter(13), entries: run(25) }));
+		expect(ids()).toHaveLength(14);
+		cleanup();
+		active?.restore();
+		await shown(timeline({ readUpTo: NEWEST_AT, entries: run(25) }), '?entry=e17');
+		expect(ids()).toHaveLength(18);
+		expect(entryEl('e17')).toHaveAttribute('data-highlight', 'true');
+		cleanup();
+		active?.restore();
+		await shown(timeline({ readUpTo: NEWEST_AT, entries: run(25) }), '?entry=gone');
+		expect(ids()).toHaveLength(10);
+	});
+
+	it('filters by one chip over the loaded entries and keeps the footer', async () => {
+		const entries = run(12, (index) => ({
+			tags: index % 2 === 0 ? [knesset] : index === 11 ? [claims] : [],
+			label: index === 1 ? 'official_ruling' : 'reported',
+		}));
+		await shown(timeline({ readUpTo: NEWEST_AT, entries }));
+		const names = () =>
+			within(screen.getByRole('group', { name: 'Filter entries' }))
+				.getAllByRole('button')
+				.map((button) => button.textContent?.replace(/\s+/g, ' ').trim());
+		expect(names()).toEqual(['All', 'Knesset 5', 'Official 1']);
+		expect(chip('All')).toHaveAttribute('aria-pressed', 'true');
+		await fireEvent.click(chip(/^Knesset/));
+		expect(chip(/^Knesset/)).toHaveAttribute('aria-pressed', 'true');
+		expect(chip('All')).toHaveAttribute('aria-pressed', 'false');
+		expect(ids()).toEqual(['e0', 'e2', 'e4', 'e6', 'e8']);
+		expect(footer()?.textContent).toContain('Showing 10 of 12 entries');
+		await fireEvent.click(footer() as HTMLElement);
+		expect(names()).toEqual(['All', 'Fraud claims 1', 'Knesset 6', 'Official 1']);
+		await fireEvent.click(chip(/^Official/));
+		expect(ids()).toEqual(['e1']);
+	});
+
+	it('narrows to new entries with New only, hides the footer, and says when nothing matches', async () => {
+		const entries = run(15, (index) => ({ tags: index === 5 ? [knesset] : [claims] }));
+		await shown(timeline({ readUpTo: markAfter(2), lastOpenedAt: MARK_AT, unchangedNote: 'Same', entries }));
+		const digestText = () => screen.getByRole('region', { name: /^What changed/ }).textContent;
+		const before = digestText();
+		expect(divider()).toBeInTheDocument();
+		await fireEvent.click(chip(/^Knesset/));
+		expect(ids()).toEqual(['e5']);
+		expect(divider()).not.toBeInTheDocument();
+		await fireEvent.click(newOnly());
+		expect(newOnly()).toHaveAttribute('aria-checked', 'true');
+		expect(ids()).toEqual([]);
+		expect(screen.getByText('No entries match.')).toBeVisible();
+		expect(chip(/^Knesset/).textContent?.replace(/\s+/g, ' ').trim()).toBe('Knesset 0');
+		expect(footer()).not.toBeInTheDocument();
+		await fireEvent.click(chip('All'));
+		expect(ids()).toEqual(['e0', 'e1']);
+		expect(divider()).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /^Knesset/ })).not.toBeInTheDocument();
+		expect(digestText()).toBe(before);
+		await fireEvent.click(newOnly());
+		expect(footer()).toBeInTheDocument();
+		expect(divider()).toBeInTheDocument();
+	});
+
+	it('hides New only with no account and disables it when nothing is new', async () => {
+		await shown(timeline({ hasAccount: false, entries: run(3) }));
+		expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+		expect(chip('All')).toBeInTheDocument();
+		cleanup();
+		active?.restore();
+		await shown(timeline({ readUpTo: NEWEST_AT, entries: run(3) }));
+		expect(newOnly()).toBeDisabled();
+	});
+
+	it('draws no chips, switch or footer for a story with no entries', async () => {
+		await shown(timeline({ entries: [] }));
+		expect(screen.queryByRole('group', { name: 'Filter entries' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+		expect(footer()).not.toBeInTheDocument();
+		expect(screen.queryByText('No entries match.')).not.toBeInTheDocument();
+	});
+
+	it('jumps to the ?entry= target once, not again after a filter brings it back', async () => {
+		await shown(
+			timeline({ readUpTo: NEWEST_AT, entries: run(3, (index) => ({ tags: index === 0 ? [knesset] : [] })) }),
+			'?entry=e2',
+		);
+		expect(scrolled).toHaveLength(1);
+		await fireEvent.click(chip(/^Knesset/));
+		await fireEvent.click(chip('All'));
+		expect(entryEl('e2')).toHaveAttribute('data-highlight', 'true');
+		expect(scrolled).toHaveLength(1);
+	});
+
+	describe('clearing', () => {
+		/** n1 and n2 are new; only n1 and old carry the tag, so that chip hides a new entry. */
+		const data = () =>
+			timeline({
+				readUpTo: MARK_AT,
+				entries: [
+					entry({ id: 'n1', occurredAt: NEWEST_AT, headline: 'Newer one', tags: [knesset] }),
+					entry({ id: 'n2', occurredAt: MID_AT, headline: 'Newer two', tags: [claims] }),
+					entry({ id: 'old', occurredAt: '2026-11-20T12:00:00.000Z', headline: 'Older one', tags: [knesset] }),
+				],
+			});
+		const bottoms = () =>
+			new Map([
+				['n1', 40],
+				['n2', 400],
+				['old', 700],
+			]);
+		const long = () => ({ scrollHeight: 6000, clientHeight: 800, scrollTop: 0 });
+		const short = () => ({ scrollHeight: 800, clientHeight: 800, scrollTop: 0 });
+		const reads = (mock: Mock) =>
+			readMarkerCalls(mock).filter((call) => JSON.stringify(call.body).includes('readUpTo'));
+
+		it('sends nothing on a scroll while a chip hides a new entry, and clears once all show', { timeout: 15_000 }, async () => {
+			const at = bottoms();
+			const room = long();
+			const restore = installGeometry(at, room);
+			try {
+				const mock = await shown(data());
+				await expectOpenedAtOnly(mock);
+				await fireEvent.click(chip(/^Knesset/));
+				await wait(100);
+				room.scrollTop = 5200;
+				at.set('n1', -900);
+				at.set('old', -100);
+				await wheel();
+				await wait(WRITE_GAP_MS + 300);
+				expect(reads(mock)).toHaveLength(0);
+				at.set('n2', 400);
+				room.scrollTop = 0;
+				await fireEvent.click(chip('All'));
+				await wait(100);
+				expect(reads(mock)).toHaveLength(0);
+				at.set('n2', -8);
+				await wheel();
+				await vi.waitFor(() => expect(reads(mock)).toHaveLength(1), { timeout: 3000 });
+			} finally {
+				restore();
+			}
+		});
+
+		it('pauses the five-second timer while a new entry is hidden and restarts it after', { timeout: 25_000 }, async () => {
+			const restore = installGeometry(bottoms(), short());
+			try {
+				const mock = await shown(data());
+				await expectOpenedAtOnly(mock);
+				await wait(1000);
+				await fireEvent.click(chip(/^Knesset/));
+				await wait(FIT_OPEN_MS + 800);
+				expect(reads(mock)).toHaveLength(0);
+				await fireEvent.click(chip('All'));
+				await wait(FIT_OPEN_MS - 1500);
+				expect(reads(mock)).toHaveLength(0);
+				await vi.waitFor(() => expect(reads(mock)).toHaveLength(1), { timeout: 4000 });
+				expect(await screen.findByText(CLEARED_TWO)).toBeVisible();
+			} finally {
+				restore();
+			}
+		});
+
+		it('starts the timer when New only leaves a page that cannot scroll', { timeout: 15_000 }, async () => {
+			const room = long();
+			const restore = installGeometry(bottoms(), room);
+			try {
+				const mock = await shown(data());
+				await expectOpenedAtOnly(mock);
+				room.scrollHeight = 800;
+				await fireEvent.click(newOnly());
+				await wait(1000);
+				expect(reads(mock)).toHaveLength(0);
+				await vi.waitFor(() => expect(reads(mock)).toHaveLength(1), { timeout: 8000 });
+			} finally {
+				restore();
+			}
+		});
+
+		it('cancels the timer when a list change lets the page scroll', { timeout: 15_000 }, async () => {
+			const room = short();
+			const restore = installGeometry(bottoms(), room);
+			try {
+				const mock = await shown(data());
+				await expectOpenedAtOnly(mock);
+				await wait(500);
+				room.scrollHeight = 6000;
+				await fireEvent.click(newOnly());
+				await wait(FIT_OPEN_MS + 800);
+				expect(reads(mock)).toHaveLength(0);
+			} finally {
+				restore();
+			}
+		});
+
+		it('does not clear on a control press that jitters at the end of the page', async () => {
+			const room = { scrollHeight: 6000, clientHeight: 800, scrollTop: 5200 };
+			const restore = installGeometry(bottoms(), room);
+			try {
+				const mock = await shown(data());
+				await expectOpenedAtOnly(mock);
+				await wait(100);
+				for (const control of [newOnly(), chip('All')]) {
+					await fireEvent(control, new MouseEvent('pointerdown', { bubbles: true }));
+					const move = new Event('pointermove', { bubbles: true });
+					Object.defineProperty(move, 'movementX', { value: 2 });
+					Object.defineProperty(move, 'movementY', { value: 1 });
+					await fireEvent(control, move);
+					await wait(60);
+					await fireEvent(control, new Event('pointerup', { bubbles: true }));
+					await fireEvent.click(control);
+					await fireEvent(window, new Event('scroll'));
+				}
+				await wait(WRITE_GAP_MS + 300);
+				expect(reads(mock)).toHaveLength(0);
+			} finally {
+				restore();
+			}
+		});
+
+		it('drops a held scroll gesture when a control changes the list', async () => {
+			const at = bottoms();
+			const room = long();
+			const restore = installGeometry(at, room);
+			try {
+				const mock = await shown(data());
+				await expectOpenedAtOnly(mock);
+				await wheel();
+				await fireEvent.click(newOnly());
+				// The shorter list clamps the scroll position and fires a scroll of its own.
+				room.scrollTop = 5200;
+				at.set('n2', -8);
+				await fireEvent(window, new Event('scroll'));
+				await wait(WRITE_GAP_MS + 300);
+				expect(reads(mock)).toHaveLength(0);
+			} finally {
+				restore();
+			}
+		});
+	});
+});
