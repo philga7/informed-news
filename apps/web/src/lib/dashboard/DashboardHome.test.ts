@@ -349,7 +349,7 @@ describe('DashboardHome', () => {
 		async function reload(count: () => number, before: number) {
 			await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
 			await vi.waitFor(() => expect(count()).toBe(before + 1));
-			await flushPaint();
+			await vi.advanceTimersByTimeAsync(0);
 		}
 
 		afterEach(() => {

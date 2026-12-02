@@ -442,13 +442,36 @@ describe('CfpList clearing +N', () => {
 		const root = document.documentElement;
 		Object.defineProperty(root, 'scrollHeight', { configurable: true, get: () => 800 });
 		Object.defineProperty(root, 'clientHeight', { configurable: true, get: () => 800 });
-		renderList(cfp({ items: rows, newCount: 0 }), false);
+		renderList(cfp({ items: rows, newCount: 3 }), false);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(6000);
+		});
+		expect(fetchMock).not.toHaveBeenCalled();
 		cleanup();
 		renderList(cfp({ items: rows, newCount: 0, readUpTo: rows[0].roundupAt }));
 		await act(async () => {
 			await vi.advanceTimersByTimeAsync(6000);
 		});
 		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('a later scroll retries after a failed write', async () => {
+		const fetchMock = stubFetch(false);
+		let top = 0;
+		renderList(cfp({ items: rows, newCount: 2, readUpTo: read }));
+		layout(5000, () => top, () => 300 - top);
+		await fireEvent.scroll(window);
+		await userScrollTo(400, (v) => (top = v));
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole('heading', { name: /\+2/ })).toBeVisible();
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(1500);
+		});
+		await userScrollTo(500, (v) => (top = v));
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(1500);
+		});
+		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 
 	it('keeps +N when the write fails', async () => {
