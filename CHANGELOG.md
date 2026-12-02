@@ -1,3 +1,9 @@
+## [0.56.1](https://github.com/philga7/informed-news/compare/v0.56.0...v0.56.1) (2026-12-02)
+
+### Bug Fixes
+
+* **NEWS-282:** make npm run users work in the container image ([#342](https://github.com/philga7/informed-news/issues/342)) ([c6a8f23](https://github.com/philga7/informed-news/commit/c6a8f2376cfe3227fa2140fce5523e55108b91b6))
+
 ## [0.56.0](https://github.com/philga7/informed-news/compare/v0.55.2...v0.56.0) (2026-12-01)
 
 ### Features
