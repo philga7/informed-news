@@ -1,3 +1,9 @@
+## [0.62.0](https://github.com/philga7/informed-news/compare/v0.61.0...v0.62.0) (2026-12-02)
+
+### Features
+
+* **NEWS-322:** Breaking items on the dashboard API ([#352](https://github.com/philga7/informed-news/issues/352)) ([4804b54](https://github.com/philga7/informed-news/commit/4804b546da6af7e7bd94bbf459de2e1f254745b5))
+
 ## [0.61.0](https://github.com/philga7/informed-news/compare/v0.60.0...v0.61.0) (2026-12-02)
 
 ### Features
