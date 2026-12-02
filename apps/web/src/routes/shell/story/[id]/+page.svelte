@@ -186,7 +186,7 @@
 		</div>
 		<nav>
 			<a href="/shell">Home</a>
-			<a href="/topics">Topics</a>
+			<a href="/shell/topics">Topics</a>
 		</nav>
 		{#if view.kind === 'ready' && view.status}
 			<div class="status">

@@ -379,7 +379,7 @@ describe('DashboardHome', () => {
 		expect(screen.getByRole('heading', { level: 1, name: 'Informed News' })).toBeVisible();
 		expect(screen.getByText('informed-news')).toBeVisible();
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
-		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/topics');
+		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/shell/topics');
 		expect(screen.queryByRole('link', { name: 'Stories' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: 'Sources' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: 'Brief' })).not.toBeInTheDocument();
@@ -723,7 +723,7 @@ describe('DashboardHome refresh status', () => {
 		render(DashboardHome);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
 		const login = await screen.findByRole('link', { name: 'Log in on Topics to refresh' });
-		expect(login).toHaveAttribute('href', '/topics');
+		expect(login).toHaveAttribute('href', '/shell/topics');
 		expect(login.closest('[role="alert"]')).not.toBeNull();
 		expect(screen.queryByText('Refresh failed. Try again.')).not.toBeInTheDocument();
 	});

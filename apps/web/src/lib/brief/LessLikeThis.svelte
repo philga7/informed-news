@@ -124,7 +124,7 @@
 		{#if success}
 			<p class="text-gray-600 dark:text-gray-300" data-testid="less-like-this-success">
 				{success}
-				<a bind:this={topicsLink} href="/topics" class={linkClass}>{LESS_LIKE_THIS_TOPICS_LINK}</a>
+				<a bind:this={topicsLink} href="/shell/topics" class={linkClass}>{LESS_LIKE_THIS_TOPICS_LINK}</a>
 			</p>
 		{/if}
 	</div>
@@ -185,12 +185,12 @@
 
 			{#if failure?.link === 'login'}
 				<p role="alert">
-					<a href="/topics" class={linkClass}>{failure.message}</a>
+					<a href="/shell/topics" class={linkClass}>{failure.message}</a>
 				</p>
 			{:else if failure?.link === 'topics'}
 				<p class="text-gray-700 dark:text-gray-300" role="alert">
 					{failure.message}
-					<a href="/topics" class={linkClass}>{LESS_LIKE_THIS_TOPICS_LINK}</a>
+					<a href="/shell/topics" class={linkClass}>{LESS_LIKE_THIS_TOPICS_LINK}</a>
 				</p>
 			{:else if failure}
 				<p class="text-red-700 dark:text-red-400" role="alert">{failure.message}</p>

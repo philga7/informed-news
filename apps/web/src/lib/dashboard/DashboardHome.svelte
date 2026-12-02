@@ -213,7 +213,7 @@
 		</div>
 		<nav>
 			<a href="/shell" aria-current="page">Home</a>
-			<a href="/topics">Topics</a>
+			<a href="/shell/topics">Topics</a>
 		</nav>
 		{#if view.kind === 'ready' && view.status}
 			<div class="status">
@@ -227,7 +227,7 @@
 				/>
 				{#if refreshMessage}
 					{#if refreshMessage === REFRESH_LOGIN}
-						<p role="alert"><a href="/topics">{REFRESH_LOGIN}</a></p>
+						<p role="alert"><a href="/shell/topics">{REFRESH_LOGIN}</a></p>
 					{:else}
 						<p role="alert">{refreshMessage}</p>
 					{/if}

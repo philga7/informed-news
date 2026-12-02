@@ -18,6 +18,8 @@ On a story page, a long string with no spaces, such as a web address, in the NOW
 
 On a story page, the story's Updated time in the header now ends with the short zone name (such as ET), like the last-opened time and the timeline.
 
+Topics and Filtered out now open inside the dashboard, at `/shell/topics` and `/shell/filtered`, with the dashboard's dark look and its Home and Topics links. They do what the old pages did: add, edit, move and remove topics, add and delete mute rules, see what the last refresh dropped and why. Links to Topics and Filtered out in the dashboard, the story page and the Brief now go to these pages. Following or hiding a topic and the shown and filtered counts on the dashboard are not part of this change.
+
 ## 2026-11-30
 
 **No user-visible change.** The story timeline's muted grey stays as the Round 2 design draws it.

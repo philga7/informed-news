@@ -50,7 +50,7 @@ describe('SeedRemove', () => {
 
 		const alert = await screen.findByRole('alert');
 		expect(alert).toHaveTextContent('Log in on Topics to remove stories');
-		expect(alert.querySelector('a[href="/topics"]')).not.toBeNull();
+		expect(alert.querySelector('a[href="/shell/topics"]')).not.toBeNull();
 		expect(onRemoved).not.toHaveBeenCalled();
 	});
 
