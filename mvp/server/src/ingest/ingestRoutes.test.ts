@@ -363,6 +363,19 @@ test('a refused item answers 409 or 422 with a reason and no SQL text', async (t
   assert.equal((await post('/api/ingest', { json: '{' })).status, 400);
 });
 
+test('a confirmed CFP item is stored and read back; a status outside the list is refused (NEWS-270)', async (t) => {
+  const post = await serve(t, config());
+  const item = { kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Strike', status: 'confirmed' };
+  assert.equal((await post('/api/ingest', { json: item })).status, 201);
+  const read = await post(`/api/ingest/cfp_item/${item.id}`);
+  assert.equal(read.status, 200);
+  assert.equal(((await read.json()) as { item: { status: string } }).item.status, 'confirmed');
+
+  const refused = await post('/api/ingest', { json: { ...item, id: uid('cfp'), status: 'verified' } });
+  assert.equal(refused.status, 422);
+  assert.match(((await refused.json()) as { error: string }).error, /unexpected CFP status verified/);
+});
+
 test('a batch runs in order with a result per item, and one bad item does not stop the others', async (t) => {
   const post = await serve(t, config());
   const reader = await createUser(pool, { email: `${randomUUID()}@example.com`, passwordHash: 'h', displayName: 'R' });

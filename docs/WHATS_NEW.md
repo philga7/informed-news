@@ -8,7 +8,7 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-02
 
-**No user-visible change.** The dashboard API now returns the CFP list, its footer and a +N count, and accepts a read place for CFP, ready for the dashboard block to use.
+**No user-visible change.** The dashboard API now returns the CFP list, its footer and a +N count, and accepts a read place for CFP, ready for the dashboard block to use. A CFP item can now be posted as confirmed.
 
 ## 2026-12-01
 

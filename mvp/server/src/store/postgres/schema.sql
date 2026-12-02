@@ -401,3 +401,10 @@ END
 $$;
 
 CREATE INDEX IF NOT EXISTS stories_created_by_agent_idx ON stories (created_by_agent_id);
+
+-- Schema v6 (NEWS-270): a CFP item may be confirmed. The v2 column check above
+-- cannot widen on a database that already has the column, so it is replaced.
+ALTER TABLE cfp_roundup_items DROP CONSTRAINT IF EXISTS cfp_roundup_items_status_check;
+ALTER TABLE cfp_roundup_items
+  ADD CONSTRAINT cfp_roundup_items_status_check
+  CHECK (status IN ('working', 'unconfirmed', 'confirmed'));

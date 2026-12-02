@@ -96,7 +96,7 @@ Values are sent in the lowercase form the database stores. The definitions are i
 | Entry and Breaking `label` | `official_ruling`, `official`, `on_record`, `reported`, `working`, `single_outlet`, `claim_no_new_evidence`, `claim_no_evidence_shown` |
 | Story `status` | `developing`, `active`, `stalled`, `waiting` |
 | Story `role` | `hub`, `branch` |
-| CFP `status` | `working`, `unconfirmed` |
+| CFP `status` | `working`, `unconfirmed`, `confirmed` |
 | Morning `card` | `bluf`, `weather`, `market`, `osint` |
 | Entry `precision` | `time`, `day` |
 
@@ -163,7 +163,7 @@ A Breaking item may point at a private story. Users other than its owner and the
 | `roundupAt` | time | Required |
 | `title` | text | Required |
 | `url`, `topic`, `sourceName` | text | Optional |
-| `status` | `working` or `unconfirmed` | Optional |
+| `status` | `working`, `unconfirmed` or `confirmed` | Optional |
 
 ### `cfp_day_note` (the CFP footer)
 
