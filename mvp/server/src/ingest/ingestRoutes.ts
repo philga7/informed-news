@@ -2,6 +2,7 @@ import express, { Router, type ErrorRequestHandler, type Request, type RequestHa
 import type { Pool } from 'pg';
 import { findAgentByTokenHash } from '../store/postgres/agentStore.js';
 import { LIST_LIMIT, listIngestedStories, readIngested } from '../store/postgres/ingestStore.js';
+import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.js';
 import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
 import type { Writer } from '../store/postgres/writer.js';
 import { hashAgentToken, looksLikeAgentToken, sameTokenHash } from './agentToken.js';
@@ -61,6 +62,18 @@ function unreachable(error: unknown): boolean {
   if (code !== null && /^(ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH)$/.test(code)) return true;
   const message = error instanceof Error ? error.message : '';
   return /^(timeout exceeded when trying to connect|Connection terminated)/i.test(message);
+}
+
+/** A remove body is exactly `{ reason }`, trimmed, 1 to 500 characters (NEWS-265). */
+function removeBody(body: unknown): { reason: string } | { error: string } {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return { error: 'invalid' };
+  const record = body as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length !== 1 || keys[0] !== 'reason' || typeof record.reason !== 'string') return { error: 'invalid' };
+  const reason = record.reason.trim();
+  if (reason === '') return { error: 'reason is required' };
+  if (reason.length > 500) return { error: 'reason is longer than 500 characters' };
+  return { reason };
 }
 
 function failure(error: unknown, warn: Logger, what: string): ItemResult {
@@ -246,6 +259,40 @@ export function createIngestRouter(
       res.json({ items: page.items, nextCursor: page.next === null ? null : makeCursor(page.next) });
     } catch (error) {
       const { status, ...rest } = failure(error, warn, 'story list');
+      res.status(status).json(rest);
+    }
+  });
+
+  router.post('/:kind/:id/remove', async (req, res) => {
+    const { kind, id } = req.params;
+    if (!isIngestKind(kind)) {
+      res.status(404).json({ error: 'unknown kind' });
+      return;
+    }
+    const parsed = removeBody(req.body);
+    if ('error' in parsed) {
+      res.status(422).json({ error: parsed.error, reason: 'invalid' });
+      return;
+    }
+    try {
+      const result = await softRemove(
+        config?.pool as Pool,
+        { agentId: res.locals.ingestAgentId as string },
+        kind,
+        id ?? '',
+        parsed.reason,
+      );
+      res.status(200).json({ kind, id, outcome: result.outcome });
+    } catch (error) {
+      if (error instanceof RemoveForbiddenError) {
+        res.status(403).json({ error: error.message, reason: 'forbidden' });
+        return;
+      }
+      if (error instanceof DashboardStoreError && error.reason === 'missing') {
+        res.status(404).json({ error: `no ${kind} with this id` });
+        return;
+      }
+      const { status, ...rest } = failure(error, warn, `${kind} remove`);
       res.status(status).json(rest);
     }
   });

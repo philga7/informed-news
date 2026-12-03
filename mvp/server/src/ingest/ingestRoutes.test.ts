@@ -597,3 +597,191 @@ test('a database that fails during the token lookup answers 503', async (t) => {
   assert.equal(res.status, 503);
   assert.deepEqual(warnings, ['Ingest: database unreachable during token lookup']);
 });
+
+test("the creating agent removes a story and leaves its title, entries, Breaking rows, links, and branch", async (t) => {
+  const post = await serve(t, config());
+  const linked = story();
+  const hub = story(uid('story'), { links: [{ toStoryId: linked.id, note: 'Same coalition' }] });
+  const entry = {
+    kind: 'entry',
+    id: uid('entry'),
+    storyId: hub.id,
+    occurredAt: '2026-11-26T08:00:00-05:00',
+    precision: 'time',
+    headline: 'Probes vowed',
+    label: 'reported',
+  };
+  const ping = {
+    kind: 'breaking',
+    id: uid('b'),
+    occurredAt: '2026-11-26T09:00:00-05:00',
+    headline: 'Ping',
+    label: 'reported',
+    storyId: hub.id,
+  };
+  const branch = story(uid('story'), { role: 'branch', hubId: hub.id, title: 'A branch of the hub' });
+  assert.equal((await post('/api/ingest', { json: linked })).status, 201);
+  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
+  assert.equal((await post('/api/ingest', { json: entry })).status, 201);
+  assert.equal((await post('/api/ingest', { json: ping })).status, 201);
+  assert.equal((await post('/api/ingest', { json: branch })).status, 201);
+
+  const related = async () => ({
+    entry: (await pool.query(`SELECT headline, body, label, removed_at FROM story_entries WHERE id = $1`, [entry.id])).rows,
+    breaking: (await pool.query(`SELECT headline, label, story_id, removed_at FROM breaking_items WHERE id = $1`, [ping.id])).rows,
+    links: (await pool.query(`SELECT from_story_id, to_story_id, note FROM story_links WHERE from_story_id = $1 OR to_story_id = $1 ORDER BY from_story_id, to_story_id`, [hub.id])).rows,
+    branch: (await pool.query(`SELECT title, removed_at, removed_reason FROM stories WHERE id = $1`, [branch.id])).rows,
+  });
+  const before = await related();
+
+  const res = await post(`/api/ingest/story/${encodeURIComponent(hub.id)}/remove`, { json: { reason: 'wrong story' } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { kind: 'story', id: hub.id, outcome: 'removed' });
+
+  const stored = await pool.query<{ title: string; removed_reason: string | null }>(
+    `SELECT title, removed_reason FROM stories WHERE id = $1`,
+    [hub.id],
+  );
+  assert.equal(stored.rows[0]?.title, hub.title);
+  assert.equal(stored.rows[0]?.removed_reason, 'wrong story');
+  assert.deepEqual(await related(), before);
+});
+
+test('removing a story again keeps the first reason and the first removed_at', async (t) => {
+  const post = await serve(t, config());
+  const item = story();
+  assert.equal((await post('/api/ingest', { json: item })).status, 201);
+  const first = await post(`/api/ingest/story/${encodeURIComponent(item.id)}/remove`, { json: { reason: 'wrong story' } });
+  assert.equal(first.status, 200);
+  assert.deepEqual(await first.json(), { kind: 'story', id: item.id, outcome: 'removed' });
+  const stored = async () =>
+    (
+      await pool.query<{ removed_at: Date; removed_reason: string }>(
+        `SELECT removed_at, removed_reason FROM stories WHERE id = $1`,
+        [item.id],
+      )
+    ).rows[0];
+  const original = await stored();
+
+  const again = await post(`/api/ingest/story/${encodeURIComponent(item.id)}/remove`, { json: { reason: 'a different reason' } });
+  assert.equal(again.status, 200);
+  assert.deepEqual(await again.json(), { kind: 'story', id: item.id, outcome: 'unchanged' });
+  const kept = await stored();
+  assert.equal(kept?.removed_reason, 'wrong story');
+  assert.equal(kept?.removed_at.toISOString(), original?.removed_at.toISOString());
+});
+
+async function removalColumns(table: 'stories', id: string) {
+  const result = await pool.query(
+    `SELECT removed_at, removed_by_agent_id, removed_by_user_id, removed_reason FROM ${table} WHERE id = $1`,
+    [id],
+  );
+  return result.rows[0];
+}
+
+test('another agent cannot remove a shared story it did not create', async (t) => {
+  const post = await serve(t, config());
+  const other = await newAgent();
+  const item = story();
+  assert.equal((await post('/api/ingest', { json: item })).status, 201);
+  const res = await post(`/api/ingest/story/${encodeURIComponent(item.id)}/remove`, {
+    json: { reason: 'not mine' },
+    token: other.token,
+  });
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { error: "only the story's creator can remove it", reason: 'forbidden' });
+  assert.deepEqual(await removalColumns('stories', item.id), {
+    removed_at: null,
+    removed_by_agent_id: null,
+    removed_by_user_id: null,
+    removed_reason: null,
+  });
+});
+
+test('a shared story with no creator cannot be removed', async (t) => {
+  const post = await serve(t, config());
+  const item = story();
+  assert.equal((await post('/api/ingest', { json: item })).status, 201);
+  await pool.query(
+    `UPDATE stories
+        SET created_by_agent_id = NULL, created_by_user_id = NULL,
+            written_by_agent_id = NULL, written_by_user_id = NULL
+      WHERE id = $1`,
+    [item.id],
+  );
+  const res = await post(`/api/ingest/story/${encodeURIComponent(item.id)}/remove`, { json: { reason: 'unclaimed' } });
+  assert.equal(res.status, 403);
+  assert.deepEqual(await res.json(), { error: "only the story's creator can remove it", reason: 'forbidden' });
+  assert.deepEqual(await removalColumns('stories', item.id), {
+    removed_at: null,
+    removed_by_agent_id: null,
+    removed_by_user_id: null,
+    removed_reason: null,
+  });
+});
+
+test('another agent cannot see a private story, so remove is the same 404 as a missing id', async (t) => {
+  const post = await serve(t, config());
+  const other = await newAgent();
+  const owner = await createUser(pool, { email: `${randomUUID()}@example.com`, passwordHash: 'h', displayName: 'O' });
+  const item = story(uid('story'), { ownerUserId: owner.id });
+  assert.equal((await post('/api/ingest', { json: item })).status, 201);
+  const hidden = await post(`/api/ingest/story/${encodeURIComponent(item.id)}/remove`, {
+    json: { reason: 'not mine' },
+    token: other.token,
+  });
+  assert.equal(hidden.status, 404);
+  assert.deepEqual(await hidden.json(), { error: 'no story with this id' });
+  assert.deepEqual(await removalColumns('stories', item.id), {
+    removed_at: null,
+    removed_by_agent_id: null,
+    removed_by_user_id: null,
+    removed_reason: null,
+  });
+
+  const missing = await post('/api/ingest/story/no-such-story/remove', { json: { reason: 'gone' } });
+  assert.equal(missing.status, 404);
+  assert.deepEqual(await missing.json(), { error: 'no story with this id' });
+});
+
+test('a remove reason is trimmed text of 1 to 500 characters, and nothing else is in the body', async (t) => {
+  const post = await serve(t, config());
+  const item = story();
+  assert.equal((await post('/api/ingest', { json: item })).status, 201);
+  const remove = (json: unknown) => post(`/api/ingest/story/${encodeURIComponent(item.id)}/remove`, { json });
+  const cases: Array<[unknown, string]> = [
+    [{ reason: '' }, 'reason is required'],
+    [{ reason: '   ' }, 'reason is required'],
+    [{ reason: 12 }, 'invalid'],
+    [{ reason: 'wrong story', extra: true }, 'invalid'],
+    [{ reason: 'x'.repeat(501) }, 'reason is longer than 500 characters'],
+    [[], 'invalid'],
+  ];
+  for (const [json, error] of cases) {
+    const res = await remove(json);
+    assert.equal(res.status, 422, JSON.stringify(json));
+    assert.deepEqual(await res.json(), { error, reason: 'invalid' });
+  }
+  assert.deepEqual(await removalColumns('stories', item.id), {
+    removed_at: null,
+    removed_by_agent_id: null,
+    removed_by_user_id: null,
+    removed_reason: null,
+  });
+
+  const trimmed = await remove({ reason: '  kept  ' });
+  assert.equal(trimmed.status, 200);
+  assert.deepEqual(await trimmed.json(), { kind: 'story', id: item.id, outcome: 'removed' });
+  assert.equal((await removalColumns('stories', item.id))?.removed_reason, 'kept');
+});
+
+test('an unknown kind is 404, and a CFP footer id that is not a day is 404', async (t) => {
+  const post = await serve(t, config());
+  const unknown = await post('/api/ingest/widget/x/remove', { json: { reason: 'no' } });
+  assert.equal(unknown.status, 404);
+  assert.deepEqual(await unknown.json(), { error: 'unknown kind' });
+
+  const day = await post('/api/ingest/cfp_day_note/not-a-day/remove', { json: { reason: 'no' } });
+  assert.equal(day.status, 404);
+  assert.deepEqual(await day.json(), { error: 'no cfp_day_note with this id' });
+});

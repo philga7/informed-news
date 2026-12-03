@@ -19,6 +19,7 @@ import {
   type StoryPost,
 } from './ingestStore.js';
 import { addAgent } from './agentStore.js';
+import { RemoveForbiddenError, removedOnText, softRemove } from './softRemove.js';
 import { DashboardStoreError, type StoreErrorReason } from './storeSupport.js';
 import { createCategory } from './storyDetailStore.js';
 import { createUser } from './userStore.js';
@@ -558,6 +559,194 @@ async function insertPrivateStory(pool: Pool, storyId: string, ownerId: string, 
     [storyId, ownerId, creatorId],
   );
 }
+
+test('a user can remove a story that user created, and cannot remove one an agent created', async (t) => {
+  const pool = store(t);
+  const person = await user(pool);
+  const own = storyPost({ title: 'Theirs' });
+  const agents = storyPost({ title: 'The agent wrote this' });
+  await putStory(pool, { userId: person.id }, own);
+  await putStory(pool, TEST_WRITER, agents);
+
+  assert.deepEqual(await softRemove(pool, { userId: person.id }, 'story', own.id, 'retract', new Date('2026-12-03T15:00:00.000Z')), {
+    outcome: 'removed',
+  });
+  const removed = await pool.query<{
+    title: string;
+    removed_at: Date;
+    removed_by_agent_id: string | null;
+    removed_by_user_id: string | null;
+    removed_reason: string;
+  }>(`SELECT title, removed_at, removed_by_agent_id, removed_by_user_id, removed_reason FROM stories WHERE id = $1`, [own.id]);
+  assert.equal(removed.rows[0]?.title, 'Theirs');
+  assert.equal(removed.rows[0]?.removed_at.toISOString(), '2026-12-03T15:00:00.000Z');
+  assert.equal(removed.rows[0]?.removed_by_agent_id, null);
+  assert.equal(removed.rows[0]?.removed_by_user_id, person.id);
+  assert.equal(removed.rows[0]?.removed_reason, 'retract');
+
+  await assert.rejects(
+    softRemove(pool, { userId: person.id }, 'story', agents.id, 'not mine'),
+    (error: unknown) => {
+      assert.ok(error instanceof RemoveForbiddenError);
+      assert.equal(error.reason, 'forbidden');
+      assert.equal(error.message, "only the story's creator can remove it");
+      return true;
+    },
+  );
+  const untouched = await pool.query(
+    `SELECT removed_at, removed_by_agent_id, removed_by_user_id, removed_reason FROM stories WHERE id = $1`,
+    [agents.id],
+  );
+  assert.deepEqual(untouched.rows, [
+    { removed_at: null, removed_by_agent_id: null, removed_by_user_id: null, removed_reason: null },
+  ]);
+});
+
+test('removedOnText uses the New York calendar day', () => {
+  assert.equal(removedOnText(new Date('2026-12-03T15:00:00.000Z'), 'wrong story'), 'Removed on 2026-12-03: wrong story');
+  assert.equal(removedOnText(new Date('2026-12-03T03:30:00.000Z'), 'late'), 'Removed on 2026-12-02: late');
+  assert.equal(removedOnText(new Date('2026-07-04T03:59:00.000Z'), 'dst'), 'Removed on 2026-07-03: dst');
+  assert.equal(removedOnText(new Date('2026-07-04T04:00:00.000Z'), 'dst'), 'Removed on 2026-07-04: dst');
+});
+
+test('the first writer can remove an entry, a Breaking item, a CFP item, a CFP footer, and a Morning item', async (t) => {
+  const pool = store(t);
+  const other = await otherWriter(pool);
+  const story = storyPost();
+  await putStory(pool, TEST_WRITER, story);
+  const entry = dayEntry(story.id);
+  await putEntry(pool, TEST_WRITER, entry);
+  const breaking = {
+    id: uid('breaking'),
+    occurredAt: '2026-11-23T21:00:00Z',
+    headline: 'Ping',
+    label: 'reported' as const,
+    storyId: story.id,
+  };
+  await putBreakingItem(pool, TEST_WRITER, breaking);
+  const cfp = { id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Iran strikes', url: null, status: 'working' as const };
+  await putCfpItem(pool, TEST_WRITER, cfp);
+  const morning = {
+    id: uid('morning'),
+    kind: 'market' as const,
+    body: 'Indices slipped.',
+    link: null,
+    postedAt: '2026-11-23T11:32:00Z',
+    data: { quotes: [{ label: 'S&P', value: 1, changePct: -0.1 }] },
+  };
+  await putMorningItem(pool, TEST_WRITER, morning);
+  const day = `20${String(30 + Math.floor(Math.random() * 70))}-06-${String(10 + Math.floor(Math.random() * 18))}`;
+  await pool.query('DELETE FROM cfp_day_notes WHERE day = $1', [day]);
+  await putCfpDayNote(pool, TEST_WRITER, { day, stillWorking: 'Iran blockade', dropped: null });
+
+  const at = new Date('2026-12-03T15:00:00.000Z');
+  const rows: Array<{
+    kind: 'entry' | 'breaking' | 'cfp_item' | 'cfp_day_note' | 'morning';
+    id: string;
+    table: string;
+    key: string;
+    content: string;
+    column: string;
+  }> = [
+    { kind: 'entry', id: entry.id, table: 'story_entries', key: 'id', content: 'Update', column: 'headline' },
+    { kind: 'breaking', id: breaking.id, table: 'breaking_items', key: 'id', content: 'Ping', column: 'headline' },
+    { kind: 'cfp_item', id: cfp.id, table: 'cfp_roundup_items', key: 'id', content: 'Iran strikes', column: 'title' },
+    { kind: 'cfp_day_note', id: day, table: 'cfp_day_notes', key: 'day', content: 'Iran blockade', column: 'still_working' },
+    { kind: 'morning', id: morning.id, table: 'morning_items', key: 'id', content: 'Indices slipped.', column: 'body' },
+  ];
+  for (const row of rows) {
+    await assert.rejects(softRemove(pool, other, row.kind, row.id, 'no'), (error: unknown) => {
+      assert.ok(error instanceof RemoveForbiddenError, String(error));
+      assert.equal(error.reason, 'forbidden');
+      assert.equal(error.message, "only the item's first writer can remove it");
+      return true;
+    });
+    const before = await pool.query(
+      `SELECT removed_at FROM ${row.table} WHERE ${row.key} = $1`,
+      [row.id],
+    );
+    assert.equal(before.rows[0]?.removed_at, null, row.kind);
+    assert.deepEqual(await softRemove(pool, TEST_WRITER, row.kind, row.id, 'duplicate', at), { outcome: 'removed' });
+    assert.deepEqual(await softRemove(pool, TEST_WRITER, row.kind, row.id, 'later reason', at), { outcome: 'unchanged' });
+    const stored = await pool.query(
+      `SELECT ${row.column} AS content, removed_at, removed_reason, removed_by_agent_id FROM ${row.table} WHERE ${row.key} = $1`,
+      [row.id],
+    );
+    assert.equal(stored.rows[0]?.content, row.content, row.kind);
+    assert.equal(stored.rows[0]?.removed_reason, 'duplicate', row.kind);
+    assert.equal(stored.rows[0]?.removed_by_agent_id, TEST_AGENT_ID, row.kind);
+    assert.equal(new Date(stored.rows[0]?.removed_at as Date).toISOString(), at.toISOString(), row.kind);
+  }
+});
+
+test('the writer of a Breaking item on a private story can remove it, and another agent cannot see it', async (t) => {
+  const pool = store(t);
+  const owner = await user(pool);
+  const writer = await otherWriter(pool);
+  const stranger = await otherWriter(pool);
+  const story = storyPost();
+  await putStory(pool, TEST_WRITER, story);
+  const breaking = {
+    id: uid('breaking'),
+    occurredAt: '2026-11-23T21:00:00Z',
+    headline: 'Ping',
+    label: 'reported' as const,
+    storyId: story.id,
+  };
+  await putBreakingItem(pool, writer, breaking);
+  assert.equal((await putStory(pool, TEST_WRITER, { ...story, ownerUserId: owner.id })).outcome, 'updated');
+
+  await refused(softRemove(pool, stranger, 'breaking', breaking.id, 'no'), 'missing');
+  await assert.rejects(softRemove(pool, TEST_WRITER, 'breaking', breaking.id, 'no'), (error: unknown) => {
+    assert.ok(error instanceof RemoveForbiddenError);
+    assert.equal(error.message, "only the item's first writer can remove it");
+    return true;
+  });
+  assert.deepEqual(await softRemove(pool, writer, 'breaking', breaking.id, 'retract'), { outcome: 'removed' });
+  const kept = await pool.query<{ headline: string; removed_reason: string; removed_by_agent_id: string }>(
+    `SELECT headline, removed_reason, removed_by_agent_id FROM breaking_items WHERE id = $1`,
+    [breaking.id],
+  );
+  assert.equal(kept.rows[0]?.headline, 'Ping');
+  assert.equal(kept.rows[0]?.removed_reason, 'retract');
+  assert.equal(kept.rows[0]?.removed_by_agent_id, writer.agentId);
+});
+
+test('an entry on a story its writer can no longer see cannot be removed by anyone', async (t) => {
+  const pool = store(t);
+  const owner = await user(pool);
+  const writer = await otherWriter(pool);
+  const story = storyPost();
+  await putStory(pool, TEST_WRITER, story);
+  const entry = dayEntry(story.id);
+  await putEntry(pool, writer, entry);
+  assert.equal((await putStory(pool, TEST_WRITER, { ...story, ownerUserId: owner.id })).outcome, 'updated');
+
+  await refused(softRemove(pool, writer, 'entry', entry.id, 'mine'), 'missing');
+  await assert.rejects(softRemove(pool, TEST_WRITER, 'entry', entry.id, 'mine'), (error: unknown) => {
+    assert.ok(error instanceof RemoveForbiddenError);
+    assert.equal(error.message, "only the item's first writer can remove it");
+    return true;
+  });
+  const kept = await pool.query(`SELECT headline, removed_at FROM story_entries WHERE id = $1`, [entry.id]);
+  assert.deepEqual(kept.rows, [{ headline: 'Update', removed_at: null }]);
+});
+
+test('re-posting a removed story updates the title and keeps the first removal', async (t) => {
+  const pool = store(t);
+  const post = storyPost({ title: 'First title' });
+  await putStory(pool, TEST_WRITER, post);
+  const at = new Date('2026-12-03T15:00:00.000Z');
+  assert.deepEqual(await softRemove(pool, TEST_WRITER, 'story', post.id, 'wrong story', at), { outcome: 'removed' });
+  assert.equal((await putStory(pool, TEST_WRITER, { ...post, title: 'Second title' })).outcome, 'updated');
+  const row = await pool.query<{ title: string; removed_at: Date; removed_reason: string }>(
+    `SELECT title, removed_at, removed_reason FROM stories WHERE id = $1`,
+    [post.id],
+  );
+  assert.equal(row.rows[0]?.title, 'Second title');
+  assert.equal(row.rows[0]?.removed_reason, 'wrong story');
+  assert.equal(row.rows[0]?.removed_at.toISOString(), at.toISOString());
+});
 
 test('an entry cannot attach to a story another agent creates as private in the gap before the insert', async (t) => {
   const { pool, drop } = await scratchSchemaPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
