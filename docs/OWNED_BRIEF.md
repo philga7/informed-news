@@ -31,9 +31,9 @@ Batch id is always `owned-latest`. Category slug `world` (named **Brief**) / UUI
 - Prefer articles in `mvp/data/articles.json` (CFP + framing; curated RSS from `radar-sources.json`; topic search rows; legacy xcancel rows if any remain).
 - Cluster-level enrichments are stored separately in `mvp/data/cluster-enrichments.json` (generated via `POST /api/enrich`).
 - If the store is **empty**, the adapter returns a single **fixture** story so Brief still loads (first-run / smoke).
-- If the store has articles, the Brief is the **topic Brief**: triage kept stories (`mvp/data/triage.json`) composed by `mvp/server/src/services/topicBrief.ts` and mapped by `topicBriefToKiteStories` in `kiteBriefAdapter.ts`, with AI summaries from `mvp/data/brief-summaries.json` ([BRIEF.md](BRIEF.md)). No kept stories → no stories, not the fixture.
+- If the store has articles, the Brief is the **topic Brief**: triage kept stories (`mvp/data/triage.json`) composed by `mvp/server/src/services/topicBrief.ts` and mapped by `topicBriefToKiteStories` in `briefAdapter.ts`, with AI summaries from `mvp/data/brief-summaries.json` ([BRIEF.md](BRIEF.md)). No kept stories → no stories, not the fixture.
 - Topic Brief full stories are separately cached by kept article id in `mvp/data/brief-full-stories.json`. A hydrated `ok` record adds rich fields to the public story response; missing, unavailable, and failed records remain explicit glue state for Kite's on-demand control. The cache does not share the legacy cluster-enrichment key space.
-- The fixture path in `kiteBriefAdapter.ts` still groups by `clusterId` and maps the framing summary → `short_summary`.
+- The fixture path in `briefAdapter.ts` still groups by `clusterId` and maps the framing summary → `short_summary`.
 
 ### Global mute (NEWS-60)
 
@@ -100,7 +100,7 @@ Session-gated CFP article + classify routes remain on the same server — see [M
 
 > **Topic Brief stories (NEWS-88 / NEWS-89)** use `title`, `short_summary`, `articles[]` / `domains` from the card's links, `primary_image` from the kept article's image (caption falls back to the headline, credit to the domain), and the `informed_*` fields listed in [MVP_API_COMPAT.md](MVP_API_COMPAT.md#topic-brief-news-88). A cached NEWS-89 full story additionally hydrates its supported rich fields (`talking_points`, timeline, suggested Q&A, deterministic perspectives / quote, and requested topic extras); no empty fields or map data are emitted. The fields below otherwise describe the fixture / cluster path.
 
-The owned brief adapter (`mvp/server/src/services/kiteBriefAdapter.ts`) also fills a small set of **story-level** fields directly from the MVP article store:
+The owned brief adapter (`mvp/server/src/services/briefAdapter.ts`) also fills a small set of **story-level** fields directly from the MVP article store:
 
 - **`domains`**: optional array of `{ name: string }` for each story.  
   - Computed from the unique publisher domains of all member articles in the cluster.  

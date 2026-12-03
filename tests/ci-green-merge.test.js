@@ -20,10 +20,12 @@ describe('NEWS-103 require green CI before merge', () => {
 		assert.doesNotMatch(ci, /\$\{\{\s*secrets\./);
 	});
 
-	it('typechecks, runs server and kite provenance tests, and the shell steps', () => {
+	it('typechecks, runs server and provenance tests, and the shell steps', () => {
 		assert.match(ci, /npm run typecheck/);
 		assert.match(ci, /npm test\b/);
-		assert.match(ci, /npm run test:kite/);
+		assert.match(ci, /- name: Provenance tests\n\s+run: npm run test:repo\n/);
+		assert.equal(ci.includes('test:kite'), false);
+		assert.equal(ci.includes('Kite provenance'), false);
 		assert.match(ci, /- name: Install shell\n/);
 		assert.match(ci, /- name: Shell check\n/);
 		assert.match(ci, /- name: Build shell\n/);
@@ -52,14 +54,28 @@ describe('NEWS-103 require green CI before merge', () => {
 			serverTypecheck < e2eTypecheck,
 			'Typecheck e2e must run after the server Typecheck step',
 		);
-		// The local-stay comment names `npm run test:e2e:kite`. The rest of the workflow must not.
+		// The local-stay comment names `npm run test:e2e`. The rest of the workflow must not.
 		const withoutLocalNote = ci.replace(
-			/# Playwright e2e stays local \(`npm run test:e2e:kite`\) until the hermetic\n/,
+			/# Playwright e2e stays local \(`npm run test:e2e`\) until the hermetic\n/,
 			'',
 		);
-		assert.equal(withoutLocalNote.includes('test:e2e:kite'), false);
+		assert.equal(withoutLocalNote.includes('test:e2e'), false);
+		assert.equal(ci.includes('test:kite'), false);
 		assert.equal(ci.includes('playwright test'), false);
 		assert.match(ci, /Playwright e2e stays local/);
+	});
+
+	it('names the repo and e2e scripts without Kite', () => {
+		const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+		assert.equal(pkg.scripts['test:kite'], undefined);
+		assert.equal(pkg.scripts['test:e2e:kite'], undefined);
+		assert.match(pkg.scripts['test:repo'], /^node --test /);
+		assert.equal(pkg.scripts['test:e2e'], 'playwright test e2e');
+
+		const claude = readFileSync(join(root, '.github/workflows/claude.yml'), 'utf8');
+		assert.match(claude, /Bash\(npm run test:repo\)/);
+		assert.match(claude, /Bash\(npm run test:repo:\*\)/);
+		assert.equal(claude.includes('test:kite'), false);
 	});
 
 	it('installs root, mvp/server, and the shell with lockfiles', () => {

@@ -2,6 +2,14 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-03 — Leftover Kite script and server file names (NEWS-313 follow-up)
+
+**Decision:** The root scripts `test:kite` and `test:e2e:kite` are `test:repo` and `test:e2e`. CI's provenance step runs `npm run test:repo`, and Playwright stays local on `npm run test:e2e`. The server modules `kiteBriefAdapter` and `kiteBriefRoutes` are `briefAdapter` and `briefRoutes`. Exported names such as `createKiteBriefRouter` and `topicBriefToKiteStories` stay. Entries already in this file stay as written.
+
+**Why:** [NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313) removed `apps/kite`. These were the leftover names in the commands and the server modules.
+
+**What it rules out:** Editing older entries in this file, renaming the exported types and functions in this change, and any change to what a reader can do. [VISION.md](VISION.md) is unchanged. [PRODUCT_SPEC.md](PRODUCT_SPEC.md) is unchanged.
+
 ## 2026-12-02 — Story timeline filters and clearing: the details (NEWS-280)
 
 **Decision:** Within the 2026-11-29 story page entry:

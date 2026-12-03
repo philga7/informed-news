@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-03
+
+**No user-visible change.**
+
 ## 2026-12-02
 
 On a story page you can now filter the timeline: one chip at a time for a tag or for Official entries, and a "New only" switch if you have an account. The page opens with the newest 10 entries (more when needed to show everything new), and a line at the bottom shows 10 older ones at a time. A filter that hides a new entry does not mark it as read.

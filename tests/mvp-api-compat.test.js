@@ -51,6 +51,31 @@ describe('NEWS-43 MVP API compat surface', () => {
 		assert.match(src, /createKiteBriefRouter/);
 	});
 
+	it('names the brief adapter and routes modules without Kite', () => {
+		const services = join(root, 'mvp/server/src/services');
+		assert.equal(existsSync(join(services, 'briefAdapter.ts')), true);
+		assert.equal(existsSync(join(services, 'briefRoutes.ts')), true);
+		assert.equal(existsSync(join(services, 'briefAdapter.test.ts')), true);
+		assert.equal(existsSync(join(services, 'kiteBriefAdapter.ts')), false);
+		assert.equal(existsSync(join(services, 'kiteBriefAdapter.test.ts')), false);
+		assert.equal(existsSync(join(services, 'kiteBriefRoutes.ts')), false);
+
+		const serverPkg = JSON.parse(readFileSync(join(root, 'mvp/server/package.json'), 'utf8'));
+		assert.match(serverPkg.scripts.test, /src\/services\/briefAdapter\.test\.ts/);
+		assert.equal(serverPkg.scripts.test.includes('kiteBrief'), false);
+
+		for (const rel of [
+			'mvp/server/src/services/index.ts',
+			'mvp/server/src/services/briefRoutes.ts',
+			'mvp/server/src/services/briefAdapter.test.ts',
+			'mvp/server/src/services/briefFullStories.ts',
+			'mvp/server/src/app.test.ts',
+		]) {
+			const text = readFileSync(join(root, rel), 'utf8');
+			assert.equal(/kiteBriefAdapter|kiteBriefRoutes/.test(text), false, rel);
+		}
+	});
+
 	it('default npm run dev still starts mvp/server with the shell', () => {
 		const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 		assert.match(pkg.scripts.dev, /npm run server/);
