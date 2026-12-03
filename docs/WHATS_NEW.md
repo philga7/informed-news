@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-03
 
+**No user-visible change.** The order of the remaining screen work was recorded.
+
 Once a story is removed, a bot cannot add a new branch under it or a new related-story link to it, and following, hiding or marking it read answers Story not found for everyone but the operator.
 
 Removed items now say so instead of showing data unavailable. A removed story's page shows one line with the date and reason. A removed update shows that line in its place on the story, and a removed CFP row shows it in its place on the dashboard. A removal line is never marked new or counted. The operator's account still sees a removed story and its removed updates as they were; a removed CFP row is one line for everyone.

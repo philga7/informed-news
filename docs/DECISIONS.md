@@ -2,6 +2,25 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-03 — The complete UI comes first (NEWS-340)
+
+**Decision (Phil):** The complete UI is built before other work, in the [UI-first order](ROADMAP.md#ui-first-order-2026-12-03). A smaller ticket runs early only when it is done with a larger step. The dashboard follows the Round 2 mockup's layout closely. Claude drafts the screens the mockup does not draw, and Phil approves them before any build. Feedback, Transparency and About are not part of "UI complete"; those links are expected to come back later.
+
+Choices made with it, recorded here and built in the named tickets:
+
+- The trackers line shows a CFP count, as the mockup does (NEWS-340). This reverses the earlier "CFP stays off the trackers line".
+- "Only trackers with news" narrows Developing to stories with new entries (NEWS-340).
+- A Telegram link is the entry link plus `from=telegram`; only that shows the "Opened from Telegram" banner and badge (NEWS-301). This extends the NEWS-229 link.
+- Topic pages are built in full, moving the topic Brief off `/` (NEWS-312).
+- CFP `newCount` leaves removed rows out (NEWS-336).
+- A Follow or Hide failure shows under the row's buttons and an Unhide failure under the hidden item (NEWS-292). Hiding leaves a "Hidden. Undo" line where the row was until the next action or a reload (NEWS-310).
+- A reader sees a removed hub's name on its branches as plain text with no link, date or reason (NEWS-337). A removed hub's title therefore still shows there.
+- The operator sees the removal line above the original on removed stories, entries and Breaking items (NEWS-338).
+
+**Why:** The shipped screens differ from the mockup in places no ticket covered.
+
+**What it rules out:** Starting smaller or data tickets on their own ahead of these steps, and building an undrawn screen without an approved draft.
+
 ## 2026-12-03 — No new pointers at a removed story, and no follow state on it (NEWS-335)
 
 **Decision:** Ingest refuses a new branch of a removed hub (**422** `hubId <id> is removed`) and a new story link to a removed story (**422** `link to <id> is removed`) from a caller who can see that story. "New" means the branch, or the from-and-to link, is not already stored; earlier ones may be re-posted and a link's note changed. A removed private story answers a caller who cannot see it as a live private story does. For everyone but the operator, follow, hide, clearing either, and the story read marker on a removed story are **404** `Story not found`. The operator is unchanged. No schema change.
