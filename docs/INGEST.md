@@ -242,7 +242,7 @@ https://news.example/shell/story/grok%3Astory%3Airan?entry=grok%3Aentry%3A9
 ```
 
 - The first line is the text: 1 to 200, counted as JavaScript string length (UTF-16 code units), the same count as a headline. No leading or trailing space, no control characters.
-- The second line is one absolute `http` or `https` link on the site origin. The path is the story page the site already opens, `/shell/story/<storyId>?entry=<entryId>`. Both ids are caller ids (see [Ids and retries](#ids-and-retries)). A colon in an id is written `%3A`. There is no other query and no fragment. A link to the home screen, or a path with no entry, is not this message.
+- The second line is one absolute `http` or `https` link on the site origin. The path is the story page the site already opens, `/shell/story/<storyId>?entry=<entryId>`. Both ids are caller ids (see [Ids and retries](#ids-and-retries)). A colon in an id is written `%3A`. A story id made only of dots is not a link, because a URL drops `.` and `..`. There is no other query and no fragment. A link to the home screen, or a path with no entry, is not this message.
 - The site highlights that entry. Another query key or a fragment on the page does not drop the highlight. This message still rejects both. An id that is well formed but not on the story opens the story at the top with no error. A blank entry, or a value that is not an id, is not an entry link.
 
 ## Private stories

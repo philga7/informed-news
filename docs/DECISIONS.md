@@ -6,7 +6,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 **Decision:** The ticket left the line length and the link shape open. Recommended, adopted here (Phil can override in review).
 
-- The deep link stays the story page the site already serves: `/shell/story/<storyId>?entry=<entryId>`. Both ids are the stored caller ids (1 to 200 letters, digits, `.`, `_`, `:` or `-`). There is no short code. In the link a colon is written `%3A`.
+- The deep link stays the story page the site already serves: `/shell/story/<storyId>?entry=<entryId>`. Both ids are the stored caller ids (1 to 200 letters, digits, `.`, `_`, `:` or `-`). There is no short code. In the link a colon is written `%3A`. A story id made only of dots is not a link, because a URL drops `.` and `..`.
 - Opening that link highlights the entry. Another query key or a fragment does not drop the highlight. An id that is well formed but not on the story opens at the top with no error, as before. A blank entry, a value that is not an id, or more than one `entry` is not an entry link: the page opens at the top with no error and does not treat the address as `?entry=`.
 - A morning message is two lines and nothing else, split by one line feed. The first line is 1 to 200, counted as JavaScript string length (UTF-16 code units), the same count as a headline, already trimmed, with no control characters. The second line is one absolute `http` or `https` story-entry link on the site origin, in the encoded form above, with no other query and no fragment. A link that only opens the home screen is rejected. The site helper that builds and checks this lives in `apps/web/src/lib/dashboard/storyEntryLink.ts`. The wording is in [INGEST.md](INGEST.md#one-line-morning-message).
 

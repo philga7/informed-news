@@ -26,6 +26,11 @@ function isCallerId(value: string): boolean {
 	return CALLER_ID.test(value);
 }
 
+/** A path segment of only dots is not a story id. URL parsing removes `.` and `..`, and encoding the dots does not keep them. */
+function dropsInUrl(id: string): boolean {
+	return /^\.+$/.test(id);
+}
+
 function decodeSegment(segment: string): string | null {
 	try {
 		return decodeURIComponent(segment);
@@ -39,7 +44,7 @@ function decodeSegment(segment: string): string | null {
  * not a caller id.
  */
 export function storyEntryPath(storyId: string, entryId: string): string | null {
-	if (!isCallerId(storyId) || !isCallerId(entryId)) return null;
+	if (!isCallerId(storyId) || !isCallerId(entryId) || dropsInUrl(storyId)) return null;
 	return `/shell/story/${encodeURIComponent(storyId)}?entry=${encodeURIComponent(entryId)}`;
 }
 

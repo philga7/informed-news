@@ -55,8 +55,12 @@ describe('story entry path', () => {
 	it('builds the path the story page already honors', () => {
 		expect(storyEntryPath(STORY, ENTRY)).toBe(PATH);
 		expect(storyEntryPath('s1', 'e2')).toBe('/shell/story/s1?entry=e2');
+		expect(storyEntryPath('a.b', 'e2')).toBe('/shell/story/a.b?entry=e2');
 		expect(storyEntryPath('bad id', 'e2')).toBeNull();
 		expect(storyEntryPath('s1', '')).toBeNull();
+		expect(storyEntryPath('.', 'e2')).toBeNull();
+		expect(storyEntryPath('..', 'e2')).toBeNull();
+		expect(storyEntryPath('...', 'e2')).toBeNull();
 	});
 });
 
@@ -94,6 +98,8 @@ describe('morning message', () => {
 			),
 		).toBeNull();
 		expect(acceptMorningMessage(` \n${HREF}`, ORIGIN)).toBeNull();
+		expect(buildMorningMessage({ line: LINE, origin: ORIGIN, storyId: '..', entryId: 'e2' })).toBeNull();
+		expect(acceptMorningMessage(`${LINE}\n${ORIGIN}/shell/story/..?entry=e2`, ORIGIN)).toBeNull();
 		expect(acceptMorningMessage(`${MESSAGE}\n`, ORIGIN)).toBeNull();
 		const exact = 'x'.repeat(200);
 		expect(buildMorningMessage({ line: exact, origin: ORIGIN, storyId: STORY, entryId: ENTRY })).toBe(
