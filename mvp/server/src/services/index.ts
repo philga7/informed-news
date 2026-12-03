@@ -227,14 +227,14 @@ export {
   buildTopicBriefCategoriesResponse,
   buildTopicBriefStoriesResponse,
   topicBriefToKiteStories,
-} from './kiteBriefAdapter.js';
+} from './briefAdapter.js';
 export type {
   BriefDegradedStore,
   BriefOverview,
   TopicBriefResponseOptions,
-} from './kiteBriefAdapter.js';
-export { createKiteBriefRouter } from './kiteBriefRoutes.js';
-export type { CreateKiteBriefRouterDeps } from './kiteBriefRoutes.js';
+} from './briefAdapter.js';
+export { createKiteBriefRouter } from './briefRoutes.js';
+export type { CreateKiteBriefRouterDeps } from './briefRoutes.js';
 export { buildBriefClaimsFeed, loadBriefClaims } from './briefClaims.js';
 export type { BuildBriefClaimsFeedInput, LoadBriefClaimsDeps } from './briefClaims.js';
 

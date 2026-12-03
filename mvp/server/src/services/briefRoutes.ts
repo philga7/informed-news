@@ -36,7 +36,7 @@ import {
   ownedBriefFixtureEnrichments,
   resolveOwnedBriefArticles,
   type KiteBatchStoriesResponse,
-} from './kiteBriefAdapter.js';
+} from './briefAdapter.js';
 import { loadBriefClaims } from './briefClaims.js';
 import { resolveRefreshIntervalHours } from './briefConfig.js';
 import { getRefreshRunner } from './refreshRunner.js';

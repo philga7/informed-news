@@ -81,8 +81,8 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Kite provenance tests
-        run: npm run test:kite
+      - name: Provenance tests
+        run: npm run test:repo
 
       - name: Build container image
         if: github.event_name == 'push'
@@ -141,5 +141,5 @@ jobs:
           shell_html=$(curl -fsS http://127.0.0.1:3001/shell)
           printf '%s' "$shell_html" | grep -F -q '<h1>Informed News</h1>'
 
-      # Playwright e2e stays local (`npm run test:e2e:kite`) until the hermetic
+      # Playwright e2e stays local (`npm run test:e2e`) until the hermetic
       # stack fits the Actions time budget (see NEWS-105).

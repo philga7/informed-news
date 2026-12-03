@@ -26,7 +26,7 @@ mvp/server (Express)
     → Ollama Cloud (framing)
 ```
 
-The shell (`apps/web`) is the only UI. The server serves the built shell when `WEB_BUILD_DIR` is set; `npm run dev` runs the Vite dev server with an `/api` proxy. The server starts an auto-refresh scheduler (`startRefreshScheduler` in `mvp/server/src/index.ts`) that spends real API budget (CFP, search, Jev, Ollama). Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without refreshing. `npm run test:e2e:kite` uses its own hermetic stack (`e2e/stack/`: own ports, seeded temp data dir, generated env file with refresh off and no AI keys) — never the dev server, `mvp/data` or `mvp/.env`. `npm test` in `mvp/server` runs through `src/testing/withTempDataDir.ts`, which points `MVP_DATA_DIR` at a fresh temp dir and fails the run if any test leaves files there, so a test that forgets a store stub or temp path is caught instead of touching `mvp/data`. Running a test file directly with `node --test` skips that net; wrap it the same way (`node --import tsx src/testing/withTempDataDir.ts node --import tsx --test <file>`). `createApp` never starts timers.
+The shell (`apps/web`) is the only UI. The server serves the built shell when `WEB_BUILD_DIR` is set; `npm run dev` runs the Vite dev server with an `/api` proxy. The server starts an auto-refresh scheduler (`startRefreshScheduler` in `mvp/server/src/index.ts`) that spends real API budget (CFP, search, Jev, Ollama). Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without refreshing. `npm run test:e2e` uses its own hermetic stack (`e2e/stack/`: own ports, seeded temp data dir, generated env file with refresh off and no AI keys) — never the dev server, `mvp/data` or `mvp/.env`. `npm test` in `mvp/server` runs through `src/testing/withTempDataDir.ts`, which points `MVP_DATA_DIR` at a fresh temp dir and fails the run if any test leaves files there, so a test that forgets a store stub or temp path is caught instead of touching `mvp/data`. Running a test file directly with `node --test` skips that net; wrap it the same way (`node --import tsx src/testing/withTempDataDir.ts node --import tsx --test <file>`). `createApp` never starts timers.
 
 ### Layout
 
@@ -52,8 +52,8 @@ _legacy/
 - `npm run install:shell` — `apps/web` (Bun)
 - `npm run dev` — **mvp/server + shell** (UI http://localhost:5173, API :3001)
 - `npm run typecheck` — `mvp/server`
-- `npm run test:kite` — provenance + default-entrypoint + retire-mvp-web checks
-- `npm run test:e2e:kite` — Playwright Brief smoke (own seeded stack; shell Brief at `/`, public :5174)
+- `npm run test:repo` — provenance + default-entrypoint + retire-mvp-web checks
+- `npm run test:e2e` — Playwright Brief smoke (own seeded stack; shell Brief at `/`, public :5174)
 - `cd apps/web && bun run check` — svelte-check (expect 0 errors, 0 warnings); `bun run test:unit` — shell vitest
 
 Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product UI.
@@ -141,7 +141,7 @@ Repo-local skills live under `.cursor/skills/` (see [docs/AGENT_SKILLS.md](docs/
 | `/codebase-design` | Deep-module vocabulary (module, interface, seam, adapter) + design-it-twice | Shaping a module interface or deciding where a seam goes |
 | `/svelte5-best-practices` | Svelte 5 runes, snippets, SvelteKit load/SSR patterns | Writing shell components |
 | `/code-review` | Two parallel reviews of a diff: repo standards + code smells, and spec (the NEWS ticket) | Before opening a PR; "review since `main`" |
-| `/playwright-best-practices` | Playwright locators, waiting, fixtures, flaky-test fixes | Writing or debugging `test:e2e:kite` specs (keep the hermetic `e2e/stack/`) |
+| `/playwright-best-practices` | Playwright locators, waiting, fixtures, flaky-test fixes | Writing or debugging `test:e2e` specs (keep the hermetic `e2e/stack/`) |
 | `/news-ship-loop` | NEWS Jira In Progress → PR/merge → Done + plan cleanup | Starting/finishing a NEWS-* item or merging its PR (only ship entry point) |
 | `/fix-ci` | Find failing PR checks, inspect logs, apply focused fixes | PR CI red; used from `/news-ship-loop` CI-green step |
 | `/get-pr-comments` | Summarize review comments on the active PR | Addressing PR feedback |
