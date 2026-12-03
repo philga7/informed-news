@@ -688,7 +688,11 @@ async function writtenBy(pool: Pool, table: keyof typeof WRITTEN_KEYS, key: stri
     [key],
   );
   const row = result.rows[0];
-  return row ? writerName(row.written_by_agent_id, row.written_by_user_id) : null;
+  if (row === undefined) return null;
+  const [named] = await writerName(pool, [
+    { agentId: row.written_by_agent_id, userId: row.written_by_user_id },
+  ]);
+  return named ?? null;
 }
 
 type StoryAccessRow = WriterRow & {
@@ -733,10 +737,14 @@ export async function readIngested(
       if (access === null || hiddenFrom(reader, access)) return null;
       const story = await readIngestedStory(pool, id);
       if (story === null) return null;
+      const [creator, lastWriter] = await writerName(pool, [
+        { agentId: access.created_by_agent_id, userId: access.created_by_user_id },
+        { agentId: access.written_by_agent_id, userId: access.written_by_user_id },
+      ]);
       return {
         ...story,
-        createdBy: writerName(access.created_by_agent_id, access.created_by_user_id),
-        writtenBy: writerName(access.written_by_agent_id, access.written_by_user_id),
+        createdBy: creator ?? null,
+        writtenBy: lastWriter ?? null,
       };
     }
     case 'entry': {

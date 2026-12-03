@@ -26,10 +26,10 @@ before(async () => {
 });
 
 /** A new agent with its own token, as `npm run agents -- add` makes one. */
-async function newAgent(name = `agent ${randomUUID()}`): Promise<{ id: string; token: string }> {
+async function newAgent(name = `agent ${randomUUID()}`): Promise<{ id: string; token: string; name: string }> {
   const token = generateAgentToken();
   const { agent } = await addAgent(pool, { name, tokenHash: hashAgentToken(token) });
-  return { id: agent.id, token };
+  return { id: agent.id, token, name };
 }
 
 after(async () => {
@@ -148,8 +148,8 @@ test('each agent writes as itself: a story keeps its creator, and its last write
   const read = (await (await post(`/api/ingest/story/${encodeURIComponent(item.id)}`)).json()) as {
     item: { createdBy: unknown; writtenBy: unknown };
   };
-  assert.deepEqual(read.item.createdBy, { agent: TEST_AGENT_ID });
-  assert.deepEqual(read.item.writtenBy, { agent: other.id });
+  assert.deepEqual(read.item.createdBy, { agent: TEST_AGENT_ID, name: 'Test agent' });
+  assert.deepEqual(read.item.writtenBy, { agent: other.id, name: other.name });
 
   const ping = { kind: 'breaking', id: uid('b'), occurredAt: '2026-11-26T09:00:00-05:00', headline: 'Ping', label: 'reported' };
   assert.equal((await post('/api/ingest', { json: ping, token: other.token })).status, 201);
@@ -158,7 +158,69 @@ test('each agent writes as itself: a story keeps its creator, and its last write
   const readPing = (await (await post(`/api/ingest/breaking/${encodeURIComponent(ping.id)}`)).json()) as {
     item: { writtenBy: unknown };
   };
-  assert.deepEqual(readPing.item.writtenBy, { agent: other.id });
+  assert.deepEqual(readPing.item.writtenBy, { agent: other.id, name: other.name });
+});
+
+test('a read-back of an item an agent wrote keeps the agent id and adds that agent name, including after the agent is turned off', async (t) => {
+  const post = await serve(t, config());
+  const name = `Desk ${randomUUID()}`;
+  const agent = await newAgent(name);
+  const ping = {
+    kind: 'breaking',
+    id: uid('b'),
+    occurredAt: '2026-11-26T09:00:00-05:00',
+    headline: 'Ping',
+    label: 'reported',
+  };
+  assert.equal((await post('/api/ingest', { json: ping, token: agent.token })).status, 201);
+  assert.equal(await disableAgent(pool, agent.id), true);
+  const read = (await (await post(`/api/ingest/breaking/${encodeURIComponent(ping.id)}`)).json()) as {
+    item: { writtenBy: unknown };
+  };
+  assert.deepEqual(read.item.writtenBy, { agent: agent.id, name });
+});
+
+test("a story read-back names its creator on createdBy and its last writer on writtenBy", async (t) => {
+  const post = await serve(t, config());
+  const creatorName = `First ${randomUUID()}`;
+  const editorName = `Second ${randomUUID()}`;
+  const creator = await newAgent(creatorName);
+  const editor = await newAgent(editorName);
+  const item = story();
+  assert.equal((await post('/api/ingest', { json: item, token: creator.token })).status, 201);
+  assert.equal((await post('/api/ingest', { json: { ...item, status: 'stalled' }, token: editor.token })).status, 200);
+  const read = (await (await post(`/api/ingest/story/${encodeURIComponent(item.id)}`)).json()) as {
+    item: { createdBy: unknown; writtenBy: unknown };
+  };
+  assert.deepEqual(read.item.createdBy, { agent: creator.id, name: creatorName });
+  assert.deepEqual(read.item.writtenBy, { agent: editor.id, name: editorName });
+});
+
+test('a user-written row still names only the user id, and an unclaimed row still names no one', async (t) => {
+  const post = await serve(t, config());
+  const person = await createUser(pool, {
+    email: `${randomUUID()}@example.com`,
+    passwordHash: 'h',
+    displayName: 'Ada Lovelace',
+  });
+  const byUser = uid('b');
+  const unclaimed = uid('b');
+  await pool.query(
+    `INSERT INTO breaking_items (id, occurred_at, headline, label, written_by_user_id)
+     VALUES ($1, '2026-11-26T14:00:00Z', 'From a person', 'reported', $2)`,
+    [byUser, person.id],
+  );
+  await pool.query(
+    `INSERT INTO breaking_items (id, occurred_at, headline, label)
+     VALUES ($1, '2026-11-26T14:00:00Z', 'Before agents', 'reported')`,
+    [unclaimed],
+  );
+  const read = async (id: string) =>
+    (await (await post(`/api/ingest/breaking/${encodeURIComponent(id)}`)).json()) as {
+      item: { writtenBy: unknown };
+    };
+  assert.deepEqual((await read(byUser)).item.writtenBy, { user: person.id });
+  assert.equal((await read(unclaimed)).item.writtenBy, null);
 });
 
 test('a private story, its entries, and a Breaking item about it read back only for the agent that created the story', async (t) => {
