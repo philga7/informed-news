@@ -16,7 +16,7 @@ On a story page, a column on the right now shows the story's seats, upcoming dat
 
 **No user-visible change.** The pages of the app are unchanged. A bot that reads an item back now also sees the name of the bot that wrote it.
 
-**No user-visible change.**
+**No user-visible change.** The app works as before. Only the names of the developer test commands and two server files changed.
 
 ## 2026-12-02
 
