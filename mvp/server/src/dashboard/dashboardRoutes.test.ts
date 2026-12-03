@@ -1057,3 +1057,44 @@ test('morning skips a newer removed card and returns the older unremoved card of
     assert.equal(text.includes('Rain'), false);
   }
 });
+
+test('follow and hide on a removed story answer a reader as a missing story; the operator is unchanged', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const owner = await user(pool, 'owner');
+  const admin = await user(pool, 'admin');
+  const shared = await hub(pool, 'Removed shared');
+  const personal = await hub(pool, 'Removed private', { ownerUserId: owner.id });
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: shared.id }, 'follow');
+  const before = await listFollowStates(pool, reader.id);
+  await softRemove(pool, TEST_WRITER, 'story', shared.id, 'withdrawn', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'story', personal.id, 'withdrawn', REMOVED_AT);
+  const base = await serve(t, {
+    ingest: ingest(pool),
+    accounts: createAccounts(pool, {}),
+    operatorEmail: admin.email,
+  });
+
+  const cases = [
+    { who: reader, storyId: shared.id },
+    { who: owner, storyId: shared.id },
+    { who: owner, storyId: personal.id },
+  ];
+  for (const { who, storyId } of cases) {
+    const cookie = await login(base, { email: who.email, password: 'secret' });
+    for (const [method, body] of [['PUT', { state: 'hide' }], ['PUT', { state: 'follow' }], ['PUT', { state: 'nope' }], ['DELETE', undefined]] as const) {
+      const answer = await followState(base, method, storyId, cookie, body);
+      const missing = await followState(base, method, 'missing-story', cookie, body);
+      assert.equal(answer.status, 404, `${method} ${JSON.stringify(body)}`);
+      assert.deepEqual(answer.body, missing.body);
+    }
+  }
+  assert.deepEqual(await listFollowStates(pool, reader.id), before);
+  assert.deepEqual(await listFollowStates(pool, owner.id), []);
+
+  const adminCookie = await login(base, { email: admin.email, password: 'secret' });
+  for (const story of [shared, personal]) {
+    assert.equal((await followState(base, 'PUT', story.id, adminCookie, { state: 'hide' })).status, 200);
+    assert.equal((await followState(base, 'DELETE', story.id, adminCookie)).status, 204);
+  }
+});

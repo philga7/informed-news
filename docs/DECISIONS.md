@@ -2,6 +2,14 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-03 — No new pointers at a removed story, and no follow state on it (NEWS-335)
+
+**Decision:** Ingest refuses a new branch of a removed hub (**422** `hubId <id> is removed`) and a new story link to a removed story (**422** `link to <id> is removed`) from a caller who can see that story. "New" means the branch, or the from-and-to link, is not already stored; earlier ones may be re-posted and a link's note changed. A removed private story answers a caller who cannot see it as a live private story does. For everyone but the operator, follow, hide, clearing either, and the story read marker on a removed story are **404** `Story not found`. The operator is unchanged. No schema change.
+
+**Why:** Closes two gaps left by NEWS-265. Refusing old branches and links would break a creator's ordinary re-post.
+
+**What it rules out:** Deleting stored branches, links, follow rows or read markers.
+
 ## 2026-12-03 — The shell draws removal stubs (NEWS-334)
 
 **Decision:** The shell shows the server's removal text as it is sent. A removal line is not an entry or a CFP item: it is never NEW, and it is not in a story's entry count, chip counts, footer count, Entries per day, What changed, the CFP +N, or any read-up-to time the page sends. A page of entries is ten entries, and removal lines between them come along; the collapsed CFP list likewise shows ten items, not ten rows. On a story it shows under All and is left out under other chips and "New only". An `?entry=` link to a removed entry opens on its line. The server's CFP `newCount` still counts removed items, so the page subtracts the removal lines among the newest `newCount` rows.

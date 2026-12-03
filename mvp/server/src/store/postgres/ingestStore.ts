@@ -162,6 +162,26 @@ function refuseIfRemoved(row: StoryGuardRow | undefined, storyId: string): void 
 }
 
 /**
+ * A new branch or story link must not point at a removed story (NEWS-335). A
+ * private story this caller cannot see is left to answer as a live one does.
+ * This is a plain read, after the write that points at the story: that row's
+ * foreign key holds FOR KEY SHARE (a branch's hub is also locked FOR SHARE by
+ * checkPrivateStoryRules), which softRemove's FOR UPDATE waits for, and a
+ * removal already under way made the write wait for its commit.
+ */
+async function refuseNewPointerAtRemoved(
+  client: PoolClient,
+  targetId: string,
+  writer: Writer,
+  what: 'hubId' | 'link to',
+): Promise<void> {
+  const row = (await client.query<StoryGuardRow>(STORY_GUARD_SQL, [targetId])).rows[0];
+  if (row?.removed_at != null && !privateToAnother(row, writer)) {
+    throw new DashboardStoreError(`${what} ${targetId} is removed`);
+  }
+}
+
+/**
  * The correction rules, before insert, so a check or unique violation is not
  * what the caller sees. The target row is locked: a second correction of it
  * waits, then finds the first. A removed target is allowed. A target that is
@@ -352,6 +372,10 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
         }
       }
 
+      if (created && record.hubId !== null) {
+        await refuseNewPointerAtRemoved(client, record.hubId, writer, 'hubId');
+      }
+
       const nested = [
         ['story_sources', sources.map((row) => row.id)],
         ['story_dates', dates.map((row) => row.id)],
@@ -385,15 +409,19 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
         );
       }
       for (const link of links) {
-        writes += await changed(
-          client,
+        const written = await client.query<{ inserted: boolean }>(
           `INSERT INTO story_links (from_story_id, to_story_id, note, written_by_agent_id, written_by_user_id)
            VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (from_story_id, to_story_id) DO UPDATE SET note = EXCLUDED.note,
              ${WRITER_FROM_EXCLUDED}
-           WHERE story_links.note IS DISTINCT FROM EXCLUDED.note`,
+           WHERE story_links.note IS DISTINCT FROM EXCLUDED.note
+           RETURNING (xmax = 0) AS inserted`,
           [link.fromStoryId, link.toStoryId, link.note, ...by],
         );
+        if (written.rows[0]?.inserted === true) {
+          await refuseNewPointerAtRemoved(client, link.toStoryId, writer, 'link to');
+        }
+        writes += written.rowCount ?? 0;
       }
       if (!created && writes > 0) {
         const stored = (await client.query<StoryGuardRow>(STORY_GUARD_SQL, [id])).rows[0];

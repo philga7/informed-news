@@ -14,6 +14,7 @@ import {
 } from '../store/postgres/dashboardStore.js';
 import { setFollowState } from '../store/postgres/followStore.js';
 import { markOpened, markRead, readMarker } from '../store/postgres/readMarkerStore.js';
+import { softRemove } from '../store/postgres/softRemove.js';
 import { createUser, type UserRecord } from '../store/postgres/userStore.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_WRITER, testPool } from '../testing/dashboardTestDb.js';
 
@@ -478,4 +479,44 @@ test('unknown JSON fields are ignored', async (t) => {
   const put = await putReadMarker(base, story.id, cookie, { readUpTo: when, extra: true });
   assert.equal(put.status, 200);
   assert.equal((put.body as Record<string, unknown>).readUpTo, when);
+});
+
+test('a read marker on a removed story answers a reader as a missing story; the operator is unchanged', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const owner = await user(pool, 'owner');
+  const admin = await user(pool, 'admin');
+  const shared = await hub(pool, 'Removed shared');
+  const personal = await hub(pool, 'Removed private', { ownerUserId: owner.id });
+  await entry(pool, shared.id, '2026-11-06T10:00:00Z');
+  await entry(pool, personal.id, '2026-11-06T10:00:00Z');
+  await softRemove(pool, TEST_WRITER, 'story', shared.id, 'withdrawn');
+  await softRemove(pool, TEST_WRITER, 'story', personal.id, 'withdrawn');
+  const base = await serve(t, {
+    ingest: ingest(pool),
+    accounts: createAccounts(pool, {}),
+    operatorEmail: admin.email,
+  });
+
+  const cases = [
+    { who: reader, storyId: shared.id },
+    { who: owner, storyId: personal.id },
+  ];
+  const bodies = [{ readUpTo: '2026-11-06T10:00:00Z' }, { openedAt: '2026-11-06T11:00:00Z' }, {}];
+  for (const { who, storyId } of cases) {
+    const cookie = await login(base, { email: who.email, password: 'secret' });
+    for (const body of bodies) {
+      const answer = await putReadMarker(base, storyId, cookie, body);
+      const missing = await putReadMarker(base, 'missing-story', cookie, body);
+      assert.equal(answer.status, 404, JSON.stringify(body));
+      assert.equal(answer.text, missing.text);
+    }
+  }
+  assert.equal(await markerRowCount(pool), 0);
+
+  const adminCookie = await login(base, { email: admin.email, password: 'secret' });
+  for (const story of [shared, personal]) {
+    const answer = await putReadMarker(base, story.id, adminCookie, { readUpTo: '2026-11-06T10:00:00Z' });
+    assert.equal(answer.status, 200, answer.text);
+  }
 });

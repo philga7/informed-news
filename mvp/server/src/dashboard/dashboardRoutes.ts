@@ -4,7 +4,7 @@ import type { IngestConfig } from '../ingest/openIngest.js';
 import { mayAddressStory } from './storyAccess.js';
 import { readNewestCfpRoundupTime } from '../store/postgres/cfpRead.js';
 import { readDashboard, type DashboardViewer } from '../store/postgres/dashboardRead.js';
-import { readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
+import { isStoryRemoved, readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
 import { markOpened, markRead, markReadAndOpened, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
 import { readStoryRail } from '../store/postgres/storyRailRead.js';
@@ -63,9 +63,15 @@ function requestedState(body: unknown): 'follow' | 'hide' | null {
   return null;
 }
 
+/**
+ * The story a follow or read-marker write may act on. For everyone but the
+ * operator, a removed story is not there (NEWS-335). The check is best-effort:
+ * a removal that lands between it and the write can leave a row no reader sees.
+ */
 async function storyForViewer(pool: Pool, id: string, viewer: DashboardViewer): Promise<StoryRecord | null> {
   const story = await readStory(pool, id);
   if (!story || !mayAddressStory(story.ownerUserId, viewer)) return null;
+  if (!viewer.admin && (await isStoryRemoved(pool, story.id))) return null;
   return story;
 }
 

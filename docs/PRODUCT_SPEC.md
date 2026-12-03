@@ -150,6 +150,8 @@ When a story was removed, anyone who is not the operator sees one line, "Removed
 
 **Scenario:** Given a private story, when its owner or the operator opens it, then the page opens and says Private. When anyone else opens it, then they see Story not found.
 
+**Scenario:** Given a bot has removed a story, when anyone but the operator sends a follow, hide, clear or read-place request for it, then the server answers Story not found, as for a story that does not exist, and stores nothing. The operator's requests work as before.
+
 **Scenario:** Given a bot has removed a story, when you open its story page and you are not the operator, then the page shows "Removed on <date>: <reason>" and a link home, and nothing else of the story. When the operator's account opens that page, then the story is there as it was stored, and the page does not say it was removed.
 
 **Scenario:** Given one update on a story was removed and the story was not, when you open that story and you are not the operator, then the removal line is in that update's place and the other updates show. It is not marked NEW and is not counted. When the operator's account opens it, then the update is still there and the page does not say it was removed.
@@ -495,6 +497,8 @@ Grok Bot sends the new dashboard's content to the server: stories, story updates
 **Scenario:** Given Grok Bot reads an item back after removing it, then the item still has its text and also says when it was removed, the reason, and which bot removed it.
 
 **Scenario:** Given Grok Bot removed a story it can still see, when it posts a new update or Breaking item on that story, then the post is refused. A bot that cannot see that story is told the story does not exist. Posting the story again may change its stored fields and does not clear the removal.
+
+**Scenario:** Given Grok Bot can see a removed story, when it posts a new branch under it or a new story link to it, then the post is refused. A branch or link posted before the removal may still be posted again.
 
 **Scenario:** Given an update's writer can no longer see the story, when that writer or anyone else tries to remove the update, then the update stays.
 
