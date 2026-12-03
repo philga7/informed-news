@@ -1,3 +1,9 @@
+## [0.63.3](https://github.com/philga7/informed-news/compare/v0.63.2...v0.63.3) (2026-12-03)
+
+### Bug Fixes
+
+* **NEWS-308:** keep the Morning weather table inside the screen on phones ([#360](https://github.com/philga7/informed-news/issues/360)) ([ad000a8](https://github.com/philga7/informed-news/commit/ad000a837576f44455ffe8e2ec51f9596bf254e4))
+
 ## [0.63.2](https://github.com/philga7/informed-news/compare/v0.63.1...v0.63.2) (2026-12-03)
 
 ### Bug Fixes
