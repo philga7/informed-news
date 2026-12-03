@@ -2,6 +2,18 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-03 — Telegram deep link and the one-line morning message (NEWS-229)
+
+**Decision:** The ticket left the line length and the link shape open. Recommended, adopted here (Phil can override in review).
+
+- The deep link stays the story page the site already serves: `/shell/story/<storyId>?entry=<entryId>`. Both ids are the stored caller ids (1 to 200 letters, digits, `.`, `_`, `:` or `-`). There is no short code. In the link a colon is written `%3A`.
+- Opening that link highlights the entry. An id that is well formed but not on the story opens at the top with no error, as before. A blank entry, a value that is not an id, more than one `entry`, or any other query key is not an entry link: the page opens at the top with no error and does not treat the address as `?entry=`.
+- A morning message is two lines and nothing else, split by one line feed. The first line is 1 to 200 characters, already trimmed, with no control characters. The second line is one absolute `http` or `https` story-entry link on the site origin, in the encoded form above, with no other query and no fragment. A link that only opens the home screen is rejected. The site helper that builds and checks this lives in `apps/web/src/lib/dashboard/storyEntryLink.ts`. The wording is in [INGEST.md](INGEST.md#one-line-morning-message).
+
+**Why:** The page already honors `?entry=`, so a second address would drift. Two hundred characters is the headline cap, which keeps the line to one glance. The link has to be absolute to be tappable in Telegram, and it has to name the entry or the reader lands at the top.
+
+**What it rules out:** A new path, a short id, a morning line longer than 200 characters, a morning link to the home screen alone, and any change here to News Desk Bot, `.github/workflows`, or how often stories are tracked. The Breaking block's note about Telegram pings stays out.
+
 ## 2026-12-03 — Story page right rail (NEWS-281)
 
 **Decision:** Phil answered these on 2026-12-03 at 10:46 AM ET. The Round 2 mockup controls the look. There is no phone mockup.
@@ -55,7 +67,7 @@ This supersedes one sentence in [2026-11-26 — One token per agent, and who wro
 - **Which items.** `occurredAt` from 24 hours before the read (exactly 24 hours old is included) up to now, newest first, ties by `id` ascending, at most 100. Visibility and hide rules apply before the limit.
 - **Who sees an item.** Same rule as the Developing list, read at the story as it is now, whoever posted the item: no story or a shared story, every signed-in session; a private story, only its owner and the admin (`OPERATOR_EMAIL`). A session with no account is not the admin. `private` is true when the story has an owner.
 - **Hidden.** An item about a story the reader has hidden is left out, the admin's own hides included. Another user's hide and a follow change nothing. Hiding a hub does not hide its branches' items. A session with no account has no hides.
-- **For the block (NEWS-323).** The heading says the last 24 hours and every item in them is shown. No new marks, no read place, no `+N`. The headline links to the story, at the entry when one is named. The source name links to the item's `url`. The mockup's note about Telegram pings is left out until NEWS-229. A row about a private story says "Private".
+- **For the block (NEWS-323).** The heading says the last 24 hours and every item in them is shown. No new marks, no read place, no `+N`. The headline links to the story, at the entry when one is named. The source name links to the item's `url`. The mockup's note about Telegram pings stays out. [NEWS-229](https://informedcrew.atlassian.net/browse/NEWS-229) is the deep link and the morning line, not that note. A row about a private story says "Private".
 - **Layout (NEWS-323).** Rows have a time column, the headline, then the label chip and the source. Wide screens (640px and up) put each row on one line with the chip and source at the right edge. Narrow screens put the chip and source under the headline. The card has a 3px red left edge. Times are in the reader's zone and are worked out again on every reload. A source name is the link; with no source name, a `↗` is.
 
 **Why:** Breaking is a recent-events strip, not a backlog, so a fixed window needs no read state. Reusing the story rule keeps one meaning of "may see".

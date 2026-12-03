@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import {
+	acceptMorningMessage,
+	buildMorningMessage,
+	entryHighlightId,
+	parseStoryEntryLink,
+	storyEntryPath,
+} from './storyEntryLink';
+
+const ORIGIN = 'https://news.example';
+const STORY = 'grok:story:iran';
+const ENTRY = 'grok:entry:9';
+const PATH = '/shell/story/grok%3Astory%3Airan?entry=grok%3Aentry%3A9';
+const HREF = `${ORIGIN}${PATH}`;
+const LINE = 'Iran talks: a new proposal';
+const MESSAGE = `${LINE}\n${HREF}`;
+
+describe('parseStoryEntryLink', () => {
+	it('reads a story-entry link as the story id and the entry id', () => {
+		expect(parseStoryEntryLink(HREF)).toEqual({ storyId: STORY, entryId: ENTRY });
+		expect(parseStoryEntryLink(PATH)).toEqual({ storyId: STORY, entryId: ENTRY });
+		expect(parseStoryEntryLink('/shell/story/s1?entry=e2')).toEqual({ storyId: 's1', entryId: 'e2' });
+	});
+
+	it('rejects a link that is missing an entry, or whose entry is not an id', () => {
+		expect(parseStoryEntryLink('/shell/story/s1')).toBeNull();
+		expect(parseStoryEntryLink('/shell/story/s1?entry=')).toBeNull();
+		expect(parseStoryEntryLink('/shell/story/s1?entry=%20')).toBeNull();
+		expect(parseStoryEntryLink('/shell/story/s1?entry=not%20an%20id')).toBeNull();
+		expect(parseStoryEntryLink('/shell/story/s1?entry=e2&entry=e3')).toBeNull();
+		expect(parseStoryEntryLink('/shell/story/has%20space?entry=e2')).toBeNull();
+		expect(parseStoryEntryLink('/shell?entry=e2')).toBeNull();
+		expect(parseStoryEntryLink('https://news.example/shell/story/s1?entry=e2&utm=1')).toBeNull();
+		expect(parseStoryEntryLink('https://news.example/shell/story/s1?entry=e2#top')).toBeNull();
+		expect(parseStoryEntryLink('javascript:alert(1)')).toBeNull();
+	});
+});
+
+describe('entryHighlightId', () => {
+	it('names the entry only when the link is for this story', () => {
+		expect(entryHighlightId(`http://localhost${PATH}`, STORY)).toBe(ENTRY);
+		expect(entryHighlightId('http://localhost/shell/story/story-1?entry=e2', 'story-1')).toBe('e2');
+		expect(entryHighlightId('http://localhost/shell/story/story-1?entry=', 'story-1')).toBeNull();
+		expect(entryHighlightId('http://localhost/shell/story/story-1?entry=not%20an%20id', 'story-1')).toBeNull();
+		expect(entryHighlightId('http://localhost/shell/story/story-1', 'story-1')).toBeNull();
+		expect(entryHighlightId('http://localhost/shell/story/other?entry=e2', 'story-1')).toBeNull();
+		expect(entryHighlightId(`http://localhost${PATH}`, 'grok%3Astory%3Airan')).toBe(ENTRY);
+	});
+});
+
+describe('story entry path', () => {
+	it('builds the path the story page already honors', () => {
+		expect(storyEntryPath(STORY, ENTRY)).toBe(PATH);
+		expect(storyEntryPath('s1', 'e2')).toBe('/shell/story/s1?entry=e2');
+		expect(storyEntryPath('bad id', 'e2')).toBeNull();
+		expect(storyEntryPath('s1', '')).toBeNull();
+	});
+});
+
+describe('morning message', () => {
+	it('builds one line plus the story-entry link', () => {
+		expect(buildMorningMessage({ line: LINE, origin: ORIGIN, storyId: STORY, entryId: ENTRY })).toBe(MESSAGE);
+		expect(buildMorningMessage({ line: LINE, origin: `${ORIGIN}/`, storyId: STORY, entryId: ENTRY })).toBe(MESSAGE);
+	});
+
+	it('accepts that message and returns the line and the entry', () => {
+		expect(acceptMorningMessage(MESSAGE, ORIGIN)).toEqual({
+			line: LINE,
+			href: HREF,
+			storyId: STORY,
+			entryId: ENTRY,
+		});
+	});
+
+	it('rejects a message that is not one line plus that site link', () => {
+		const tooLong = 'x'.repeat(201);
+		expect(buildMorningMessage({ line: '', origin: ORIGIN, storyId: STORY, entryId: ENTRY })).toBeNull();
+		expect(buildMorningMessage({ line: tooLong, origin: ORIGIN, storyId: STORY, entryId: ENTRY })).toBeNull();
+		expect(buildMorningMessage({ line: '  padded', origin: ORIGIN, storyId: STORY, entryId: ENTRY })).toBeNull();
+		expect(acceptMorningMessage(MESSAGE, 'https://other.example')).toBeNull();
+		expect(acceptMorningMessage(LINE, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(`${LINE}\n${PATH}`, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(`${LINE}\nhttps://other.example${PATH}`, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(`${LINE}\n${HREF}\nextra`, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(`${LINE}\r\n${HREF}`, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(`${LINE}\nhttps://news.example/shell`, ORIGIN)).toBeNull();
+		expect(
+			acceptMorningMessage(
+				`${LINE}\nhttps://news.example/shell/story/grok:story:iran?entry=grok:entry:9`,
+				ORIGIN,
+			),
+		).toBeNull();
+		expect(acceptMorningMessage(` \n${HREF}`, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(`${MESSAGE}\n`, ORIGIN)).toBeNull();
+		const exact = 'x'.repeat(200);
+		expect(buildMorningMessage({ line: exact, origin: ORIGIN, storyId: STORY, entryId: ENTRY })).toBe(
+			`${exact}\n${HREF}`,
+		);
+	});
+});

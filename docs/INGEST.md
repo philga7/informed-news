@@ -230,6 +230,21 @@ A story panel's `payload` is checked by its `kind`:
 - `seats`: `{ "segments": [ { "name": "Bloc A", "value": 58 } ], "threshold": 61, "note": "Ten seats undecided" }`. There are 1 to 20 segments, values are 0 or more, and `threshold` and `note` are optional.
 - Any other kind: any JSON object up to 32 KB.
 
+## One-line morning message
+
+This is not a post to `/api/ingest`. It is the shape of a morning Telegram line, so a bot can build one the site will accept. Decided in [DECISIONS.md](DECISIONS.md#2026-12-03--telegram-deep-link-and-the-one-line-morning-message-news-229). The helper is `buildMorningMessage` and `acceptMorningMessage` in `apps/web/src/lib/dashboard/storyEntryLink.ts`. This repo does not send the line.
+
+A message is exactly two lines, split by one line feed (`\n`), with no carriage return and no trailing line:
+
+```
+Iran talks: a new proposal
+https://news.example/shell/story/grok%3Astory%3Airan?entry=grok%3Aentry%3A9
+```
+
+- The first line is the text: 1 to 200 characters, no leading or trailing space, no control characters. Two hundred is the same cap as a headline.
+- The second line is one absolute `http` or `https` link on the site origin. The path is the story page the site already opens, `/shell/story/<storyId>?entry=<entryId>`. Both ids are caller ids (see [Ids and retries](#ids-and-retries)). A colon in an id is written `%3A`. There is no other query and no fragment. A link to the home screen, or a path with no entry, is not this message.
+- The site highlights that entry. An id that is well formed but not on the story opens the story at the top with no error. A blank entry, or a value that is not an id, is not an entry link.
+
 ## Private stories
 
 A story post with `ownerUserId` is private to that user. The id must be an existing account. A disabled account still has an id and is accepted. A later post may change the owner or clear it, which makes the story shared.
