@@ -180,7 +180,7 @@ This supersedes one sentence in [2026-11-26 — One token per agent, and who wro
 
 ## 2026-12-01 — Kite removed: fallback stays, Feedback and Transparency pages dropped (NEWS-313)
 
-**Decision:** Kite is removed from the repo, the dev entry, the image and the server (NEWS-313). Phil chose the smallest change for the Brief: it stays at `/` and `/latest/…` in the shell, with no per-topic pages and no redirect, so row 14 (NEWS-312) is folded into this change. Two things follow from taking Kite out whole: Superseded for per-topic pages by [2026-12-03](#2026-12-03--the-complete-ui-comes-first-news-340).
+**Decision:** Kite is removed from the repo, the dev entry, the image and the server (NEWS-313). Phil chose the smallest change for the Brief: it stays at `/` and `/latest/…` in the shell, with no per-topic pages and no redirect, so row 14 (NEWS-312) is folded into this change. Superseded for per-topic pages by [2026-12-03](#2026-12-03--the-complete-ui-comes-first-news-340). Two things follow from taking Kite out whole:
 - The Kite-only pages `/about`, `/transparency`, `/feedback`, `/contribute` and `/radar` are gone and return `404`. The shell Brief no longer links to Feedback or Transparency, and a `feedback:<id>` citation is plain text. The server routes stay, including `/api/feedback`.
 - The password-only operator fallback and the Topics "MVP password" field are **not** retired here. The hermetic e2e stack has no Postgres and signs in with that password, so retiring it needs the stack to run with a database first. That is a separate ticket.
 
