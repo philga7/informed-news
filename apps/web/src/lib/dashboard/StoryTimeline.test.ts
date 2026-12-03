@@ -1550,6 +1550,24 @@ describe('Story timeline short page', () => {
 		}
 	});
 
+	it('treats a blank entry query as no entry link and clears at once on a wheel', async () => {
+		const restore = fits();
+		try {
+			const mock = renderStory(shortPage(null), {
+				query: '?entry=',
+				marker: () => jsonResponse(200, { ok: true, readUpTo: NEWEST_AT, lastOpenedAt: null }),
+			});
+			expect(await screen.findByText('Newer two')).toBeVisible();
+			expect(document.querySelector('[data-highlight]')).toBeNull();
+			expect(screen.queryByText(/not found/i)).not.toBeInTheDocument();
+			await expectOpenedAtOnly(mock);
+			await fireEvent(window, new WheelEvent('wheel', { deltaY: 100 }));
+			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+		} finally {
+			restore();
+		}
+	});
+
 	it('still clears at once when a wheel scroll is tried on a short page', async () => {
 		const restore = fits();
 		try {

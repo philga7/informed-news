@@ -11,6 +11,7 @@
 	} from '$lib/brief/briefClient';
 	import FetchStatus from '$lib/dashboard/FetchStatus.svelte';
 	import StoryTimeline, { isTimeline, type Timeline } from '$lib/dashboard/StoryTimeline.svelte';
+	import { entryHighlightId } from '$lib/dashboard/storyEntryLink';
 	import { isStoryRail, type StoryRail } from '$lib/dashboard/storyRail';
 
 	/**
@@ -34,7 +35,7 @@
 	let runningWatch: { timer: number | null; waited: number } | null = null;
 
 	const storyId = $derived(typeof page.params.id === 'string' ? page.params.id : '');
-	const highlightId = $derived(page.url.searchParams.get('entry'));
+	const highlightId = $derived(entryHighlightId(page.url.href, storyId));
 
 	async function loadRail(id: string): Promise<StoryRail | null> {
 		try {
