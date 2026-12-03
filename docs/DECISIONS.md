@@ -2,6 +2,18 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-02 — Story timeline filters and clearing: the details (NEWS-280)
+
+**Decision:** Within the 2026-11-29 story page entry:
+- A list change (chip, New only, footer) that leaves a page which can scroll cancels a running five-second timer. One that leaves a short page with every new entry shown and in view starts it.
+- A finger or pointer that moves a little while pressing a control is not a scroll. A real swipe still is. A gesture held across a list change is dropped.
+- The `?entry=` jump happens once, not again after a filter change.
+- The divider is drawn only between a shown new entry and a shown read entry. When every shown entry is new it is left out, even with a stored read place.
+
+**Why:** Nothing should be marked read because the reader pressed a control, and a divider with nothing under it marks nothing.
+
+**What it rules out:** Clearing from a control press alone, and re-jumping to the linked entry after the reader filters.
+
 ## 2026-12-02 — Breaking items on the dashboard (NEWS-322)
 
 **Decision:** `GET /api/dashboard` returns `breaking`, an array (`[]` when empty) of `{ id, occurredAt, headline, label, sourceName, via, url, storyId, entryId, private }`.

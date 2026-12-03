@@ -1,0 +1,126 @@
+/**
+ * Rules for the story timeline's chips, "New only" and paging (NEWS-280). No DOM.
+ * The server sends every entry, newest first; the page decides what to show.
+ */
+
+import type { EntryLabel } from './entryLabels';
+
+export const PAGE_SIZE = 10;
+
+export type FilterTag = { slug: string; name: string };
+
+export type FilterEntry = {
+	id: string;
+	occurredAt: string;
+	precision: 'time' | 'day';
+	label: EntryLabel;
+	tags: readonly FilterTag[];
+};
+
+/** `all`, `official`, or `tag:<slug>`. */
+export type ChipKey = string;
+
+export type Chip = { key: ChipKey; label: string; count: number | null };
+
+/**
+ * How many entries the first view loads: the newest 10, extended to cover every
+ * new entry, one read entry below them, and the `?entry=` target.
+ */
+export function firstViewCount(
+	entries: readonly { id: string }[],
+	newIds: ReadonlySet<string>,
+	targetId: string | null,
+): number {
+	let lastNew = -1;
+	let target = -1;
+	entries.forEach((item, index) => {
+		if (newIds.has(item.id)) lastNew = index;
+		if (item.id === targetId) target = index;
+	});
+	const throughNew = lastNew === -1 ? 0 : lastNew + 2;
+	return Math.min(entries.length, Math.max(PAGE_SIZE, throughNew, target + 1));
+}
+
+/** The chip words: no "#"; a name that is only the slug reads as words. */
+export function tagLabel(tag: FilterTag): string {
+	if (tag.name !== tag.slug) return tag.name.replace(/^#+/, '');
+	const words = tag.slug.replace(/-/g, ' ');
+	return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function matches(item: FilterEntry, key: ChipKey): boolean {
+	if (key === 'all') return true;
+	if (key === 'official') return item.label === 'official' || item.label === 'official_ruling';
+	return item.tags.some((tag) => `tag:${tag.slug}` === key);
+}
+
+export function filterEntries<T extends FilterEntry>(entries: readonly T[], key: ChipKey): T[] {
+	return entries.filter((item) => matches(item, key));
+}
+
+/**
+ * All, one chip per tag (alphabetical), then Official. Counts cover `counted`.
+ * A zero chip is left out unless selected; `every` supplies a selected tag's name.
+ */
+export function chipsFor(
+	every: readonly FilterEntry[],
+	counted: readonly FilterEntry[],
+	selected: ChipKey,
+): Chip[] {
+	const tags = new Map<ChipKey, string>();
+	for (const item of every) {
+		for (const tag of item.tags) tags.set(`tag:${tag.slug}`, tagLabel(tag));
+	}
+	const withCount = (key: ChipKey, label: string): Chip => ({
+		key,
+		label,
+		count: filterEntries(counted, key).length,
+	});
+	const tagChips = [...tags]
+		.map(([key, label]) => withCount(key, label))
+		.sort((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
+	const rest = [...tagChips, withCount('official', 'Official')].filter(
+		(chip) => chip.count !== 0 || chip.key === selected,
+	);
+	return [{ key: 'all', label: 'All', count: null }, ...rest];
+}
+
+/** Index of the last new row that has an older row right under it, or null. */
+export function dividerIndex<T>(visible: readonly T[], isNew: (item: T) => boolean): number | null {
+	for (let index = visible.length - 2; index >= 0; index -= 1) {
+		if (isNew(visible[index]) && !isNew(visible[index + 1])) return index;
+	}
+	return null;
+}
+
+export type DateOptions = { now?: Date; locale?: string; timeZone?: string };
+
+/** "Oct 27": a day-precision entry keeps its UTC date. The year shows only when it is not this year. */
+function shortDate(item: Pick<FilterEntry, 'occurredAt' | 'precision'>, options: DateOptions): string {
+	const timeZone = item.precision === 'day' ? 'UTC' : options.timeZone;
+	const date = new Date(item.occurredAt);
+	const year = (value: Date) => value.toLocaleDateString(options.locale, { year: 'numeric', timeZone });
+	const showYear = year(date) !== year(options.now ?? new Date());
+	return date.toLocaleDateString(options.locale, {
+		month: 'short',
+		day: 'numeric',
+		timeZone,
+		...(showYear ? { year: 'numeric' } : {}),
+	});
+}
+
+/** The footer line. `hidden` is the unloaded tail, newest first, and is not empty. */
+export function footerText(
+	shown: number,
+	total: number,
+	hidden: readonly FilterEntry[],
+	earlierSummary: string | null,
+	options: DateOptions = {},
+): string {
+	const newest = shortDate(hidden[0], options);
+	const oldest = shortDate(hidden[hidden.length - 1], options);
+	const dates = oldest === newest ? oldest : `${oldest}–${newest}`;
+	const summary = earlierSummary?.trim() ?? '';
+	const earlier = summary === '' ? `earlier (${dates})` : `earlier: ${summary} (${dates})`;
+	return `Showing ${shown} of ${total} entries · ${earlier}`;
+}
