@@ -10,6 +10,10 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 On a story page, a column on the right now shows the story's seats, upcoming dates, how many entries landed each day, the sources cited in those entries, and related stories. A panel with nothing to show is left out. On a narrow screen that column sits under the timeline. A private story, or a story you hid, does not appear under related stories, and the page does not say one was left out.
 
+**No user-visible change.** A second agent still cannot post an update on a private story, including when the story becomes private at the same moment.
+
+**No user-visible change.**
+
 ## 2026-12-02
 
 On a story page you can now filter the timeline: one chip at a time for a tag or for Official entries, and a "New only" switch if you have an account. The page opens with the newest 10 entries (more when needed to show everything new), and a line at the bottom shows 10 older ones at a time. A filter that hides a new entry does not mark it as read.

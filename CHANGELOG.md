@@ -1,3 +1,9 @@
+## [0.64.1](https://github.com/philga7/informed-news/compare/v0.64.0...v0.64.1) (2026-12-03)
+
+### Bug Fixes
+
+* **NEWS-278:** lock the story row during ingest writes ([#363](https://github.com/philga7/informed-news/issues/363)) ([89ec96e](https://github.com/philga7/informed-news/commit/89ec96e6518edbc0b912fd03cad5c482f273a940)), closes [#362](https://github.com/philga7/informed-news/issues/362)
+
 ## [0.64.0](https://github.com/philga7/informed-news/compare/v0.63.3...v0.64.0) (2026-12-03)
 
 ### Features
