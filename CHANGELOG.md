@@ -1,3 +1,9 @@
+## [0.68.0](https://github.com/philga7/informed-news/compare/v0.67.0...v0.68.0) (2026-12-03)
+
+### Features
+
+* **NEWS-265:** corrections and soft removes ([#368](https://github.com/philga7/informed-news/issues/368)) ([f597561](https://github.com/philga7/informed-news/commit/f5975618d4aa5daa40a115b10a0bcb8b946dbbbe))
+
 ## [0.67.0](https://github.com/philga7/informed-news/compare/v0.66.0...v0.67.0) (2026-12-03)
 
 ### Features
