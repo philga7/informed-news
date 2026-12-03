@@ -16,7 +16,7 @@ The dashboard home now shows the Breaking block: every Breaking item from the la
 
 The dashboard home now shows the CFP block: the newest roundup items with their time, topic, source link and status, a blue mark and +N on what you have not read, a read-up-to line, Show all, and the footer. Scroll past the line and the +N clears. A CFP item can now be posted as confirmed.
 
-**No user-visible change.** A `CORS_ORIGINS` entry written with a trailing slash, such as `https://news.example/`, now allows that origin instead of being silently ignored. **No user-visible change** from saving a story's two read times in one step (NEWS-289).
+**No user-visible change** from two server fixes: a `CORS_ORIGINS` entry written with a trailing slash, such as `https://news.example/`, now allows that origin (NEWS-293), and a story's two read times are now saved in one step (NEWS-289).
 
 ## 2026-12-01
 
