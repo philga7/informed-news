@@ -7,6 +7,7 @@
 	 */
 
 	import { entryLabelChip, isEntryLabel, type EntryLabel } from './entryLabels';
+	import { isRemovedStub, liveRows, type RemovedStub } from './removal';
 
 	export type TimelineCitation = { outlet: string; url: string | null };
 	export type TimelineTag = { slug: string; name: string };
@@ -46,7 +47,8 @@
 		lastOpenedAt: string | null;
 		unchangedNote: string | null;
 		earlierSummary: string | null;
-		entries: TimelineEntry[];
+		/** Newest first. A removed entry is a stub in its old place. */
+		entries: (TimelineEntry | RemovedStub)[];
 	};
 
 	const DOT = '\u00B7';
@@ -112,7 +114,7 @@
 		}
 		if (!isStringOrNull(value.readUpTo) || !isStringOrNull(value.lastOpenedAt)) return false;
 		if (!isStringOrNull(value.unchangedNote) || !isStringOrNull(value.earlierSummary)) return false;
-		if (!Array.isArray(value.entries) || !value.entries.every(isEntry)) return false;
+		if (!Array.isArray(value.entries) || !value.entries.every((item) => isRemovedStub(item) || isEntry(item))) return false;
 		return true;
 	}
 
@@ -267,15 +269,17 @@
 		const parts: string[] = [];
 		if (story.nowUpdatedAt !== null) parts.push(`Updated ${clockWithZone(new Date(story.nowUpdatedAt), undefined, undefined)}`);
 		if (story.cadence !== null && story.cadence.trim() !== '') parts.push(story.cadence);
-		const oldest = story.entries[story.entries.length - 1];
-		if (oldest) parts.push(`${story.entries.length} entries since ${sinceDate(oldest)}`);
+		const entries = liveRows<TimelineEntry>(story.entries);
+		const oldest = entries[entries.length - 1];
+		if (oldest) parts.push(`${entries.length} entries since ${sinceDate(oldest)}`);
 		if (story.lastOpenedAt !== null) parts.push(`you last opened ${openedAtText(story.lastOpenedAt)}`);
 		return parts.join(` ${DOT} `);
 	}
 
 	function isCaughtUp(story: Timeline): boolean {
-		if (!story.hasAccount || story.readUpTo === null || story.entries.length === 0) return false;
-		const newest = new Date(story.entries[0].occurredAt).getTime();
+		const [first] = liveRows<TimelineEntry>(story.entries);
+		if (!story.hasAccount || story.readUpTo === null || first === undefined) return false;
+		const newest = new Date(first.occurredAt).getTime();
 		const mark = new Date(story.readUpTo).getTime();
 		if (!Number.isFinite(newest) || !Number.isFinite(mark)) return false;
 		return newest <= mark;
@@ -308,6 +312,7 @@
 		filterEntries,
 		firstViewCount,
 		footerText,
+		rowsThrough,
 		type ChipKey,
 	} from './storyFilters';
 	import {
@@ -334,7 +339,9 @@
 
 	let { timeline, highlightId, rail = null }: Props = $props();
 
-	const showRail = $derived(storyRailVisible(rail, timeline.entries));
+	/** The real entries. Removal lines are drawn, and nothing else counts them. */
+	const entries = $derived(liveRows<TimelineEntry>(timeline.entries));
+	const showRail = $derived(storyRailVisible(rail, entries));
 
 	// Local follow state starts at the loaded value and then follows the buttons.
 	let follow = $state<'follow' | 'hide' | null>(untrack(() => timeline.followState));
@@ -356,22 +363,32 @@
 
 	// Built from the loaded read place, so NEW stays for the visit. With no stored place, all are new.
 	const newIds = $derived(
-		new Set(timeline.hasAccount ? newEntries(timeline.entries, timeline.readUpTo).map((item) => item.id) : []),
+		new Set(timeline.hasAccount ? newEntries(entries, timeline.readUpTo).map((item) => item.id) : []),
 	);
+	/** Rows from the top, removal lines included. */
 	const loadedCount = $derived(
 		Math.min(timeline.entries.length, Math.max(pagedTo, firstViewCount(timeline.entries, newIds, highlightId))),
 	);
 	const loaded = $derived(timeline.entries.slice(0, loadedCount));
+	const loadedEntries = $derived(liveRows<TimelineEntry>(loaded));
 	/** What the chips count: the loaded entries, or only the new ones under "New only". */
-	const counted = $derived(newOnly ? loaded.filter((item) => newIds.has(item.id)) : loaded);
-	const visible = $derived(filterEntries(counted, chipKey));
-	const chips = $derived(chipsFor(timeline.entries, counted, chipKey));
+	const counted = $derived(newOnly ? loadedEntries.filter((item) => newIds.has(item.id)) : loadedEntries);
+	/** A removal line matches no chip and is never new, so it shows only under All. */
+	const visible = $derived<(TimelineEntry | RemovedStub)[]>(
+		chipKey === 'all' && !newOnly ? loaded : filterEntries(counted, chipKey),
+	);
+	const chips = $derived(chipsFor(entries, counted, chipKey));
 	/** False while a filter hides a new entry. Nothing clears then. */
 	const everyNewShown = $derived(visible.filter((item) => newIds.has(item.id)).length === newIds.size);
 	const footer = $derived(
 		newOnly || loadedCount >= timeline.entries.length
 			? null
-			: footerText(loadedCount, timeline.entries.length, timeline.entries.slice(loadedCount), timeline.earlierSummary),
+			: footerText(
+					loadedEntries.length,
+					entries.length,
+					liveRows<TimelineEntry>(timeline.entries.slice(loadedCount)),
+					timeline.earlierSummary,
+				),
 	);
 
 	function choose(key: ChipKey): void {
@@ -386,7 +403,7 @@
 	}
 
 	function showMore(): void {
-		pagedTo = loadedCount + PAGE_SIZE;
+		pagedTo = rowsThrough(timeline.entries, loadedEntries.length + PAGE_SIZE);
 		afterListChange?.();
 	}
 
@@ -465,7 +482,7 @@
 		};
 
 		const oldestBottom = (): number | null => {
-			const oldest = oldestNewEntry(timeline.entries, timeline.readUpTo);
+			const oldest = oldestNewEntry(entries, timeline.readUpTo);
 			if (!oldest) return null;
 			const el = document.querySelector(`[data-entry-id="${escapeAttr(oldest.id)}"]`);
 			if (!(el instanceof HTMLElement)) return null;
@@ -504,7 +521,7 @@
 			const ok = await sendBody(body, true);
 			if (!alive) return;
 			if ('readUpTo' in body) {
-				const line = caughtUpLineAfterWrite(ok, newEntries(timeline.entries, timeline.readUpTo).length);
+				const line = caughtUpLineAfterWrite(ok, newEntries(entries, timeline.readUpTo).length);
 				if (line !== null) clearedSentence = line;
 			}
 			if (queue.length > 0) schedule('wait');
@@ -553,7 +570,7 @@
 			const time = readUpToOnUserScroll({
 				hasAccount: timeline.hasAccount,
 				entryQuery: highlightId !== null,
-				entries: timeline.entries,
+				entries,
 				readUpTo: timeline.readUpTo,
 				bottomBefore,
 				bottomAfter,
@@ -687,7 +704,7 @@
 			if (
 				!fitTimerArmed({
 					hasAccount: timeline.hasAccount,
-					entries: timeline.entries,
+					entries,
 					readUpTo: timeline.readUpTo,
 					scrollSpan: scrollSpan(),
 				})
@@ -697,7 +714,7 @@
 			fitTimer = window.setTimeout(() => {
 				fitTimer = null;
 				if (!everyNewShown) return;
-				const time = readUpToAfterPass(timeline.entries, timeline.readUpTo, true);
+				const time = readUpToAfterPass(entries, timeline.readUpTo, true);
 				if (time !== null) enqueue({ readUpTo: time });
 			}, FIT_OPEN_MS);
 		};
@@ -770,16 +787,18 @@
 	});
 
 	const facts = $derived(factsLine(timeline));
-	const newDividerAt = $derived(
-		timeline.hasAccount && timeline.readUpTo !== null
-			? dividerIndex(visible, (item) => newIds.has(item.id))
-			: null,
-	);
+	/** The row the divider sits under: the last new entry with a read entry somewhere below it. */
+	const newDividerAt = $derived.by(() => {
+		if (!timeline.hasAccount || timeline.readUpTo === null) return null;
+		const shownEntries = liveRows<TimelineEntry>(visible);
+		const index = dividerIndex(shownEntries, (item) => newIds.has(item.id));
+		return index === null ? null : visible.indexOf(shownEntries[index]);
+	});
 	const caughtUp = $derived(isCaughtUp(timeline));
 	const openedDivider = $derived(dividerLabel(timeline));
 	const branch = $derived(branchMark(timeline.role));
 	// Built from the loaded read place, so it stays for the visit after the +N clears.
-	const digest = $derived(whatChanged(timeline.entries, timeline.readUpTo, timeline.hasAccount));
+	const digest = $derived(whatChanged(entries, timeline.readUpTo, timeline.hasAccount));
 	const digestSince = $derived(timeline.lastOpenedAt === null ? null : openedAtText(timeline.lastOpenedAt));
 
 	function scrollHighlighted(node: HTMLElement, active: boolean) {
@@ -934,6 +953,16 @@
 	{/if}
 	<div class="list">
 	{#each visible as item, index (item.id)}
+		{#if isRemovedStub(item)}
+		<article
+			class="removal"
+			data-entry-id={item.id}
+			data-highlight={highlightId === item.id ? 'true' : undefined}
+			use:scrollHighlighted={highlightId === item.id}
+		>
+			<p>{item.text}</p>
+		</article>
+		{:else}
 		{@const chip = entryLabelChip(item.label)}
 		{@const when = entryWhen(item)}
 		{@const isNew = newIds.has(item.id)}
@@ -986,6 +1015,7 @@
 				{/if}
 			</div>
 		</article>
+		{/if}
 		{#if newDividerAt === index}
 			<p class="divider"><span>{openedDivider}</span></p>
 		{/if}
@@ -1000,7 +1030,7 @@
 </section>
 </div>
 {#if showRail}
-	<StoryRail {rail} entries={timeline.entries} />
+	<StoryRail {rail} {entries} />
 {/if}
 </div>
 
@@ -1289,6 +1319,20 @@
 		background: var(--tl-highlight);
 		border: 1px solid color-mix(in srgb, var(--tl-blue) 45%, transparent);
 		border-radius: 6px;
+	}
+
+	/* A removed entry: one line in its old place, with no date column. */
+	article.removal {
+		display: block;
+	}
+
+	.removal p {
+		margin: 0;
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		line-height: 1.55;
+		color: var(--tl-body);
+		overflow-wrap: anywhere;
 	}
 
 	.when {

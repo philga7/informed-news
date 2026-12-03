@@ -65,7 +65,8 @@ function requestedState(body: unknown): 'follow' | 'hide' | null {
 
 /**
  * The story a follow or read-marker write may act on. For everyone but the
- * operator, a removed story is not there (NEWS-335).
+ * operator, a removed story is not there (NEWS-335). The check is best-effort:
+ * a removal that lands between it and the write can leave a row no reader sees.
  */
 async function storyForViewer(pool: Pool, id: string, viewer: DashboardViewer): Promise<StoryRecord | null> {
   const story = await readStory(pool, id);

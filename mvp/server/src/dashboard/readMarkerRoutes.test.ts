@@ -480,6 +480,7 @@ test('unknown JSON fields are ignored', async (t) => {
   assert.equal(put.status, 200);
   assert.equal((put.body as Record<string, unknown>).readUpTo, when);
 });
+
 test('a read marker on a removed story answers a reader as a missing story; the operator is unchanged', async (t) => {
   const pool = await scratch(t);
   const reader = await user(pool, 'reader');

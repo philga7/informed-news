@@ -75,7 +75,7 @@
 
 	/** Same key, same block: item ids, newCount and readUpTo. */
 	function cfpKey(cfp: CfpBlock): string {
-		return JSON.stringify([cfp.items.map((entry) => entry.id), cfp.newCount, cfp.readUpTo]);
+		return JSON.stringify([cfp.items.map((entry) => [entry.id, 'removed' in entry]), cfp.newCount, cfp.readUpTo]);
 	}
 
 	/** Overview status only. The shell does not render the Brief's stories. */
