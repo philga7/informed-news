@@ -38,15 +38,21 @@ describe('story rail dates and chart', () => {
 	});
 
 	it('buckets a timed entry on the viewer local day', () => {
-		const buckets = entriesPerDay([{ occurredAt: '2026-12-03T03:30:00.000Z', precision: 'time' }]);
-		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-		const expected: Record<string, string> = {
+		const iso = '2026-12-03T03:30:00.000Z';
+		const buckets = entriesPerDay([{ occurredAt: iso, precision: 'time' }]);
+		const date = new Date(iso);
+		const month = String(date.getMonth() + 1).padStart(2, '0');
+		const day = String(date.getDate()).padStart(2, '0');
+		const local = `${date.getFullYear()}-${month}-${day}`;
+		expect(buckets.map((bucket) => bucket.date)).toEqual([local]);
+		const known: Record<string, string> = {
 			'America/New_York': '2026-12-02',
 			UTC: '2026-12-03',
 			'Asia/Tokyo': '2026-12-03',
 		};
-		const want = expected[zone];
-		if (want !== undefined) expect(buckets.map((bucket) => bucket.date)).toEqual([want]);
+		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		const want = known[zone];
+		if (want !== undefined) expect(local).toBe(want);
 	});
 });
 

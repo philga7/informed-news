@@ -302,7 +302,7 @@ test('Breaking, CFP and Morning items are fixed; the CFP footer is replaced by d
   assert.deepEqual(await readIngested(pool, 'cfp_day_note', day, TEST_READER), {
     ...note,
     dropped: 'Cabinet rumor',
-    writtenBy: { agent: TEST_AGENT_ID },
+    writtenBy: { agent: TEST_AGENT_ID, name: 'Test agent' },
   });
   assert.equal(await readIngested(pool, 'cfp_day_note', 'not-a-day', TEST_READER), null);
 });
@@ -355,6 +355,74 @@ test('review fixes: two first posts of one story id with different roles: one wi
   assert.deepEqual(settled.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
   const loser = settled.find((r) => r.status === 'rejected') as PromiseRejectedResult;
   assert.equal((loser.reason as DashboardStoreError).reason, 'conflict');
+});
+
+/** Counts `FROM agents` queries, which is the name lookup and nothing else on a read. */
+function countingAgentReads(pool: Pool): { db: Pool; reads: () => number; reset: () => void } {
+  let n = 0;
+  const db = new Proxy(pool, {
+    get(target, prop, receiver) {
+      if (prop === 'query') {
+        return (...args: unknown[]) => {
+          const sql = args[0];
+          if (typeof sql === 'string' && sql.includes('FROM agents')) n += 1;
+          return Reflect.apply(target.query, target, args) as unknown;
+        };
+      }
+      return Reflect.get(target, prop, receiver) as unknown;
+    },
+  });
+  return {
+    db,
+    reads: () => n,
+    reset: () => {
+      n = 0;
+    },
+  };
+}
+
+test('a story read names its creator and last writer in one agent query, not one per nested row', async (t) => {
+  const pool = store(t);
+  const creatorName = `First ${randomUUID()}`;
+  const editorName = `Second ${randomUUID()}`;
+  const creator = await addAgent(pool, { name: creatorName, tokenHash: hashAgentToken(uid('token')) });
+  const editor = await addAgent(pool, { name: editorName, tokenHash: hashAgentToken(uid('token')) });
+  const post = storyPost({
+    sources: [
+      { id: uid('src'), outlet: 'Axios' },
+      { id: uid('src'), outlet: 'Reuters' },
+      { id: uid('src'), outlet: 'AP' },
+    ],
+  });
+  await putStory(pool, { agentId: creator.agent.id }, post);
+  assert.equal(
+    (await putStory(pool, { agentId: editor.agent.id }, { ...post, status: 'stalled' })).outcome,
+    'updated',
+  );
+
+  const counted = countingAgentReads(pool);
+  const read = (await readIngested(counted.db, 'story', post.id, TEST_READER)) as {
+    createdBy: unknown;
+    writtenBy: unknown;
+    sources: unknown[];
+  };
+  assert.equal(read.sources.length, 3);
+  assert.deepEqual(read.createdBy, { agent: creator.agent.id, name: creatorName });
+  assert.deepEqual(read.writtenBy, { agent: editor.agent.id, name: editorName });
+  assert.equal(counted.reads(), 1);
+
+  counted.reset();
+  const person = await user(pool);
+  const breaking = {
+    id: uid('breaking'),
+    occurredAt: '2026-11-23T21:00:00Z',
+    headline: 'From a person',
+    label: 'reported' as const,
+  };
+  await putBreakingItem(pool, { userId: person.id }, breaking);
+  const byUser = (await readIngested(counted.db, 'breaking', breaking.id, TEST_READER)) as { writtenBy: unknown };
+  assert.deepEqual(byUser.writtenBy, { user: person.id });
+  assert.equal(counted.reads(), 0);
 });
 
 async function otherWriter(pool: Pool): Promise<{ agentId: string }> {

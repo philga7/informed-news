@@ -446,6 +446,8 @@ Grok Bot sends the new dashboard's content to the server: stories, story updates
 
 **Scenario:** Given Grok Bot has its own token, when it posts a story and then posts it again unchanged, then the story is stored once, the second post reports nothing changed, and the story is recorded as written by Grok Bot.
 
+**Scenario:** Given Grok Bot posted an item, when it reads that item back, then the item names Grok Bot by its id and its name. A story read-back names its creator the same way. An item a person wrote still names that person by id only, and an item written before agents existed still names no one. Turning an agent off does not remove its name from items it already wrote.
+
 **Scenario:** Given an update is already stored, when Grok Bot posts the same id with a different headline, then it is refused as a conflict, and the stored update is kept.
 
 **Scenario:** Given a post without a token, with a wrong one, or with the token of an agent the operator turned off, then it is refused and nothing is stored.
