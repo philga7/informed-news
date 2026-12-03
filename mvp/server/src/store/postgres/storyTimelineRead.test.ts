@@ -19,6 +19,7 @@ import {
 } from './storyDetailStore.js';
 import { createUser, type UserRecord } from './userStore.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_WRITER } from '../../testing/dashboardTestDb.js';
+import { softRemove } from './softRemove.js';
 import { readNewestEntryTime, readStoryTimeline } from './storyTimelineRead.js';
 
 before(async () => {
@@ -112,9 +113,12 @@ test('entries are newest first; same occurred_at uses greater id first', async (
   });
 
   const timeline = await readStoryTimeline(pool, story.id, { userId: null, admin: false });
-  assert.ok(timeline);
+  assert.ok(timeline && timeline.removed !== true);
   assert.deepEqual(
-    timeline.entries.map((entry) => entry.headline),
+    timeline.entries.map((entry) => {
+      assert.ok(entry.removed !== true);
+      return entry.headline;
+    }),
     ['Newest', 'Greater id', 'Older id'],
   );
   assert.equal(timeline.entries[1]?.id, greater);
@@ -135,12 +139,13 @@ test('day-precision entry keeps precision, midnight occurredAt, and occurredUnti
   });
 
   const timeline = await readStoryTimeline(pool, story.id, { userId: null, admin: false });
-  assert.ok(timeline);
+  assert.ok(timeline && timeline.removed !== true);
   assert.equal(timeline.entries.length, 1);
   const entry = timeline.entries[0];
-  assert.equal(entry?.precision, 'day');
-  assert.equal(entry?.occurredAt, '2026-11-10T00:00:00.000Z');
-  assert.equal(entry?.occurredUntil, '2026-11-12T00:00:00.000Z');
+  assert.ok(entry && entry.removed !== true);
+  assert.equal(entry.precision, 'day');
+  assert.equal(entry.occurredAt, '2026-11-10T00:00:00.000Z');
+  assert.equal(entry.occurredUntil, '2026-11-12T00:00:00.000Z');
 });
 
 test('citations and tags follow stored order', async (t) => {
@@ -170,14 +175,15 @@ test('citations and tags follow stored order', async (t) => {
   await addEntryTag(pool, { entryId: tagged.id, tagId: count.id });
 
   const timeline = await readStoryTimeline(pool, story.id, { userId: null, admin: false });
-  assert.ok(timeline);
+  assert.ok(timeline && timeline.removed !== true);
   const entry = timeline.entries[0];
-  assert.deepEqual(entry?.citations, [
+  assert.ok(entry && entry.removed !== true);
+  assert.deepEqual(entry.citations, [
     { outlet: 'Axios', url: 'https://example.com/axios' },
     { outlet: 'Pool report', url: null },
     { outlet: 'Wire', url: 'https://example.com/wire' },
   ]);
-  assert.deepEqual(entry?.tags, [
+  assert.deepEqual(entry.tags, [
     { slug: 'count', name: 'Count' },
     { slug: 'court', name: 'Court' },
   ]);
@@ -200,7 +206,7 @@ test('story fields and categories come from the story', async (t) => {
   await addStoryCategory(pool, TEST_WRITER, { storyId: story.id, categoryId: politics.id });
 
   const timeline = await readStoryTimeline(pool, story.id, { userId: null, admin: false });
-  assert.ok(timeline);
+  assert.ok(timeline && timeline.removed !== true);
   assert.equal(timeline.role, 'hub');
   assert.equal(timeline.status, 'stalled');
   assert.equal(timeline.title, 'Full');
@@ -226,12 +232,12 @@ test('unchangedNote and earlierSummary come from the story, or are null when uns
   const bare = await hub(pool, 'Unnoted');
 
   const withNotes = await readStoryTimeline(pool, noted.id, { userId: null, admin: false });
-  assert.ok(withNotes);
+  assert.ok(withNotes && withNotes.removed !== true);
   assert.equal(withNotes.unchangedNote, 'No new filings.');
   assert.equal(withNotes.earlierSummary, 'count, certification fight');
 
   const without = await readStoryTimeline(pool, bare.id, { userId: null, admin: false });
-  assert.ok(without);
+  assert.ok(without && without.removed !== true);
   assert.equal(without.unchangedNote, null);
   assert.equal(without.earlierSummary, null);
 });
@@ -242,12 +248,12 @@ test('a branch has hub id and title; a hub has neither', async (t) => {
   const child = await branch(pool, parent, 'Child branch');
 
   const hubTimeline = await readStoryTimeline(pool, parent.id, { userId: null, admin: false });
-  assert.ok(hubTimeline);
+  assert.ok(hubTimeline && hubTimeline.removed !== true);
   assert.equal(hubTimeline.hubId, null);
   assert.equal(hubTimeline.hubTitle, null);
 
   const branchTimeline = await readStoryTimeline(pool, child.id, { userId: null, admin: false });
-  assert.ok(branchTimeline);
+  assert.ok(branchTimeline && branchTimeline.removed !== true);
   assert.equal(branchTimeline.hubId, parent.id);
   assert.equal(branchTimeline.hubTitle, 'Parent hub');
 });
@@ -274,7 +280,7 @@ test('no-account shared read: hasAccount false and no marker or follow fields qu
   await setFollowState(pool, (await user(pool, 'ghost')).id, { kind: 'story', storyId: story.id }, 'follow');
 
   const timeline = await readStoryTimeline(pool, story.id, { userId: null, admin: false });
-  assert.ok(timeline);
+  assert.ok(timeline && timeline.removed !== true);
   assert.equal(timeline.hasAccount, false);
   assert.equal(timeline.followState, null);
   assert.equal(timeline.readUpTo, null);
@@ -293,14 +299,14 @@ test('account with follow, hide, or marker returns that state; hidden story stil
   await markOpened(pool, reader.id, { kind: 'story', storyId: shared.id }, '2026-11-20T16:00:00.000Z');
 
   const followed = await readStoryTimeline(pool, shared.id, { userId: reader.id, admin: false });
-  assert.ok(followed);
+  assert.ok(followed && followed.removed !== true);
   assert.equal(followed.hasAccount, true);
   assert.equal(followed.followState, 'follow');
   assert.equal(followed.readUpTo, when);
   assert.equal(followed.lastOpenedAt, '2026-11-20T16:00:00.000Z');
 
   const hideView = await readStoryTimeline(pool, hidden.id, { userId: reader.id, admin: false });
-  assert.ok(hideView);
+  assert.ok(hideView && hideView.removed !== true);
   assert.equal(hideView.followState, 'hide');
 });
 
@@ -355,11 +361,15 @@ test('timeline entries load in a fixed number of queries, whatever the entry cou
 
   const counted = countingPool(pool);
   const timeline = await readStoryTimeline(counted.db, story.id, { userId: null, admin: false });
-  assert.ok(timeline);
+  assert.ok(timeline && timeline.removed !== true);
   assert.equal(timeline.entries.length, 6);
-  assert.deepEqual(timeline.entries[0]?.citations, [{ outlet: 'Outlet 5', url: 'https://example.com/5' }]);
-  assert.deepEqual(timeline.entries[5]?.tags, [{ slug: 'batch', name: 'Batch' }]);
-  // story, categories, entries, sources, tags: no query per entry.
+  const newest = timeline.entries[0];
+  const oldest = timeline.entries[5];
+  assert.ok(newest && newest.removed !== true);
+  assert.ok(oldest && oldest.removed !== true);
+  assert.deepEqual(newest.citations, [{ outlet: 'Outlet 5', url: 'https://example.com/5' }]);
+  assert.deepEqual(oldest.tags, [{ slug: 'batch', name: 'Batch' }]);
+  // story, its removal, categories, entries, sources, tags: no query per entry.
   assert.ok(counted.queries() <= 6, `expected a fixed query count, got ${counted.queries()}`);
 });
 
@@ -388,4 +398,239 @@ test('readNewestEntryTime returns the newest occurred_at in one query, or null',
   assert.equal(await readNewestEntryTime(counted.db, story.id), '2026-11-20T12:00:00.000Z');
   assert.equal(counted.queries(), 1);
   assert.equal(await readNewestEntryTime(pool, bare.id), null);
+});
+
+// 2026-12-02 22:30 in New York. UTC is already the next calendar day.
+const REMOVED_AT = new Date('2026-12-03T03:30:00.000Z');
+
+test('a reader timeline of a removed story is the removal stub', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'Secret title');
+  await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-20T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Secret headline',
+    label: 'reported',
+    sources: [],
+  });
+  await softRemove(pool, TEST_WRITER, 'story', story.id, 'wrong story', REMOVED_AT);
+
+  for (const viewer of [
+    { userId: null, admin: false },
+    { userId: reader.id, admin: false },
+  ]) {
+    const timeline = await readStoryTimeline(pool, story.id, viewer);
+    assert.deepEqual(timeline, { removed: true, text: 'Removed on 2026-12-02: wrong story' });
+    const text = JSON.stringify(timeline);
+    assert.equal(text.includes('Secret title'), false);
+    assert.equal(text.includes('Secret headline'), false);
+    assert.equal(text.includes('entries'), false);
+  }
+});
+
+test('an admin timeline of a removed story keeps the title and entries and adds removed', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Secret title');
+  const made = await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-20T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Secret headline',
+    label: 'reported',
+    sources: [],
+  });
+  await softRemove(pool, TEST_WRITER, 'story', story.id, 'wrong story', REMOVED_AT);
+
+  const timeline = await readStoryTimeline(pool, story.id, { userId: null, admin: true });
+  assert.ok(timeline && timeline.removed !== true);
+  assert.equal(timeline.title, 'Secret title');
+  assert.equal(timeline.entries.length, 1);
+  const entry = timeline.entries[0];
+  assert.ok(entry && entry.removed !== true);
+  assert.equal(entry.headline, 'Secret headline');
+  assert.equal(entry.id, made.id);
+  assert.deepEqual(timeline.removed, {
+    at: '2026-12-03T03:30:00.000Z',
+    reason: 'wrong story',
+    text: 'Removed on 2026-12-02: wrong story',
+  });
+});
+
+test('a reader timeline of a live story replaces a removed entry with a stub', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Still here');
+  const kept = await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-21T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Kept headline',
+    label: 'reported',
+    sources: [],
+  });
+  const gone = await createStoryEntry(pool, TEST_WRITER, {
+    id: 'entry-gone',
+    storyId: story.id,
+    occurredAt: '2026-11-20T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Gone headline',
+    body: 'Gone body',
+    changes: ['a change'],
+    label: 'reported',
+    sources: [{ url: 'https://example.com/gone', label: 'Gone outlet' }],
+  });
+  await softRemove(pool, TEST_WRITER, 'entry', gone.id, 'wrong update', REMOVED_AT);
+
+  const timeline = await readStoryTimeline(pool, story.id, { userId: null, admin: false });
+  assert.ok(timeline && timeline.removed !== true);
+  assert.equal(timeline.title, 'Still here');
+  assert.equal(Object.hasOwn(timeline, 'removed'), false);
+  assert.equal(timeline.entries.length, 2);
+  const keptSlot = timeline.entries[0];
+  assert.ok(keptSlot && keptSlot.removed !== true);
+  assert.equal(keptSlot.id, kept.id);
+  assert.equal(keptSlot.headline, 'Kept headline');
+  assert.deepEqual(timeline.entries[1], {
+    id: 'entry-gone',
+    removed: true,
+    text: 'Removed on 2026-12-02: wrong update',
+  });
+  const text = JSON.stringify(timeline);
+  assert.equal(text.includes('Gone headline'), false);
+  assert.equal(text.includes('Gone body'), false);
+  assert.equal(text.includes('Gone outlet'), false);
+});
+
+test('an admin timeline keeps a removed entry and adds removed', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Still here');
+  const kept = await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-21T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Kept headline',
+    label: 'reported',
+    sources: [],
+  });
+  await createStoryEntry(pool, TEST_WRITER, {
+    id: 'entry-gone',
+    storyId: story.id,
+    occurredAt: '2026-11-20T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Gone headline',
+    body: 'Gone body',
+    label: 'reported',
+    sources: [{ url: 'https://example.com/gone', label: 'Gone outlet' }],
+  });
+  await softRemove(pool, TEST_WRITER, 'entry', 'entry-gone', 'wrong update', REMOVED_AT);
+
+  const timeline = await readStoryTimeline(pool, story.id, { userId: null, admin: true });
+  assert.ok(timeline && timeline.removed !== true);
+  assert.equal(timeline.title, 'Still here');
+  const keptSlot = timeline.entries[0];
+  assert.ok(keptSlot && keptSlot.removed !== true);
+  assert.equal(keptSlot.id, kept.id);
+  assert.equal(keptSlot.headline, 'Kept headline');
+  assert.equal(Object.hasOwn(keptSlot, 'removed'), false);
+  const goneSlot = timeline.entries[1];
+  assert.ok(goneSlot && goneSlot.removed !== true);
+  assert.equal(goneSlot.headline, 'Gone headline');
+  assert.equal(goneSlot.body, 'Gone body');
+  assert.deepEqual(goneSlot.citations, [{ outlet: 'Gone outlet', url: 'https://example.com/gone' }]);
+  assert.deepEqual(goneSlot.removed, {
+    at: '2026-12-03T03:30:00.000Z',
+    reason: 'wrong update',
+    text: 'Removed on 2026-12-02: wrong update',
+  });
+});
+
+test('correctedBy on the original entry is the id of the unremoved correction', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Corrected');
+  const original = await createStoryEntry(pool, TEST_WRITER, {
+    id: 'entry-original',
+    storyId: story.id,
+    occurredAt: '2026-11-20T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Original headline',
+    label: 'reported',
+    sources: [],
+  });
+  const correction = await createStoryEntry(pool, TEST_WRITER, {
+    id: 'entry-correction',
+    storyId: story.id,
+    occurredAt: '2026-11-21T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Corrected headline',
+    label: 'reported',
+    corrects: original.id,
+    sources: [],
+  });
+
+  const timeline = await readStoryTimeline(pool, story.id, { userId: null, admin: false });
+  assert.ok(timeline && timeline.removed !== true);
+  const correctionSlot = timeline.entries[0];
+  const originalSlot = timeline.entries[1];
+  assert.ok(correctionSlot && correctionSlot.removed !== true);
+  assert.ok(originalSlot && originalSlot.removed !== true);
+  assert.equal(originalSlot.correctedBy, correction.id);
+  assert.equal(originalSlot.corrects, null);
+  assert.equal(correctionSlot.corrects, original.id);
+  assert.equal(correctionSlot.correctedBy, null);
+
+  await softRemove(pool, TEST_WRITER, 'entry', correction.id, 'bad correction', REMOVED_AT);
+  const after = await readStoryTimeline(pool, story.id, { userId: null, admin: false });
+  assert.ok(after && after.removed !== true);
+  assert.deepEqual(after.entries[0], {
+    id: correction.id,
+    removed: true,
+    text: 'Removed on 2026-12-02: bad correction',
+  });
+  const still = after.entries[1];
+  assert.ok(still && still.removed !== true);
+  assert.equal(still.correctedBy, null);
+  assert.equal(still.corrects, null);
+});
+
+test('a branch timeline names a removed hub with hubRemoved and hides the title from a reader', async (t) => {
+  const pool = await scratch(t);
+  const parent = await hub(pool, 'Parent hub');
+  const child = await branch(pool, parent, 'Child branch');
+  await createStoryEntry(pool, TEST_WRITER, {
+    storyId: child.id,
+    occurredAt: '2026-11-20T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Branch update',
+    label: 'reported',
+    sources: [],
+  });
+  await softRemove(pool, TEST_WRITER, 'story', parent.id, 'wrong story', REMOVED_AT);
+
+  const readerView = await readStoryTimeline(pool, child.id, { userId: null, admin: false });
+  assert.ok(readerView && readerView.removed !== true);
+  assert.equal(readerView.hubId, parent.id);
+  assert.equal(readerView.hubTitle, null);
+  assert.deepEqual(readerView.hubRemoved, { text: 'Removed on 2026-12-02: wrong story' });
+  const readerEntry = readerView.entries[0];
+  assert.ok(readerEntry && readerEntry.removed !== true);
+  assert.equal(readerEntry.headline, 'Branch update');
+  assert.equal(JSON.stringify(readerView).includes('Parent hub'), false);
+
+  const adminView = await readStoryTimeline(pool, child.id, { userId: null, admin: true });
+  assert.ok(adminView && adminView.removed !== true);
+  assert.equal(adminView.hubId, parent.id);
+  assert.equal(adminView.hubTitle, 'Parent hub');
+  assert.deepEqual(adminView.hubRemoved, { text: 'Removed on 2026-12-02: wrong story' });
+  const adminEntry = adminView.entries[0];
+  assert.ok(adminEntry && adminEntry.removed !== true);
+  assert.equal(adminEntry.headline, 'Branch update');
+
+  const liveParent = await hub(pool, 'Live hub');
+  const liveChild = await branch(pool, liveParent, 'Live child');
+  const live = await readStoryTimeline(pool, liveChild.id, { userId: null, admin: false });
+  assert.ok(live && live.removed !== true);
+  assert.equal(live.hubId, liveParent.id);
+  assert.equal(live.hubTitle, 'Live hub');
+  assert.equal(Object.hasOwn(live, 'hubRemoved'), false);
 });

@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-03
 
+A bot can correct an update it owns, or remove a story or an item it owns. On the dashboard, a removed story stays visible only to the operator's account. The story page does not draw a "Removed on" line: anyone else who opens a removed story sees data unavailable, and the operator still sees the original. Opening a story whose update was removed, when you are not the operator, says data unavailable. A removed CFP row is not shown as that line, and the dashboard says data unavailable. Morning shows the latest card that was not removed.
+
 A story link that names an entry still opens on that entry, highlighted. If that entry value is blank, or not an id, the story opens at the top with no error.
 
 On a story page, a column on the right now shows the story's seats, upcoming dates, how many entries landed each day, the sources cited in those entries, and related stories. A panel with nothing to show is left out. On a narrow screen that column sits under the timeline. A private story, or a story you hid, does not appear under related stories, and the page does not say one was left out.

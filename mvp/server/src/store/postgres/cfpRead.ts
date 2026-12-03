@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { removedDetail } from './softRemove.js';
 import { DashboardStoreError } from './storeSupport.js';
 import { cfpStatus, type CfpStatus } from './vocabulary.js';
 
@@ -6,11 +7,13 @@ import { cfpStatus, type CfpStatus } from './vocabulary.js';
  * The CFP block of the dashboard (NEWS-227): the newest items, the viewer's
  * +N and read place, and the latest day's footer. CFP is shared by everyone,
  * so the list and footer do not depend on the viewer; only +N and readUpTo do.
+ * A removed item stays in its list position as a stub. The footer is the
+ * latest day that is not removed. newCount still counts a removed item.
  */
 
 export const CFP_ITEM_LIMIT = 100;
 
-export type CfpItemRow = {
+export type CfpItemLive = {
   id: string;
   roundupAt: string;
   title: string;
@@ -19,6 +22,11 @@ export type CfpItemRow = {
   sourceName: string | null;
   status: CfpStatus | null;
 };
+
+/** A removed roundup item, in its old list position. Other item fields are omitted. */
+export type CfpItemStub = { id: string; removed: true; text: string };
+
+export type CfpItemRow = CfpItemLive | CfpItemStub;
 
 export type CfpRead = {
   items: CfpItemRow[];
@@ -35,6 +43,8 @@ type ItemSql = {
   topic: string | null;
   source_name: string | null;
   status: string | null;
+  removed_at: Date | string | null;
+  removed_reason: string | null;
 };
 
 function isoTime(value: Date | string): string {
@@ -44,7 +54,7 @@ function isoTime(value: Date | string): string {
 }
 
 /** Newest roundup first; inside a roundup `:2` comes before `:10`. */
-const ITEMS_SQL = `SELECT id, roundup_at, title, url, topic, source_name, status
+const ITEMS_SQL = `SELECT id, roundup_at, title, url, topic, source_name, status, removed_at, removed_reason
 FROM cfp_roundup_items
 ORDER BY roundup_at DESC, length(id), id
 LIMIT ${CFP_ITEM_LIMIT}`;
@@ -52,7 +62,8 @@ LIMIT ${CFP_ITEM_LIMIT}`;
 export async function readCfp(pool: Pool, userId: string | null): Promise<CfpRead> {
   const items = await pool.query<ItemSql>(ITEMS_SQL);
   const footerRows = await pool.query<{ day: string; still_working: string | null; dropped: string | null }>(
-    'SELECT day::text AS day, still_working, dropped FROM cfp_day_notes ORDER BY day DESC LIMIT 1',
+    `SELECT day::text AS day, still_working, dropped FROM cfp_day_notes
+     WHERE removed_at IS NULL ORDER BY day DESC LIMIT 1`,
   );
   let newCount = 0;
   let readUpTo: string | null = null;
@@ -76,15 +87,19 @@ export async function readCfp(pool: Pool, userId: string | null): Promise<CfpRea
   }
   const note = footerRows.rows[0];
   return {
-    items: items.rows.map((row) => ({
-      id: row.id,
-      roundupAt: isoTime(row.roundup_at),
-      title: row.title,
-      url: row.url,
-      topic: row.topic,
-      sourceName: row.source_name,
-      status: row.status === null ? null : cfpStatus(row.status),
-    })),
+    items: items.rows.map((row) => {
+      const detail = removedDetail(row.removed_at, row.removed_reason);
+      if (detail !== undefined) return { id: row.id, removed: true as const, text: detail.text };
+      return {
+        id: row.id,
+        roundupAt: isoTime(row.roundup_at),
+        title: row.title,
+        url: row.url,
+        topic: row.topic,
+        sourceName: row.source_name,
+        status: row.status === null ? null : cfpStatus(row.status),
+      };
+    }),
     newCount,
     readUpTo,
     footer: note ? { day: note.day, stillWorking: note.still_working, dropped: note.dropped } : null,

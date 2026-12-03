@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import { readBreaking, type BreakingItemRow } from './breakingRead.js';
 import { readCfp, type CfpRead } from './cfpRead.js';
+import { removalNote } from './softRemove.js';
 import { DashboardStoreError, type JsonObject } from './storeSupport.js';
 import {
   entryPrecision,
@@ -17,7 +18,12 @@ import {
 /**
  * The home dashboard (NEWS-225): stories the viewer may see, split into
  * developing, quiet, and hidden, plus category counts, trackers, and the
- * latest Morning card of each kind.
+ * latest Morning card of each kind. A removed story is absent unless the
+ * viewer is admin. An admin row keeps its title and summary and adds
+ * `removed`. A branch names its hub. When that hub is removed, a non-admin
+ * gets `hubTitle` null and the admin keeps the original title. Latest-entry
+ * time and newCount skip removed entries for every viewer. Morning keeps the
+ * latest unremoved card of each kind.
  */
 
 export type DashboardViewer = { userId: string | null; admin: boolean };
@@ -37,12 +43,14 @@ export type DashboardStoryRow = {
   categories: { id: string; name: string }[];
   /** `"follow"` when this viewer follows the story. A hide is not a row. */
   followState: 'follow' | null;
-  /** The hub title for a branch, otherwise null. */
+  /** The hub title for a branch. Null when it is not a branch, or when a non-admin's hub was removed. */
   hubTitle: string | null;
   /** The hub id for a branch, otherwise null. */
   hubId: string | null;
   /** True when the story has an owner. */
   private: boolean;
+  /** Set only when the story is removed. Live rows omit it. */
+  removed?: { text: string };
 };
 
 export type MorningCard = {
@@ -56,7 +64,7 @@ export type MorningCard = {
 export type DashboardRead = {
   developing: DashboardStoryRow[];
   quiet: DashboardStoryRow[];
-  hidden: { id: string; title: string }[];
+  hidden: { id: string; title: string; removed?: { text: string } }[];
   categories: { id: string; name: string; count: number }[];
   trackers: {
     stories: { id: string; title: string; newCount: number }[];
@@ -82,6 +90,8 @@ type StorySqlRow = {
   has_marker: boolean;
   new_count: number | string;
   follow_state: string | null;
+  removed_at: Date | string | null;
+  removed_reason: string | null;
 };
 
 type CategorySqlRow = {
@@ -100,18 +110,22 @@ type MorningSqlRow = {
 };
 
 const STORY_SQL = `WITH visible AS (
-  SELECT s.id, s.title, s.role, s.status, s.now_summary, s.owner_user_id, s.hub_id
+  SELECT s.id, s.title, s.role, s.status, s.now_summary, s.owner_user_id, s.hub_id,
+         s.removed_at, s.removed_reason
   FROM stories s
-  WHERE $1::boolean OR s.owner_user_id IS NULL OR s.owner_user_id = $2::text
+  WHERE ($1::boolean OR s.owner_user_id IS NULL OR s.owner_user_id = $2::text)
+    AND ($1::boolean OR s.removed_at IS NULL)
 ),
 latest AS (
   SELECT DISTINCT ON (story_id) story_id, occurred_at, occurred_precision
   FROM story_entries
+  WHERE removed_at IS NULL
   ORDER BY story_id, occurred_at DESC, id DESC
 ),
 entry_counts AS (
   SELECT story_id, COUNT(*)::int AS total
   FROM story_entries
+  WHERE removed_at IS NULL
   GROUP BY story_id
 ),
 markers AS (
@@ -123,7 +137,7 @@ newer AS (
   SELECT e.story_id, COUNT(*)::int AS newer
   FROM story_entries e
   JOIN markers m ON m.story_id = e.story_id
-  WHERE m.read_up_to IS NOT NULL AND e.occurred_at > m.read_up_to
+  WHERE m.read_up_to IS NOT NULL AND e.occurred_at > m.read_up_to AND e.removed_at IS NULL
   GROUP BY e.story_id
 )
 SELECT
@@ -134,7 +148,12 @@ SELECT
   v.now_summary,
   v.owner_user_id,
   v.hub_id,
-  hub.title AS hub_title,
+  v.removed_at,
+  v.removed_reason,
+  CASE
+    WHEN $1::boolean OR hub.removed_at IS NULL THEN hub.title
+    ELSE NULL
+  END AS hub_title,
   l.occurred_at AS latest_entry_at,
   l.occurred_precision AS latest_entry_precision,
   m.read_up_to,
@@ -189,7 +208,7 @@ function byTitleThenId(a: { title: string; id: string }, b: { title: string; id:
 function storyFrom(row: StorySqlRow, followed: boolean): DashboardStoryRow {
   const precision =
     row.latest_entry_precision === null ? null : entryPrecision(row.latest_entry_precision);
-  return {
+  const story: DashboardStoryRow = {
     id: row.id,
     title: row.title,
     role: storyRole(row.role),
@@ -205,11 +224,15 @@ function storyFrom(row: StorySqlRow, followed: boolean): DashboardStoryRow {
     hubId: row.hub_id,
     private: row.owner_user_id !== null,
   };
+  const removed = removalNote(row.removed_at, row.removed_reason);
+  if (removed !== undefined) story.removed = removed;
+  return story;
 }
 
-/** Latest item of one card: greatest posted_at, then greatest id. */
+/** Latest unremoved item of one card: greatest posted_at, then greatest id. The filter runs before distinct-on. */
 const MORNING_SQL = `SELECT DISTINCT ON (kind) id, kind, body, link, posted_at, data
 FROM morning_items
+WHERE removed_at IS NULL
 ORDER BY kind, posted_at DESC, id DESC`;
 
 function cardFrom(row: MorningSqlRow): MorningCard {
@@ -256,14 +279,18 @@ export async function readDashboard(
   const stories = await pool.query<StorySqlRow>(STORY_SQL, [viewer.admin, viewer.userId]);
   const developing: DashboardStoryRow[] = [];
   const quiet: DashboardStoryRow[] = [];
-  const hidden: { id: string; title: string }[] = [];
+  const hidden: DashboardRead['hidden'] = [];
 
   for (const row of stories.rows) {
     const state = row.follow_state === null ? null : followState(row.follow_state);
     switch (state) {
-      case 'hide':
-        hidden.push({ id: row.id, title: row.title });
+      case 'hide': {
+        const item: DashboardRead['hidden'][number] = { id: row.id, title: row.title };
+        const removed = removalNote(row.removed_at, row.removed_reason);
+        if (removed !== undefined) item.removed = removed;
+        hidden.push(item);
         break;
+      }
       case 'follow':
       case null: {
         const item = storyFrom(row, state === 'follow');

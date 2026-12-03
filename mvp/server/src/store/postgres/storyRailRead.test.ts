@@ -12,6 +12,7 @@ import {
 } from './storyDetailStore.js';
 import { createUser, type UserRecord } from './userStore.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_AGENT_ID, TEST_WRITER } from '../../testing/dashboardTestDb.js';
+import { softRemove } from './softRemove.js';
 import { readStoryRail, todayInNewYork } from './storyRailRead.js';
 
 const ANON = { userId: null, admin: false } as const;
@@ -106,7 +107,7 @@ test('dates: upcoming from the New York day, ranges kept until they end', async 
   });
 
   const result = await rail(pool, story.id);
-  assert.ok(result);
+  assert.ok(result && result.removed !== true);
   assert.deepEqual(result.dates, [
     { startsOn: '2026-11-01', endsOn: '2026-12-02', label: 'Open range' },
     { startsOn: '2026-12-02', endsOn: null, label: 'Today' },
@@ -124,7 +125,7 @@ test('dates: the five soonest, ordered by starts_on then id', async (t) => {
   await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2026-12-10', label: 'Fourth' });
 
   const result = await rail(pool, story.id);
-  assert.ok(result);
+  assert.ok(result && result.removed !== true);
   assert.deepEqual(
     result.dates.map((row) => row.label),
     ['First', 'Tie low', 'Tie high', 'Fourth', 'Fifth'],
@@ -137,7 +138,7 @@ test('dates: another story is not mixed in', async (t) => {
   const other = await hub(pool, 'Theirs');
   await createStoryDate(pool, TEST_WRITER, { storyId: other.id, startsOn: '2026-12-10', label: 'Theirs' });
   const result = await rail(pool, story.id);
-  assert.ok(result);
+  assert.ok(result && result.removed !== true);
   assert.deepEqual(result.dates, []);
 });
 
@@ -199,7 +200,7 @@ test('seats: two panels in sort then id order; other kinds and malformed seats a
   }
 
   const result = await rail(pool, story.id);
-  assert.ok(result);
+  assert.ok(result && result.removed !== true);
   assert.deepEqual(result.seats, [
     { title: 'Earliest sort', segments: [{ name: 'All', value: 120 }], threshold: null, note: null },
     {
@@ -267,7 +268,7 @@ test('sources: cited outlets grouped and counted; uncited sources are absent', a
   );
 
   const result = await rail(pool, story.id);
-  assert.ok(result);
+  assert.ok(result && result.removed !== true);
   assert.deepEqual(result.sources, {
     note: 'Counts are citations, not articles.',
     groups: [
@@ -312,7 +313,7 @@ test('sources: a non-http citation url is not linked', async (t) => {
     ],
   });
   const result = await rail(pool, story.id);
-  assert.ok(result);
+  assert.ok(result && result.removed !== true);
   assert.deepEqual(result.sources.groups, [
     {
       label: null,
@@ -329,7 +330,7 @@ test('sources: a story with no citations has no groups', async (t) => {
   const story = await hub(pool, 'Uncited only');
   await createStorySource(pool, TEST_WRITER, { storyId: story.id, outlet: 'Nobody', groupLabel: 'Quiet' });
   const result = await rail(pool, story.id);
-  assert.ok(result);
+  assert.ok(result && result.removed !== true);
   assert.deepEqual(result.sources, { groups: [], note: null });
 });
 
@@ -344,7 +345,7 @@ test('related: outgoing links only, ordered by target id', async (t) => {
   await createStoryLink(pool, TEST_WRITER, { fromStoryId: incoming.id, toStoryId: from.id, note: 'incoming' });
 
   const result = await rail(pool, from.id);
-  assert.ok(result);
+  assert.ok(result && result.removed !== true);
   assert.deepEqual(result.related, [
     { id: 'story-a', title: 'Low', note: 'because low' },
     { id: 'story-b', title: 'High', note: 'because high' },
@@ -364,7 +365,7 @@ test('related: a private target is hidden from others and anonymous sessions, sh
 
   const ids = async (viewer: { userId: string | null; admin: boolean }) => {
     const result = await rail(pool, from.id, viewer);
-    assert.ok(result);
+    assert.ok(result && result.removed !== true);
     return result.related.map((row) => row.id).sort();
   };
   assert.deepEqual(await ids({ userId: other.id, admin: false }), [shared.id]);
@@ -395,19 +396,65 @@ test("related: this viewer's hide drops the story, even for an admin; others' hi
   await setFollowState(pool, admin.id, { kind: 'story', storyId: hidden.id }, 'hide');
 
   const forReader = await rail(pool, from.id, { userId: reader.id, admin: false });
-  assert.ok(forReader);
+  assert.ok(forReader && forReader.removed !== true);
   assert.deepEqual(forReader.related.map((row) => row.id).sort(), [followed.id, rivalHidden.id].sort());
   const json = JSON.stringify(forReader);
   assert.equal(json.includes(hidden.id), false);
   assert.equal(json.includes('Secret hidden title'), false);
 
   const forAdmin = await rail(pool, from.id, { userId: admin.id, admin: true });
-  assert.ok(forAdmin);
+  assert.ok(forAdmin && forAdmin.removed !== true);
   assert.deepEqual(forAdmin.related.map((row) => row.id).sort(), [followed.id, rivalHidden.id].sort());
 
   const forAnon = await rail(pool, from.id, ANON);
-  assert.ok(forAnon);
+  assert.ok(forAnon && forAnon.removed !== true);
   assert.equal(forAnon.related.length, 3);
+});
+
+const REMOVED_AT = new Date('2026-12-03T15:00:00.000Z');
+
+test('a reader does not see a related link whose target story is removed', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const from = await hub(pool, 'From');
+  const gone = await hub(pool, 'Removed target', { id: 'story-gone' });
+  const live = await hub(pool, 'Live target', { id: 'story-live' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: gone.id, note: 'because gone' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: live.id, note: 'because live' });
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'withdrawn', REMOVED_AT);
+
+  for (const who of [ANON, { userId: reader.id, admin: false }]) {
+    const result = await rail(pool, from.id, who);
+    assert.ok(result && result.removed !== true);
+    assert.deepEqual(result.related, [{ id: 'story-live', title: 'Live target', note: 'because live' }]);
+    const text = JSON.stringify(result);
+    assert.equal(text.includes('story-gone'), false);
+    assert.equal(text.includes('Removed target'), false);
+    assert.equal(text.includes('because gone'), false);
+  }
+});
+
+test('an admin sees a related link to a removed story with its title and removed text', async (t) => {
+  const pool = await scratch(t);
+  const from = await hub(pool, 'From');
+  const gone = await hub(pool, 'Removed target', { id: 'story-gone' });
+  const live = await hub(pool, 'Live target', { id: 'story-live' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: gone.id, note: 'because gone' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: live.id, note: 'because live' });
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'withdrawn', REMOVED_AT);
+
+  const result = await rail(pool, from.id, { userId: null, admin: true });
+  assert.ok(result && result.removed !== true);
+  assert.deepEqual(result.related, [
+    {
+      id: 'story-gone',
+      title: 'Removed target',
+      note: 'because gone',
+      removed: { text: 'Removed on 2026-12-03: withdrawn' },
+    },
+    { id: 'story-live', title: 'Live target', note: 'because live' },
+  ]);
+  assert.equal(Object.hasOwn(result.related[1] ?? {}, 'removed'), false);
 });
 
 test('readStoryRail returns null for a missing id and a private story the viewer may not see', async (t) => {
@@ -439,13 +486,122 @@ test('readStoryRail writes no read marker or follow rows', async (t) => {
   assert.equal(await count(pool, 'user_follows'), follows);
 });
 
+test('a reader rail of a removed story is the removal stub', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'Secret title');
+  await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2999-01-01', label: 'Far away' });
+  await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-20T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Secret headline',
+    label: 'reported',
+    sources: [{ url: 'https://example.com/secret', label: 'Secret outlet' }],
+  });
+  await softRemove(pool, TEST_WRITER, 'story', story.id, 'wrong story', new Date('2026-12-03T03:30:00.000Z'));
+
+  for (const viewer of [ANON, { userId: reader.id, admin: false }]) {
+    const result = await rail(pool, story.id, viewer);
+    assert.deepEqual(result, { removed: true, text: 'Removed on 2026-12-02: wrong story' });
+    const text = JSON.stringify(result);
+    assert.equal(text.includes('Secret title'), false);
+    assert.equal(text.includes('Secret headline'), false);
+    assert.equal(text.includes('Secret outlet'), false);
+    assert.equal(text.includes('Far away'), false);
+    assert.equal(text.includes('seats'), false);
+  }
+});
+
+test('an admin rail of a removed story keeps the rail and adds removed', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Secret title');
+  const live = await hub(pool, 'Live target', { id: 'story-live' });
+  const gone = await hub(pool, 'Removed target', { id: 'story-gone' });
+  await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2999-01-01', label: 'Far away' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: story.id, toStoryId: gone.id, note: 'because gone' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: story.id, toStoryId: live.id, note: 'because live' });
+  const at = new Date('2026-12-03T03:30:00.000Z');
+  await softRemove(pool, TEST_WRITER, 'story', story.id, 'wrong story', at);
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'withdrawn', at);
+
+  const result = await rail(pool, story.id, { userId: null, admin: true });
+  assert.ok(result && result.removed !== true);
+  assert.deepEqual(result.dates, [{ startsOn: '2999-01-01', endsOn: null, label: 'Far away' }]);
+  assert.deepEqual(result.removed, {
+    at: '2026-12-03T03:30:00.000Z',
+    reason: 'wrong story',
+    text: 'Removed on 2026-12-02: wrong story',
+  });
+  assert.deepEqual(result.related, [
+    {
+      id: 'story-gone',
+      title: 'Removed target',
+      note: 'because gone',
+      removed: { text: 'Removed on 2026-12-02: withdrawn' },
+    },
+    { id: 'story-live', title: 'Live target', note: 'because live' },
+  ]);
+  assert.equal(Object.hasOwn(result.related[1] ?? {}, 'removed'), false);
+});
+
+test('a reader rail has no outlet or url that only a removed entry cited', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'Cited');
+  await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-02T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Kept',
+    label: 'reported',
+    sources: [{ url: 'https://live.example/a', label: 'Live wire' }],
+  });
+  const gone = await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-03T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Withdrawn',
+    label: 'reported',
+    sources: [
+      { url: 'https://removed-only.example/secret', label: 'Gone outlet' },
+      { url: 'https://removed-also.example/leak', label: 'Live wire' },
+    ],
+  });
+  await softRemove(pool, TEST_WRITER, 'entry', gone.id, 'superseded', REMOVED_AT);
+
+  for (const viewer of [ANON, { userId: reader.id, admin: false }]) {
+    const result = await rail(pool, story.id, viewer);
+    assert.ok(result && result.removed !== true);
+    const text = JSON.stringify(result);
+    assert.equal(text.includes('Gone outlet'), false);
+    assert.equal(text.includes('removed-only.example'), false);
+    assert.equal(text.includes('removed-also.example'), false);
+    assert.deepEqual(result.sources.groups, [
+      { label: null, outlets: [{ name: 'Live wire', count: 1, url: 'https://live.example/a' }] },
+    ]);
+  }
+
+  const adminView = await rail(pool, story.id, { userId: null, admin: true });
+  assert.ok(adminView && adminView.removed !== true);
+  assert.deepEqual(adminView.sources.groups, [
+    {
+      label: null,
+      outlets: [
+        { name: 'Gone outlet', count: 1, url: 'https://removed-only.example/secret' },
+        { name: 'Live wire', count: 2, url: 'https://removed-also.example/leak' },
+      ],
+    },
+  ]);
+});
+
 test('readStoryRail defaults now to the current time', async (t) => {
   const pool = await scratch(t);
   const story = await hub(pool, 'Clock');
   await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2000-01-01', label: 'Long past' });
   await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2999-01-01', label: 'Far future' });
   const result = await readStoryRail(pool, story.id, ANON);
-  assert.ok(result);
+  assert.ok(result && result.removed !== true);
   assert.deepEqual(
     result.dates.map((row) => row.label),
     ['Far future'],

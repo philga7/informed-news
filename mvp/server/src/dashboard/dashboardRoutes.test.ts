@@ -6,6 +6,7 @@ import type { Pool } from 'pg';
 import { createAccounts, hashPassword } from '../auth/accounts.js';
 import { createApp, type CreateAppDeps } from '../app.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
+import { readDashboard } from '../store/postgres/dashboardRead.js';
 import {
   createMorningItem,
   createStory,
@@ -14,6 +15,7 @@ import {
   type StoryRecord,
 } from '../store/postgres/dashboardStore.js';
 import { listFollowStates, setFollowState } from '../store/postgres/followStore.js';
+import { softRemove } from '../store/postgres/softRemove.js';
 import { markOpened, markRead } from '../store/postgres/readMarkerStore.js';
 import { addStoryCategory, createCategory } from '../store/postgres/storyDetailStore.js';
 import type { JsonObject } from '../store/postgres/storeSupport.js';
@@ -836,6 +838,158 @@ test("another user's private story and an unknown id are 404; the admin can hide
   assert.deepEqual(await listFollowStates(pool, admin.id), []);
 });
 
+const REMOVED_AT = new Date('2026-12-03T15:00:00.000Z');
+
+test('a reader does not see a removed story in developing, quiet, or hidden', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const owner = await user(pool, 'owner');
+  const developing = await hub(pool, 'Developing removed', { nowSummary: 'Still counting' });
+  const quiet = await hub(pool, 'Quiet removed', { nowSummary: 'Nothing new' });
+  const hidden = await hub(pool, 'Hidden removed');
+  const personal = await hub(pool, 'Private removed', { ownerUserId: owner.id, nowSummary: 'Owner only' });
+  const live = await hub(pool, 'Live story', { nowSummary: 'Still here' });
+  await entry(pool, quiet.id, '2026-11-06T10:00:00Z');
+  await markRead(pool, reader.id, { kind: 'story', storyId: quiet.id }, '2026-11-06T10:00:00Z');
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: hidden.id }, 'hide');
+  await softRemove(pool, TEST_WRITER, 'story', developing.id, 'withdrawn', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'story', quiet.id, 'duplicate', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'story', hidden.id, 'not a story', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'story', personal.id, 'owner retract', REMOVED_AT);
+
+  const seen = await readDashboard(pool, { userId: reader.id, admin: false });
+  assert.deepEqual(seen.developing, [bare(live)]);
+  assert.deepEqual(seen.quiet, []);
+  assert.deepEqual(seen.hidden, []);
+  const text = JSON.stringify(seen);
+  for (const story of [developing, quiet, hidden, personal]) {
+    assert.equal(text.includes(story.id), false, story.title);
+    assert.equal(text.includes(story.title), false, story.title);
+  }
+
+  const asOwner = await readDashboard(pool, { userId: owner.id, admin: false });
+  assert.deepEqual(asOwner.developing, [bare(live)]);
+  assert.equal(JSON.stringify(asOwner).includes(personal.id), false);
+
+  const anon = await readDashboard(pool, { userId: null, admin: false });
+  assert.deepEqual(anon.developing, [bare(live)]);
+  assert.deepEqual(anon.quiet, []);
+  assert.deepEqual(anon.hidden, []);
+  assert.equal(JSON.stringify(anon).includes(developing.id), false);
+});
+
+test('removing a hub leaves its branch on the reader list', async (t) => {
+  const pool = await scratch(t);
+  const parent = await hub(pool, 'Hub title');
+  const child = await createStory(pool, TEST_WRITER, {
+    role: 'branch',
+    hubId: parent.id,
+    title: 'Branch title',
+    status: 'developing',
+  });
+  await softRemove(pool, TEST_WRITER, 'story', parent.id, 'wrong story', REMOVED_AT);
+
+  const seen = await readDashboard(pool, { userId: null, admin: false });
+  assert.deepEqual(seen.developing, [bare(child, { hubTitle: null, hubId: parent.id })]);
+  assert.deepEqual(seen.quiet, []);
+  assert.deepEqual(seen.hidden, []);
+  assert.equal(JSON.stringify(seen).includes('Hub title'), false);
+
+  const asAdmin = await readDashboard(pool, { userId: null, admin: true });
+  assert.deepEqual(asAdmin.developing, [
+    bare(child, { hubTitle: 'Hub title', hubId: parent.id }),
+    bare(parent, { removed: { text: 'Removed on 2026-12-03: wrong story' } }),
+  ]);
+});
+
+test('an admin keeps a removed story in its list with the original title and removed text', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const admin = await user(pool, 'admin');
+  const developing = await hub(pool, 'Developing removed', { nowSummary: 'Still counting' });
+  const quiet = await hub(pool, 'Quiet removed', { nowSummary: 'Nothing new' });
+  const hidden = await hub(pool, 'Hidden removed');
+  const live = await hub(pool, 'Live story', { nowSummary: 'Still here' });
+  await entry(pool, quiet.id, '2026-11-06T10:00:00Z');
+  await markRead(pool, admin.id, { kind: 'story', storyId: quiet.id }, '2026-11-06T10:00:00Z');
+  await setFollowState(pool, admin.id, { kind: 'story', storyId: hidden.id }, 'hide');
+  await softRemove(pool, TEST_WRITER, 'story', developing.id, 'withdrawn', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'story', quiet.id, 'duplicate', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'story', hidden.id, 'not a story', REMOVED_AT);
+
+  const seen = await readDashboard(pool, { userId: admin.id, admin: true });
+  assert.deepEqual(seen.developing, [
+    bare(developing, { removed: { text: 'Removed on 2026-12-03: withdrawn' } }),
+    bare(live),
+  ]);
+  assert.deepEqual(seen.quiet, [
+    bare(quiet, {
+      latestEntryAt: '2026-11-06T10:00:00.000Z',
+      latestEntryPrecision: 'time',
+      readUpTo: '2026-11-06T10:00:00.000Z',
+      removed: { text: 'Removed on 2026-12-03: duplicate' },
+    }),
+  ]);
+  assert.deepEqual(seen.hidden, [
+    { id: hidden.id, title: 'Hidden removed', removed: { text: 'Removed on 2026-12-03: not a story' } },
+  ]);
+  assert.equal(Object.hasOwn(seen.developing[1] ?? {}, 'removed'), false);
+
+  const asReader = await readDashboard(pool, { userId: reader.id, admin: false });
+  assert.deepEqual(asReader.developing, [bare(live)]);
+});
+
+test('latestEntryAt and newCount skip a removed entry for every viewer', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const kept = await hub(pool, 'Kept');
+  await entry(pool, kept.id, '2026-11-02T10:00:00Z');
+  const keptNewer = await entry(pool, kept.id, '2026-11-10T10:00:00Z');
+  await markRead(pool, reader.id, { kind: 'story', storyId: kept.id }, '2026-11-01T10:00:00Z');
+  await softRemove(pool, TEST_WRITER, 'entry', keptNewer.id, 'superseded', REMOVED_AT);
+
+  const quieted = await hub(pool, 'Quieted');
+  await entry(pool, quieted.id, '2026-11-02T10:00:00Z');
+  const quietNewer = await entry(pool, quieted.id, '2026-11-10T10:00:00Z');
+  await markRead(pool, reader.id, { kind: 'story', storyId: quieted.id }, '2026-11-02T10:00:00Z');
+  await softRemove(pool, TEST_WRITER, 'entry', quietNewer.id, 'superseded', REMOVED_AT);
+
+  const emptied = await hub(pool, 'Emptied');
+  const only = await entry(pool, emptied.id, '2026-11-08T10:00:00Z');
+  await softRemove(pool, TEST_WRITER, 'entry', only.id, 'withdrawn', REMOVED_AT);
+
+  for (const admin of [false, true]) {
+    const seen = await readDashboard(pool, { userId: reader.id, admin });
+    const keptRow = seen.developing.find((row) => row.id === kept.id);
+    assert.ok(keptRow, `admin=${admin}`);
+    assert.equal(keptRow.latestEntryAt, '2026-11-02T10:00:00.000Z');
+    assert.equal(keptRow.latestEntryPrecision, 'time');
+    assert.equal(keptRow.newCount, 1);
+    assert.equal(keptRow.readUpTo, '2026-11-01T10:00:00.000Z');
+    assert.equal(Object.hasOwn(keptRow, 'removed'), false);
+
+    const quietRow = seen.quiet.find((row) => row.id === quieted.id);
+    assert.ok(quietRow, `admin=${admin}`);
+    assert.equal(quietRow.latestEntryAt, '2026-11-02T10:00:00.000Z');
+    assert.equal(quietRow.newCount, 0);
+    assert.equal(Object.hasOwn(quietRow, 'removed'), false);
+
+    const emptiedRow = seen.developing.find((row) => row.id === emptied.id);
+    assert.ok(emptiedRow, `admin=${admin}`);
+    assert.equal(emptiedRow.latestEntryAt, null);
+    assert.equal(emptiedRow.latestEntryPrecision, null);
+    assert.equal(emptiedRow.newCount, 0);
+    assert.equal(Object.hasOwn(emptiedRow, 'removed'), false);
+  }
+
+  const anon = await readDashboard(pool, { userId: null, admin: false });
+  const anonKept = anon.developing.find((row) => row.id === kept.id);
+  assert.ok(anonKept);
+  assert.equal(anonKept.latestEntryAt, '2026-11-02T10:00:00.000Z');
+  assert.equal(anonKept.newCount, 1);
+  assert.equal(anonKept.readUpTo, null);
+});
+
 test('a missing state or mute is 400 and writes nothing', async (t) => {
   const pool = await scratch(t);
   const reader = await user(pool, 'reader');
@@ -857,4 +1011,49 @@ test('a missing state or mute is 400 and writes nothing', async (t) => {
   const dash = await getDashboard(base, cookie);
   assert.equal(dash.status, 200);
   assert.deepEqual(dash.body, { ...EMPTY, developing: [bare(story)] });
+});
+
+test('morning skips a newer removed card and returns the older unremoved card of that kind', async (t) => {
+  const pool = await scratch(t);
+  await createMorningItem(pool, TEST_WRITER, {
+    id: 'bluf-old',
+    kind: 'bluf',
+    body: 'Older picture',
+    link: null,
+    postedAt: '2026-11-19T08:00:00.000Z',
+  });
+  await createMorningItem(pool, TEST_WRITER, {
+    id: 'bluf-new',
+    kind: 'bluf',
+    body: 'Newer picture',
+    link: null,
+    postedAt: '2026-11-20T08:00:00.000Z',
+  });
+  await createMorningItem(pool, TEST_WRITER, {
+    id: 'weather-only',
+    kind: 'weather',
+    body: 'Rain',
+    link: null,
+    postedAt: '2026-11-20T11:32:00.000Z',
+  });
+  await softRemove(pool, TEST_WRITER, 'morning', 'bluf-new', 'wrong card', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'morning', 'weather-only', 'bad forecast', REMOVED_AT);
+
+  for (const admin of [false, true]) {
+    const dash = await readDashboard(pool, { userId: null, admin });
+    assert.deepEqual(dash.morning.bluf, {
+      id: 'bluf-old',
+      postedAt: '2026-11-19T08:00:00.000Z',
+      body: 'Older picture',
+      link: null,
+      data: null,
+    });
+    assert.equal(dash.morning.weather, null);
+    assert.equal(dash.morning.market, null);
+    assert.equal(dash.morning.osint, null);
+    const text = JSON.stringify(dash.morning);
+    assert.equal(text.includes('Newer picture'), false);
+    assert.equal(text.includes('bluf-new'), false);
+    assert.equal(text.includes('Rain'), false);
+  }
 });

@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import { mayAddressStory } from '../../dashboard/storyAccess.js';
 import type { DashboardViewer } from './dashboardRead.js';
 import { readStory } from './dashboardStore.js';
+import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
 import {
   entryLabel,
   entryPrecision,
@@ -27,7 +28,18 @@ export type StoryTimelineEntry = {
   changes: string[];
   citations: StoryTimelineCitation[];
   tags: { slug: string; name: string }[];
+  /** The entry this one corrects, or null. */
+  corrects: string | null;
+  /** The unremoved entry whose `corrects` is this id, or null. Not a column. */
+  correctedBy: string | null;
+  /** Set only when this entry is removed. Live entries omit it. */
+  removed?: RemovedDetail;
 };
+
+/** A reader sees this in place of a removed entry. No headline, body, changes, citations, or tags. */
+export type StoryTimelineEntryStub = { id: string; removed: true; text: string };
+
+export type StoryTimelineSlot = StoryTimelineEntry | StoryTimelineEntryStub;
 
 export type StoryTimeline = {
   id: string;
@@ -41,14 +53,31 @@ export type StoryTimeline = {
   earlierSummary: string | null;
   hubId: string | null;
   hubTitle: string | null;
+  /** Set only when the hub is removed. A live hub omits it. */
+  hubRemoved?: { text: string };
   categories: { id: string; name: string }[];
   private: boolean;
   hasAccount: boolean;
   followState: 'follow' | 'hide' | null;
   readUpTo: string | null;
   lastOpenedAt: string | null;
-  entries: StoryTimelineEntry[];
+  entries: StoryTimelineSlot[];
+  /** Set only when this story is removed. Live stories omit it. */
+  removed?: RemovedDetail;
 };
+
+/** A reader sees this instead of a removed story: no title, no entries. */
+export type RemovedStoryStub = { removed: true; text: string };
+
+type RemovalRow = { removed_at: Date | string | null; removed_reason: string | null };
+
+async function storyRemoval(db: Pick<Pool, 'query'>, storyId: string): Promise<RemovalRow | null> {
+  const result = await db.query<RemovalRow>(
+    `SELECT removed_at, removed_reason FROM stories WHERE id = $1`,
+    [storyId],
+  );
+  return result.rows[0] ?? null;
+}
 
 function hasAccount(viewer: DashboardViewer): boolean {
   return typeof viewer.userId === 'string' && viewer.userId.trim() !== '';
@@ -63,15 +92,20 @@ type TimelineEntryRow = {
   label: string;
   body: string | null;
   changes: string[];
+  corrects: string | null;
+  removed_at: Date | string | null;
+  removed_reason: string | null;
 };
 
 /** Every entry of a story, newest first, with citations and tags, in three queries. */
 export async function listStoryTimelineEntries(
   db: Pick<Pool, 'query'>,
   storyId: string,
-): Promise<StoryTimelineEntry[]> {
+  admin: boolean,
+): Promise<StoryTimelineSlot[]> {
   const rows = await db.query<TimelineEntryRow>(
-    `SELECT id, occurred_at, occurred_until, occurred_precision, headline, label, body, changes
+    `SELECT id, occurred_at, occurred_until, occurred_precision, headline, label, body, changes,
+            corrects, removed_at, removed_reason
      FROM story_entries WHERE story_id = $1 ORDER BY occurred_at DESC, id DESC`,
     [storyId],
   );
@@ -103,18 +137,31 @@ export async function listStoryTimelineEntries(
     tagsByEntry.set(row.entry_id, list);
   }
 
-  return rows.rows.map((row) => ({
-    id: row.id,
-    occurredAt: row.occurred_at.toISOString(),
-    occurredUntil: row.occurred_until === null ? null : row.occurred_until.toISOString(),
-    precision: entryPrecision(row.occurred_precision),
-    label: entryLabel(row.label),
-    headline: row.headline,
-    body: row.body,
-    changes: row.changes,
-    citations: citationsByEntry.get(row.id) ?? [],
-    tags: tagsByEntry.get(row.id) ?? [],
-  }));
+  const correctedBy = new Map<string, string>();
+  for (const row of rows.rows) {
+    if (row.corrects !== null && row.removed_at === null) correctedBy.set(row.corrects, row.id);
+  }
+
+  return rows.rows.map((row) => {
+    const detail = removedDetail(row.removed_at, row.removed_reason);
+    if (detail !== undefined && !admin) return { id: row.id, removed: true as const, text: detail.text };
+    const entry: StoryTimelineEntry = {
+      id: row.id,
+      occurredAt: row.occurred_at.toISOString(),
+      occurredUntil: row.occurred_until === null ? null : row.occurred_until.toISOString(),
+      precision: entryPrecision(row.occurred_precision),
+      label: entryLabel(row.label),
+      headline: row.headline,
+      body: row.body,
+      changes: row.changes,
+      citations: citationsByEntry.get(row.id) ?? [],
+      tags: tagsByEntry.get(row.id) ?? [],
+      corrects: row.corrects,
+      correctedBy: correctedBy.get(row.id) ?? null,
+    };
+    if (detail !== undefined) entry.removed = detail;
+    return entry;
+  });
 }
 
 /** The newest entry's occurred_at for a story, or null when it has no entries. */
@@ -134,9 +181,12 @@ export async function readStoryTimeline(
   pool: Pool,
   storyId: string,
   viewer: DashboardViewer,
-): Promise<StoryTimeline | null> {
+): Promise<StoryTimeline | RemovedStoryStub | null> {
   const story = await readStory(pool, storyId);
   if (!story || !mayAddressStory(story.ownerUserId, viewer)) return null;
+  const removal = await storyRemoval(pool, storyId);
+  const detail = removedDetail(removal?.removed_at, removal?.removed_reason ?? null);
+  if (detail !== undefined && !viewer.admin) return { removed: true, text: detail.text };
 
   const categories = (await listStoryCategories(pool, storyId)).map(({ id, name }) => ({
     id,
@@ -145,13 +195,24 @@ export async function readStoryTimeline(
 
   let hubId: string | null = null;
   let hubTitle: string | null = null;
+  let hubRemoved: { text: string } | undefined;
   if (story.role === 'branch' && story.hubId !== null) {
     hubId = story.hubId;
-    const hub = await readStory(pool, story.hubId);
-    hubTitle = hub?.title ?? null;
+    const hub = await pool.query<{ title: string; removed_at: Date | string | null; removed_reason: string | null }>(
+      `SELECT title, removed_at, removed_reason FROM stories WHERE id = $1`,
+      [story.hubId],
+    );
+    const row = hub.rows[0];
+    const note = removalNote(row?.removed_at, row?.removed_reason ?? null);
+    if (note !== undefined) {
+      hubRemoved = note;
+      hubTitle = viewer.admin ? (row?.title ?? null) : null;
+    } else {
+      hubTitle = row?.title ?? null;
+    }
   }
 
-  const entries = await listStoryTimelineEntries(pool, storyId);
+  const entries = await listStoryTimelineEntries(pool, storyId, viewer.admin);
 
   const account = hasAccount(viewer);
   let follow: 'follow' | 'hide' | null = null;
@@ -187,6 +248,7 @@ export async function readStoryTimeline(
     earlierSummary: story.earlierSummary,
     hubId,
     hubTitle,
+    ...(hubRemoved === undefined ? {} : { hubRemoved }),
     categories,
     private: story.ownerUserId !== null,
     hasAccount: account,
@@ -194,5 +256,6 @@ export async function readStoryTimeline(
     readUpTo,
     lastOpenedAt,
     entries,
+    ...(detail === undefined ? {} : { removed: detail }),
   };
 }

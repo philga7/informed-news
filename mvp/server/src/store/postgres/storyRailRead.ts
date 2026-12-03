@@ -2,11 +2,16 @@ import type { Pool } from 'pg';
 import { mayAddressStory } from '../../dashboard/storyAccess.js';
 import type { DashboardViewer } from './dashboardRead.js';
 import { readStory } from './dashboardStore.js';
+import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
 
 /**
  * The story page's right rail (NEWS-281): seat panels, next dates, source
  * counts by outlet, and related stories. It is a sibling of the timeline read
- * and writes nothing.
+ * and writes nothing. A reader of a removed story gets only `{ removed: true, text }`.
+ * An admin gets this rail plus `removed`. Source counts for a non-admin skip
+ * citations on removed entries. An admin still counts every entry. A related
+ * link whose target story is removed is absent unless the viewer is admin. An
+ * admin link keeps its title and note and adds `removed`.
  */
 
 export type StoryRailSeatsPanel = {
@@ -23,14 +28,25 @@ export type StoryRailOutlet = { name: string; count: number; url: string | null 
 /** `label` is null for the untitled group. */
 export type StoryRailSourceGroup = { label: string | null; outlets: StoryRailOutlet[] };
 
-export type StoryRailRelated = { id: string; title: string; note: string };
+export type StoryRailRelated = {
+  id: string;
+  title: string;
+  note: string;
+  /** Set only when the target story is removed. Live links omit it. */
+  removed?: { text: string };
+};
 
 export type StoryRail = {
   seats: StoryRailSeatsPanel[];
   dates: StoryRailDate[];
   sources: { groups: StoryRailSourceGroup[]; note: string | null };
   related: StoryRailRelated[];
+  /** Set only when this story is removed. Live stories omit it. */
+  removed?: RemovedDetail;
 };
+
+/** A reader sees this instead of a removed story: no seats, dates, sources, or related. */
+export type RemovedStoryStub = { removed: true; text: string };
 
 const MAX_DATES = 5;
 
@@ -143,15 +159,16 @@ function orderOutlets(outlets: Map<string, OutletAcc>): StoryRailOutlet[] {
   return [...withId, ...without].map(({ name, count, url }) => ({ name, count, url }));
 }
 
-async function listSourceGroups(pool: Pool, storyId: string): Promise<StoryRailSourceGroup[]> {
+async function listSourceGroups(pool: Pool, storyId: string, admin: boolean): Promise<StoryRailSourceGroup[]> {
   const result = await pool.query<CitationRow>(
     `SELECT c.label, c.url, s.id AS source_id, s.group_label
      FROM story_entry_sources c
      JOIN story_entries e ON e.id = c.entry_id
      LEFT JOIN story_sources s ON s.id = c.source_id AND s.story_id = e.story_id
      WHERE e.story_id = $1
+       AND ($2::boolean OR e.removed_at IS NULL)
      ORDER BY e.occurred_at DESC, e.id DESC, c.position, c.id`,
-    [storyId],
+    [storyId, admin],
   );
 
   const named = new Map<string, GroupAcc>();
@@ -183,7 +200,14 @@ async function listSourceGroups(pool: Pool, storyId: string): Promise<StoryRailS
   return groups;
 }
 
-type RelatedRow = { to_story_id: string; note: string; title: string; owner_user_id: string | null };
+type RelatedRow = {
+  to_story_id: string;
+  note: string;
+  title: string;
+  owner_user_id: string | null;
+  removed_at: Date | string | null;
+  removed_reason: string | null;
+};
 
 function hasAccount(viewer: DashboardViewer): viewer is DashboardViewer & { userId: string } {
   return typeof viewer.userId === 'string' && viewer.userId.trim() !== '';
@@ -191,13 +215,15 @@ function hasAccount(viewer: DashboardViewer): viewer is DashboardViewer & { user
 
 async function listRelated(pool: Pool, storyId: string, viewer: DashboardViewer): Promise<StoryRailRelated[]> {
   const result = await pool.query<RelatedRow>(
-    `SELECT l.to_story_id, l.note, s.title, s.owner_user_id
+    `SELECT l.to_story_id, l.note, s.title, s.owner_user_id, s.removed_at, s.removed_reason
      FROM story_links l JOIN stories s ON s.id = l.to_story_id
      WHERE l.from_story_id = $1
      ORDER BY l.to_story_id`,
     [storyId],
   );
-  const visible = result.rows.filter((row) => mayAddressStory(row.owner_user_id, viewer));
+  const visible = result.rows.filter(
+    (row) => mayAddressStory(row.owner_user_id, viewer) && (viewer.admin || row.removed_at === null),
+  );
   if (visible.length === 0) return [];
 
   const hidden = new Set<string>();
@@ -211,7 +237,22 @@ async function listRelated(pool: Pool, storyId: string, viewer: DashboardViewer)
   }
   return visible
     .filter((row) => !hidden.has(row.to_story_id))
-    .map((row) => ({ id: row.to_story_id, title: row.title, note: row.note }));
+    .map((row) => {
+      const link: StoryRailRelated = { id: row.to_story_id, title: row.title, note: row.note };
+      const removed = removalNote(row.removed_at, row.removed_reason);
+      if (removed !== undefined) link.removed = removed;
+      return link;
+    });
+}
+
+type RemovalRow = { removed_at: Date | string | null; removed_reason: string | null };
+
+async function storyRemoval(db: Pick<Pool, 'query'>, storyId: string): Promise<RemovalRow | null> {
+  const result = await db.query<RemovalRow>(
+    `SELECT removed_at, removed_reason FROM stories WHERE id = $1`,
+    [storyId],
+  );
+  return result.rows[0] ?? null;
 }
 
 export async function readStoryRail(
@@ -219,15 +260,19 @@ export async function readStoryRail(
   storyId: string,
   viewer: DashboardViewer,
   options: { now?: Date } = {},
-): Promise<StoryRail | null> {
+): Promise<StoryRail | RemovedStoryStub | null> {
   const story = await readStory(pool, storyId);
   if (!story || !mayAddressStory(story.ownerUserId, viewer)) return null;
+  const removal = await storyRemoval(pool, storyId);
+  const detail = removedDetail(removal?.removed_at, removal?.removed_reason ?? null);
+  if (detail !== undefined && !viewer.admin) return { removed: true, text: detail.text };
 
   const today = todayInNewYork(options.now ?? new Date());
   return {
     seats: await listSeats(pool, storyId),
     dates: await listUpcomingDates(pool, storyId, today),
-    sources: { groups: await listSourceGroups(pool, storyId), note: story.sourcesNote },
+    sources: { groups: await listSourceGroups(pool, storyId, viewer.admin), note: story.sourcesNote },
     related: await listRelated(pool, storyId, viewer),
+    ...(detail === undefined ? {} : { removed: detail }),
   };
 }

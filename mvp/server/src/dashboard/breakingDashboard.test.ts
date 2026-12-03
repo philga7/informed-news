@@ -16,6 +16,7 @@ import {
 } from '../store/postgres/dashboardStore.js';
 import { readBreaking } from '../store/postgres/breakingRead.js';
 import { setFollowState } from '../store/postgres/followStore.js';
+import { softRemove } from '../store/postgres/softRemove.js';
 import { createUser, type UserRecord } from '../store/postgres/userStore.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_WRITER, testPool } from '../testing/dashboardTestDb.js';
 
@@ -274,4 +275,82 @@ test('hidden: own hide, admin hide, other hide, follow, hub with branch', async 
   assert.deepEqual(await ids(someone), ['shared-hidden', 'followed', 'branch']);
   const anon = await getBreaking(base, await login(base, { password: 'pw' }));
   assert.deepEqual(anon.map((i) => i.id), ['shared-hidden', 'followed', 'their-hide', 'branch']);
+});
+
+const REMOVED_AT = new Date('2026-12-03T15:00:00.000Z');
+
+test('a reader does not see a Breaking item that is removed or whose story is removed', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const gone = await hub(pool, 'Gone story');
+  const kept = await hub(pool, 'Kept story');
+  await brk(pool, 'story-gone', ago(HOUR), { storyId: gone.id, headline: 'Story gone headline' });
+  await brk(pool, 'item-gone', ago(2 * HOUR), { storyId: kept.id, headline: 'Item gone headline' });
+  await brk(pool, 'both-gone', ago(30 * 60 * 1000), { storyId: gone.id, headline: 'Both gone headline' });
+  await brk(pool, 'live', ago(3 * HOUR), { storyId: kept.id, headline: 'Live headline' });
+  await softRemove(pool, TEST_WRITER, 'breaking', 'item-gone', 'duplicate', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'breaking', 'both-gone', 'item withdrawn', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'story withdrawn', REMOVED_AT);
+
+  for (const who of [viewer, { userId: reader.id, admin: false }]) {
+    const rows = await readBreaking(pool, who, NOW);
+    assert.deepEqual(
+      rows.map((row) => row.id),
+      ['live'],
+    );
+    const text = JSON.stringify(rows);
+    for (const id of ['story-gone', 'item-gone', 'both-gone']) {
+      assert.equal(text.includes(id), false, id);
+    }
+    assert.equal(text.includes('Story gone headline'), false);
+    assert.equal(text.includes('Item gone headline'), false);
+    assert.equal(text.includes('Both gone headline'), false);
+    assert.equal(Object.hasOwn(rows[0] ?? {}, 'removed'), false);
+  }
+});
+
+test('an admin sees a removed Breaking item and an item on a removed story', async (t) => {
+  const pool = await scratch(t);
+  const gone = await hub(pool, 'Gone story');
+  const kept = await hub(pool, 'Kept story');
+  await brk(pool, 'story-gone', ago(HOUR), { storyId: gone.id, headline: 'Story gone headline' });
+  await brk(pool, 'item-gone', ago(2 * HOUR), { storyId: kept.id, headline: 'Item gone headline' });
+  await brk(pool, 'both-gone', ago(30 * 60 * 1000), { storyId: gone.id, headline: 'Both gone headline' });
+  await brk(pool, 'live', ago(3 * HOUR), { storyId: kept.id, headline: 'Live headline' });
+  await softRemove(pool, TEST_WRITER, 'breaking', 'item-gone', 'duplicate', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'breaking', 'both-gone', 'item withdrawn', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'story withdrawn', REMOVED_AT);
+
+  const rows = await readBreaking(pool, { userId: null, admin: true }, NOW);
+  const item = (
+    id: string,
+    occurredAt: string,
+    headline: string,
+    storyId: string,
+    removed?: { text: string },
+  ) => ({
+    id,
+    occurredAt,
+    headline,
+    label: 'reported' as const,
+    sourceName: null,
+    via: null,
+    url: null,
+    storyId,
+    entryId: null,
+    private: false,
+    ...(removed === undefined ? {} : { removed }),
+  });
+  assert.deepEqual(rows, [
+    item('both-gone', ago(30 * 60 * 1000), 'Both gone headline', gone.id, {
+      text: 'Removed on 2026-12-03: item withdrawn',
+    }),
+    item('story-gone', ago(HOUR), 'Story gone headline', gone.id, {
+      text: 'Removed on 2026-12-03: story withdrawn',
+    }),
+    item('item-gone', ago(2 * HOUR), 'Item gone headline', kept.id, {
+      text: 'Removed on 2026-12-03: duplicate',
+    }),
+    item('live', ago(3 * HOUR), 'Live headline', kept.id),
+  ]);
 });
