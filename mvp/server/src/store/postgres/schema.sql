@@ -427,32 +427,29 @@ BEGIN
          ADD COLUMN IF NOT EXISTS removed_reason text',
       t
     );
-    IF NOT EXISTS (
-      SELECT 1 FROM pg_constraint
-      WHERE conname = t || '_removal_complete' AND conrelid = t::regclass
-    ) THEN
-      EXECUTE format(
-        'ALTER TABLE %I ADD CONSTRAINT %I
-           CHECK (
-             (
-               removed_at IS NULL
-               AND removed_by_agent_id IS NULL
-               AND removed_by_user_id IS NULL
-               AND removed_reason IS NULL
+    EXECUTE format('ALTER TABLE %I DROP CONSTRAINT IF EXISTS %I', t, t || '_removal_complete');
+    EXECUTE format(
+      'ALTER TABLE %I ADD CONSTRAINT %I
+         CHECK (
+           (
+             removed_at IS NULL
+             AND removed_by_agent_id IS NULL
+             AND removed_by_user_id IS NULL
+             AND removed_reason IS NULL
+           )
+           OR (
+             removed_at IS NOT NULL
+             AND removed_reason IS NOT NULL
+             AND char_length(removed_reason) BETWEEN 1 AND 500
+             AND (
+               (removed_by_agent_id IS NOT NULL AND removed_by_user_id IS NULL)
+               OR (removed_by_agent_id IS NULL AND removed_by_user_id IS NOT NULL)
              )
-             OR (
-               removed_at IS NOT NULL
-               AND char_length(removed_reason) BETWEEN 1 AND 500
-               AND (
-                 (removed_by_agent_id IS NOT NULL AND removed_by_user_id IS NULL)
-                 OR (removed_by_agent_id IS NULL AND removed_by_user_id IS NOT NULL)
-               )
-             )
-           )',
-        t,
-        t || '_removal_complete'
-      );
-    END IF;
+           )
+         )',
+      t,
+      t || '_removal_complete'
+    );
   END LOOP;
 END
 $$;

@@ -70,6 +70,12 @@ test('v7 adds soft-remove columns and entry corrections over a v6 database', asy
   await pool.query(AGENT('a1'));
   await pool.query(USER);
   await pool.query(
+    `INSERT INTO stories (id, role, hub_id, title, status) VALUES ('s2', 'hub', NULL, 'Hub2', 'active')`,
+  );
+  await rejectsWith(CHECK_VIOLATION, () =>
+    pool.query(`UPDATE stories SET removed_at = now(), removed_by_agent_id = 'a1' WHERE id = 's2'`),
+  );
+  await pool.query(
     `UPDATE stories SET removed_at = now(), removed_by_agent_id = 'a1', removed_reason = 'duplicate'
      WHERE id = 's1'`,
   );
