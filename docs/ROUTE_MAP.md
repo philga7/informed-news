@@ -44,7 +44,7 @@ Express answers `/api/*`, `/health`, and `/healthz` itself. The shell owns `/`, 
 | `/shell` | Dashboard | Not the Brief. Home and Topics. Developing stories, Morning cards, and the refresh line. |
 | `/shell/topics` | Topics | See the Shipped table. |
 | `/shell/filtered` | Filtered out | See the Shipped table. |
-| `/shell/story/<storyId>` | Story timeline | Developing-story page: entries, read place, Follow and Hide in the header ([NEWS-226](https://informedcrew.atlassian.net/browse/NEWS-226) part a). |
+| `/shell/story/<storyId>` | Story timeline | Developing-story page: entries, read place, Follow and Hide in the header ([NEWS-226](https://informedcrew.atlassian.net/browse/NEWS-226) part a). The shell page is unchanged ([NEWS-265](https://informedcrew.atlassian.net/browse/NEWS-265)): it does not draw a removal stub. A direct story timeline (`GET /api/stories/:id/timeline`) and rail (`GET /api/stories/:id/rail`) are the stub for a non-admin and the original for the admin. An agent removes with `POST /api/ingest/<kind>/<id>/remove`. |
 | `/shell/deep` | Deep link | Reloading this address returns this page. Proves a shell link survives a reload. |
 
 `/shell` does not match a longer prefix such as `/shellish`. A path under `/shell/` that the shell does not know is still the shell's (its own not-found).

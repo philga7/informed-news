@@ -42,6 +42,8 @@ A developing, quiet, or branch title opens that story at `/shell/story/<id>`. On
 
 Morning has four cards: BLUF, Weather, Market, and OSINT. A card with nothing says nothing yet. A card from an earlier day says it is the latest on file and names that day. Weather shows a location's alert in amber where a note would go. Market shows the S&P value and change, the Nasdaq change, the VIX value, and the notes.
 
+A bot can remove a story, a Breaking item, a Morning card, or a CFP row, and give a reason. The page does not draw a line that says the item was removed. A removed story is left out of Developing, Quiet, and the hidden foot for every account except the operator's. The operator's account still sees that story, with its title. A branch of a removed story stays in the list. A Breaking item that was removed, or that is about a removed story, is left out of Breaking for everyone except the operator's account, who still sees the original row. Morning shows the latest card of each kind that was not removed. When the newest card of a kind was removed, the earlier one shows. When every card of that kind was removed, the card says nothing yet. A removed CFP row is not shown as a one-line note. The page does not understand that row, so when one is removed the dashboard says data unavailable for everyone, including the operator.
+
 The header uses the same refresh line as the Brief. While a refresh is running it says so, including after you reload, and when the run ends it says whether the last fetch succeeded or failed, in your local time, with the short weekday when that is not today. If a refresh started from the dashboard fails or never starts, the header says "Refresh failed. Try again." If the refresh is refused because you are signed out, it says "Log in on Topics to refresh", the same as the Brief, and the line links to Topics.
 
 **Scenario:** Given you are signed in with an account on `/shell`, when a Follow, Hide, or Unhide request fails, then the page says "Follow failed. Try again.", "Hide failed. Try again.", or "Unhide failed. Try again." (a failed Following uses the Follow line), and the list stays as it was. If an older request for a story fails after a newer request for the same story, the older failure is not shown. A failure for a different story is always shown.
@@ -65,6 +67,14 @@ The header uses the same refresh line as the Brief. While a refresh is running i
 **Scenario:** Given you have an account and a shared story is in the list, when you choose Hide, then that story leaves the list and the foot counts it as hidden. Choosing Follow on another story leaves that story in the list.
 
 **Scenario:** Given you are signed in with no account, when you look at a story row, then there is no Follow or Hide.
+
+**Scenario:** Given a bot has removed a story, and no CFP row is removed, when you open the dashboard and you are not the operator, then that story is not in Developing, Quiet, or the hidden foot. When the operator's account opens the dashboard, then the story is still listed under its title. The page does not say the story was removed.
+
+**Scenario:** Given a bot has removed a Breaking item, or the story that item is about, and no CFP row is removed, when you open the dashboard and you are not the operator, then that row is not in Breaking. When the operator's account opens the dashboard, then the original row is still there. The page does not say it was removed.
+
+**Scenario:** Given the newest Morning card of a kind was removed and an older card of that kind was not, when anyone opens the dashboard, then the older card shows. When every card of that kind was removed, then that card says nothing yet.
+
+**Scenario:** Given a bot has removed a CFP row, when anyone opens the dashboard, including the operator, then the page does not show that row as a one-line note, and the dashboard says data unavailable.
 
 ## Story page
 
@@ -95,6 +105,8 @@ The right rail, when it has anything to show, is five kinds of panel, in this or
 - Related stories. Each row is the other story's title, which opens that story, and a one-line note under it. Only stories this one points to are listed.
 
 A private story is listed only for its owner and for the operator. A story you hid is left out. The page does not say that a story was left out. Signed out, the page still only links to sign-in.
+
+The page does not draw a removal note. When a story was removed, anyone who is not the operator sees data unavailable, not the story and not a "Removed on" line. The operator's account still sees the story as it was stored. When one update was removed and the story was not, a reader sees data unavailable rather than a note in that update's place. The operator's account still sees the update. When a related story was removed, a reader does not see that title and the page does not say one was left out. The operator's account still sees the title. When a branch's hub was removed, a reader still sees the branch and does not see the hub's name. The operator's account still sees the hub name as a link. Neither page says the hub was removed.
 
 **Scenario:** Given you have an account and a story has new entries, when you open its story page and scroll past every entry in the new block, then the dashboard +N for that story clears, and the page says you are caught up and how many entries cleared. Opening the page without scrolling that far does not clear the count.
 
@@ -135,6 +147,14 @@ A private story is listed only for its owner and for the operator. A story you h
 **Scenario:** Given you are signed out, when you open a story page, then it links to the sign-in page and does not show Follow, Hide, NEW marks, the divider, or caught up.
 
 **Scenario:** Given a private story, when its owner or the operator opens it, then the page opens and says Private. When anyone else opens it, then they see Story not found.
+
+**Scenario:** Given a bot has removed a story, when you open its story page and you are not the operator, then the page says data unavailable and does not show a "Removed on" line. When the operator's account opens that page, then the story is there as it was stored, and the page does not say it was removed.
+
+**Scenario:** Given one update on a story was removed and the story was not, when you open that story and you are not the operator, then the page says data unavailable and does not show a removal line in that update's place. When the operator's account opens it, then the update is still there and the page does not say it was removed.
+
+**Scenario:** Given a related story was removed, and this story and its updates were not, when you open this story and you are not the operator, then that title is not under Related stories and the page does not say one was left out. When the operator's account opens it, then the title is still there and the page does not say it was removed.
+
+**Scenario:** Given a branch's hub was removed, and the branch was not, when you open the branch and you are not the operator, then the branch page opens and does not name the hub. When the operator's account opens it, then the hub name is still a link. Neither page says the hub was removed.
 
 ## Topics
 
@@ -442,7 +462,7 @@ The shell is set in Geist Sans, with Geist Mono for times, kickers, uppercase la
 
 ## Posts from Grok Bot
 
-Grok Bot sends the new dashboard's content to the server: stories, story updates, Breaking items, CFP items and the CFP footer, and the Morning cards. Grok Bot is the first of the bots (agents) that may post. Each agent signs in with a token of its own, not a user account. The operator adds agents, turns one off, or gives one a new token with the `npm run agents` script, and each token is shown once. The server records which agent wrote each item. Sending the same item twice changes nothing. A story can be private to one user; only the agent that created it can read it back. The server keeps what it receives. The dashboard at `/shell` shows the stories, Breaking, the Morning cards and CFP. The contract is in [INGEST.md](INGEST.md).
+Grok Bot sends the new dashboard's content to the server: stories, story updates, Breaking items, CFP items and the CFP footer, and the Morning cards. Grok Bot is the first of the bots (agents) that may post. Each agent signs in with a token of its own, not a user account. The operator adds agents, turns one off, or gives one a new token with the `npm run agents` script, and each token is shown once. The server records which agent wrote each item. Sending the same item twice changes nothing. A story can be private to one user; only the agent that created it can read it back. A bot can correct an update it posted by posting a new update that names the old one, and it can remove a story it created or an item it wrote first. The stored text stays. Removing the same item again keeps the first reason. There is no way to undo a removal from the site, and a signed-in person has no remove or correct control. The server keeps what it receives. The dashboard at `/shell` shows the stories, Breaking, the Morning cards and CFP. The contract is in [INGEST.md](INGEST.md).
 
 **Scenario:** Given Grok Bot has its own token, when it posts a story and then posts it again unchanged, then the story is stored once, the second post reports nothing changed, and the story is recorded as written by Grok Bot.
 
@@ -463,4 +483,16 @@ Grok Bot sends the new dashboard's content to the server: stories, story updates
 **Scenario:** Given an agent asks for the list with a limit that is not a whole number from 1 to 200, or with a page marker the server did not give it, then it is refused as invalid.
 
 **Scenario:** Given the server has no database set up, when Grok Bot posts, then it is told the service is unavailable, and the rest of the site works as before.
+
+**Scenario:** Given Grok Bot posted a story or an item, when it removes that item and gives a reason, then the stored text stays and the item is marked removed. Removing it again keeps the first reason. Another bot cannot remove it.
+
+**Scenario:** Given an update is stored, when Grok Bot posts a new update on the same story that names that update as the one it corrects, then both stay. The new one names the update it corrects, and the first one names the correction. A second correction of the same update is refused until the first correction is removed. It cannot correct itself, correct a correction, correct an update on another story, or correct an update it cannot see.
+
+**Scenario:** Given Grok Bot asks for its list of stories, then a story it removed is still listed and marked removed, including a private story it created, and another bot's private story is still absent. The latest update on a story skips a removed update, and is none when every update was removed.
+
+**Scenario:** Given Grok Bot reads an item back after removing it, then the item still has its text and also says when it was removed, the reason, and which bot removed it.
+
+**Scenario:** Given Grok Bot removed a story it can still see, when it posts a new update or Breaking item on that story, then the post is refused. A bot that cannot see that story is told the story does not exist. Posting the story again may change its stored fields and does not clear the removal.
+
+**Scenario:** Given an update's writer can no longer see the story, when that writer or anyone else tries to remove the update, then the update stays.
 

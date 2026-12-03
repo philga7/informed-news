@@ -1,6 +1,6 @@
 # Ingest contract
 
-How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, CFP items, the CFP footer, and Morning items. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
+How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, CFP items, the CFP footer, and Morning items. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275, 2026-12-03 NEWS-265). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
 
 Users do not use this route. They read and write through session routes in the site, which share the same store and field rules (built with the UI steps in [ROADMAP.md](ROADMAP.md#ui-build-sequence-2026-11-16)).
 
@@ -42,10 +42,11 @@ Every request sends `Authorization: Bearer <token>`, the agent's own token (the 
 |---|---|
 | `POST /api/ingest` with one item `{ "kind": …, … }` | Stores one item |
 | `POST /api/ingest` with `{ "items": [ … ] }` | Stores 1 to 100 items in order, each in its own transaction. An entry can follow its story in the same batch. One request writes up to 2,000 rows, nested rows included; a larger batch is refused whole with **422** |
-| `GET /api/ingest/<kind>/<id>` | Reads back what the site holds for one item as `{ "kind", "item" }`. The item uses the same field names as the post, so a Morning item's card is `card`. The CFP footer's id is its day. The item also says who wrote it, in `writtenBy`, and a story who created it, in `createdBy` (see [Who wrote what](#who-wrote-what)). A private story reads back only for the agent that created it (see [Private stories](#private-stories)) |
-| `GET /api/ingest/story` | Lists the stories the calling agent may see, by story id, as `{ "items": [ … ], "nextCursor": … }`: every shared story, plus the private stories that agent created. A private story with no creator (written before agents) is listed for no agent. Each item has `id`, `role`, `hubId`, `title`, `status`, `lastCheckedAt`, `nextCheckAt`, and `latestEntry` (`id`, `headline`, `occurredAt`, `precision`, in the read-back's forms) or `null` when the story has no entries. The latest entry is the one with the greatest `occurredAt`, then the greatest id, as in the Developing list. Use it to see a story's state before posting. Paged: `?limit=` is an integer from 1 to 200 (default 50), and `?cursor=` is the opaque `nextCursor` of the page before; `nextCursor` is `null` on the last page. A limit that is not such an integer, or a cursor this route did not issue, answers **422** `invalid`. Full entries and `ownerUserId` are in the read-back, not here |
+| `GET /api/ingest/<kind>/<id>` | Reads back what the site holds for one item as `{ "kind", "item" }`. The item uses the same field names as the post, so a Morning item's card is `card`. The CFP footer's id is its day. The item also says who wrote it, in `writtenBy`, and a story who created it, in `createdBy` (see [Who wrote what](#who-wrote-what)). It also carries `removedAt`, `removedReason`, and `removedBy`, and an entry carries `corrects` and `correctedBy` (see [Corrections and soft removes](#corrections-and-soft-removes)). A private story reads back only for the agent that created it (see [Private stories](#private-stories)) |
+| `GET /api/ingest/story` | Lists the stories the calling agent may see, by story id, as `{ "items": [ … ], "nextCursor": … }`: every shared story, plus the private stories that agent created, including removed ones. A private story with no creator (written before agents) is listed for no agent. Each item has `id`, `role`, `hubId`, `title`, `status`, `lastCheckedAt`, `nextCheckAt`, `removed` (`true` or `false`), and `latestEntry` (`id`, `headline`, `occurredAt`, `precision`, in the read-back's forms) or `null` when the story has no unremoved entries. The latest entry is the newest one that is not removed: the greatest `occurredAt`, then the greatest id. There is no story-search read. Use it to see a story's state before posting. Paged: `?limit=` is an integer from 1 to 200 (default 50), and `?cursor=` is the opaque `nextCursor` of the page before; `nextCursor` is `null` on the last page. A limit that is not such an integer, or a cursor this route did not issue, answers **422** `invalid`. Full entries and `ownerUserId` are in the read-back, not here |
+| `POST /api/ingest/<kind>/<id>/remove` | Soft-removes one item this agent owns. Body `{ "reason": "<text>" }`. See [Corrections and soft removes](#corrections-and-soft-removes) |
 
-The body may be up to 1 MB. A larger body answers **413**; send a smaller batch. A body that is not JSON answers **400**, and one that cannot be read (such as an unsupported charset) answers with its own 4xx status.
+The body may be up to 1 MB. A larger body answers **413**; send a smaller batch. A body that is not JSON answers **400**, and one that cannot be read (such as an unsupported charset) answers with its own 4xx status. A JSON `null` body is **400** from the shared ingest parser (`the body is not valid JSON`), not **422**.
 
 ### Results
 
@@ -69,7 +70,7 @@ Errors never contain SQL text, constraint names or table names. A `missing` erro
 Every item carries its own `id`: 1 to 200 letters, digits, `.`, `_`, `:` or `-`, for example `grok:story:musk-spacex`. Ids are the agent's. The site never makes one for an item an agent posts. (The site makes the ids for what users write in the site.)
 
 - **Story:** created, or its own fields are replaced by the new post. Its role and hub cannot change.
-- **Entry, Breaking item, CFP item, Morning item:** fixed once stored. Sending the same id again with the same content changes nothing. Different content is a 409. To correct one, post a new item with a new id.
+- **Entry, Breaking item, CFP item, Morning item:** fixed once stored. Sending the same id again with the same content changes nothing. Different content is a 409. To correct an entry, post a new entry with a new id and `corrects` (see [Corrections and soft removes](#corrections-and-soft-removes)).
 - **CFP footer:** one per day. A new note for a day replaces the old.
 
 A retry of anything is always safe.
@@ -88,7 +89,7 @@ A story that same agent created has the same object on `createdBy`. A later edit
 
 - A post that changes nothing keeps the writer the row had. The same entry, Breaking, CFP or Morning item posted again by another agent is `unchanged`, and still names its first writer.
 - A story keeps the agent that created it (`createdBy`, the same `{ "agent", "name" }`, `{ "user" }`, or `null`). Its `writtenBy` is the last agent whose post changed it or one of its nested rows. Each nested row keeps the agent that last changed it. The read-back does not repeat those nested writers.
-- Another agent may re-post a shared story today, but not change who can see it: a re-post by an agent that did not create the story and that sets, changes or clears `ownerUserId` answers **409**. Only the agent that created a story may soft-remove it, once soft removes are built ([Decided, not built yet](#decided-not-built-yet)). A private story is only its creator's (see [Private stories](#private-stories)).
+- Another agent may re-post a shared story today, but not change who can see it: a re-post by an agent that did not create the story and that sets, changes or clears `ownerUserId` answers **409**. Only the agent that created a story may soft-remove it. A fixed item may be removed only by the agent that wrote it first (see [Corrections and soft removes](#corrections-and-soft-removes)). A private story is only its creator's (see [Private stories](#private-stories)).
 - A story written before agents and not claimed can be posted unchanged, and entries and other items can point at it, but a post that would change it, its own fields or a nested row, answers **409** until the operator claims it (see [Agents](#agents)).
 
 ## Times
@@ -148,6 +149,7 @@ Nested rows are created or updated by their own id (tags by slug, links by the s
 | `changes` | list of text | Up to 10 short bullets of up to 280 characters each |
 | `sources` | list of `{ sourceId?, url?, label? }` | A citation that names a story source (`sourceId`) may leave out `url` and `label`. They are copied from that source: its URL (which may be empty) and its outlet. A citation with no `sourceId` needs both |
 | `tags` | list of `{ slug, name }` | Up to 20. A new slug is added to the story's tags. A known slug keeps its name |
+| `corrects` | entry id | Optional. An entry of the same story that this one corrects. See [Corrections and soft removes](#corrections-and-soft-removes) |
 
 ### `breaking`
 
@@ -249,13 +251,47 @@ A story moves from Grok Bot's page into the site one story at a time, and only w
 
 The site keeps no "moved" flag: a story that is in the site has moved. Posting a page's data as a fixture, to check the contract or build the UI against, is not a move.
 
+## Corrections and soft removes
+
+Decided in [DECISIONS.md](DECISIONS.md#2026-12-03--corrections-and-soft-removes-news-265). Dashboard schema version is 7. Soft-remove columns are on stories, entries, Breaking items, CFP items, CFP footers, and Morning items. `corrects` is on `story_entries`. The migration applies on a database at version 6. The ingest path stays version 1. There is no story-search read.
+
+A story may be removed only by the agent that created it, including after the admin edits the story. An entry, Breaking item, CFP item, CFP footer, or Morning item may be removed only by its first writer. The store functions take a writer. There is no user-session remove or correct route, and no undelete route.
+
+`POST /api/ingest/<kind>/<id>/remove` with `{ "reason": "<text>" }` and the Bearer token. Kinds are `story`, `entry`, `breaking`, `cfp_item`, `cfp_day_note`, and `morning`. An unknown kind is **404** `{ "error": "unknown kind" }`.
+
+The reason is required. It is trimmed, and it must be non-empty and at most 500 characters. An empty reason is **422** `reason is required`. A longer one is **422** `reason is longer than 500 characters`. Any other body (a reason that is not text, an extra field, a list) is **422** `{ "error": "invalid", "reason": "invalid" }`. A JSON `null` body is **400** from the shared ingest parser, not **422**.
+
+| Status | Body | When |
+|---|---|---|
+| 200 | `{ "kind", "id", "outcome": "removed" }` | First remove. The stored content is unchanged |
+| 200 | `{ "kind", "id", "outcome": "unchanged" }` | Already removed. The first reason and the first time stay |
+| 403 | `{ "error": "only the story's creator can remove it", "reason": "forbidden" }` | A visible story this agent did not create, including an unclaimed story |
+| 403 | `{ "error": "only the item's first writer can remove it", "reason": "forbidden" }` | A fixed item this agent can see and did not write first |
+| 404 | `{ "error": "no <kind> with this id" }` | No such id, or an id this agent cannot see. Same body as a private miss |
+
+An entry whose first writer can no longer see its story cannot be removed by anyone. That writer gets the **404** above. A caller who can see the story and did not write the entry first gets the **403**.
+
+A creator's re-post of a removed story may update the stored fields and does not clear the removal. A new entry or Breaking item that points at a removed story the caller can see is **422** `storyId <id> is removed`. A caller who cannot see that story still gets **422** `storyId <id> does not exist`. A soft remove does not rewrite entries, Breaking rows, or `story_links`.
+
+A read-back adds `removedAt`, `removedReason`, and `removedBy`. When the item is not removed, all three are `null`. When it is, `removedAt` is the UTC time, `removedReason` is the first reason, and `removedBy` uses the same shape as `writtenBy`: `{ "agent": "<id>", "name": "<name>" }` or `{ "user": "<id>" }`. An entry also has `corrects` (the entry it corrects, or `null`) and `correctedBy` (the unremoved entry that corrects this one, or `null`).
+
+`corrects` is optional on a new entry and names an entry of the same story. The original stays unchanged. One live correction. A second fix is a soft remove of the first correction, then a new entry. Re-posting an entry that has no `corrects`, without the field, stays `unchanged`. Re-posting an entry that has `corrects`, without the field, is a **409** and keeps the stored `corrects`.
+
+| Answer | `error` |
+|---|---|
+| 422 `invalid` | `corrects <id> is this entry` |
+| 422 `invalid` | `corrects <id> is a correction` |
+| 422 `invalid` | `corrects <id> is already corrected` |
+| 422 `invalid` | `corrects <id> belongs to another story` |
+| 422 `missing` | `corrects <id> does not exist` (missing, or an entry this agent cannot see) |
+
+What the dashboard and the story page return is in the decision. The shell page is unchanged and does not draw the one-line stub.
+
 ## Decided, not built yet
 
-Decided in [DECISIONS.md](DECISIONS.md#2026-11-24--agent-contract-user-api-deletes-moving-stories-and-hosting-news-262). None of this works yet. Each part comes with its own ticket: [ROADMAP.md](ROADMAP.md#ui-build-sequence-2026-11-16) row 5c (NEWS-265), and the JSON Schema as a follow-up outside the sequence (NEWS-266). One token per agent, row 5a, is built (NEWS-263; see [Agents](#agents)), and so is the list read, row 5b (NEWS-264; see the table above).
-- **Corrections.** A correction is a new entry that may name, in `corrects`, an entry of the same story. Until then, post a new entry with a new id, as above.
-- **Soft removes.** An agent may remove an item it wrote, a story included (a story is the agent's that created it, even after the admin edits it), with a reason. The stored item is kept; readers see "Removed on <date>: <reason>" in its place, and a removed story drops out of readers' lists. An agent never edits a fixed item or removes another writer's item.
-- **Hard deletes** are made only by the admin, for the reasons listed in the decision, and never through this contract.
-- **A published JSON Schema** of this contract, generated from `parse.ts`.
+Decided in [DECISIONS.md](DECISIONS.md#2026-11-24--agent-contract-user-api-deletes-moving-stories-and-hosting-news-262). Corrections and soft removes are built ([NEWS-265](https://informedcrew.atlassian.net/browse/NEWS-265); see [Corrections and soft removes](#corrections-and-soft-removes)). One token per agent, row 5a, is built (NEWS-263; see [Agents](#agents)), and so is the list read, row 5b (NEWS-264; see the table above). Still not built:
+- **Hard deletes** are made only by the admin, for the reasons listed in the 2026-11-24 decision, and never through this contract. That work is [NEWS-331](https://informedcrew.atlassian.net/browse/NEWS-331).
+- **A published JSON Schema** of this contract, generated from `parse.ts` ([NEWS-266](https://informedcrew.atlassian.net/browse/NEWS-266)).
 
 ## Examples
 
