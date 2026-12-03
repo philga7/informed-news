@@ -44,7 +44,7 @@ import {
   registerSourcesAndRunCitationGuard,
   type RegisterAndGuardDeps,
 } from './citationGuard/runCitationGuard.js';
-import { pickStoryQuote, storyPerspectives } from './kiteBriefAdapter.js';
+import { pickStoryQuote, storyPerspectives } from './briefAdapter.js';
 import { getOllamaClient, getOllamaModelName } from './ollamaFraming.js';
 
 export type GenerateFullStoryResult =

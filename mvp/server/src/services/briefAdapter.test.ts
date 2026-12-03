@@ -20,7 +20,7 @@ import {
   buildTopicBriefCategoriesResponse,
   buildTopicBriefStoriesResponse,
   topicBriefToKiteStories,
-} from './kiteBriefAdapter.js';
+} from './briefAdapter.js';
 import type { StoreMeta } from '../types/article.js';
 import type { RefreshRun } from '../types/brief.js';
 import type { TriageRunMeta } from '../types/triage.js';

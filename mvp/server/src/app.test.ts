@@ -26,7 +26,7 @@ import {
   resolveOwnedBriefArticles,
   type KiteBatchCategoriesResponse,
   type KiteBatchStoriesResponse,
-} from './services/kiteBriefAdapter.js';
+} from './services/briefAdapter.js';
 import { acceptCluster, readBriefMembership } from './store/briefMembershipStore.js';
 import {
   ackTrackedUpdate,
@@ -65,7 +65,7 @@ import {
 } from './store/topicsStore.js';
 import { loadBriefClaims } from './services/briefClaims.js';
 import { enrichAcceptedClaims } from './services/enrichClaims.js';
-import { createKiteBriefRouter, type CreateKiteBriefRouterDeps } from './services/kiteBriefRoutes.js';
+import { createKiteBriefRouter, type CreateKiteBriefRouterDeps } from './services/briefRoutes.js';
 import { createManualSeed, removeManualSeed } from './services/manualBriefSeed.js';
 import { composeTopicBrief } from './services/topicBrief.js';
 import { articleIdFromCanonicalUrl } from './store/articleId.js';

@@ -35,7 +35,7 @@ CFP / curated RSS / topic search / framing stay on the MVP API. Frozen surface: 
 ## Smoke test
 
 - **Product UI:** open http://localhost:5173 after `npm run dev`.
-- **Automated:** `npm run test:e2e:kite` (Playwright) starts its own seeded stack (`e2e/stack/`). That stack serves the built shell. It never uses your dev server, `mvp/data` or `mvp/.env`, so it spends no API budget and does not depend on your local stories.
+- **Automated:** `npm run test:e2e` (Playwright) starts its own seeded stack (`e2e/stack/`). That stack serves the built shell. It never uses your dev server, `mvp/data` or `mvp/.env`, so it spends no API budget and does not depend on your local stories.
 - **API compat:** `GET /health` + session `GET /api/articles` (see [docs/MVP_API_COMPAT.md](docs/MVP_API_COMPAT.md)).
 - **API checklist:** [mvp/SMOKE.md](mvp/SMOKE.md) covers classify + citations against `mvp/server`.
 
@@ -79,8 +79,8 @@ Brief guide: [docs/BRIEF.md](docs/BRIEF.md). Owned brief: [docs/OWNED_BRIEF.md](
 | `npm run install:shell` | Install `apps/web` only |
 | `npm run typecheck` | Typecheck `mvp/server` |
 | `npm test` | MVP server unit tests, run against a fresh temp `MVP_DATA_DIR` (never `mvp/data`); fails if a test leaves files there |
-| `npm run test:kite` | Provenance + default-entrypoint checks |
-| `npm run test:e2e:kite` | Playwright smoke on its own seeded stack (shell Brief at `/` via :5174, API :3101) |
+| `npm run test:repo` | Provenance + default-entrypoint checks |
+| `npm run test:e2e` | Playwright smoke on its own seeded stack (shell Brief at `/` via :5174, API :3101) |
 | `npm run build` | Build archived `_legacy/mvp-web` (the build in `vercel.json`) |
 
 ## Versioning & CI

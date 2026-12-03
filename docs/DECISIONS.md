@@ -14,6 +14,14 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 **What it rules out:** A new path, a short id, a morning line longer than 200 characters, a morning link to the home screen alone, and any change here to News Desk Bot, `.github/workflows`, or how often stories are tracked. The Breaking block's note about Telegram pings stays out.
 
+## 2026-12-03 — Leftover Kite script and server file names (NEWS-313 follow-up)
+
+**Decision:** The root scripts `test:kite` and `test:e2e:kite` are `test:repo` and `test:e2e`. CI's provenance step runs `npm run test:repo`, and Playwright stays local on `npm run test:e2e`. The server modules `kiteBriefAdapter` and `kiteBriefRoutes` are `briefAdapter` and `briefRoutes`. Exported names such as `createKiteBriefRouter` and `topicBriefToKiteStories` stay. Entries already in this file stay as written.
+
+**Why:** [NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313) removed `apps/kite`. These were the leftover names in the commands and the server modules.
+
+**What it rules out:** Editing older entries in this file, renaming the exported types and functions in this change, and any change to what a reader can do. [VISION.md](VISION.md) is unchanged. [PRODUCT_SPEC.md](PRODUCT_SPEC.md) is unchanged.
+
 ## 2026-12-03 — Story page right rail (NEWS-281)
 
 **Decision:** Phil answered these on 2026-12-03 at 10:46 AM ET. The Round 2 mockup controls the look. There is no phone mockup.

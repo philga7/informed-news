@@ -12,9 +12,9 @@ Jira: project **NEWS** (informedcrew.atlassian.net, cloudId `ebcd227d-1f6d-4a54-
 
 - **API / pipeline:** `mvp/server` — Node 22, TypeScript, Express. Flat JSON under `mvp/data/` (gitignored).
 - **UI:** `apps/web` — Bun 1.4.3, SvelteKit shell (code derived from the removed kite-public fork).
-- **E2E:** Playwright (`npm run test:e2e:kite`) stays local — hermetic `e2e/stack/`, not CI.
+- **E2E:** Playwright (`npm run test:e2e`) stays local — hermetic `e2e/stack/`, not CI.
 - **Release:** semantic-release on merge to `main` (Conventional Commit squash title sets the bump).
-- **CI:** `.github/workflows/ci.yml` job `MVP build & typecheck` (typecheck, e2e typecheck, shell install, check, build, and `test:shell-build`, server tests, provenance tests via `npm run test:kite`). The container image build and start run only on pushes to `main`.
+- **CI:** `.github/workflows/ci.yml` job `MVP build & typecheck` (typecheck, e2e typecheck, shell install, check, build, and `test:shell-build`, server tests, provenance tests via `npm run test:repo`). The container image build and start run only on pushes to `main`.
 
 Do not revive `_legacy/` (including `_legacy/mvp-web`) as the default `npm run dev` path. Do not call Supabase from the live path.
 
@@ -25,11 +25,11 @@ npm run install:all          # mvp/server + apps/web (Bun)
 npm run dev                  # mvp/server :3001 + shell :5173
 npm run typecheck            # mvp/server
 npm test                     # mvp/server (temp MVP_DATA_DIR net)
-npm run test:kite            # provenance / config-contract tests at repo root
+npm run test:repo            # provenance / config-contract tests at repo root
 cd apps/web && bun run test:unit
 cd apps/web && bun run check
 cd apps/web && bun run build
-npm run test:e2e:kite        # local only; hermetic stack, not CI
+npm run test:e2e             # local only; hermetic stack, not CI
 ```
 
 Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without spending refresh budget.
@@ -48,7 +48,7 @@ Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without spending re
 | `docs/` | Brief, triage, owned-brief, birdclaw, etc. |
 | `.cursor/skills/` | Repo skills; `news-ship-loop` is the ship entry point |
 | `AGENTS.md` | Product invariants for agents |
-| `tests/` | Root `node --test` contracts (wired via `test:kite`) |
+| `tests/` | Root `node --test` contracts (wired via `test:repo`) |
 | `_legacy/` | Historical only — not the default product path |
 
 ## Ship-loop conventions
@@ -89,7 +89,7 @@ Rules for `claude-build`:
 - CI green.
 - Update PRODUCT_SPEC and WHATS_NEW when the change is user-visible.
 - Follow the work-hours hold: on weekdays 9 AM–6 PM ET, do not commit, push, open or update pull requests, merge, or write to Jira. A GitHub run cannot queue work. On a weekday from 9 AM–6 PM ET, if the mention is not from Phil (`@philga7`, the repo owner), comment that the hold applies and stop. Mention `@claude` again after 6 PM ET. Phil's own mention counts as do it now. The workflow does not enforce the clock. Only an `@claude` mention starts a run.
-- The build job installs Node 22 and runs `npm ci` at the repo root and `npm ci --prefix mvp/server` before Claude starts, with the setup-node npm cache. That is what `npm test` and `npm run test:kite` need. `npm ci` and `npm install` stay disallowed for Claude.
+- The build job installs Node 22 and runs `npm ci` at the repo root and `npm ci --prefix mvp/server` before Claude starts, with the setup-node npm cache. That is what `npm test` and `npm run test:repo` need. `npm ci` and `npm install` stay disallowed for Claude.
 - The build job installs Bun 1.4.3 and installs `apps/web` with `bun install --frozen-lockfile --cwd apps/web` before Claude starts. Claude may run `bun run --cwd apps/web test:unit` and `bun run --cwd apps/web check`. `bun install` stays disallowed for Claude.
 - `node --test` and `node --test …` are allowed, so `tests/*.test.js` can run. Any other `node` command, `Bash(node:*)`, and `Bash(git:*)` stay disallowed. Edit, Write, `git add`, and `git commit` are allowed. The only pushes allowed are `git push origin HEAD` and `git push -u origin HEAD`, with no flags, so a follow-up commit is `claude[bot]` on the action app token. Checkout does not persist the workflow token. `scripts/stage-claude-checkout-auth.mjs` leaves that token on the origin URL only until the action's git auth rewrites origin with the app token. That rewrite is what sets the pusher. `bot_id` `209825114` sets the commit author email only (`209825114+claude[bot]@users.noreply.github.com`, as on `ee87d60`). A bare `git push` is not allowed. Pushes to `main`, force pushes, and remote branch deletes stay disallowed. npx, curl, and installs stay disallowed. `gh pr edit` may change only Claude's own pull request title and body.
 - Open a PR with `gh pr create` after the push. Do not post a compare link. The author stays claude[bot] via the action's app token. Do not pass a personal access token. The builder never approves, never merges, and never enables auto-merge. No GitHub review approval is required, and only Phil merges, on his ship word, after confirming the PR shows as mergeable without the admin bypass.
