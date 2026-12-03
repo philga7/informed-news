@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-02
 
+**No user-visible change.** A `CORS_ORIGINS` entry written with a trailing slash, such as `https://news.example/`, now allows that origin instead of being silently ignored.
+
 **No user-visible change.**
 
 The dashboard home now shows the Breaking block: every Breaking item from the last 24 hours, newest first, each with its time, headline, a label chip (such as Official or Reported) and its source. The headline opens the story, at the entry when there is one. The source name opens the original page. A row about a private story says Private, and hiding a story removes its Breaking rows.
