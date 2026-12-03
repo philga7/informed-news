@@ -2,6 +2,16 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-03 — The shell draws removal stubs (NEWS-334)
+
+**Decision:** The shell shows the server's removal text as it is sent. A removal line is not an entry or a CFP item: it is never NEW, and it is not in a story's entry count, chip counts, footer count, Entries per day, What changed, the CFP +N, or any read-up-to time the page sends. A page of entries is ten entries, and removal lines between them come along; the collapsed CFP list likewise shows ten items, not ten rows. On a story it shows under All and is left out under other chips and "New only". An `?entry=` link to a removed entry opens on its line. The server's CFP `newCount` still counts removed items, so the page subtracts the removal lines among the newest `newCount` rows.
+
+This supersedes the shell sentences in the entry below: the shell now draws these stubs.
+
+**Why:** A removal line has no time and no content to read. Counting it as new would leave a mark that cannot be cleared, and the Developing list already leaves removed entries out of its counts.
+
+**What it rules out:** A server change in this ticket, a removal mark on the operator's originals, and a removed-hub line on a branch page. [VISION.md](VISION.md) is unchanged.
+
 ## 2026-12-03 — Corrections and soft removes (NEWS-265)
 
 **Decision:** Phil answered these on Dec 3, 2026. The agent route and the read-back are in [INGEST.md](INGEST.md#corrections-and-soft-removes). Dashboard schema version is 7. Hard deletes, and a `users delete` command, moved to [NEWS-331](https://informedcrew.atlassian.net/browse/NEWS-331).

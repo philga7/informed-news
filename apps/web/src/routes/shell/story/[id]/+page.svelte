@@ -11,6 +11,7 @@
 	} from '$lib/brief/briefClient';
 	import FetchStatus from '$lib/dashboard/FetchStatus.svelte';
 	import StoryTimeline, { isTimeline, type Timeline } from '$lib/dashboard/StoryTimeline.svelte';
+	import { isRemovedStory } from '$lib/dashboard/removal';
 	import { entryHighlightId } from '$lib/dashboard/storyEntryLink';
 	import { isStoryRail, type StoryRail } from '$lib/dashboard/storyRail';
 
@@ -24,6 +25,7 @@
 		| { kind: 'signed-out' }
 		| { kind: 'unavailable' }
 		| { kind: 'missing' }
+		| { kind: 'removed'; text: string }
 		| { kind: 'ready'; timeline: Timeline; status: BriefStatus | null; rail: StoryRail | null };
 
 	let view = $state<View>({ kind: 'loading' });
@@ -37,7 +39,8 @@
 	const storyId = $derived(typeof page.params.id === 'string' ? page.params.id : '');
 	const highlightId = $derived(entryHighlightId(page.url.href, storyId));
 
-	async function loadRail(id: string): Promise<StoryRail | null> {
+	/** A string is the removal line: the story was removed after the timeline read. */
+	async function loadRail(id: string): Promise<StoryRail | string | null> {
 		try {
 			const response = await fetch(`/api/stories/${encodeURIComponent(id)}/rail`, {
 				credentials: 'include',
@@ -45,6 +48,7 @@
 			});
 			if (!response.ok) return null;
 			const body: unknown = await response.json().catch(() => null);
+			if (isRemovedStory(body)) return body.text;
 			return isStoryRail(body) ? body : null;
 		} catch {
 			return null;
@@ -90,12 +94,20 @@
 			}
 			const body: unknown = await timeline.json().catch(() => null);
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
+			if (timeline.ok && isRemovedStory(body)) {
+				view = { kind: 'removed', text: body.text };
+				return;
+			}
 			if (!timeline.ok || !isTimeline(body)) {
 				view = { kind: 'unavailable' };
 				return;
 			}
 			const rail = await loadRail(id);
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
+			if (typeof rail === 'string') {
+				view = { kind: 'removed', text: rail };
+				return;
+			}
 			const status = await loadStatus();
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
 			view = { kind: 'ready', timeline: body, status, rail };
@@ -227,6 +239,9 @@
 	{:else if view.kind === 'missing'}
 		<p class="notice">Story not found</p>
 		<p class="back"><a href="/shell">← Home</a></p>
+	{:else if view.kind === 'removed'}
+		<p class="notice removal">{view.text}</p>
+		<p class="back"><a href="/shell">← Home</a></p>
 	{:else if view.kind === 'ready'}
 		<StoryTimeline timeline={view.timeline} highlightId={highlightId} rail={view.rail} />
 	{/if}
@@ -319,6 +334,10 @@
 	.back {
 		margin: 0.4rem 0 1rem;
 		color: #9c978c;
+	}
+
+	.removal {
+		overflow-wrap: anywhere;
 	}
 
 	.notice a,
