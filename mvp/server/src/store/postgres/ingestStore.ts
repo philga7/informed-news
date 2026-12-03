@@ -119,18 +119,22 @@ const WRITER_FROM_EXCLUDED =
 
 type WriterValues = [string | null, string | null];
 
-type StoryGuardRow = {
-  role: string;
-  hub_id: string | null;
+type StoryOwner = {
   owner_user_id: string | null;
   created_by_agent_id: string | null;
   created_by_user_id: string | null;
 };
 
-const STORY_GUARD_SQL =
-  'SELECT role, hub_id, owner_user_id, created_by_agent_id, created_by_user_id FROM stories WHERE id = $1';
+type StoryGuardRow = StoryOwner & {
+  role: string;
+  hub_id: string | null;
+  removed_at: Date | null;
+};
 
-function createdBy(row: StoryGuardRow, writer: Writer): boolean {
+const STORY_GUARD_SQL =
+  'SELECT role, hub_id, owner_user_id, created_by_agent_id, created_by_user_id, removed_at FROM stories WHERE id = $1';
+
+function createdBy(row: StoryOwner, writer: Writer): boolean {
   const [agentId, userId] = writerParams(writer);
   return agentId !== null ? row.created_by_agent_id === agentId : row.created_by_user_id === userId;
 }
@@ -140,7 +144,7 @@ function createdBy(row: StoryGuardRow, writer: Writer): boolean {
  * writer is refused. A story with no creator (written before agents and not
  * claimed) has no one it belongs to, so a private one is refused for all.
  */
-function privateToAnother(row: StoryGuardRow, writer: Writer): boolean {
+function privateToAnother(row: StoryOwner, writer: Writer): boolean {
   return row.owner_user_id !== null && !createdBy(row, writer);
 }
 
@@ -150,6 +154,54 @@ function missingStory(storyId: string): DashboardStoreError {
 
 function refuseIfPrivate(row: StoryGuardRow | undefined, storyId: string, writer: Writer): void {
   if (row !== undefined && privateToAnother(row, writer)) throw missingStory(storyId);
+}
+
+/** A new entry or Breaking item on a story this caller can see, after it was removed. */
+function refuseIfRemoved(row: StoryGuardRow | undefined, storyId: string): void {
+  if (row?.removed_at != null) throw new DashboardStoreError(`storyId ${storyId} is removed`);
+}
+
+/**
+ * The correction rules, before insert, so a check or unique violation is not
+ * what the caller sees. The target row is locked: a second correction of it
+ * waits, then finds the first. A removed target is allowed. A target that is
+ * itself a correction is not, even after that correction is removed.
+ */
+async function assertCanCorrect(
+  client: PoolClient,
+  entryId: string,
+  storyId: string,
+  corrects: string,
+  writer: Writer,
+): Promise<void> {
+  if (corrects === entryId) {
+    throw new DashboardStoreError(`corrects ${corrects} is this entry`);
+  }
+  const found = await client.query<StoryOwner & { story_id: string; corrects: string | null }>(
+    `SELECT e.story_id, e.corrects, s.owner_user_id, s.created_by_agent_id, s.created_by_user_id
+       FROM story_entries e
+       JOIN stories s ON s.id = e.story_id
+      WHERE e.id = $1
+      FOR UPDATE OF e`,
+    [corrects],
+  );
+  const target = found.rows[0];
+  if (target === undefined || privateToAnother(target, writer)) {
+    throw new DashboardStoreError(`corrects ${corrects} does not exist`, { reason: 'missing' });
+  }
+  if (target.story_id !== storyId) {
+    throw new DashboardStoreError(`corrects ${corrects} belongs to another story`);
+  }
+  if (target.corrects !== null) {
+    throw new DashboardStoreError(`corrects ${corrects} is a correction`);
+  }
+  const live = await client.query(
+    `SELECT 1 FROM story_entries WHERE corrects = $1 AND removed_at IS NULL`,
+    [corrects],
+  );
+  if ((live.rowCount ?? 0) > 0) {
+    throw new DashboardStoreError(`corrects ${corrects} is already corrected`);
+  }
 }
 
 /**
@@ -166,9 +218,14 @@ function refuseIfPrivate(row: StoryGuardRow | undefined, storyId: string, writer
  * key then holds FOR KEY SHARE, which blocks putStory's FOR UPDATE, and
  * recheckStoryVisible reads that stable row without taking a new lock.
  */
-async function lockStoryForShare(client: PoolClient, storyId: string, writer: Writer): Promise<void> {
+async function lockStoryForShare(
+  client: PoolClient,
+  storyId: string,
+  writer: Writer,
+): Promise<StoryGuardRow | undefined> {
   const row = (await client.query<StoryGuardRow>(`${STORY_GUARD_SQL} FOR SHARE`, [storyId])).rows[0];
   refuseIfPrivate(row, storyId, writer);
+  return row;
 }
 
 /**
@@ -458,6 +515,15 @@ function sameEntry(draft: EntryDraft, slugs: string[], stored: StoryEntryRecord,
   return sameSources && isDeepStrictEqual([...slugs].sort(), [...storedSlugs].sort());
 }
 
+/** The unremoved entry that corrects this one, if there is one. Not a column. */
+async function liveCorrectedBy(db: Queryable, entryId: string): Promise<string | null> {
+  const result = await db.query<{ id: string }>(
+    `SELECT id FROM story_entries WHERE corrects = $1 AND removed_at IS NULL`,
+    [entryId],
+  );
+  return result.rows[0]?.id ?? null;
+}
+
 async function entryTagSlugs(db: Queryable, entryId: string): Promise<string[]> {
   const result = await db.query<{ slug: string }>(
     `SELECT t.slug FROM entry_tags et JOIN story_tags t ON t.id = et.tag_id
@@ -474,6 +540,7 @@ export async function putEntry(pool: Pool, writer: Writer, post: EntryPost): Pro
   noRepeats(tags.map((tag) => tag.slug), 'tag');
   const slugs = tags.map((tag) => tag.slug);
   let storedSlugs: string[] = [];
+  let guarded: StoryGuardRow | undefined;
   return putFixed(
     pool,
     id,
@@ -484,12 +551,18 @@ export async function putEntry(pool: Pool, writer: Writer, post: EntryPost): Pro
     },
     (stored) => sameEntry(draft, slugs, stored, storedSlugs),
     async (client) => {
+      refuseIfRemoved(guarded, draft.storyId);
+      if (draft.corrects !== null) {
+        await assertCanCorrect(client, id, draft.storyId, draft.corrects, writer);
+      }
       await insertEntry(client, draft, writer);
       for (const tag of tags) await tagEntry(client, id, tag, writer);
       await recheckStoryVisible(client, draft.storyId, writer);
     },
     'entry',
-    (client) => lockStoryForShare(client, draft.storyId, writer),
+    async (client) => {
+      guarded = await lockStoryForShare(client, draft.storyId, writer);
+    },
   );
 }
 
@@ -548,17 +621,23 @@ export async function putBreakingItem(
 ): Promise<PutResult> {
   const record = prepareBreakingItem({ ...post, id: asId(post.id, 'id') });
   const storyId = record.storyId;
+  let guarded: StoryGuardRow | undefined;
   return putFixed<BreakingItemRecord>(
     pool,
     record.id,
     (db) => readBreakingItem(db, record.id),
     (stored) => isDeepStrictEqual(stored, record),
     async (client) => {
+      if (storyId !== null) refuseIfRemoved(guarded, storyId);
       await insertBreakingItem(client, record, writer);
       if (storyId !== null) await recheckStoryVisible(client, storyId, writer);
     },
     'Breaking item',
-    storyId === null ? undefined : (client) => lockStoryForShare(client, storyId, writer),
+    storyId === null
+      ? undefined
+      : async (client) => {
+          guarded = await lockStoryForShare(client, storyId, writer);
+        },
   );
 }
 
@@ -754,6 +833,7 @@ export async function readIngested(
         ...entry,
         tags: await entryTagSlugs(pool, id),
         writtenBy: await writtenBy(pool, 'story_entries', id),
+        correctedBy: await liveCorrectedBy(pool, id),
       };
     }
     case 'breaking': {

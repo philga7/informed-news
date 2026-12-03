@@ -7,6 +7,7 @@ import type { Pool } from 'pg';
 import { createApp } from '../app.js';
 import { addAgent, disableAgent, setAgentTokenHash } from '../store/postgres/agentStore.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
+import { softRemove } from '../store/postgres/softRemove.js';
 import { createUser } from '../store/postgres/userStore.js';
 import { ensureTestAgent, TEST_AGENT_ID, TEST_AGENT_TOKEN, testPool } from '../testing/dashboardTestDb.js';
 import { generateAgentToken, hashAgentToken } from './agentToken.js';
@@ -773,6 +774,294 @@ test('a remove reason is trimmed text of 1 to 500 characters, and nothing else i
   assert.equal(trimmed.status, 200);
   assert.deepEqual(await trimmed.json(), { kind: 'story', id: item.id, outcome: 'removed' });
   assert.equal((await removalColumns('stories', item.id))?.removed_reason, 'kept');
+});
+
+function postedEntry(storyId: string, over: Record<string, unknown> = {}) {
+  return {
+    kind: 'entry' as const,
+    id: uid('entry'),
+    storyId,
+    occurredAt: '2026-11-03',
+    precision: 'day' as const,
+    headline: 'Democrats vow probes',
+    label: 'reported' as const,
+    ...over,
+  };
+}
+
+test('a new entry that corrects another entry of the same story is created, and the read-back names it', async (t) => {
+  const post = await serve(t, config());
+  const hub = story();
+  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
+  const original = postedEntry(hub.id, { headline: 'First headline' });
+  assert.equal((await post('/api/ingest', { json: original })).status, 201);
+
+  const correction = postedEntry(hub.id, { headline: 'Corrected headline', corrects: original.id });
+  const created = await post('/api/ingest', { json: correction });
+  assert.equal(created.status, 201);
+  assert.deepEqual(await created.json(), { kind: 'entry', id: correction.id, outcome: 'created' });
+
+  const read = async (id: string) => {
+    const res = await post(`/api/ingest/entry/${encodeURIComponent(id)}`);
+    assert.equal(res.status, 200);
+    return ((await res.json()) as { kind: string; item: Record<string, unknown> }).item;
+  };
+  const originalItem = await read(original.id);
+  const correctionItem = await read(correction.id);
+  assert.equal(originalItem.headline, 'First headline');
+  assert.equal(originalItem.corrects, null);
+  assert.equal(originalItem.correctedBy, correction.id);
+  assert.equal(correctionItem.corrects, original.id);
+  assert.equal(correctionItem.correctedBy, null);
+  assert.equal('removedAt' in originalItem, false);
+  assert.equal('removedReason' in originalItem, false);
+  assert.equal('removedBy' in originalItem, false);
+});
+
+test('corrects is 422 for self, a correction, a live correction, another story, a missing id, and a hidden entry', async (t) => {
+  const post = await serve(t, config());
+  const other = await newAgent();
+  const owner = await createUser(pool, { email: `${randomUUID()}@example.com`, passwordHash: 'h', displayName: 'O' });
+  const hub = story();
+  const otherHub = story();
+  const hidden = story(uid('story'), { ownerUserId: owner.id });
+  for (const item of [hub, otherHub, hidden]) {
+    assert.equal((await post('/api/ingest', { json: item })).status, 201, item.id);
+  }
+  const original = postedEntry(hub.id, { headline: 'Original' });
+  const elsewhere = postedEntry(otherHub.id, { headline: 'Elsewhere' });
+  const secret = postedEntry(hidden.id, { headline: 'Secret' });
+  for (const item of [original, elsewhere, secret]) {
+    assert.equal((await post('/api/ingest', { json: item })).status, 201, item.id);
+  }
+  const correction = postedEntry(hub.id, { headline: 'A correction', corrects: original.id });
+  assert.equal((await post('/api/ingest', { json: correction })).status, 201);
+
+  const selfId = uid('entry');
+  const cases: Array<[ReturnType<typeof postedEntry>, 'invalid' | 'missing', string]> = [
+    [postedEntry(hub.id, { id: selfId, corrects: selfId }), 'invalid', `corrects ${selfId} is this entry`],
+    [postedEntry(hub.id, { corrects: correction.id }), 'invalid', `corrects ${correction.id} is a correction`],
+    [postedEntry(hub.id, { corrects: original.id }), 'invalid', `corrects ${original.id} is already corrected`],
+    [postedEntry(hub.id, { corrects: elsewhere.id }), 'invalid', `corrects ${elsewhere.id} belongs to another story`],
+    [postedEntry(hub.id, { corrects: 'no-such-entry' }), 'missing', 'corrects no-such-entry does not exist'],
+  ];
+  for (const [item, reason, error] of cases) {
+    const res = await post('/api/ingest', { json: item });
+    assert.equal(res.status, 422, error);
+    assert.deepEqual(await res.json(), { kind: 'entry', id: item.id, error, reason });
+  }
+  const hiddenPost = postedEntry(hub.id, { corrects: secret.id });
+  const hiddenRes = await post('/api/ingest', { json: hiddenPost, token: other.token });
+  assert.equal(hiddenRes.status, 422);
+  assert.deepEqual(await hiddenRes.json(), {
+    kind: 'entry',
+    id: hiddenPost.id,
+    error: `corrects ${secret.id} does not exist`,
+    reason: 'missing',
+  });
+  assert.equal((await pool.query('SELECT 1 FROM story_entries WHERE id = $1', [selfId])).rowCount, 0);
+
+  for (const json of [
+    { ...story(), corrects: original.id },
+    { kind: 'breaking', id: uid('b'), occurredAt: '2026-11-23T21:00:00Z', headline: 'Ping', label: 'reported', corrects: original.id },
+    { kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Iran strikes', corrects: original.id },
+    { kind: 'cfp_day_note', day: '2026-11-23', corrects: original.id },
+    { kind: 'morning', id: uid('m'), card: 'bluf', body: 'The picture.', postedAt: '2026-11-23T11:32:00Z', corrects: original.id },
+  ]) {
+    const res = await post('/api/ingest', { json });
+    const body = (await res.json()) as { error: string; reason: string };
+    assert.equal(res.status, 422, body.error);
+    assert.equal(body.reason, 'invalid');
+    assert.match(body.error, /unknown field corrects/);
+  }
+});
+
+test('soft-removing a correction lets a second one correct the same entry', async (t) => {
+  const post = await serve(t, config());
+  const hub = story();
+  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
+  const original = postedEntry(hub.id, { headline: 'Original' });
+  const first = postedEntry(hub.id, { headline: 'First correction', corrects: original.id });
+  assert.equal((await post('/api/ingest', { json: original })).status, 201);
+  assert.equal((await post('/api/ingest', { json: first })).status, 201);
+  assert.deepEqual(await softRemove(pool, { agentId: TEST_AGENT_ID }, 'entry', first.id, 'superseded'), {
+    outcome: 'removed',
+  });
+
+  const second = postedEntry(hub.id, { headline: 'Second correction', corrects: original.id });
+  const created = await post('/api/ingest', { json: second });
+  assert.equal(created.status, 201);
+  assert.deepEqual(await created.json(), { kind: 'entry', id: second.id, outcome: 'created' });
+
+  const read = async (id: string) => {
+    const res = await post(`/api/ingest/entry/${encodeURIComponent(id)}`);
+    assert.equal(res.status, 200, id);
+    return ((await res.json()) as { item: { corrects: string | null; correctedBy: string | null; headline: string } }).item;
+  };
+  const originalItem = await read(original.id);
+  assert.equal(originalItem.headline, 'Original');
+  assert.equal(originalItem.correctedBy, second.id);
+  assert.equal((await read(first.id)).corrects, original.id);
+
+  const stillACorrection = postedEntry(hub.id, { corrects: first.id });
+  const refused = await post('/api/ingest', { json: stillACorrection });
+  assert.equal(refused.status, 422);
+  assert.deepEqual(await refused.json(), {
+    kind: 'entry',
+    id: stillACorrection.id,
+    error: `corrects ${first.id} is a correction`,
+    reason: 'invalid',
+  });
+
+  const withdrawn = postedEntry(hub.id, { headline: 'Withdrawn' });
+  assert.equal((await post('/api/ingest', { json: withdrawn })).status, 201);
+  assert.deepEqual(await softRemove(pool, { agentId: TEST_AGENT_ID }, 'entry', withdrawn.id, 'withdrawn'), {
+    outcome: 'removed',
+  });
+  const ofRemoved = postedEntry(hub.id, { corrects: withdrawn.id });
+  const allowed = await post('/api/ingest', { json: ofRemoved });
+  assert.equal(allowed.status, 201);
+  assert.equal((await read(withdrawn.id)).correctedBy, ofRemoved.id);
+});
+
+test('re-posting an entry that has no corrects, without the field, is unchanged', async (t) => {
+  const post = await serve(t, config());
+  const hub = story();
+  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
+  const entry = postedEntry(hub.id);
+  assert.equal((await post('/api/ingest', { json: entry })).status, 201);
+  const again = await post('/api/ingest', { json: entry });
+  assert.equal(again.status, 200);
+  assert.deepEqual(await again.json(), { kind: 'entry', id: entry.id, outcome: 'unchanged' });
+  const read = (await (await post(`/api/ingest/entry/${encodeURIComponent(entry.id)}`)).json()) as {
+    item: { corrects: null; correctedBy: null };
+  };
+  assert.equal(read.item.corrects, null);
+  assert.equal(read.item.correctedBy, null);
+});
+
+test('re-posting an entry that has corrects, without the field, is a conflict and keeps the stored corrects', async (t) => {
+  const post = await serve(t, config());
+  const hub = story();
+  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
+  const original = postedEntry(hub.id);
+  const correction = postedEntry(hub.id, { corrects: original.id });
+  assert.equal((await post('/api/ingest', { json: original })).status, 201);
+  assert.equal((await post('/api/ingest', { json: correction })).status, 201);
+  const same = await post('/api/ingest', { json: correction });
+  assert.equal(same.status, 200);
+  assert.deepEqual(await same.json(), { kind: 'entry', id: correction.id, outcome: 'unchanged' });
+
+  const again = await post('/api/ingest', {
+    json: {
+      kind: correction.kind,
+      id: correction.id,
+      storyId: correction.storyId,
+      occurredAt: correction.occurredAt,
+      precision: correction.precision,
+      headline: correction.headline,
+      label: correction.label,
+    },
+  });
+  assert.equal(again.status, 409);
+  assert.deepEqual(await again.json(), {
+    kind: 'entry',
+    id: correction.id,
+    error: `entry ${correction.id} is already stored with different content`,
+    reason: 'conflict',
+  });
+  const stored = await pool.query<{ corrects: string }>(
+    'SELECT corrects FROM story_entries WHERE id = $1',
+    [correction.id],
+  );
+  assert.equal(stored.rows[0]?.corrects, original.id);
+});
+
+test('a new entry or Breaking item on a story this caller removed is 422, and a re-post is not', async (t) => {
+  const post = await serve(t, config());
+  const other = await newAgent();
+  const hub = story();
+  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
+  const existing = postedEntry(hub.id, { headline: 'Already there' });
+  const ping = {
+    kind: 'breaking' as const,
+    id: uid('b'),
+    occurredAt: '2026-11-23T21:00:00Z',
+    headline: 'Ping',
+    label: 'reported' as const,
+    storyId: hub.id,
+  };
+  assert.equal((await post('/api/ingest', { json: existing })).status, 201);
+  assert.equal((await post('/api/ingest', { json: ping })).status, 201);
+  assert.deepEqual(await softRemove(pool, { agentId: TEST_AGENT_ID }, 'story', hub.id, 'wrong story'), {
+    outcome: 'removed',
+  });
+
+  const entry = postedEntry(hub.id);
+  const breaking = {
+    kind: 'breaking' as const,
+    id: uid('b'),
+    occurredAt: '2026-11-23T22:00:00Z',
+    headline: 'Later',
+    label: 'reported' as const,
+    storyId: hub.id,
+  };
+  for (const item of [entry, breaking]) {
+    const res = await post('/api/ingest', { json: item });
+    assert.equal(res.status, 422, item.kind);
+    assert.deepEqual(await res.json(), {
+      kind: item.kind,
+      id: item.id,
+      error: `storyId ${hub.id} is removed`,
+      reason: 'invalid',
+    });
+  }
+  assert.equal((await pool.query('SELECT 1 FROM story_entries WHERE id = $1', [entry.id])).rowCount, 0);
+  assert.equal((await pool.query('SELECT 1 FROM breaking_items WHERE id = $1', [breaking.id])).rowCount, 0);
+
+  const byOther = postedEntry(hub.id);
+  const otherRes = await post('/api/ingest', { json: byOther, token: other.token });
+  assert.equal(otherRes.status, 422);
+  assert.deepEqual(await otherRes.json(), {
+    kind: 'entry',
+    id: byOther.id,
+    error: `storyId ${hub.id} is removed`,
+    reason: 'invalid',
+  });
+
+  const again = await post('/api/ingest', { json: existing });
+  assert.equal(again.status, 200);
+  assert.deepEqual(await again.json(), { kind: 'entry', id: existing.id, outcome: 'unchanged' });
+  const changed = await post('/api/ingest', { json: { ...existing, headline: 'Different' } });
+  assert.equal(changed.status, 409);
+  const pingAgain = await post('/api/ingest', { json: ping });
+  assert.equal(pingAgain.status, 200);
+  assert.deepEqual(await pingAgain.json(), { kind: 'breaking', id: ping.id, outcome: 'unchanged' });
+  const pingChanged = await post('/api/ingest', { json: { ...ping, headline: 'Different' } });
+  assert.equal(pingChanged.status, 409);
+  const kept = await pool.query<{ headline: string }>('SELECT headline FROM story_entries WHERE id = $1', [existing.id]);
+  assert.equal(kept.rows[0]?.headline, 'Already there');
+});
+
+test('another agent posting on a private removed story gets missing, not removed', async (t) => {
+  const post = await serve(t, config());
+  const other = await newAgent();
+  const owner = await createUser(pool, { email: `${randomUUID()}@example.com`, passwordHash: 'h', displayName: 'O' });
+  const hub = story(uid('story'), { ownerUserId: owner.id });
+  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
+  assert.deepEqual(await softRemove(pool, { agentId: TEST_AGENT_ID }, 'story', hub.id, 'withdrawn'), {
+    outcome: 'removed',
+  });
+  const entry = postedEntry(hub.id);
+  const res = await post('/api/ingest', { json: entry, token: other.token });
+  assert.equal(res.status, 422);
+  assert.deepEqual(await res.json(), {
+    kind: 'entry',
+    id: entry.id,
+    error: `storyId ${hub.id} does not exist`,
+    reason: 'missing',
+  });
+  assert.equal((await pool.query('SELECT 1 FROM story_entries WHERE id = $1', [entry.id])).rowCount, 0);
 });
 
 test('an unknown kind is 404, and a CFP footer id that is not a day is 404', async (t) => {

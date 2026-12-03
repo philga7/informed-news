@@ -211,7 +211,7 @@ function parseStory(r: Reader): ParsedItem {
 function parseEntry(r: Reader): ParsedItem {
   r.only([
     'kind', 'id', 'storyId', 'occurredAt', 'occurredUntil', 'precision', 'headline', 'label', 'body',
-    'changes', 'sources', 'tags',
+    'changes', 'sources', 'tags', 'corrects',
   ]);
   const id = r.text('id');
   const post = {
@@ -224,6 +224,7 @@ function parseEntry(r: Reader): ParsedItem {
     label: r.text('label') as EntryLabel,
     body: r.optionalText('body'),
     changes: r.texts('changes', LIMITS.changes, LIMITS.change),
+    corrects: r.optionalText('corrects'),
     sources: r.records('sources', NESTED_MAX).map((s) => {
       s.only(['sourceId', 'url', 'label']);
       return { sourceId: s.optionalText('sourceId'), url: s.optionalText('url'), label: s.optionalText('label') };

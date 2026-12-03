@@ -110,6 +110,8 @@ export type StoryEntryRecord = {
   /** Optional since NEWS-228: the headline and change bullets carry an update. */
   body: string | null;
   changes: string[];
+  /** The entry this one corrects, or null. Who corrects this one is not stored. */
+  corrects: string | null;
   sources: EntrySourceRecord[];
 };
 
@@ -127,6 +129,8 @@ export type StoryEntryInput = {
   label: EntryLabel;
   body?: string | null;
   changes?: string[];
+  /** Absent, null, or blank stores null. Checked against another entry only on create. */
+  corrects?: string | null;
   /**
    * A citation with a `sourceId` may leave out `url` and `label`: they are
    * copied from that story source row (its URL and its outlet).
@@ -201,6 +205,7 @@ type EntryRow = {
   label: string;
   body: string | null;
   changes: string[];
+  corrects: string | null;
 };
 
 type SourceRow = {
@@ -514,6 +519,7 @@ export function prepareEntry(input: StoryEntryInput & { id?: string | null }): E
     throw new DashboardStoreError('occurredUntil is before occurredAt');
   }
   const changes = (input.changes ?? []).map((change) => requiredText(change, 'change'));
+  const corrects = optionalText(input.corrects);
   const sources = input.sources.map((source) => {
     const sourceId = optionalText(source.sourceId);
     if (sourceId === null) {
@@ -536,6 +542,7 @@ export function prepareEntry(input: StoryEntryInput & { id?: string | null }): E
     label,
     body,
     changes,
+    corrects,
     sources,
   };
 }
@@ -553,8 +560,8 @@ export async function insertEntry(
   await client.query(
     `INSERT INTO story_entries
        (id, story_id, occurred_at, occurred_until, occurred_precision, headline, label, body, changes,
-        written_by_agent_id, written_by_user_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        written_by_agent_id, written_by_user_id, corrects)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
     [
       draft.id,
       draft.storyId,
@@ -566,6 +573,7 @@ export async function insertEntry(
       draft.body,
       draft.changes,
       ...writerParams(writer),
+      draft.corrects,
     ],
   );
   const sources: EntrySourceRecord[] = [];
@@ -618,7 +626,7 @@ export async function createStoryEntry(
 
 export async function readStoryEntry(db: Queryable, id: string): Promise<StoryEntryRecord | null> {
   const entry = await db.query<EntryRow>(
-    `SELECT id, story_id, occurred_at, occurred_until, occurred_precision, headline, label, body, changes
+    `SELECT id, story_id, occurred_at, occurred_until, occurred_precision, headline, label, body, changes, corrects
      FROM story_entries WHERE id = $1`,
     [id],
   );
@@ -638,6 +646,7 @@ export async function readStoryEntry(db: Queryable, id: string): Promise<StoryEn
     label: entryLabel(row.label),
     body: row.body,
     changes: row.changes,
+    corrects: row.corrects,
     sources: sources.rows.map((source) => ({
       id: source.id,
       url: source.url,
