@@ -197,6 +197,46 @@ test('an entry query does not send readUpTo after the jump or five seconds', asy
 	expect(puts.filter((put) => put.body.openedAt !== undefined && put.body.readUpTo === undefined)).toHaveLength(1);
 });
 
+test('a short timeline under a taller rail still clears after about five seconds', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 720 });
+	const puts: MarkerPut[] = [];
+	await installStory(
+		page,
+		timeline([entry('only', NEWEST, 'Only row', 'One short paragraph.')], MARK),
+		puts,
+	);
+	const related = Array.from({ length: 14 }, (_, index) => ({
+		id: `rel-${index}`,
+		title: `Related story ${index}`,
+		note: 'A note long enough that the rail hangs below the one timeline row.',
+	}));
+	await page.route('**/api/stories/*/rail', (route) =>
+		route.fulfill({
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				ok: true,
+				seats: [],
+				dates: [],
+				sources: { groups: [], note: null },
+				related,
+			}),
+		}),
+	);
+	await page.goto('/shell/story/story-1?entry=only');
+	await expect(page.getByRole('heading', { name: 'RELATED STORIES' })).toBeVisible();
+	const span = await page.evaluate(() => {
+		const root = document.scrollingElement ?? document.documentElement;
+		return root.scrollHeight - root.clientHeight;
+	});
+	expect(span).toBeGreaterThan(1);
+	await page.waitForTimeout(3_500);
+	expect(puts.some((put) => put.body.readUpTo !== undefined)).toBe(false);
+	await expect
+		.poll(() => puts.find((put) => put.body.readUpTo !== undefined)?.body.readUpTo, { timeout: 4_000 })
+		.toBe(NEWEST);
+});
+
 test('a short timeline with no entry query clears after about five seconds', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 1400 });
 	const puts: MarkerPut[] = [];
