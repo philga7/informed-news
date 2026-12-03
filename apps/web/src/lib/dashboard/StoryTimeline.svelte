@@ -1082,7 +1082,7 @@
 		cursor: pointer;
 	}
 
-	/* Colours sampled from the Round 2 mockup (NEWS-298). One set, shared by the card and the digest. */
+	/* Two columns on a wide screen. Below 640px the rail stacks under the timeline. */
 	.story-frame.has-rail {
 		display: grid;
 		grid-template-columns: minmax(0, 1.7fr) minmax(12rem, 0.85fr);
@@ -1094,6 +1094,7 @@
 		min-width: 0;
 	}
 
+	/* Colours sampled from the Round 2 mockup (NEWS-298). One set, shared by the card and the digest. */
 	.tl-scope {
 		--tl-card: #111114;
 		--tl-line: #232328;
