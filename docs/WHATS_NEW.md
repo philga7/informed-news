@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-02
 
+On a phone, the dashboard's Morning cards now stack one above the other, and the Weather table stays inside its card instead of making the page scroll sideways. If the table is ever wider than its card it scrolls inside the card, and long place names or weather lines wrap.
+
 **No user-visible change.** A `CORS_ORIGINS` entry written with a trailing slash, such as `https://news.example/`, now allows that origin instead of being silently ignored.
 
 **No user-visible change.**

@@ -309,6 +309,8 @@
 			{#if view.kind === 'bluf' && view.body !== null}
 				<p>{view.body}</p>
 			{:else if view.kind === 'weather' && view.grid !== null}
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<div class="table-wrap" role="region" aria-label="Weather forecast" tabindex="0">
 				<table>
 					<thead>
 						<tr>
@@ -323,12 +325,12 @@
 							<tr>
 								<th scope="row">{location.name}</th>
 								{#each location.cells as cell, cellIndex (`${location.name}-${cellIndex}`)}
-									<td>{cell ?? ''}</td>
+									<td class="cell">{cell ?? ''}</td>
 								{/each}
 							</tr>
 							{#if location.now !== null || location.alert !== null || location.note !== null}
 								<tr>
-									<td colspan={view.grid.headings.length + 1}>
+									<td class="detail" colspan={view.grid.headings.length + 1}>
 										{#if location.now !== null}
 											<p>{location.now}</p>
 										{/if}
@@ -343,6 +345,7 @@
 						</tbody>
 					{/each}
 				</table>
+				</div>
 			{:else if view.kind === 'market'}
 				{#if view.body !== null}
 					<p>{view.body}</p>
@@ -403,6 +406,11 @@
 		margin: 0.2rem 0;
 	}
 
+	.table-wrap {
+		max-width: 100%;
+		overflow-x: auto;
+	}
+
 	table {
 		border-collapse: collapse;
 		font-size: 0.8rem;
@@ -416,6 +424,21 @@
 		text-align: left;
 	}
 
+	th[scope='row'] {
+		overflow-wrap: anywhere;
+	}
+
+	th[scope='col'],
+	.cell {
+		white-space: nowrap;
+	}
+
+	.detail p {
+		width: 0;
+		min-width: 100%;
+		overflow-wrap: anywhere;
+	}
+
 	[data-tone='alert'] {
 		color: #c4841d;
 	}
@@ -426,6 +449,19 @@
 		}
 
 		section:nth-child(odd) {
+			padding-left: 0;
+			border-left: 0;
+		}
+	}
+
+	/* Must stay after the 52rem block: both match below 640px and the later rule wins. */
+	@media (max-width: 39.99rem) {
+		.row {
+			grid-template-columns: 1fr;
+			row-gap: 1rem;
+		}
+
+		section {
 			padding-left: 0;
 			border-left: 0;
 		}
