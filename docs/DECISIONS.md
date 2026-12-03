@@ -11,7 +11,7 @@ Choices made with it, recorded here and built in the named tickets:
 - The trackers line shows a CFP count, as the mockup does (NEWS-340). This reverses the earlier "CFP stays off the trackers line".
 - "Only trackers with news" narrows Developing to stories with new entries (NEWS-340).
 - A Telegram link is the entry link plus `from=telegram`; only that shows the "Opened from Telegram" banner and badge (NEWS-301). This extends the NEWS-229 link.
-- Topic pages are built in full, moving the topic Brief off `/` (NEWS-312).
+- Topic pages are built in full, moving the topic Brief off `/` (NEWS-312). This reverses the 2026-12-01 choice of no per-topic pages (ROADMAP row 14).
 - CFP `newCount` leaves removed rows out (NEWS-336).
 - A Follow or Hide failure shows under the row's buttons and an Unhide failure under the hidden item (NEWS-292). Hiding leaves a "Hidden. Undo" line where the row was until the next action or a reload (NEWS-310).
 - A reader sees a removed hub's name on its branches as plain text with no link, date or reason (NEWS-337). A removed hub's title therefore still shows there.
@@ -146,7 +146,7 @@ This supersedes one sentence in [2026-11-26 — One token per agent, and who wro
 
 **Why:** CFP is shared; only the place is per reader. Showing every new row keeps the +N honest. Sharing the timeline's rules keeps one meaning of "read".
 
-**What it rules out:** Re-sorting rows, a +N from the shown rows, clearing on load, an `openedAt` for CFP, and CFP on the trackers line.
+**What it rules out:** Re-sorting rows, a +N from the shown rows, clearing on load, an `openedAt` for CFP, and CFP on the trackers line. Superseded for the trackers line by [2026-12-03](#2026-12-03--the-complete-ui-comes-first-news-340).
 
 ## 2026-12-02 — A CFP item may be confirmed (NEWS-270)
 
@@ -163,12 +163,12 @@ This supersedes one sentence in [2026-11-26 — One token per agent, and who wro
 - `newCount` is counted in the database over all CFP items, not only the 100 returned. With an account and no read place every item is new; with a place it is the items after it.
 - The list and footer are shared by everyone. A session with no account gets them with `newCount` 0 and `readUpTo` null, so no +N.
 - The marker is forward-only, one per user. A time after the newest roundup, or any time when there are no items, is refused with 400.
-- CFP stays off the trackers line, as in the 2026-11-26 entry.
+- CFP stays off the trackers line, as in the 2026-11-26 entry. Superseded for the trackers line by [2026-12-03](#2026-12-03--the-complete-ui-comes-first-news-340).
 - For NEWS-317: +N clears only after the reader scrolls past the new items, and only while every returned new item is shown.
 
 **Why:** The block needs a bounded list and an honest count in one read. Counting in the database keeps +N right when more than 100 items are new. Refusing a place after the newest roundup stops a reader hiding items that have not arrived yet.
 
-**What it rules out:** Paging the list, counting +N from the returned 100, a +N for a session with no account, a marker that moves back, and a CFP entry on the trackers line.
+**What it rules out:** Paging the list, counting +N from the returned 100, a +N for a session with no account, a marker that moves back, and a CFP entry on the trackers line. Superseded for the trackers line by [2026-12-03](#2026-12-03--the-complete-ui-comes-first-news-340).
 
 ## 2026-12-02 — Claude build job drops Kite before apps/kite is deleted (NEWS-314)
 
@@ -180,7 +180,7 @@ This supersedes one sentence in [2026-11-26 — One token per agent, and who wro
 
 ## 2026-12-01 — Kite removed: fallback stays, Feedback and Transparency pages dropped (NEWS-313)
 
-**Decision:** Kite is removed from the repo, the dev entry, the image and the server (NEWS-313). Phil chose the smallest change for the Brief: it stays at `/` and `/latest/…` in the shell, with no per-topic pages and no redirect, so row 14 (NEWS-312) is folded into this change. Two things follow from taking Kite out whole:
+**Decision:** Kite is removed from the repo, the dev entry, the image and the server (NEWS-313). Phil chose the smallest change for the Brief: it stays at `/` and `/latest/…` in the shell, with no per-topic pages and no redirect, so row 14 (NEWS-312) is folded into this change. Two things follow from taking Kite out whole: Superseded for per-topic pages by [2026-12-03](#2026-12-03--the-complete-ui-comes-first-news-340).
 - The Kite-only pages `/about`, `/transparency`, `/feedback`, `/contribute` and `/radar` are gone and return `404`. The shell Brief no longer links to Feedback or Transparency, and a `feedback:<id>` citation is plain text. The server routes stay, including `/api/feedback`.
 - The password-only operator fallback and the Topics "MVP password" field are **not** retired here. The hermetic e2e stack has no Postgres and signs in with that password, so retiring it needs the stack to run with a database first. That is a separate ticket.
 
@@ -274,7 +274,7 @@ This supersedes one sentence in [2026-11-26 — One token per agent, and who wro
 
 **Why:** Phil decided on 2026-11-26, before the home shell was built. The ticket text was from 13 Nov, before the sequence, the accounts, and the Morning cards. These answers are what the shell shows and what the two user routes do. The refresh line stays the pipeline status the Brief already loads, so one component can sit on both pages. The mockup's content clock mixes in CFP, which is a later step.
 
-**What it rules out:** Building the shell at `/`, changing `npm run dev`, a schema change, a route that sets a read place, CFP on the trackers line, topic follow, Stories or Sources in the nav, the mockup's content clock, and treating a sign-in with no account as the admin.
+**What it rules out:** Building the shell at `/`, changing `npm run dev`, a schema change, a route that sets a read place, CFP on the trackers line, topic follow, Stories or Sources in the nav, the mockup's content clock, and treating a sign-in with no account as the admin. Superseded for the trackers line by [2026-12-03](#2026-12-03--the-complete-ui-comes-first-news-340).
 
 ## 2026-11-26 — One token per agent, and who wrote each row (NEWS-263)
 
