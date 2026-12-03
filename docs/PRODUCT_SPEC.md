@@ -94,7 +94,7 @@ With an account, entries newer than your stored read place are marked NEW, and a
 
 With an account and a stored read place, when at least one entry is NEW, a "What changed since you last opened this story" box sits above the timeline card. On the right it reads the last-opened time (the same text as the divider), an arrow, "now" and the count of NEW entries ("1 entry" for one); with no last-opened time it shows only the count. Its lines are marked +: every change bullet of each NEW entry, newest entry first and in stored order, or the entry's headline when it has no bullets. There is no cap. When the story has an "unchanged" note, a line marked = follows it ("`Unchanged: <note>`", without repeating the word when the note already starts with it). The box is not shown with no account, no stored read place, or nothing new, even when there is a note. It stays for the visit after the +N clears. The entry rows are unchanged: bullets show only when an entry has no body. On a wide screen the box sits in the left column. On a phone it is full width, with the right-hand text wrapping under the heading, and the rail is under the timeline.
 
-A link with `?entry=<id>` highlights that entry. An unknown entry id opens at the top with no error message.
+A link with `?entry=<id>` highlights that entry. An unknown entry id opens at the top with no error message. A blank entry, or a value that is not an id, does the same and is not treated as an entry link, so a short page still clears the +N when you try to scroll.
 
 A sign-in with no account sees a shared story only: no Follow, Hide, NEW marks, divider, or caught-up line. A private story opens for its owner and for the operator, and says Private. Anyone else sees Story not found.
 
@@ -124,7 +124,7 @@ The page does not draw a removal note. When a story was removed, anyone who is n
 
 **Scenario:** Given you have an account and two NEW entries on a long story, when you turn on New only and the page can no longer scroll, then the +N clears after about five seconds.
 
-**Scenario:** Given you open a story page with `?entry=<id>` for a real entry, when the page loads, then that entry is highlighted. Given the id does not exist, when the page loads, then it opens at the top with no error.
+**Scenario:** Given you open a story page with `?entry=<id>` for a real entry, when the page loads, then that entry is highlighted. Given the id does not exist, or the entry value is blank or not an id, when the page loads, then it opens at the top with no error.
 
 **Scenario:** Given a timed entry from 9:00 PM Eastern on Thursday, November 12, when a reader in New York opens the story page that year, then its date column reads "Thu Nov 12" and "9:00 PM ET", with no relative age. On a phone-width screen the same text sits on one line above the entry.
 
