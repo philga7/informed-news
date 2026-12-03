@@ -45,6 +45,9 @@ describe('entryHighlightId', () => {
 		expect(entryHighlightId('http://localhost/shell/story/story-1', 'story-1')).toBeNull();
 		expect(entryHighlightId('http://localhost/shell/story/other?entry=e2', 'story-1')).toBeNull();
 		expect(entryHighlightId(`http://localhost${PATH}`, 'grok%3Astory%3Airan')).toBe(ENTRY);
+		expect(entryHighlightId('http://localhost/shell/story/s1?entry=e2&utm_source=tg', 's1')).toBe('e2');
+		expect(entryHighlightId('http://localhost/shell/story/s1?entry=e2#top', 's1')).toBe('e2');
+		expect(entryHighlightId('http://localhost/shell/story/s1?entry=e2&entry=e3', 's1')).toBeNull();
 	});
 });
 
@@ -96,5 +99,13 @@ describe('morning message', () => {
 		expect(buildMorningMessage({ line: exact, origin: ORIGIN, storyId: STORY, entryId: ENTRY })).toBe(
 			`${exact}\n${HREF}`,
 		);
+		const atCap = '\u{1F600}'.repeat(100);
+		expect(atCap).toHaveLength(200);
+		expect(buildMorningMessage({ line: atCap, origin: ORIGIN, storyId: STORY, entryId: ENTRY })).toBe(
+			`${atCap}\n${HREF}`,
+		);
+		const over = '\u{1F600}'.repeat(101);
+		expect(over).toHaveLength(202);
+		expect(buildMorningMessage({ line: over, origin: ORIGIN, storyId: STORY, entryId: ENTRY })).toBeNull();
 	});
 });

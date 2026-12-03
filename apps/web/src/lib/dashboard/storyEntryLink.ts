@@ -59,33 +59,52 @@ export function parseStoryEntryLink(input: string): StoryEntryRef | null {
 	if (absolute && url.protocol !== 'http:' && url.protocol !== 'https:') return null;
 	if (url.username !== '' || url.password !== '') return null;
 	if (url.hash !== '') return null;
-	const parts = url.pathname.split('/');
-	if (parts.length !== 4 || parts[1] !== 'shell' || parts[2] !== 'story' || parts[3] === '') return null;
-	const storyId = decodeSegment(parts[3]);
-	if (storyId === null || !isCallerId(storyId)) return null;
+	const storyId = storyIdFromPath(url.pathname);
+	if (storyId === null) return null;
 	const names = [...url.searchParams.keys()];
 	if (names.length !== 1 || names[0] !== 'entry') return null;
-	const entries = url.searchParams.getAll('entry');
-	if (entries.length !== 1) return null;
-	const entryId = entries[0];
-	if (!isCallerId(entryId)) return null;
+	const entryId = soleEntryId(url.searchParams);
+	if (entryId === null) return null;
 	return { storyId, entryId };
 }
 
-/**
- * The entry to highlight on this story page, or null when the address is
- * not an entry deep link for `storyId` (missing, blank, or not a caller id).
- */
+function storyIdFromPath(pathname: string): string | null {
+	const parts = pathname.split('/');
+	if (parts.length !== 4 || parts[1] !== 'shell' || parts[2] !== 'story' || parts[3] === '') return null;
+	const storyId = decodeSegment(parts[3]);
+	if (storyId === null || !isCallerId(storyId)) return null;
+	return storyId;
+}
+
+function soleEntryId(params: URLSearchParams): string | null {
+	const entries = params.getAll('entry');
+	if (entries.length !== 1) return null;
+	const entryId = entries[0];
+	if (!isCallerId(entryId)) return null;
+	return entryId;
+}
+
 function sameStory(routeId: string, storyId: string): boolean {
 	if (routeId === storyId) return true;
 	const decoded = decodeSegment(routeId);
 	return decoded === storyId;
 }
 
+/**
+ * The entry to highlight on this story page, or null when `storyId` has no
+ * single caller-id `entry` (missing, blank, or not an id). Other query keys
+ * and a fragment are ignored. The morning-message check stays strict.
+ */
 export function entryHighlightId(href: string, storyId: string): string | null {
-	const parsed = parseStoryEntryLink(href);
-	if (!parsed || !sameStory(storyId, parsed.storyId)) return null;
-	return parsed.entryId;
+	let url: URL;
+	try {
+		url = new URL(href);
+	} catch {
+		return null;
+	}
+	const pathStory = storyIdFromPath(url.pathname);
+	if (pathStory === null || !sameStory(storyId, pathStory)) return null;
+	return soleEntryId(url.searchParams);
 }
 
 /** `http(s)://host[:port]` with no path, query, hash, or userinfo. */
@@ -102,6 +121,7 @@ function siteOrigin(origin: string): string | null {
 	return url.origin;
 }
 
+/** 1 to `MORNING_LINE_MAX` UTF-16 code units, the same count as a headline. */
 function morningLine(line: string): boolean {
 	if (line.length < 1 || line.length > MORNING_LINE_MAX) return false;
 	if (line !== line.trim()) return false;
