@@ -12,6 +12,7 @@ import {
 } from './storyDetailStore.js';
 import { createUser, type UserRecord } from './userStore.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_AGENT_ID, TEST_WRITER } from '../../testing/dashboardTestDb.js';
+import { softRemove } from './softRemove.js';
 import { readStoryRail, todayInNewYork } from './storyRailRead.js';
 
 const ANON = { userId: null, admin: false } as const;
@@ -408,6 +409,52 @@ test("related: this viewer's hide drops the story, even for an admin; others' hi
   const forAnon = await rail(pool, from.id, ANON);
   assert.ok(forAnon);
   assert.equal(forAnon.related.length, 3);
+});
+
+const REMOVED_AT = new Date('2026-12-03T15:00:00.000Z');
+
+test('a reader does not see a related link whose target story is removed', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const from = await hub(pool, 'From');
+  const gone = await hub(pool, 'Removed target', { id: 'story-gone' });
+  const live = await hub(pool, 'Live target', { id: 'story-live' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: gone.id, note: 'because gone' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: live.id, note: 'because live' });
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'withdrawn', REMOVED_AT);
+
+  for (const who of [ANON, { userId: reader.id, admin: false }]) {
+    const result = await rail(pool, from.id, who);
+    assert.ok(result);
+    assert.deepEqual(result.related, [{ id: 'story-live', title: 'Live target', note: 'because live' }]);
+    const text = JSON.stringify(result);
+    assert.equal(text.includes('story-gone'), false);
+    assert.equal(text.includes('Removed target'), false);
+    assert.equal(text.includes('because gone'), false);
+  }
+});
+
+test('an admin sees a related link to a removed story with its title and removed text', async (t) => {
+  const pool = await scratch(t);
+  const from = await hub(pool, 'From');
+  const gone = await hub(pool, 'Removed target', { id: 'story-gone' });
+  const live = await hub(pool, 'Live target', { id: 'story-live' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: gone.id, note: 'because gone' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: live.id, note: 'because live' });
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'withdrawn', REMOVED_AT);
+
+  const result = await rail(pool, from.id, { userId: null, admin: true });
+  assert.ok(result);
+  assert.deepEqual(result.related, [
+    {
+      id: 'story-gone',
+      title: 'Removed target',
+      note: 'because gone',
+      removed: { text: 'Removed on 2026-12-03: withdrawn' },
+    },
+    { id: 'story-live', title: 'Live target', note: 'because live' },
+  ]);
+  assert.equal(Object.hasOwn(result.related[1] ?? {}, 'removed'), false);
 });
 
 test('readStoryRail returns null for a missing id and a private story the viewer may not see', async (t) => {

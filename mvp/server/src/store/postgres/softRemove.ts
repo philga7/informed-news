@@ -55,6 +55,21 @@ export function removedOnText(at: Date, reason: string): string {
   return `Removed on ${pick('year')}-${pick('month')}-${pick('day')}: ${reason}`;
 }
 
+/**
+ * `{ text }` for a removed row. Undefined when the row is live, so the caller
+ * omits the field and live deep-equals stay intact.
+ */
+export function removalNote(
+  at: Date | string | null | undefined,
+  reason: string | null,
+): { text: string } | undefined {
+  if (at === null || at === undefined) return undefined;
+  if (reason === null) throw new DashboardStoreError('a removed row has no reason');
+  const parsed = at instanceof Date ? at : new Date(at);
+  if (Number.isNaN(parsed.getTime())) throw new DashboardStoreError('a removed time is not a timestamp');
+  return { text: removedOnText(parsed, reason) };
+}
+
 function checkedReason(reason: string): string {
   const trimmed = reason.trim();
   if (trimmed === '') throw new DashboardStoreError('reason is required');
