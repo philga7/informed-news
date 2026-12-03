@@ -1,3 +1,9 @@
+## [0.66.0](https://github.com/philga7/informed-news/compare/v0.65.0...v0.66.0) (2026-12-03)
+
+### Features
+
+* **NEWS-281:** add the story page right rail ([#365](https://github.com/philga7/informed-news/issues/365)) ([2adaf3c](https://github.com/philga7/informed-news/commit/2adaf3ccae262ae90d314c886f394532da0d50df))
+
 ## [0.65.0](https://github.com/philga7/informed-news/compare/v0.64.1...v0.65.0) (2026-12-03)
 
 ### Features
