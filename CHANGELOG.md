@@ -1,3 +1,9 @@
+## [0.64.0](https://github.com/philga7/informed-news/compare/v0.63.3...v0.64.0) (2026-12-03)
+
+### Features
+
+* **NEWS-280:** add story timeline filters, New only, and older-entry paging ([#361](https://github.com/philga7/informed-news/issues/361)) ([dac4108](https://github.com/philga7/informed-news/commit/dac4108b990040065d6241ef019db1276b7d8fd2))
+
 ## [0.63.3](https://github.com/philga7/informed-news/compare/v0.63.2...v0.63.3) (2026-12-03)
 
 ### Bug Fixes
