@@ -30,7 +30,7 @@ An agent is added, listed, turned off and given a new token with `npm run agents
 Rows written under `INGEST_TOKEN` have no writer. The first agent claims them, so Grok Bot keeps the stories it already posted, including reading back its private ones.
 
 1. Deploy the release with agents. From then on, posts with the old token answer **401** until step 3; Grok Bot's retries are safe.
-2. On QA run `docker exec -w /app informed-news-qa-app-1 npm run agents --prefix mvp/server -- add --name "Grok Bot" --claim-unattributed`, then the same on live with `informed-news-app-1`. From `/app`, or from a local checkout at the repo root, run `npm run agents --prefix mvp/server -- add --name "Grok Bot" --claim-unattributed`. Copy the token it prints. (In a local checkout without a build, use `agents:dev` in place of `agents`.)
+2. Run `docker exec -w /app <container> npm run agents --prefix mvp/server -- add --name "Grok Bot" --claim-unattributed` on this instance, where `<container>` is `informed-news-qa-app-1` on QA and `informed-news-app-1` on live. From `/app`, or from a local checkout at the repo root, run `npm run agents --prefix mvp/server -- add --name "Grok Bot" --claim-unattributed`. Copy the token it prints. (In a local checkout without a build, use `agents:dev` in place of `agents`.)
 3. Put that token in Grok Bot's settings in place of the old one, and check that a post and a read-back work.
 4. Remove `INGEST_TOKEN` from the env file and restart, so the warning line stops.
 
