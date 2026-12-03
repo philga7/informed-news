@@ -408,3 +408,72 @@ ALTER TABLE cfp_roundup_items DROP CONSTRAINT IF EXISTS cfp_roundup_items_status
 ALTER TABLE cfp_roundup_items
   ADD CONSTRAINT cfp_roundup_items_status_check
   CHECK (status IN ('working', 'unconfirmed', 'confirmed'));
+
+-- Schema v7 (NEWS-265): corrections and soft removes. A removed row keeps its id;
+-- removed_at, one remover, and a short reason are set together or not at all.
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY[
+    'stories', 'story_entries', 'breaking_items', 'cfp_roundup_items',
+    'cfp_day_notes', 'morning_items'
+  ] LOOP
+    EXECUTE format(
+      'ALTER TABLE %I
+         ADD COLUMN IF NOT EXISTS removed_at timestamptz,
+         ADD COLUMN IF NOT EXISTS removed_by_agent_id text REFERENCES agents (id),
+         ADD COLUMN IF NOT EXISTS removed_by_user_id text REFERENCES users (id),
+         ADD COLUMN IF NOT EXISTS removed_reason text',
+      t
+    );
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conname = t || '_removal_complete' AND conrelid = t::regclass
+    ) THEN
+      EXECUTE format(
+        'ALTER TABLE %I ADD CONSTRAINT %I
+           CHECK (
+             (
+               removed_at IS NULL
+               AND removed_by_agent_id IS NULL
+               AND removed_by_user_id IS NULL
+               AND removed_reason IS NULL
+             )
+             OR (
+               removed_at IS NOT NULL
+               AND char_length(removed_reason) BETWEEN 1 AND 500
+               AND (
+                 (removed_by_agent_id IS NOT NULL AND removed_by_user_id IS NULL)
+                 OR (removed_by_agent_id IS NULL AND removed_by_user_id IS NOT NULL)
+               )
+             )
+           )',
+        t,
+        t || '_removal_complete'
+      );
+    END IF;
+  END LOOP;
+END
+$$;
+
+ALTER TABLE story_entries
+  ADD COLUMN IF NOT EXISTS corrects text REFERENCES story_entries (id);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'story_entries_corrects_not_self'
+      AND conrelid = 'story_entries'::regclass
+  ) THEN
+    ALTER TABLE story_entries
+      ADD CONSTRAINT story_entries_corrects_not_self
+      CHECK (corrects IS NULL OR corrects <> id);
+  END IF;
+END
+$$;
+
+CREATE UNIQUE INDEX IF NOT EXISTS story_entries_one_live_correction
+  ON story_entries (corrects)
+  WHERE corrects IS NOT NULL AND removed_at IS NULL;

@@ -264,11 +264,12 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * The version schema.sql brings a database to. NEWS-224 was 1, schema v2
  * (NEWS-240) was 2, accounts and read markers (NEWS-254) were 3, the ingest
  * contract (NEWS-228) was 4, agents with written_by (NEWS-263) were 5, and the
- * confirmed CFP status (NEWS-270) is 6. Bump it in the same change as any edit to schema.sql: a database whose version row is
+ * confirmed CFP status (NEWS-270) was 6, and corrections with soft removes
+ * (NEWS-265) are 7. Bump it in the same change as any edit to schema.sql: a database whose version row is
  * current runs nothing, so an edit without a bump never reaches it. A test
  * pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 6;
+export const DASHBOARD_SCHEMA_VERSION = 7;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an
