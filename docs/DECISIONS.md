@@ -10,6 +10,41 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 **What it rules out:** Editing older entries in this file, renaming the exported types and functions in this change, and any change to what a reader can do. [VISION.md](VISION.md) is unchanged. [PRODUCT_SPEC.md](PRODUCT_SPEC.md) is unchanged.
 
+## 2026-12-03 — Story page right rail (NEWS-281)
+
+**Decision:** Phil answered these on 2026-12-03 at 10:46 AM ET. The Round 2 mockup controls the look. There is no phone mockup.
+
+- A new sibling read carries the rail. The timeline read stays unchanged: no panels, dates, story sources, or links. No schema change and no new dependency. Charts are plain CSS.
+- Seats: the story's seats panels (`story_panels`, kind `seats`). A segment bar, a threshold marker, and the note. Several seats panels each show with their own title. No seats panel: the panel is hidden.
+- Next dates: `story_dates` from today on (today in America/New_York), soonest first, at most 5, dates only. A range reads "Dec 9-11". A row whose end (or start, when it has no end) is still today or later is kept. Past dates are not shown. None: the panel is hidden.
+- Entries per day: computed from all of the story's entries, bucketed by the day the entry row shows, from the first entry day to the latest. It ignores filters, New only, and paging. No entries: the panel is hidden.
+- Sources: counts are the entry citations, grouped by the cited story source's group label, with a count per outlet, linking out, kept separate from the per-entry citation chips. The one-line note is the story's sources note. None: the panel is hidden.
+- Related stories: outgoing links only, the target story's title and the one-line note. None: the panel is hidden.
+- Private and hidden: the server filters before sending. A private story shows only to its owner and the admin. A story this reader hid is left out. Nothing in the response hints that a filtered story exists (no counts, no ids). This applies to related stories and to anything else in the new read that names another story. Signed-out readers keep today's behavior (sign-in only).
+- Empty panels are hidden. When every panel is empty the page stays one column. Below about 640px the rail sits under the timeline, in the same order.
+
+**Why:** The timeline read stays the read the page already uses, and the rail is the rest of the story page from the mockup.
+
+**What it rules out:** Putting rail fields on the timeline payload, a schema change, a chart library, and showing a private or hidden story in the rail.
+
+## 2026-12-03 — An ingest read-back includes the agent's name (NEWS-275)
+
+**Decision:** A read-back of an agent-written item shows `"writtenBy": { "agent": "<id>", "name": "<name>" }`. A story's `createdBy` uses that same shape. A user stays `{ "user": "<id>" }`. An unclaimed row stays `null`. The name is the agent's stored name, and it still appears when the agent is disabled. The names for one read are loaded in one query. There is no schema change. The contract stays version 1. How a caller sees it is in [INGEST.md](INGEST.md#who-wrote-what).
+
+This supersedes one sentence in [2026-11-26 — One token per agent, and who wrote each row](#2026-11-26--one-token-per-agent-and-who-wrote-each-row-news-263): an agent writer was `{ "agent": "<id>" }`. That entry stays as the record of what was written then. The rest of it stands.
+
+**Why:** A read-back that carries only the id makes the caller look the agent up to see who wrote the row.
+
+**What it rules out:** A display name for a user writer, a schema change, and a name query per nested row.
+
+## 2026-12-02 — A first visit with no stored read place shows the whole story (NEWS-300)
+
+**Decision:** With no stored read place, the story page's first visit shows the whole story with no paging. Kept as is. Noted on NEWS-300.
+
+**Why:** The page already treats every entry as new until a place is stored, so the first visit has nothing older to page.
+
+**What it rules out:** Adding a page break on that first visit. NEWS-300 stays the follow-up for a long story opened with `?entry=`.
+
 ## 2026-12-02 — Story timeline filters and clearing: the details (NEWS-280)
 
 **Decision:** Within the 2026-11-29 story page entry:

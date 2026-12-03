@@ -1,3 +1,21 @@
+## [0.66.0](https://github.com/philga7/informed-news/compare/v0.65.0...v0.66.0) (2026-12-03)
+
+### Features
+
+* **NEWS-281:** add the story page right rail ([#365](https://github.com/philga7/informed-news/issues/365)) ([2adaf3c](https://github.com/philga7/informed-news/commit/2adaf3ccae262ae90d314c886f394532da0d50df))
+
+## [0.65.0](https://github.com/philga7/informed-news/compare/v0.64.1...v0.65.0) (2026-12-03)
+
+### Features
+
+* **NEWS-275:** show the agent name on ingest writtenBy and createdBy ([#366](https://github.com/philga7/informed-news/issues/366)) ([7e9a72e](https://github.com/philga7/informed-news/commit/7e9a72ef5cb6b999c9afcf5666cf3d0fc7df062c))
+
+## [0.64.1](https://github.com/philga7/informed-news/compare/v0.64.0...v0.64.1) (2026-12-03)
+
+### Bug Fixes
+
+* **NEWS-278:** lock the story row during ingest writes ([#363](https://github.com/philga7/informed-news/issues/363)) ([89ec96e](https://github.com/philga7/informed-news/commit/89ec96e6518edbc0b912fd03cad5c482f273a940)), closes [#362](https://github.com/philga7/informed-news/issues/362)
+
 ## [0.64.0](https://github.com/philga7/informed-news/compare/v0.63.3...v0.64.0) (2026-12-03)
 
 ### Features

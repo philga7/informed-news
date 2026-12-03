@@ -7,6 +7,7 @@ import { readDashboard, type DashboardViewer } from '../store/postgres/dashboard
 import { readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
 import { markOpened, markRead, markReadAndOpened, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
+import { readStoryRail } from '../store/postgres/storyRailRead.js';
 import { readNewestEntryTime, readStoryTimeline } from '../store/postgres/storyTimelineRead.js';
 import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/storeSupport.js';
 
@@ -14,6 +15,8 @@ import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/s
  * Dashboard routes (NEWS-225). Mounted on /api after the session guard.
  * GET /api/dashboard reads the home shell.
  * GET /api/stories/:id/timeline reads the story timeline.
+ * GET /api/stories/:id/rail reads the story page's right rail (NEWS-281):
+ * seat panels, next dates, source counts, and related stories. It writes nothing.
  * PUT and DELETE /api/stories/:id/follow-state set or clear follow and hide.
  * PUT /api/stories/:id/read-marker records how far the reader has got.
  * PUT /api/cfp/read-marker does the same for the CFP block (NEWS-227).
@@ -128,6 +131,31 @@ export function createDashboardRouter(deps: {
   router.get('/stories/:id/timeline', (req, res) => {
     void readTimeline(req, res);
   });
+
+  router.get('/stories/:id/rail', (req, res) => {
+    void readRail(req, res);
+  });
+
+  async function readRail(req: Request, res: Response): Promise<void> {
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    try {
+      await config.ready();
+      const rail = await readStoryRail(config.pool, storyIdOf(req), viewerFrom(req, res, deps.operatorEmail));
+      if (rail === null) {
+        res.status(404).json(STORY_NOT_FOUND);
+        return;
+      }
+      if (!res.headersSent) res.json({ ok: true, ...rail });
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Story rail read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+    }
+  }
 
   async function readTimeline(req: Request, res: Response): Promise<void> {
     const config = deps.ingest;

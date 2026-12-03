@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { before, test, type TestContext } from 'node:test';
-import type { Pool } from 'pg';
-import { ensureTestAgent, TEST_AGENT_ID, TEST_WRITER, testPool } from '../../testing/dashboardTestDb.js';
+import type { Pool, PoolClient } from 'pg';
+import { hashAgentToken } from '../../ingest/agentToken.js';
+import { ensureTestAgent, scratchSchemaPool, TEST_AGENT_ID, TEST_WRITER, testPool } from '../../testing/dashboardTestDb.js';
 
 const TEST_READER = { agentId: TEST_AGENT_ID };
 import { ensureDashboardSchema, readStory } from './dashboardStore.js';
@@ -17,6 +18,7 @@ import {
   type IngestedStory,
   type StoryPost,
 } from './ingestStore.js';
+import { addAgent } from './agentStore.js';
 import { DashboardStoreError, type StoreErrorReason } from './storeSupport.js';
 import { createCategory } from './storyDetailStore.js';
 import { createUser } from './userStore.js';
@@ -300,7 +302,7 @@ test('Breaking, CFP and Morning items are fixed; the CFP footer is replaced by d
   assert.deepEqual(await readIngested(pool, 'cfp_day_note', day, TEST_READER), {
     ...note,
     dropped: 'Cabinet rumor',
-    writtenBy: { agent: TEST_AGENT_ID },
+    writtenBy: { agent: TEST_AGENT_ID, name: 'Test agent' },
   });
   assert.equal(await readIngested(pool, 'cfp_day_note', 'not-a-day', TEST_READER), null);
 });
@@ -353,4 +355,266 @@ test('review fixes: two first posts of one story id with different roles: one wi
   assert.deepEqual(settled.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
   const loser = settled.find((r) => r.status === 'rejected') as PromiseRejectedResult;
   assert.equal((loser.reason as DashboardStoreError).reason, 'conflict');
+});
+
+/** Counts `FROM agents` queries, which is the name lookup and nothing else on a read. */
+function countingAgentReads(pool: Pool): { db: Pool; reads: () => number; reset: () => void } {
+  let n = 0;
+  const db = new Proxy(pool, {
+    get(target, prop, receiver) {
+      if (prop === 'query') {
+        return (...args: unknown[]) => {
+          const sql = args[0];
+          if (typeof sql === 'string' && sql.includes('FROM agents')) n += 1;
+          return Reflect.apply(target.query, target, args) as unknown;
+        };
+      }
+      return Reflect.get(target, prop, receiver) as unknown;
+    },
+  });
+  return {
+    db,
+    reads: () => n,
+    reset: () => {
+      n = 0;
+    },
+  };
+}
+
+test('a story read names its creator and last writer in one agent query, not one per nested row', async (t) => {
+  const pool = store(t);
+  const creatorName = `First ${randomUUID()}`;
+  const editorName = `Second ${randomUUID()}`;
+  const creator = await addAgent(pool, { name: creatorName, tokenHash: hashAgentToken(uid('token')) });
+  const editor = await addAgent(pool, { name: editorName, tokenHash: hashAgentToken(uid('token')) });
+  const post = storyPost({
+    sources: [
+      { id: uid('src'), outlet: 'Axios' },
+      { id: uid('src'), outlet: 'Reuters' },
+      { id: uid('src'), outlet: 'AP' },
+    ],
+  });
+  await putStory(pool, { agentId: creator.agent.id }, post);
+  assert.equal(
+    (await putStory(pool, { agentId: editor.agent.id }, { ...post, status: 'stalled' })).outcome,
+    'updated',
+  );
+
+  const counted = countingAgentReads(pool);
+  const read = (await readIngested(counted.db, 'story', post.id, TEST_READER)) as {
+    createdBy: unknown;
+    writtenBy: unknown;
+    sources: unknown[];
+  };
+  assert.equal(read.sources.length, 3);
+  assert.deepEqual(read.createdBy, { agent: creator.agent.id, name: creatorName });
+  assert.deepEqual(read.writtenBy, { agent: editor.agent.id, name: editorName });
+  assert.equal(counted.reads(), 1);
+
+  counted.reset();
+  const person = await user(pool);
+  const breaking = {
+    id: uid('breaking'),
+    occurredAt: '2026-11-23T21:00:00Z',
+    headline: 'From a person',
+    label: 'reported' as const,
+  };
+  await putBreakingItem(pool, { userId: person.id }, breaking);
+  const byUser = (await readIngested(counted.db, 'breaking', breaking.id, TEST_READER)) as { writtenBy: unknown };
+  assert.deepEqual(byUser.writtenBy, { user: person.id });
+  assert.equal(counted.reads(), 0);
+});
+
+async function otherWriter(pool: Pool): Promise<{ agentId: string }> {
+  const added = await addAgent(pool, { name: uid('agent'), tokenHash: hashAgentToken(uid('token')) });
+  return { agentId: added.agent.id };
+}
+
+function dayEntry(storyId: string) {
+  return {
+    id: uid('entry'),
+    storyId,
+    occurredAt: '2026-11-26',
+    precision: 'day' as const,
+    headline: 'Update',
+    label: 'reported' as const,
+    sources: [],
+  };
+}
+
+/**
+ * Hold `change` uncommitted, start `write`, and once `write` is blocked run
+ * `whileBlocked` (another connection) and commit. Returns the still-pending write.
+ */
+async function commitWhileBlocked(
+  pool: Pool,
+  change: (client: PoolClient) => Promise<void>,
+  startWrite: () => Promise<unknown>,
+  whileBlocked?: () => Promise<void>,
+): Promise<{ write: Promise<unknown> }> {
+  const client = await pool.connect();
+  const signal = { stop: false };
+  let settled = false;
+  let write: Promise<unknown> | undefined;
+  try {
+    await client.query('BEGIN');
+    await change(client);
+    const pid = Number((await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]?.pid);
+    write = startWrite();
+    const observed = write.then(
+      (value) => ({ value }),
+      (error: unknown) => ({ error }),
+    );
+    const gate = await Promise.race([
+      observed.then((result) => ({ kind: 'finished' as const, result })),
+      waitForBlockedBy(pool, pid, signal).then(() => ({ kind: 'blocked' as const })),
+      new Promise<{ kind: 'timeout' }>((resolve) => setTimeout(() => resolve({ kind: 'timeout' }), 3000)),
+    ]);
+    if (gate.kind !== 'blocked') {
+      const detail = gate.kind === 'finished' ? JSON.stringify(gate.result) : gate.kind;
+      assert.fail(`ingest write did not wait for the held transaction (${detail})`);
+    }
+    if (whileBlocked) await whileBlocked();
+    await client.query('COMMIT');
+    settled = true;
+    return { write };
+  } finally {
+    signal.stop = true;
+    if (!settled) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      await write?.catch(() => undefined);
+    }
+    client.release();
+  }
+}
+
+async function waitForBlockedBy(pool: Pool, holderPid: number, signal: { stop: boolean }): Promise<void> {
+  while (!signal.stop) {
+    const waiting = await pool.query(
+      `SELECT 1 FROM pg_stat_activity
+       WHERE wait_event_type = 'Lock' AND pg_blocking_pids(pid) @> ARRAY[$1]::integer[]
+       LIMIT 1`,
+      [holderPid],
+    );
+    if ((waiting.rowCount ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+test("another agent's entry waits out a concurrent private write and is not attached", async (t) => {
+  const pool = store(t);
+  const owner = await user(pool);
+  const other = await otherWriter(pool);
+  const story = storyPost();
+  await putStory(pool, TEST_WRITER, story);
+  const entry = dayEntry(story.id);
+  const { write: pending } = await commitWhileBlocked(
+    pool,
+    async (client) => {
+      await client.query('SELECT id FROM stories WHERE id = $1 FOR UPDATE', [story.id]);
+      await client.query('UPDATE stories SET owner_user_id = $2 WHERE id = $1', [story.id, owner.id]);
+    },
+    () => putEntry(pool, other, entry),
+  );
+  try {
+    await refused(pending, 'missing', /does not exist/);
+  } finally {
+    await pending.catch(() => undefined);
+  }
+  const attached = await pool.query('SELECT id FROM story_entries WHERE id = $1', [entry.id]);
+  assert.equal(attached.rowCount, 0);
+});
+
+test("another agent's repeat of an entry waits out a concurrent private write and is refused", async (t) => {
+  const pool = store(t);
+  const owner = await user(pool);
+  const other = await otherWriter(pool);
+  const story = storyPost();
+  await putStory(pool, TEST_WRITER, story);
+  const entry = dayEntry(story.id);
+  assert.equal((await putEntry(pool, TEST_WRITER, entry)).outcome, 'created');
+  const { write: pending } = await commitWhileBlocked(
+    pool,
+    async (client) => {
+      await client.query('SELECT id FROM stories WHERE id = $1 FOR UPDATE', [story.id]);
+      await client.query('UPDATE stories SET owner_user_id = $2 WHERE id = $1', [story.id, owner.id]);
+    },
+    () => putEntry(pool, other, entry),
+  );
+  try {
+    await refused(pending, 'missing', /does not exist/);
+  } finally {
+    await pending.catch(() => undefined);
+  }
+  const kept = await pool.query<{ headline: string }>('SELECT headline FROM story_entries WHERE story_id = $1', [story.id]);
+  assert.deepEqual(kept.rows, [{ headline: 'Update' }]);
+});
+
+/** A private story committed while an entry or Breaking insert is waiting on its own table. */
+async function insertPrivateStory(pool: Pool, storyId: string, ownerId: string, creatorId: string): Promise<void> {
+  await pool.query(
+    `INSERT INTO stories (id, role, title, status, owner_user_id, created_by_agent_id, written_by_agent_id)
+     VALUES ($1, 'hub', 'Private', 'active', $2, $3, $3)`,
+    [storyId, ownerId, creatorId],
+  );
+}
+
+test('an entry cannot attach to a story another agent creates as private in the gap before the insert', async (t) => {
+  const { pool, drop } = await scratchSchemaPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
+  t.after(drop);
+  await ensureDashboardSchema(pool);
+  const owner = await user(pool);
+  const creator = await otherWriter(pool);
+  const other = await otherWriter(pool);
+  const storyId = uid('story');
+  const entry = dayEntry(storyId);
+  const { write: pending } = await commitWhileBlocked(
+    pool,
+    async (client) => {
+      await client.query('LOCK TABLE story_entries IN EXCLUSIVE MODE');
+    },
+    () => putEntry(pool, other, entry),
+    () => insertPrivateStory(pool, storyId, owner.id, creator.agentId),
+  );
+  try {
+    await refused(pending, 'missing', /does not exist/);
+  } finally {
+    await pending.catch(() => undefined);
+  }
+  const attached = await pool.query('SELECT id FROM story_entries WHERE id = $1', [entry.id]);
+  assert.equal(attached.rowCount, 0);
+});
+
+test('a Breaking item cannot attach to a story another agent creates as private in the gap before the insert', async (t) => {
+  const { pool, drop } = await scratchSchemaPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
+  t.after(drop);
+  await ensureDashboardSchema(pool);
+  const owner = await user(pool);
+  const creator = await otherWriter(pool);
+  const other = await otherWriter(pool);
+  const storyId = uid('story');
+  const item = {
+    id: uid('breaking'),
+    occurredAt: '2026-11-23T21:00:00Z',
+    headline: 'Ping',
+    label: 'reported' as const,
+    storyId,
+  };
+  const { write: pending } = await commitWhileBlocked(
+    pool,
+    async (client) => {
+      await client.query('LOCK TABLE breaking_items IN EXCLUSIVE MODE');
+    },
+    () => putBreakingItem(pool, other, item),
+    () => insertPrivateStory(pool, storyId, owner.id, creator.agentId),
+  );
+  try {
+    await refused(pending, 'missing', /does not exist/);
+  } finally {
+    await pending.catch(() => undefined);
+  }
+  const attached = await pool.query('SELECT id FROM breaking_items WHERE id = $1', [item.id]);
+  assert.equal(attached.rowCount, 0);
+  const stored = await pool.query<{ owner_user_id: string }>('SELECT owner_user_id FROM stories WHERE id = $1', [storyId]);
+  assert.equal(stored.rows[0]?.owner_user_id, owner.id);
 });

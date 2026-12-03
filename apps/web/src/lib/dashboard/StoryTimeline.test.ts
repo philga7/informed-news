@@ -480,6 +480,12 @@ describe('Story timeline page', () => {
 				body: undefined,
 				credentials: 'include',
 			},
+			{
+				url: '/api/stories/story-1/rail',
+				method: 'GET',
+				body: undefined,
+				credentials: 'include',
+			},
 			{ url: '/api/brief/overview', method: 'GET', body: undefined, credentials: 'include' },
 		]);
 	});
@@ -1718,6 +1724,31 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 		await screen.findByRole('region', { name: /^Timeline/ });
 		return mock;
 	}
+
+	it('keeps the entries-per-day chart on every entry when a filter hides rows', async () => {
+		await shown(
+			timeline({
+				readUpTo: NEWEST_AT,
+				hasAccount: true,
+				entries: [
+					entry({
+						id: 'tagged',
+						precision: 'day',
+						occurredAt: '2026-11-01',
+						headline: 'Only tagged',
+						tags: [{ slug: 'knesset', name: 'knesset' }],
+					}),
+					entry({ id: 'mid', precision: 'day', occurredAt: '2026-11-02', headline: 'Middle' }),
+					entry({ id: 'last', precision: 'day', occurredAt: '2026-11-03', headline: 'Last day' }),
+				],
+			}),
+		);
+		expect(document.querySelectorAll('[data-day]')).toHaveLength(3);
+		await fireEvent.click(chip(/^Knesset/));
+		expect(ids()).toEqual(['tagged']);
+		expect(document.querySelectorAll('[data-day]')).toHaveLength(3);
+		expect(document.querySelector('[data-day="2026-11-03"]')).toHaveAttribute('data-latest', 'true');
+	});
 
 	it('loads the newest 10 and shows 10 more from the footer until all are shown', async () => {
 		await shown(timeline({ readUpTo: NEWEST_AT, earlierSummary: 'count night', entries: run(25) }));

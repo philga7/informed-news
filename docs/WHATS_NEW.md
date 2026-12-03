@@ -8,6 +8,14 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-03
 
+On a story page, a column on the right now shows the story's seats, upcoming dates, how many entries landed each day, the sources cited in those entries, and related stories. A panel with nothing to show is left out. On a narrow screen that column sits under the timeline. A private story, or a story you hid, does not appear under related stories, and the page does not say one was left out.
+
+**No user-visible change.** A second agent still cannot post an update on a private story, including when the story becomes private at the same moment.
+
+**No user-visible change.**
+
+**No user-visible change.** The pages of the app are unchanged. A bot that reads an item back now also sees the name of the bot that wrote it.
+
 **No user-visible change.**
 
 ## 2026-12-02

@@ -298,7 +298,9 @@
 
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import StoryRail from './StoryRail.svelte';
 	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
+	import { storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
 	import {
 		PAGE_SIZE,
 		chipsFor,
@@ -326,9 +328,13 @@
 	interface Props {
 		timeline: Timeline;
 		highlightId: string | null;
+		/** Null when the rail read failed. The chart still uses timeline.entries. */
+		rail?: StoryRailData | null;
 	}
 
-	let { timeline, highlightId }: Props = $props();
+	let { timeline, highlightId, rail = null }: Props = $props();
+
+	const showRail = $derived(storyRailVisible(rail, timeline.entries));
 
 	// Local follow state starts at the loaded value and then follows the buttons.
 	let follow = $state<'follow' | 'hide' | null>(untrack(() => timeline.followState));
@@ -431,16 +437,30 @@
 			return document.documentElement;
 		};
 
+		/**
+		 * How far the rail hangs below the timeline column. Clearing still
+		 * measures the timeline, so a tall rail does not turn a short page
+		 * into one that must be scrolled, and a `?entry=` visit can still
+		 * reach Caught up.
+		 */
+		const railOverhang = (): number => {
+			const rail = document.querySelector('.story-rail');
+			const main = document.querySelector('.story-main');
+			if (!(rail instanceof HTMLElement) || !(main instanceof HTMLElement)) return 0;
+			const extra = rail.getBoundingClientRect().bottom - main.getBoundingClientRect().bottom;
+			return Number.isFinite(extra) ? Math.max(0, extra) : 0;
+		};
+
 		const scrollRoom = (): number => {
 			const root = scrollRoot();
-			const room = root.scrollHeight - root.clientHeight - root.scrollTop;
+			const room = root.scrollHeight - railOverhang() - root.clientHeight - root.scrollTop;
 			if (!Number.isFinite(room)) return 0;
 			return Math.max(0, room);
 		};
 
 		const scrollSpan = (): number => {
 			const root = scrollRoot();
-			const span = root.scrollHeight - root.clientHeight;
+			const span = root.scrollHeight - railOverhang() - root.clientHeight;
 			return Number.isFinite(span) ? Math.max(0, span) : Number.POSITIVE_INFINITY;
 		};
 
@@ -871,7 +891,8 @@
 		<button type="button" onclick={onUnhide}>Unhide</button>
 	</p>
 {/if}
-<div class="tl-scope">
+<div class="story-frame" class:has-rail={showRail}>
+<div class="story-main tl-scope">
 {#if digest !== null}
 	<WhatChanged {digest} since={digestSince} unchangedNote={timeline.unchangedNote} />
 {/if}
@@ -978,6 +999,10 @@
 	{/if}
 </section>
 </div>
+{#if showRail}
+	<StoryRail {rail} entries={timeline.entries} />
+{/if}
+</div>
 
 <style>
 	.back {
@@ -1014,6 +1039,7 @@
 		letter-spacing: -0.02em;
 		line-height: 1.2;
 		color: #f3efe6;
+		overflow-wrap: anywhere;
 	}
 
 	.now,
@@ -1054,6 +1080,18 @@
 		border: 0;
 		padding: 0;
 		cursor: pointer;
+	}
+
+	/* Two columns on a wide screen. Below 640px the rail stacks under the timeline. */
+	.story-frame.has-rail {
+		display: grid;
+		grid-template-columns: minmax(0, 1.7fr) minmax(12rem, 0.85fr);
+		gap: 1rem;
+		align-items: start;
+	}
+
+	.story-main {
+		min-width: 0;
 	}
 
 	/* Colours sampled from the Round 2 mockup (NEWS-298). One set, shared by the card and the digest. */
@@ -1400,8 +1438,12 @@
 		text-align: center;
 	}
 
-	/* Phone: one column, date and time on one line above each entry. */
+	/* Phone: one column, date and time on one line above each entry. The rail sits under the timeline. */
 	@media (max-width: 640px) {
+		.story-frame.has-rail {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
 		.timeline {
 			padding: 0.85rem 0.7rem 0.4rem;
 		}

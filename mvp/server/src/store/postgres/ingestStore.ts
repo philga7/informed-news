@@ -80,6 +80,8 @@ import { writerName, writerParams, type Writer, type WriterName } from './writer
  *   written: the same id with the same content changes nothing, and with
  *   different content it is a conflict.
  * - A CFP footer note is keyed by its day, and a new note replaces the old.
+ * - An entry or Breaking item locks its story row, then applies the private-story
+ *   check, in the same transaction as the write (NEWS-278).
  *
  * Every put records its writer (NEWS-263) on each row it writes or changes.
  * A row that a post leaves as it was keeps the writer it had, so the same
@@ -142,15 +144,41 @@ function privateToAnother(row: StoryGuardRow, writer: Writer): boolean {
   return row.owner_user_id !== null && !createdBy(row, writer);
 }
 
+function missingStory(storyId: string): DashboardStoreError {
+  return new DashboardStoreError(`storyId ${storyId} does not exist`, { reason: 'missing' });
+}
+
+function refuseIfPrivate(row: StoryGuardRow | undefined, storyId: string, writer: Writer): void {
+  if (row !== undefined && privateToAnother(row, writer)) throw missingStory(storyId);
+}
+
 /**
- * An entry or Breaking item may point only at a story its writer may see. A
- * private story of another agent gets the answer a missing story gets.
+ * Lock the story, then apply the private-story rules (NEWS-278).
+ *
+ * An entry or Breaking write takes FOR SHARE on that one story as its first
+ * lock and never upgrades it. putStory takes FOR UPDATE on its own story as
+ * its first lock. FOR SHARE does not conflict with FOR SHARE, so two item
+ * writes do not wait on each other. It does conflict with FOR UPDATE, so one
+ * of those waits, and the waiter holds nothing yet. putStory locks a hub or a
+ * link target only after its own row, and an item write never locks a second
+ * story, so the two cannot cycle. A batch runs each item in its own
+ * transaction. A row that is not there yet locks nothing; the insert's foreign
+ * key then holds FOR KEY SHARE, which blocks putStory's FOR UPDATE, and
+ * recheckStoryVisible reads that stable row without taking a new lock.
  */
-async function checkStoryVisible(db: Queryable, storyId: string, writer: Writer): Promise<void> {
-  const row = (await db.query<StoryGuardRow>(STORY_GUARD_SQL, [storyId])).rows[0];
-  if (row !== undefined && privateToAnother(row, writer)) {
-    throw new DashboardStoreError(`storyId ${storyId} does not exist`, { reason: 'missing' });
-  }
+async function lockStoryForShare(client: PoolClient, storyId: string, writer: Writer): Promise<void> {
+  const row = (await client.query<StoryGuardRow>(`${STORY_GUARD_SQL} FOR SHARE`, [storyId])).rows[0];
+  refuseIfPrivate(row, storyId, writer);
+}
+
+/**
+ * Read the story again after the insert. A plain read, not FOR SHARE: the
+ * insert already holds the foreign key's FOR KEY SHARE, and upgrading that to
+ * FOR SHARE deadlocks with a putStory that is waiting to take FOR UPDATE.
+ */
+async function recheckStoryVisible(client: PoolClient, storyId: string, writer: Writer): Promise<void> {
+  const row = (await client.query<StoryGuardRow>(STORY_GUARD_SQL, [storyId])).rows[0];
+  refuseIfPrivate(row, storyId, writer);
 }
 
 function conflict(message: string): DashboardStoreError {
@@ -390,6 +418,7 @@ async function putFixed<T>(
   same: (stored: T) => boolean,
   write: (client: PoolClient) => Promise<void>,
   what: string,
+  beforeWrite?: (client: PoolClient) => Promise<void>,
 ): Promise<PutResult> {
   const settle = (stored: T): PutResult => {
     if (same(stored)) return { id, outcome: 'unchanged' };
@@ -397,6 +426,7 @@ async function putFixed<T>(
   };
   try {
     return await inTransaction(pool, async (client) => {
+      if (beforeWrite) await beforeWrite(client);
       const stored = await read(client);
       if (stored !== null) return settle(stored);
       await write(client);
@@ -444,7 +474,6 @@ export async function putEntry(pool: Pool, writer: Writer, post: EntryPost): Pro
   noRepeats(tags.map((tag) => tag.slug), 'tag');
   const slugs = tags.map((tag) => tag.slug);
   let storedSlugs: string[] = [];
-  await checkStoryVisible(pool, draft.storyId, writer);
   return putFixed(
     pool,
     id,
@@ -457,8 +486,10 @@ export async function putEntry(pool: Pool, writer: Writer, post: EntryPost): Pro
     async (client) => {
       await insertEntry(client, draft, writer);
       for (const tag of tags) await tagEntry(client, id, tag, writer);
+      await recheckStoryVisible(client, draft.storyId, writer);
     },
     'entry',
+    (client) => lockStoryForShare(client, draft.storyId, writer),
   );
 }
 
@@ -516,14 +547,18 @@ export async function putBreakingItem(
   post: BreakingItemInput & { id: string },
 ): Promise<PutResult> {
   const record = prepareBreakingItem({ ...post, id: asId(post.id, 'id') });
-  if (record.storyId !== null) await checkStoryVisible(pool, record.storyId, writer);
+  const storyId = record.storyId;
   return putFixed<BreakingItemRecord>(
     pool,
     record.id,
     (db) => readBreakingItem(db, record.id),
     (stored) => isDeepStrictEqual(stored, record),
-    (client) => insertBreakingItem(client, record, writer),
+    async (client) => {
+      await insertBreakingItem(client, record, writer);
+      if (storyId !== null) await recheckStoryVisible(client, storyId, writer);
+    },
     'Breaking item',
+    storyId === null ? undefined : (client) => lockStoryForShare(client, storyId, writer),
   );
 }
 
@@ -653,7 +688,11 @@ async function writtenBy(pool: Pool, table: keyof typeof WRITTEN_KEYS, key: stri
     [key],
   );
   const row = result.rows[0];
-  return row ? writerName(row.written_by_agent_id, row.written_by_user_id) : null;
+  if (row === undefined) return null;
+  const [named] = await writerName(pool, [
+    { agentId: row.written_by_agent_id, userId: row.written_by_user_id },
+  ]);
+  return named ?? null;
 }
 
 type StoryAccessRow = WriterRow & {
@@ -698,10 +737,14 @@ export async function readIngested(
       if (access === null || hiddenFrom(reader, access)) return null;
       const story = await readIngestedStory(pool, id);
       if (story === null) return null;
+      const [creator, lastWriter] = await writerName(pool, [
+        { agentId: access.created_by_agent_id, userId: access.created_by_user_id },
+        { agentId: access.written_by_agent_id, userId: access.written_by_user_id },
+      ]);
       return {
         ...story,
-        createdBy: writerName(access.created_by_agent_id, access.created_by_user_id),
-        writtenBy: writerName(access.written_by_agent_id, access.written_by_user_id),
+        createdBy: creator ?? null,
+        writtenBy: lastWriter ?? null,
       };
     }
     case 'entry': {

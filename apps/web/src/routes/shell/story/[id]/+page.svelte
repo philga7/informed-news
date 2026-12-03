@@ -11,6 +11,7 @@
 	} from '$lib/brief/briefClient';
 	import FetchStatus from '$lib/dashboard/FetchStatus.svelte';
 	import StoryTimeline, { isTimeline, type Timeline } from '$lib/dashboard/StoryTimeline.svelte';
+	import { isStoryRail, type StoryRail } from '$lib/dashboard/storyRail';
 
 	/**
 	 * Story at /shell/story/<id>. Same header as the home. Home is not the current page.
@@ -22,7 +23,7 @@
 		| { kind: 'signed-out' }
 		| { kind: 'unavailable' }
 		| { kind: 'missing' }
-		| { kind: 'ready'; timeline: Timeline; status: BriefStatus | null };
+		| { kind: 'ready'; timeline: Timeline; status: BriefStatus | null; rail: StoryRail | null };
 
 	let view = $state<View>({ kind: 'loading' });
 	let refreshing = $state(false);
@@ -34,6 +35,20 @@
 
 	const storyId = $derived(typeof page.params.id === 'string' ? page.params.id : '');
 	const highlightId = $derived(page.url.searchParams.get('entry'));
+
+	async function loadRail(id: string): Promise<StoryRail | null> {
+		try {
+			const response = await fetch(`/api/stories/${encodeURIComponent(id)}/rail`, {
+				credentials: 'include',
+				cache: 'no-store',
+			});
+			if (!response.ok) return null;
+			const body: unknown = await response.json().catch(() => null);
+			return isStoryRail(body) ? body : null;
+		} catch {
+			return null;
+		}
+	}
 
 	async function loadStatus(): Promise<BriefStatus | null> {
 		try {
@@ -78,9 +93,11 @@
 				view = { kind: 'unavailable' };
 				return;
 			}
+			const rail = await loadRail(id);
+			if (generation !== loadGeneration || !refreshWatchAlive) return;
 			const status = await loadStatus();
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
-			view = { kind: 'ready', timeline: body, status };
+			view = { kind: 'ready', timeline: body, status, rail };
 			watchRunningFetch();
 		} catch {
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
@@ -210,7 +227,7 @@
 		<p class="notice">Story not found</p>
 		<p class="back"><a href="/shell">← Home</a></p>
 	{:else if view.kind === 'ready'}
-		<StoryTimeline timeline={view.timeline} highlightId={highlightId} />
+		<StoryTimeline timeline={view.timeline} highlightId={highlightId} rail={view.rail} />
 	{/if}
 </div>
 
