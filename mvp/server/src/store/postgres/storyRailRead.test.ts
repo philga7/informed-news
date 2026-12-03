@@ -1,0 +1,453 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { before, test, type TestContext } from 'node:test';
+import type { Pool } from 'pg';
+import { createStory, createStoryEntry, ensureDashboardSchema, type StoryRecord } from './dashboardStore.js';
+import { setFollowState } from './followStore.js';
+import {
+  createStoryDate,
+  createStoryLink,
+  createStoryPanel,
+  createStorySource,
+} from './storyDetailStore.js';
+import { createUser, type UserRecord } from './userStore.js';
+import { ensureTestAgent, scratchSchemaPool, TEST_AGENT_ID, TEST_WRITER } from '../../testing/dashboardTestDb.js';
+import { readStoryRail, todayInNewYork } from './storyRailRead.js';
+
+const ANON = { userId: null, admin: false } as const;
+// 2026-12-02 22:30 in New York, 2026-12-03 03:30 UTC.
+const NOW = new Date('2026-12-03T03:30:00.000Z');
+
+before(async () => {
+  const { pool, drop } = await scratchSchemaPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
+  try {
+    await ensureDashboardSchema(pool);
+    await ensureTestAgent(pool);
+  } finally {
+    await drop();
+  }
+});
+
+async function scratch(t: TestContext): Promise<Pool> {
+  const { pool, drop } = await scratchSchemaPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
+  t.after(drop);
+  await ensureDashboardSchema(pool);
+  await ensureTestAgent(pool);
+  return pool;
+}
+
+function user(pool: Pool, name: string): Promise<UserRecord> {
+  return createUser(pool, {
+    email: `${name}-${randomUUID()}@example.com`,
+    displayName: name,
+    passwordHash: 'hash',
+  });
+}
+
+function hub(
+  pool: Pool,
+  title: string,
+  extras: { id?: string; ownerUserId?: string | null; sourcesNote?: string | null } = {},
+): Promise<StoryRecord> {
+  return createStory(pool, TEST_WRITER, {
+    id: extras.id,
+    role: 'hub',
+    hubId: null,
+    title,
+    status: 'developing',
+    ownerUserId: extras.ownerUserId ?? null,
+    sourcesNote: extras.sourcesNote ?? null,
+  });
+}
+
+async function count(pool: Pool, table: 'read_markers' | 'user_follows'): Promise<number> {
+  const result = await pool.query<{ n: string }>(`SELECT COUNT(*)::text AS n FROM ${table}`);
+  return Number(result.rows[0]?.n ?? 0);
+}
+
+function rail(pool: Pool, storyId: string, viewer: { userId: string | null; admin: boolean } = ANON) {
+  return readStoryRail(pool, storyId, viewer, { now: NOW });
+}
+
+test('todayInNewYork follows the New York calendar day, whatever the process timezone', () => {
+  assert.equal(todayInNewYork(new Date('2026-12-03T03:30:00.000Z')), '2026-12-02');
+  assert.equal(todayInNewYork(new Date('2026-12-03T05:00:00.000Z')), '2026-12-03');
+  assert.equal(todayInNewYork(new Date('2026-07-04T03:59:00.000Z')), '2026-07-03');
+  assert.equal(todayInNewYork(new Date('2026-07-04T04:00:00.000Z')), '2026-07-04');
+});
+
+test('an empty story returns empty rail parts and a null sources note', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Empty');
+  assert.deepEqual(await rail(pool, story.id), {
+    seats: [],
+    dates: [],
+    sources: { groups: [], note: null },
+    related: [],
+  });
+});
+
+test('dates: upcoming from the New York day, ranges kept until they end', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Dates');
+  await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2026-12-01', label: 'Yesterday' });
+  await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2026-12-02', label: 'Today' });
+  await createStoryDate(pool, TEST_WRITER, {
+    storyId: story.id,
+    startsOn: '2026-11-01',
+    endsOn: '2026-12-02',
+    label: 'Open range',
+  });
+  await createStoryDate(pool, TEST_WRITER, {
+    storyId: story.id,
+    startsOn: '2026-11-20',
+    endsOn: '2026-12-01',
+    label: 'Ended range',
+  });
+
+  const result = await rail(pool, story.id);
+  assert.ok(result);
+  assert.deepEqual(result.dates, [
+    { startsOn: '2026-11-01', endsOn: '2026-12-02', label: 'Open range' },
+    { startsOn: '2026-12-02', endsOn: null, label: 'Today' },
+  ]);
+});
+
+test('dates: the five soonest, ordered by starts_on then id', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Many dates');
+  await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2026-12-20', label: 'Sixth' });
+  await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2026-12-15', label: 'Fifth' });
+  await createStoryDate(pool, TEST_WRITER, { id: 'date-b', storyId: story.id, startsOn: '2026-12-05', label: 'Tie high' });
+  await createStoryDate(pool, TEST_WRITER, { id: 'date-a', storyId: story.id, startsOn: '2026-12-05', label: 'Tie low' });
+  await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2026-12-04', label: 'First' });
+  await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2026-12-10', label: 'Fourth' });
+
+  const result = await rail(pool, story.id);
+  assert.ok(result);
+  assert.deepEqual(
+    result.dates.map((row) => row.label),
+    ['First', 'Tie low', 'Tie high', 'Fourth', 'Fifth'],
+  );
+});
+
+test('dates: another story is not mixed in', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Mine');
+  const other = await hub(pool, 'Theirs');
+  await createStoryDate(pool, TEST_WRITER, { storyId: other.id, startsOn: '2026-12-10', label: 'Theirs' });
+  const result = await rail(pool, story.id);
+  assert.ok(result);
+  assert.deepEqual(result.dates, []);
+});
+
+test('seats: two panels in sort then id order; other kinds and malformed seats are skipped', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Seats');
+  await createStoryPanel(pool, TEST_WRITER, {
+    id: 'panel-b',
+    storyId: story.id,
+    kind: 'seats',
+    title: 'Second tie',
+    sort: 2,
+    payload: { segments: [{ name: 'Yes', value: 5 }] },
+  });
+  await createStoryPanel(pool, TEST_WRITER, {
+    id: 'panel-a',
+    storyId: story.id,
+    kind: 'seats',
+    title: 'First tie',
+    sort: 2,
+    payload: {
+      segments: [
+        { name: 'Left', value: 40 },
+        { name: 'Right', value: 35.5 },
+      ],
+      threshold: 61,
+      note: 'Needs 61',
+    },
+  });
+  await createStoryPanel(pool, TEST_WRITER, {
+    id: 'panel-z',
+    storyId: story.id,
+    kind: 'seats',
+    title: 'Earliest sort',
+    sort: 1,
+    payload: { segments: [{ name: 'All', value: 120 }] },
+  });
+  await createStoryPanel(pool, TEST_WRITER, {
+    id: 'panel-note',
+    storyId: story.id,
+    kind: 'note',
+    title: 'A note',
+    sort: 0,
+    payload: { text: 'not seats' },
+  });
+  const malformed: [string, unknown][] = [
+    ['bad-no-segments', { threshold: 3 }],
+    ['bad-segments-type', { segments: 'many' }],
+    ['bad-segment-name', { segments: [{ name: 7, value: 1 }] }],
+    ['bad-segment-value', { segments: [{ name: 'A', value: 'lots' }] }],
+    ['bad-threshold', { segments: [{ name: 'A', value: 1 }], threshold: 'x' }],
+  ];
+  for (const [id, payload] of malformed) {
+    await pool.query(
+      `INSERT INTO story_panels (id, story_id, kind, title, payload, sort, written_by_agent_id)
+       VALUES ($1, $2, 'seats', $3, $4::jsonb, 0, $5)`,
+      [id, story.id, id, JSON.stringify(payload), TEST_AGENT_ID],
+    );
+  }
+
+  const result = await rail(pool, story.id);
+  assert.ok(result);
+  assert.deepEqual(result.seats, [
+    { title: 'Earliest sort', segments: [{ name: 'All', value: 120 }], threshold: null, note: null },
+    {
+      title: 'First tie',
+      segments: [
+        { name: 'Left', value: 40 },
+        { name: 'Right', value: 35.5 },
+      ],
+      threshold: 61,
+      note: 'Needs 61',
+    },
+    { title: 'Second tie', segments: [{ name: 'Yes', value: 5 }], threshold: null, note: null },
+  ]);
+});
+
+test('sources: cited outlets grouped and counted; uncited sources are absent', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Sources', { sourcesNote: 'Counts are citations, not articles.' });
+  const other = await hub(pool, 'Elsewhere');
+
+  const source = (id: string, outlet: string, groupLabel: string | null, storyId = story.id) =>
+    createStorySource(pool, TEST_WRITER, { id, storyId, outlet, groupLabel, note: 'per-source note' });
+  await source('src-01', 'Ynet', 'Israeli outlets');
+  await source('src-02', 'Al Arabiya', 'Gulf');
+  await source('src-03', 'Haaretz', 'Israeli outlets');
+  await source('src-04', 'Uncited Outlet', 'Gulf');
+  await source('src-05', 'Reuters', null);
+  await source('src-06', 'Blank Wire', 'x');
+  await pool.query("UPDATE story_sources SET group_label = '   ' WHERE id = 'src-06'");
+  await source('other-src', 'Stray Source', 'Elsewhere group', other.id);
+
+  const entry = (
+    occurredAt: string,
+    headline: string,
+    sources: { sourceId?: string; url?: string; label?: string }[],
+  ) =>
+    createStoryEntry(pool, TEST_WRITER, {
+      storyId: story.id,
+      occurredAt,
+      precision: 'time',
+      headline,
+      label: 'reported',
+      sources,
+    });
+  await entry('2026-11-03T12:00:00.000Z', 'Newest', [
+    { sourceId: 'src-03' },
+    { sourceId: 'src-01', url: 'https://ynet.example/new' },
+    { url: 'https://wire.example/new', label: 'Wire' },
+  ]);
+  await entry('2026-11-02T12:00:00.000Z', 'Middle', [
+    { sourceId: 'src-01' },
+    { sourceId: 'src-02', url: 'https://arabiya.example/x' },
+    { sourceId: 'src-05' },
+    { url: 'https://wire.example/old', label: 'Wire' },
+  ]);
+  const oldest = await entry('2026-11-01T12:00:00.000Z', 'Oldest', [
+    { sourceId: 'src-01', url: 'https://ynet.example/old' },
+    { sourceId: 'src-03', url: 'https://haaretz.example/old' },
+    { sourceId: 'src-06' },
+  ]);
+  await pool.query(
+    `INSERT INTO story_entry_sources (id, entry_id, url, label, source_id, position)
+     VALUES ($1, $2, 'https://stray.example', 'Stray', 'other-src', 9)`,
+    [randomUUID(), oldest.id],
+  );
+
+  const result = await rail(pool, story.id);
+  assert.ok(result);
+  assert.deepEqual(result.sources, {
+    note: 'Counts are citations, not articles.',
+    groups: [
+      {
+        label: 'Israeli outlets',
+        outlets: [
+          { name: 'Ynet', count: 3, url: 'https://ynet.example/new' },
+          { name: 'Haaretz', count: 2, url: 'https://haaretz.example/old' },
+        ],
+      },
+      { label: 'Gulf', outlets: [{ name: 'Al Arabiya', count: 1, url: 'https://arabiya.example/x' }] },
+      {
+        label: null,
+        outlets: [
+          { name: 'Reuters', count: 1, url: null },
+          { name: 'Blank Wire', count: 1, url: null },
+          { name: 'Wire', count: 2, url: 'https://wire.example/new' },
+          { name: 'Stray', count: 1, url: 'https://stray.example' },
+        ],
+      },
+    ],
+  });
+  const json = JSON.stringify(result);
+  assert.equal(json.includes('Uncited Outlet'), false);
+  assert.equal(json.includes('per-source note'), false);
+  assert.equal(json.includes('Elsewhere group'), false);
+});
+
+test('sources: a non-http citation url is not linked', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Schemes');
+  await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-03T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Schemes',
+    label: 'reported',
+    sources: [
+      { url: 'javascript:alert(1)', label: 'Mixed' },
+      { url: 'https://good.example/a', label: 'Mixed' },
+      { url: 'javascript:alert(2)', label: 'Only bad' },
+    ],
+  });
+  const result = await rail(pool, story.id);
+  assert.ok(result);
+  assert.deepEqual(result.sources.groups, [
+    {
+      label: null,
+      outlets: [
+        { name: 'Mixed', count: 2, url: 'https://good.example/a' },
+        { name: 'Only bad', count: 1, url: null },
+      ],
+    },
+  ]);
+});
+
+test('sources: a story with no citations has no groups', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Uncited only');
+  await createStorySource(pool, TEST_WRITER, { storyId: story.id, outlet: 'Nobody', groupLabel: 'Quiet' });
+  const result = await rail(pool, story.id);
+  assert.ok(result);
+  assert.deepEqual(result.sources, { groups: [], note: null });
+});
+
+test('related: outgoing links only, ordered by target id', async (t) => {
+  const pool = await scratch(t);
+  const from = await hub(pool, 'From');
+  const high = await hub(pool, 'High', { id: 'story-b' });
+  const low = await hub(pool, 'Low', { id: 'story-a' });
+  const incoming = await hub(pool, 'Points at me');
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: high.id, note: 'because high' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: low.id, note: 'because low' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: incoming.id, toStoryId: from.id, note: 'incoming' });
+
+  const result = await rail(pool, from.id);
+  assert.ok(result);
+  assert.deepEqual(result.related, [
+    { id: 'story-a', title: 'Low', note: 'because low' },
+    { id: 'story-b', title: 'High', note: 'because high' },
+  ]);
+});
+
+test('related: a private target is hidden from others and anonymous sessions, shown to owner and admin', async (t) => {
+  const pool = await scratch(t);
+  const owner = await user(pool, 'owner');
+  const other = await user(pool, 'other');
+  const admin = await user(pool, 'admin');
+  const from = await hub(pool, 'From');
+  const shared = await hub(pool, 'Shared target');
+  const personal = await hub(pool, 'Private target', { ownerUserId: owner.id });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: shared.id, note: 'shared' });
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: personal.id, note: 'private' });
+
+  const ids = async (viewer: { userId: string | null; admin: boolean }) => {
+    const result = await rail(pool, from.id, viewer);
+    assert.ok(result);
+    return result.related.map((row) => row.id).sort();
+  };
+  assert.deepEqual(await ids({ userId: other.id, admin: false }), [shared.id]);
+  assert.deepEqual(await ids({ userId: null, admin: false }), [shared.id]);
+  assert.deepEqual(await ids({ userId: owner.id, admin: false }), [personal.id, shared.id].sort());
+  assert.deepEqual(await ids({ userId: admin.id, admin: true }), [personal.id, shared.id].sort());
+
+  const anonymous = JSON.stringify(await rail(pool, from.id, ANON));
+  assert.equal(anonymous.includes(personal.id), false);
+  assert.equal(anonymous.includes('Private target'), false);
+});
+
+test("related: this viewer's hide drops the story, even for an admin; others' hides and follows do not", async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const rival = await user(pool, 'rival');
+  const admin = await user(pool, 'admin');
+  const from = await hub(pool, 'From');
+  const hidden = await hub(pool, 'Secret hidden title');
+  const followed = await hub(pool, 'Followed target');
+  const rivalHidden = await hub(pool, 'Rival hidden target');
+  for (const target of [hidden, followed, rivalHidden]) {
+    await createStoryLink(pool, TEST_WRITER, { fromStoryId: from.id, toStoryId: target.id, note: `to ${target.title}` });
+  }
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: hidden.id }, 'hide');
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: followed.id }, 'follow');
+  await setFollowState(pool, rival.id, { kind: 'story', storyId: rivalHidden.id }, 'hide');
+  await setFollowState(pool, admin.id, { kind: 'story', storyId: hidden.id }, 'hide');
+
+  const forReader = await rail(pool, from.id, { userId: reader.id, admin: false });
+  assert.ok(forReader);
+  assert.deepEqual(forReader.related.map((row) => row.id).sort(), [followed.id, rivalHidden.id].sort());
+  const json = JSON.stringify(forReader);
+  assert.equal(json.includes(hidden.id), false);
+  assert.equal(json.includes('Secret hidden title'), false);
+
+  const forAdmin = await rail(pool, from.id, { userId: admin.id, admin: true });
+  assert.ok(forAdmin);
+  assert.deepEqual(forAdmin.related.map((row) => row.id).sort(), [followed.id, rivalHidden.id].sort());
+
+  const forAnon = await rail(pool, from.id, ANON);
+  assert.ok(forAnon);
+  assert.equal(forAnon.related.length, 3);
+});
+
+test('readStoryRail returns null for a missing id and a private story the viewer may not see', async (t) => {
+  const pool = await scratch(t);
+  const owner = await user(pool, 'owner');
+  const other = await user(pool, 'other');
+  const admin = await user(pool, 'admin');
+  const personal = await hub(pool, 'Private', { ownerUserId: owner.id });
+
+  assert.equal(await rail(pool, randomUUID()), null);
+  assert.equal(await rail(pool, personal.id, ANON), null);
+  assert.equal(await rail(pool, personal.id, { userId: other.id, admin: false }), null);
+  assert.ok(await rail(pool, personal.id, { userId: owner.id, admin: false }));
+  assert.ok(await rail(pool, personal.id, { userId: admin.id, admin: true }));
+});
+
+test('readStoryRail writes no read marker or follow rows', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'Read only');
+  const target = await hub(pool, 'Target');
+  await createStoryLink(pool, TEST_WRITER, { fromStoryId: story.id, toStoryId: target.id, note: 'n' });
+  const markers = await count(pool, 'read_markers');
+  const follows = await count(pool, 'user_follows');
+
+  assert.ok(await readStoryRail(pool, story.id, { userId: reader.id, admin: false }));
+
+  assert.equal(await count(pool, 'read_markers'), markers);
+  assert.equal(await count(pool, 'user_follows'), follows);
+});
+
+test('readStoryRail defaults now to the current time', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Clock');
+  await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2000-01-01', label: 'Long past' });
+  await createStoryDate(pool, TEST_WRITER, { storyId: story.id, startsOn: '2999-01-01', label: 'Far future' });
+  const result = await readStoryRail(pool, story.id, ANON);
+  assert.ok(result);
+  assert.deepEqual(
+    result.dates.map((row) => row.label),
+    ['Far future'],
+  );
+});
