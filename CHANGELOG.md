@@ -1,3 +1,9 @@
+## [0.67.0](https://github.com/philga7/informed-news/compare/v0.66.0...v0.67.0) (2026-12-03)
+
+### Features
+
+* **NEWS-229:** add Telegram deep links and one-line morning message contract ([#367](https://github.com/philga7/informed-news/issues/367)) ([3298974](https://github.com/philga7/informed-news/commit/329897416b930a3de0b5cdc8d4a72cfc14f12d7a))
+
 ## [0.66.0](https://github.com/philga7/informed-news/compare/v0.65.0...v0.66.0) (2026-12-03)
 
 ### Features
