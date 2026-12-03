@@ -1145,3 +1145,21 @@ test('a read-back of a removed entry and a removed CFP item names the removal, a
     removedBy: { agent: TEST_AGENT_ID, name: 'Test agent' },
   });
 });
+
+test('a new branch of, or link to, a removed story is 422 over the route (NEWS-335)', async (t) => {
+  const post = await serve(t, config());
+  const hub = story();
+  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
+  await softRemove(pool, { agentId: TEST_AGENT_ID }, 'story', hub.id, 'wrong story');
+
+  const branch = story(undefined, { role: 'branch', hubId: hub.id });
+  const linked = story(undefined, { links: [{ toStoryId: hub.id, note: 'See also' }] });
+  for (const [item, error] of [
+    [branch, `hubId ${hub.id} is removed`],
+    [linked, `link to ${hub.id} is removed`],
+  ] as const) {
+    const res = await post('/api/ingest', { json: item });
+    assert.equal(res.status, 422);
+    assert.deepEqual(await res.json(), { kind: 'story', id: item.id, error, reason: 'invalid' });
+  }
+});

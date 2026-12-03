@@ -840,3 +840,118 @@ test('a Breaking item cannot attach to a story another agent creates as private 
   const stored = await pool.query<{ owner_user_id: string }>('SELECT owner_user_id FROM stories WHERE id = $1', [storyId]);
   assert.equal(stored.rows[0]?.owner_user_id, owner.id);
 });
+
+// NEWS-335: new branches and story links that point at a removed story.
+
+async function removedHub(pool: Pool, over: Partial<StoryPost> = {}): Promise<StoryPost> {
+  const post = storyPost(over);
+  await putStory(pool, TEST_WRITER, post);
+  await softRemove(pool, TEST_WRITER, 'story', post.id, 'withdrawn');
+  return post;
+}
+
+const branchOf = (hubId: string) => storyPost({ role: 'branch', hubId, title: 'Branch' });
+
+const linkCount = async (pool: Pool, from: string) =>
+  (await pool.query('SELECT 1 FROM story_links WHERE from_story_id = $1', [from])).rowCount;
+
+async function markStoryRemoved(client: PoolClient, id: string): Promise<void> {
+  await client.query('SELECT id FROM stories WHERE id = $1 FOR UPDATE', [id]);
+  await client.query(
+    `UPDATE stories SET removed_at = now(), removed_by_agent_id = $2, removed_reason = 'withdrawn' WHERE id = $1`,
+    [id, TEST_AGENT_ID],
+  );
+}
+
+test('a new branch of a removed hub is refused, by its creator and by another agent', async (t) => {
+  const pool = store(t);
+  const hub = await removedHub(pool);
+  for (const writer of [TEST_WRITER, await otherWriter(pool)]) {
+    const branch = branchOf(hub.id);
+    await refused(putStory(pool, writer, branch), 'invalid', new RegExp(`^hubId ${hub.id} is removed$`));
+    assert.equal(await readStory(pool, branch.id), null);
+  }
+});
+
+test('a branch made before its hub was removed may still be re-posted and updated', async (t) => {
+  const pool = store(t);
+  const hub = storyPost();
+  await putStory(pool, TEST_WRITER, hub);
+  const branch = branchOf(hub.id);
+  await putStory(pool, TEST_WRITER, branch);
+  await softRemove(pool, TEST_WRITER, 'story', hub.id, 'withdrawn');
+  assert.equal((await putStory(pool, TEST_WRITER, branch)).outcome, 'unchanged');
+  assert.equal((await putStory(pool, TEST_WRITER, { ...branch, title: 'Renamed' })).outcome, 'updated');
+});
+
+test('a new link to a removed story is refused and writes nothing', async (t) => {
+  const pool = store(t);
+  const target = await removedHub(pool);
+  const message = new RegExp(`^link to ${target.id} is removed$`);
+  const fresh = storyPost({ links: [{ toStoryId: target.id, note: 'See also' }] });
+  await refused(putStory(pool, TEST_WRITER, fresh), 'invalid', message);
+  assert.equal(await readStory(pool, fresh.id), null);
+
+  const existing = storyPost({ title: 'Before' });
+  await putStory(pool, TEST_WRITER, existing);
+  const update = { ...existing, title: 'After', links: fresh.links };
+  await refused(putStory(pool, await otherWriter(pool), update), 'invalid', message);
+  assert.equal((await readStory(pool, existing.id))?.title, 'Before');
+  assert.equal(await linkCount(pool, existing.id), 0);
+});
+
+test('a link made before its target was removed may still be re-posted and its note changed', async (t) => {
+  const pool = store(t);
+  const target = storyPost();
+  await putStory(pool, TEST_WRITER, target);
+  const from = storyPost({ links: [{ toStoryId: target.id, note: 'See also' }] });
+  await putStory(pool, TEST_WRITER, from);
+  await softRemove(pool, TEST_WRITER, 'story', target.id, 'withdrawn');
+  assert.equal((await putStory(pool, TEST_WRITER, from)).outcome, 'unchanged');
+  const noted = { ...from, links: [{ toStoryId: target.id, note: 'New note' }] };
+  assert.equal((await putStory(pool, TEST_WRITER, noted)).outcome, 'updated');
+});
+
+test('a removed private story answers a caller who cannot see it as a live private story does', async (t) => {
+  const pool = store(t);
+  const owner = await user(pool);
+  const other = await otherWriter(pool);
+  const live = storyPost({ ownerUserId: owner.id });
+  await putStory(pool, TEST_WRITER, live);
+  const gone = await removedHub(pool, { ownerUserId: owner.id });
+  for (const target of [live, gone]) {
+    const from = storyPost({ links: [{ toStoryId: target.id, note: 'Guess' }] });
+    assert.equal((await putStory(pool, other, from)).outcome, 'created');
+    await refused(putStory(pool, other, branchOf(target.id)), 'invalid', /^a branch cannot sit under a private hub yet$/);
+  }
+  const seen = storyPost({ links: [{ toStoryId: gone.id, note: 'Mine' }] });
+  await refused(putStory(pool, TEST_WRITER, seen), 'invalid', /is removed$/);
+});
+
+test('a new branch waits out a concurrent removal of its hub and is refused', async (t) => {
+  const pool = store(t);
+  const hub = storyPost();
+  await putStory(pool, TEST_WRITER, hub);
+  const branch = branchOf(hub.id);
+  const { write } = await commitWhileBlocked(
+    pool,
+    (client) => markStoryRemoved(client, hub.id),
+    () => putStory(pool, TEST_WRITER, branch),
+  );
+  await refused(write, 'invalid', /is removed$/);
+  assert.equal(await readStory(pool, branch.id), null);
+});
+
+test('a new link waits out a concurrent removal of its target and is refused', async (t) => {
+  const pool = store(t);
+  const target = storyPost();
+  await putStory(pool, TEST_WRITER, target);
+  const from = storyPost({ links: [{ toStoryId: target.id, note: 'See also' }] });
+  const { write } = await commitWhileBlocked(
+    pool,
+    (client) => markStoryRemoved(client, target.id),
+    () => putStory(pool, TEST_WRITER, from),
+  );
+  await refused(write, 'invalid', /is removed$/);
+  assert.equal(await readStory(pool, from.id), null);
+});

@@ -459,6 +459,12 @@ async function insertStory(client: PoolClient, record: StoryRecord, writer: Writ
   await client.query(STORY_INSERT_SQL, storyParams(record, writer));
 }
 
+/** Whether the story itself is soft removed. False when there is no such story. */
+export async function isStoryRemoved(db: Queryable, id: string): Promise<boolean> {
+  const result = await db.query('SELECT 1 FROM stories WHERE id = $1 AND removed_at IS NOT NULL', [id]);
+  return (result.rowCount ?? 0) > 0;
+}
+
 export async function readStory(db: Queryable, id: string): Promise<StoryRecord | null> {
   const result = await db.query<StoryRow>(
     `SELECT ${STORY_COLUMNS} FROM stories WHERE id = $1`,

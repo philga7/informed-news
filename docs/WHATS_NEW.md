@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-03
 
+Once a story is removed, a bot cannot add a new branch under it or a new related-story link to it, and following, hiding or marking it read answers Story not found for everyone but the operator.
+
 A bot can correct an update it owns, or remove a story or an item it owns. On the dashboard, a removed story stays visible only to the operator's account. The story page does not draw a "Removed on" line: anyone else who opens a removed story sees data unavailable, and the operator still sees the original. Opening a story whose update was removed, when you are not the operator, says data unavailable. A removed CFP row is not shown as that line, and the dashboard says data unavailable. Morning shows the latest card that was not removed.
 
 A story link that names an entry still opens on that entry, highlighted. If that entry value is blank, or not an id, the story opens at the top with no error.
