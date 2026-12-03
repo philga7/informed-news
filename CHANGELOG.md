@@ -1,3 +1,9 @@
+## [0.68.2](https://github.com/philga7/informed-news/compare/v0.68.1...v0.68.2) (2026-12-03)
+
+### Bug Fixes
+
+* **NEWS-335:** refuse new links to removed stories and hide them from follow state ([#370](https://github.com/philga7/informed-news/issues/370)) ([e167349](https://github.com/philga7/informed-news/commit/e167349fd086282493c5bc9696ca2004ff7e1496))
+
 ## [0.68.1](https://github.com/philga7/informed-news/compare/v0.68.0...v0.68.1) (2026-12-03)
 
 ### Bug Fixes
