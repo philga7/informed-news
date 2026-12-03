@@ -1,6 +1,6 @@
 # Ingest contract
 
-How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, CFP items, the CFP footer, and Morning items. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
+How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, CFP items, the CFP footer, and Morning items. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
 
 Users do not use this route. They read and write through session routes in the site, which share the same store and field rules (built with the UI steps in [ROADMAP.md](ROADMAP.md#ui-build-sequence-2026-11-16)).
 
@@ -76,10 +76,18 @@ A retry of anything is always safe.
 
 ## Who wrote what
 
-Every row an agent posts records the agent as its writer: the story and each of its nested rows, entries, Breaking items, CFP items, the CFP footer, and Morning items. (Users will write through the site's own routes, and their rows record the user.) A read-back shows it as `"writtenBy": { "agent": "<agent id>" }`, or `{ "user": "<user id>" }`. A row written before agents existed and not claimed shows `null`.
+Every row an agent posts records the agent as its writer: the story and each of its nested rows, entries, Breaking items, CFP items, the CFP footer, and Morning items. (Users will write through the site's own routes, and their rows record the user.) A read-back shows an agent as `"writtenBy": { "agent": "<agent id>", "name": "<agent name>" }`. A user stays `"writtenBy": { "user": "<user id>" }`. A row written before agents existed and not claimed shows `null`. The name is the one stored for that agent, and it still appears after the agent is turned off.
+
+For example, a Breaking item posted by the agent named Grok Bot reads back as:
+
+```json
+"writtenBy": { "agent": "<agent id>", "name": "Grok Bot" }
+```
+
+A story that same agent created has the same object on `createdBy`. A later edit by another agent changes `writtenBy` only.
 
 - A post that changes nothing keeps the writer the row had. The same entry, Breaking, CFP or Morning item posted again by another agent is `unchanged`, and still names its first writer.
-- A story keeps the agent that created it (`createdBy`). Its `writtenBy` is the last agent whose post changed it or one of its nested rows. Each nested row keeps the agent that last changed it.
+- A story keeps the agent that created it (`createdBy`, the same `{ "agent", "name" }`, `{ "user" }`, or `null`). Its `writtenBy` is the last agent whose post changed it or one of its nested rows. Each nested row keeps the agent that last changed it. The read-back does not repeat those nested writers.
 - Another agent may re-post a shared story today, but not change who can see it: a re-post by an agent that did not create the story and that sets, changes or clears `ownerUserId` answers **409**. Only the agent that created a story may soft-remove it, once soft removes are built ([Decided, not built yet](#decided-not-built-yet)). A private story is only its creator's (see [Private stories](#private-stories)).
 - A story written before agents and not claimed can be posted unchanged, and entries and other items can point at it, but a post that would change it, its own fields or a nested row, answers **409** until the operator claims it (see [Agents](#agents)).
 
