@@ -6,7 +6,7 @@ import { readNewestCfpRoundupTime } from '../store/postgres/cfpRead.js';
 import { readDashboard, type DashboardViewer } from '../store/postgres/dashboardRead.js';
 import { readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
-import { markOpened, markRead, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
+import { markOpened, markRead, markReadAndOpened, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
 import { readNewestEntryTime, readStoryTimeline } from '../store/postgres/storyTimelineRead.js';
 import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/storeSupport.js';
 
@@ -267,10 +267,11 @@ export function createDashboardRouter(deps: {
       }
       const tracker = { kind: 'story' as const, storyId: story.id };
       let record: ReadMarkerRecord | undefined;
-      if (readUpTo !== undefined) {
+      if (readUpTo !== undefined && openedAt !== undefined) {
+        record = await markReadAndOpened(config.pool, userId, tracker, readUpTo, openedAt);
+      } else if (readUpTo !== undefined) {
         record = await markRead(config.pool, userId, tracker, readUpTo);
-      }
-      if (openedAt !== undefined) {
+      } else if (openedAt !== undefined) {
         record = await markOpened(config.pool, userId, tracker, openedAt);
       }
       if (!record) {

@@ -1,3 +1,15 @@
+## [0.63.2](https://github.com/philga7/informed-news/compare/v0.63.1...v0.63.2) (2026-12-03)
+
+### Bug Fixes
+
+* **NEWS-293:** accept a trailing slash in CORS_ORIGINS entries ([#359](https://github.com/philga7/informed-news/issues/359)) ([ad8c538](https://github.com/philga7/informed-news/commit/ad8c538ea0eea050b9a16e7d755995c71ed4c522))
+
+## [0.63.1](https://github.com/philga7/informed-news/compare/v0.63.0...v0.63.1) (2026-12-02)
+
+### Bug Fixes
+
+* **NEWS-289:** write both read-marker times in one transaction ([#358](https://github.com/philga7/informed-news/issues/358)) ([ed8e162](https://github.com/philga7/informed-news/commit/ed8e16240a17cca5a6f05dd93b6476ef729af976))
+
 ## [0.63.0](https://github.com/philga7/informed-news/compare/v0.62.0...v0.63.0) (2026-12-02)
 
 ### Features

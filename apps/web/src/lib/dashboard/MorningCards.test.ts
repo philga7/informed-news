@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MorningCards from './MorningCards.svelte';
@@ -322,5 +323,59 @@ describe('MorningCards', () => {
 
 		expect(block('OSINT').getByText('Blank watch')).toBeVisible();
 		expect(screen.queryByText(/Watch:/)).not.toBeInTheDocument();
+	});
+
+	describe('weather table fit', () => {
+		const source = readFileSync('src/lib/dashboard/MorningCards.svelte', 'utf8');
+		const styles = source.slice(source.indexOf('<style>'));
+
+		function rule(selector: string): string {
+			const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+			const match = new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(styles);
+			if (match === null) throw new Error(`missing rule ${selector}`);
+			return match[1];
+		}
+
+		it('puts the weather table in a keyboard-reachable wrapper', () => {
+			renderCards({
+				weather: item({
+					id: 'weather-wrap',
+					body: '',
+					data: { days: ['2026-11-26'], locations: [{ name: 'Dahlonega', days: [{ high: 57, low: 51 }] }] },
+				}),
+			});
+
+			const table = block('Weather').getByRole('table');
+			const wrapper = table.parentElement;
+			if (!(wrapper instanceof HTMLElement)) throw new Error('missing wrapper');
+			expect(wrapper).toHaveClass('table-wrap');
+			expect(wrapper).toHaveAttribute('tabindex', '0');
+			expect(wrapper).toHaveAccessibleName('Weather forecast');
+			expect(wrapper.closest('section')).toContainElement(table);
+		});
+
+		it('keeps the wrapper inside its card and scrolls inside it', () => {
+			const css = rule('.table-wrap');
+			expect(css).toMatch(/max-width:\s*100%/);
+			expect(css).toMatch(/overflow-x:\s*auto/);
+		});
+
+		it('wraps long strings and keeps day headings and temperatures whole', () => {
+			expect(rule('th[scope=\'row\']')).toMatch(/overflow-wrap:\s*anywhere/);
+			const detail = rule('.detail p');
+			expect(detail).toMatch(/overflow-wrap:\s*anywhere/);
+			expect(detail).toMatch(/width:\s*0/);
+			expect(detail).toMatch(/min-width:\s*100%/);
+			expect(rule('th[scope=\'col\'],\n\t.cell')).toMatch(/white-space:\s*nowrap/);
+		});
+
+		it('stacks the cards below 640px and keeps two columns up to 52rem', () => {
+			expect(styles).toMatch(/@media \(max-width: 39\.99rem\)\s*\{[^@]*grid-template-columns:\s*1fr;/);
+			expect(styles).toMatch(/@media \(max-width: 52rem\)\s*\{[^@]*grid-template-columns:\s*1fr 1fr;/);
+			expect(styles).toMatch(/39\.99rem\)[\s\S]*section\s*\{[^}]*padding-left:\s*0/);
+			// Both blocks match below 640px, so the one-column block must come last to win.
+			expect(styles.indexOf('max-width: 39.99rem')).toBeGreaterThan(styles.indexOf('max-width: 52rem'));
+			expect(styles).toMatch(/@media \(max-width: 39\.99rem\)\s*\{[^@]*row-gap:\s*1rem;/);
+		});
 	});
 });

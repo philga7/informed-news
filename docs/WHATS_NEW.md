@@ -10,9 +10,13 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 On a story page you can now filter the timeline: one chip at a time for a tag or for Official entries, and a "New only" switch if you have an account. The page opens with the newest 10 entries (more when needed to show everything new), and a line at the bottom shows 10 older ones at a time. A filter that hides a new entry does not mark it as read.
 
+On a phone, the dashboard's Morning cards now stack one above the other, and the Weather table stays inside its card instead of making the page scroll sideways. If the table is ever wider than its card it scrolls inside the card, and long place names or weather lines wrap.
+
 The dashboard home now shows the Breaking block: every Breaking item from the last 24 hours, newest first, each with its time, headline, a label chip (such as Official or Reported) and its source. The headline opens the story, at the entry when there is one. The source name opens the original page. A row about a private story says Private, and hiding a story removes its Breaking rows.
 
 The dashboard home now shows the CFP block: the newest roundup items with their time, topic, source link and status, a blue mark and +N on what you have not read, a read-up-to line, Show all, and the footer. Scroll past the line and the +N clears. A CFP item can now be posted as confirmed.
+
+**No user-visible change.** A `CORS_ORIGINS` entry written with a trailing slash, such as `https://news.example/`, now allows that origin instead of being silently ignored. **No user-visible change** from saving a story's two read times in one step (NEWS-289).
 
 ## 2026-12-01
 
