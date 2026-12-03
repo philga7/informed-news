@@ -4,7 +4,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 ## 2026-12-03 — The complete UI comes first (NEWS-340)
 
-**Decision (Phil):** The complete UI is built before other work, in the [UI-first order](ROADMAP.md#ui-first-order-2026-12-03). A smaller ticket runs early only when it is done with a larger step. The dashboard follows the Round 2 mockup's layout closely. Claude drafts the screens the mockup does not draw, and Phil approves them before any build. Feedback, Transparency and About are not part of "UI complete"; those links are expected to come back later.
+**Decision:** Phil decided the complete UI is built before other work, in the [UI-first order](ROADMAP.md#ui-first-order-2026-12-03). A smaller ticket runs early only when it is done with a larger step. The dashboard follows the Round 2 mockup's layout closely. Claude drafts the screens the mockup does not draw, and Phil approves them before any build. Feedback, Transparency and About are not part of "UI complete"; those links are expected to come back later.
 
 Choices made with it, recorded here and built in the named tickets:
 
