@@ -545,6 +545,56 @@ test('an admin rail of a removed story keeps the rail and adds removed', async (
   assert.equal(Object.hasOwn(result.related[1] ?? {}, 'removed'), false);
 });
 
+test('a reader rail has no outlet or url that only a removed entry cited', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'Cited');
+  await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-02T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Kept',
+    label: 'reported',
+    sources: [{ url: 'https://live.example/a', label: 'Live wire' }],
+  });
+  const gone = await createStoryEntry(pool, TEST_WRITER, {
+    storyId: story.id,
+    occurredAt: '2026-11-03T12:00:00.000Z',
+    precision: 'time',
+    headline: 'Withdrawn',
+    label: 'reported',
+    sources: [
+      { url: 'https://removed-only.example/secret', label: 'Gone outlet' },
+      { url: 'https://removed-also.example/leak', label: 'Live wire' },
+    ],
+  });
+  await softRemove(pool, TEST_WRITER, 'entry', gone.id, 'superseded', REMOVED_AT);
+
+  for (const viewer of [ANON, { userId: reader.id, admin: false }]) {
+    const result = await rail(pool, story.id, viewer);
+    assert.ok(result && result.removed !== true);
+    const text = JSON.stringify(result);
+    assert.equal(text.includes('Gone outlet'), false);
+    assert.equal(text.includes('removed-only.example'), false);
+    assert.equal(text.includes('removed-also.example'), false);
+    assert.deepEqual(result.sources.groups, [
+      { label: null, outlets: [{ name: 'Live wire', count: 1, url: 'https://live.example/a' }] },
+    ]);
+  }
+
+  const adminView = await rail(pool, story.id, { userId: null, admin: true });
+  assert.ok(adminView && adminView.removed !== true);
+  assert.deepEqual(adminView.sources.groups, [
+    {
+      label: null,
+      outlets: [
+        { name: 'Gone outlet', count: 1, url: 'https://removed-only.example/secret' },
+        { name: 'Live wire', count: 2, url: 'https://removed-also.example/leak' },
+      ],
+    },
+  ]);
+});
+
 test('readStoryRail defaults now to the current time', async (t) => {
   const pool = await scratch(t);
   const story = await hub(pool, 'Clock');

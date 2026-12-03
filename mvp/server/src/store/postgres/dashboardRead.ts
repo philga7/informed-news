@@ -20,8 +20,10 @@ import {
  * developing, quiet, and hidden, plus category counts, trackers, and the
  * latest Morning card of each kind. A removed story is absent unless the
  * viewer is admin. An admin row keeps its title and summary and adds
- * `removed`. Latest-entry time and newCount skip removed entries for every
- * viewer. Morning keeps the latest unremoved card of each kind.
+ * `removed`. A branch names its hub. When that hub is removed, a non-admin
+ * gets `hubTitle` null and the admin keeps the original title. Latest-entry
+ * time and newCount skip removed entries for every viewer. Morning keeps the
+ * latest unremoved card of each kind.
  */
 
 export type DashboardViewer = { userId: string | null; admin: boolean };
@@ -41,7 +43,7 @@ export type DashboardStoryRow = {
   categories: { id: string; name: string }[];
   /** `"follow"` when this viewer follows the story. A hide is not a row. */
   followState: 'follow' | null;
-  /** The hub title for a branch, otherwise null. */
+  /** The hub title for a branch. Null when it is not a branch, or when a non-admin's hub was removed. */
   hubTitle: string | null;
   /** The hub id for a branch, otherwise null. */
   hubId: string | null;
@@ -148,7 +150,10 @@ SELECT
   v.hub_id,
   v.removed_at,
   v.removed_reason,
-  hub.title AS hub_title,
+  CASE
+    WHEN $1::boolean OR hub.removed_at IS NULL THEN hub.title
+    ELSE NULL
+  END AS hub_title,
   l.occurred_at AS latest_entry_at,
   l.occurred_precision AS latest_entry_precision,
   m.read_up_to,

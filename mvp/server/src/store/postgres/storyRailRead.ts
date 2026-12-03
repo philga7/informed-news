@@ -8,9 +8,10 @@ import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js'
  * The story page's right rail (NEWS-281): seat panels, next dates, source
  * counts by outlet, and related stories. It is a sibling of the timeline read
  * and writes nothing. A reader of a removed story gets only `{ removed: true, text }`.
- * An admin gets this rail plus `removed`. A related link whose target story is
- * removed is absent unless the viewer is admin. An admin link keeps its title
- * and note and adds `removed`.
+ * An admin gets this rail plus `removed`. Source counts for a non-admin skip
+ * citations on removed entries. An admin still counts every entry. A related
+ * link whose target story is removed is absent unless the viewer is admin. An
+ * admin link keeps its title and note and adds `removed`.
  */
 
 export type StoryRailSeatsPanel = {
@@ -158,15 +159,16 @@ function orderOutlets(outlets: Map<string, OutletAcc>): StoryRailOutlet[] {
   return [...withId, ...without].map(({ name, count, url }) => ({ name, count, url }));
 }
 
-async function listSourceGroups(pool: Pool, storyId: string): Promise<StoryRailSourceGroup[]> {
+async function listSourceGroups(pool: Pool, storyId: string, admin: boolean): Promise<StoryRailSourceGroup[]> {
   const result = await pool.query<CitationRow>(
     `SELECT c.label, c.url, s.id AS source_id, s.group_label
      FROM story_entry_sources c
      JOIN story_entries e ON e.id = c.entry_id
      LEFT JOIN story_sources s ON s.id = c.source_id AND s.story_id = e.story_id
      WHERE e.story_id = $1
+       AND ($2::boolean OR e.removed_at IS NULL)
      ORDER BY e.occurred_at DESC, e.id DESC, c.position, c.id`,
-    [storyId],
+    [storyId, admin],
   );
 
   const named = new Map<string, GroupAcc>();
@@ -269,7 +271,7 @@ export async function readStoryRail(
   return {
     seats: await listSeats(pool, storyId),
     dates: await listUpcomingDates(pool, storyId, today),
-    sources: { groups: await listSourceGroups(pool, storyId), note: story.sourcesNote },
+    sources: { groups: await listSourceGroups(pool, storyId, viewer.admin), note: story.sourcesNote },
     related: await listRelated(pool, storyId, viewer),
     ...(detail === undefined ? {} : { removed: detail }),
   };

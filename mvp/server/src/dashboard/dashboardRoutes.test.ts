@@ -890,9 +890,16 @@ test('removing a hub leaves its branch on the reader list', async (t) => {
   await softRemove(pool, TEST_WRITER, 'story', parent.id, 'wrong story', REMOVED_AT);
 
   const seen = await readDashboard(pool, { userId: null, admin: false });
-  assert.deepEqual(seen.developing, [bare(child, { hubTitle: 'Hub title', hubId: parent.id })]);
+  assert.deepEqual(seen.developing, [bare(child, { hubTitle: null, hubId: parent.id })]);
   assert.deepEqual(seen.quiet, []);
   assert.deepEqual(seen.hidden, []);
+  assert.equal(JSON.stringify(seen).includes('Hub title'), false);
+
+  const asAdmin = await readDashboard(pool, { userId: null, admin: true });
+  assert.deepEqual(asAdmin.developing, [
+    bare(child, { hubTitle: 'Hub title', hubId: parent.id }),
+    bare(parent, { removed: { text: 'Removed on 2026-12-03: wrong story' } }),
+  ]);
 });
 
 test('an admin keeps a removed story in its list with the original title and removed text', async (t) => {
