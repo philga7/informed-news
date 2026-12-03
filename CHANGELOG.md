@@ -1,3 +1,9 @@
+## [0.68.1](https://github.com/philga7/informed-news/compare/v0.68.0...v0.68.1) (2026-12-03)
+
+### Bug Fixes
+
+* **NEWS-334:** draw removal stubs in the shell ([#369](https://github.com/philga7/informed-news/issues/369)) ([b168046](https://github.com/philga7/informed-news/commit/b16804666c592c08d018a455cc3f53d08234b294))
+
 ## [0.68.0](https://github.com/philga7/informed-news/compare/v0.67.0...v0.68.0) (2026-12-03)
 
 ### Features
