@@ -11,7 +11,9 @@ import {
   ensureDashboardSchema,
   setCfpDayNote,
 } from '../store/postgres/dashboardStore.js';
+import { readCfp } from '../store/postgres/cfpRead.js';
 import { markRead, readMarker } from '../store/postgres/readMarkerStore.js';
+import { softRemove } from '../store/postgres/softRemove.js';
 import { createUser, type UserRecord } from '../store/postgres/userStore.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_WRITER, testPool } from '../testing/dashboardTestDb.js';
 
@@ -302,5 +304,31 @@ test('CFP routes: 503 with no database, a rejected ready(), or a failed query', 
   const dash = await getDashboard(broken, cookie);
   assert.equal(dash.status, 503);
   assert.equal(JSON.stringify(dash.body).includes('secret_table'), false);
+});
+
+test('a removed CFP item is a stub in place and a removed footer day is skipped', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  await item(pool, 'live:1', T1);
+  await item(pool, 'gone:1', T2);
+  await setCfpDayNote(pool, TEST_WRITER, { day: '2026-12-01', stillWorking: 'older', dropped: null });
+  await setCfpDayNote(pool, TEST_WRITER, { day: '2026-12-02', stillWorking: 'latest', dropped: 'x' });
+  const at = new Date('2026-12-03T03:30:00.000Z');
+  await softRemove(pool, TEST_WRITER, 'cfp_item', 'gone:1', 'duplicate', at);
+  await softRemove(pool, TEST_WRITER, 'cfp_day_note', '2026-12-02', 'wrong day', at);
+
+  const cfp = await readCfp(pool, reader.id);
+  assert.deepEqual(
+    cfp.items.map((row) => row.id),
+    ['gone:1', 'live:1'],
+  );
+  assert.deepEqual(cfp.items[0], { id: 'gone:1', removed: true, text: 'Removed on 2026-12-02: duplicate' });
+  assert.equal(JSON.stringify(cfp.items[0]).includes('Title gone:1'), false);
+  assert.equal(cfp.items[1] && 'title' in cfp.items[1] ? cfp.items[1].title : undefined, 'Title live:1');
+  assert.deepEqual(cfp.footer, { day: '2026-12-01', stillWorking: 'older', dropped: null });
+  assert.equal(cfp.newCount, 2);
+
+  await softRemove(pool, TEST_WRITER, 'cfp_day_note', '2026-12-01', 'also wrong', at);
+  assert.equal((await readCfp(pool, null)).footer, null);
 });
 

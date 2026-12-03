@@ -21,7 +21,7 @@ import {
  * latest Morning card of each kind. A removed story is absent unless the
  * viewer is admin. An admin row keeps its title and summary and adds
  * `removed`. Latest-entry time and newCount skip removed entries for every
- * viewer.
+ * viewer. Morning keeps the latest unremoved card of each kind.
  */
 
 export type DashboardViewer = { userId: string | null; admin: boolean };
@@ -224,9 +224,10 @@ function storyFrom(row: StorySqlRow, followed: boolean): DashboardStoryRow {
   return story;
 }
 
-/** Latest item of one card: greatest posted_at, then greatest id. */
+/** Latest unremoved item of one card: greatest posted_at, then greatest id. The filter runs before distinct-on. */
 const MORNING_SQL = `SELECT DISTINCT ON (kind) id, kind, body, link, posted_at, data
 FROM morning_items
+WHERE removed_at IS NULL
 ORDER BY kind, posted_at DESC, id DESC`;
 
 function cardFrom(row: MorningSqlRow): MorningCard {

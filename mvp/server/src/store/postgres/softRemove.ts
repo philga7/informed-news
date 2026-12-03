@@ -55,6 +55,23 @@ export function removedOnText(at: Date, reason: string): string {
   return `Removed on ${pick('year')}-${pick('month')}-${pick('day')}: ${reason}`;
 }
 
+export type RemovedDetail = { at: string; reason: string; text: string };
+
+/**
+ * Admin removal record. Undefined when the row is live. `at` is the ISO time
+ * of `removed_at`, `reason` is the stored reason, and `text` is `removedOnText`.
+ */
+export function removedDetail(
+  at: Date | string | null | undefined,
+  reason: string | null,
+): RemovedDetail | undefined {
+  if (at === null || at === undefined) return undefined;
+  if (reason === null) throw new DashboardStoreError('a removed row has no reason');
+  const parsed = at instanceof Date ? at : new Date(at);
+  if (Number.isNaN(parsed.getTime())) throw new DashboardStoreError('a removed time is not a timestamp');
+  return { at: parsed.toISOString(), reason, text: removedOnText(parsed, reason) };
+}
+
 /**
  * `{ text }` for a removed row. Undefined when the row is live, so the caller
  * omits the field and live deep-equals stay intact.
@@ -63,11 +80,8 @@ export function removalNote(
   at: Date | string | null | undefined,
   reason: string | null,
 ): { text: string } | undefined {
-  if (at === null || at === undefined) return undefined;
-  if (reason === null) throw new DashboardStoreError('a removed row has no reason');
-  const parsed = at instanceof Date ? at : new Date(at);
-  if (Number.isNaN(parsed.getTime())) throw new DashboardStoreError('a removed time is not a timestamp');
-  return { text: removedOnText(parsed, reason) };
+  const detail = removedDetail(at, reason);
+  return detail === undefined ? undefined : { text: detail.text };
 }
 
 function checkedReason(reason: string): string {

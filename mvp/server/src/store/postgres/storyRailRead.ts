@@ -2,14 +2,15 @@ import type { Pool } from 'pg';
 import { mayAddressStory } from '../../dashboard/storyAccess.js';
 import type { DashboardViewer } from './dashboardRead.js';
 import { readStory } from './dashboardStore.js';
-import { removalNote } from './softRemove.js';
+import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
 
 /**
  * The story page's right rail (NEWS-281): seat panels, next dates, source
  * counts by outlet, and related stories. It is a sibling of the timeline read
- * and writes nothing. A related link whose target story is removed is absent
- * unless the viewer is admin. An admin link keeps its title and note and adds
- * `removed`.
+ * and writes nothing. A reader of a removed story gets only `{ removed: true, text }`.
+ * An admin gets this rail plus `removed`. A related link whose target story is
+ * removed is absent unless the viewer is admin. An admin link keeps its title
+ * and note and adds `removed`.
  */
 
 export type StoryRailSeatsPanel = {
@@ -39,7 +40,12 @@ export type StoryRail = {
   dates: StoryRailDate[];
   sources: { groups: StoryRailSourceGroup[]; note: string | null };
   related: StoryRailRelated[];
+  /** Set only when this story is removed. Live stories omit it. */
+  removed?: RemovedDetail;
 };
+
+/** A reader sees this instead of a removed story: no seats, dates, sources, or related. */
+export type RemovedStoryStub = { removed: true; text: string };
 
 const MAX_DATES = 5;
 
@@ -237,14 +243,27 @@ async function listRelated(pool: Pool, storyId: string, viewer: DashboardViewer)
     });
 }
 
+type RemovalRow = { removed_at: Date | string | null; removed_reason: string | null };
+
+async function storyRemoval(db: Pick<Pool, 'query'>, storyId: string): Promise<RemovalRow | null> {
+  const result = await db.query<RemovalRow>(
+    `SELECT removed_at, removed_reason FROM stories WHERE id = $1`,
+    [storyId],
+  );
+  return result.rows[0] ?? null;
+}
+
 export async function readStoryRail(
   pool: Pool,
   storyId: string,
   viewer: DashboardViewer,
   options: { now?: Date } = {},
-): Promise<StoryRail | null> {
+): Promise<StoryRail | RemovedStoryStub | null> {
   const story = await readStory(pool, storyId);
   if (!story || !mayAddressStory(story.ownerUserId, viewer)) return null;
+  const removal = await storyRemoval(pool, storyId);
+  const detail = removedDetail(removal?.removed_at, removal?.removed_reason ?? null);
+  if (detail !== undefined && !viewer.admin) return { removed: true, text: detail.text };
 
   const today = todayInNewYork(options.now ?? new Date());
   return {
@@ -252,5 +271,6 @@ export async function readStoryRail(
     dates: await listUpcomingDates(pool, storyId, today),
     sources: { groups: await listSourceGroups(pool, storyId), note: story.sourcesNote },
     related: await listRelated(pool, storyId, viewer),
+    ...(detail === undefined ? {} : { removed: detail }),
   };
 }

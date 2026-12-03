@@ -1005,3 +1005,48 @@ test('a missing state or mute is 400 and writes nothing', async (t) => {
   assert.equal(dash.status, 200);
   assert.deepEqual(dash.body, { ...EMPTY, developing: [bare(story)] });
 });
+
+test('morning skips a newer removed card and returns the older unremoved card of that kind', async (t) => {
+  const pool = await scratch(t);
+  await createMorningItem(pool, TEST_WRITER, {
+    id: 'bluf-old',
+    kind: 'bluf',
+    body: 'Older picture',
+    link: null,
+    postedAt: '2026-11-19T08:00:00.000Z',
+  });
+  await createMorningItem(pool, TEST_WRITER, {
+    id: 'bluf-new',
+    kind: 'bluf',
+    body: 'Newer picture',
+    link: null,
+    postedAt: '2026-11-20T08:00:00.000Z',
+  });
+  await createMorningItem(pool, TEST_WRITER, {
+    id: 'weather-only',
+    kind: 'weather',
+    body: 'Rain',
+    link: null,
+    postedAt: '2026-11-20T11:32:00.000Z',
+  });
+  await softRemove(pool, TEST_WRITER, 'morning', 'bluf-new', 'wrong card', REMOVED_AT);
+  await softRemove(pool, TEST_WRITER, 'morning', 'weather-only', 'bad forecast', REMOVED_AT);
+
+  for (const admin of [false, true]) {
+    const dash = await readDashboard(pool, { userId: null, admin });
+    assert.deepEqual(dash.morning.bluf, {
+      id: 'bluf-old',
+      postedAt: '2026-11-19T08:00:00.000Z',
+      body: 'Older picture',
+      link: null,
+      data: null,
+    });
+    assert.equal(dash.morning.weather, null);
+    assert.equal(dash.morning.market, null);
+    assert.equal(dash.morning.osint, null);
+    const text = JSON.stringify(dash.morning);
+    assert.equal(text.includes('Newer picture'), false);
+    assert.equal(text.includes('bluf-new'), false);
+    assert.equal(text.includes('Rain'), false);
+  }
+});
