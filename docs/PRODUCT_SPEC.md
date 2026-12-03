@@ -62,7 +62,7 @@ The header uses the same refresh line as the Brief. While a refresh is running i
 
 **Scenario:** Given you are signed in with CFP items, when you open `/shell`, then CFP lists them newest first with a +N for the rows after your place and a read-up-to line before the first row you have read. When you scroll past that line, then the +N goes and the blue marks stay until you reload.
 
-**Scenario:** Given CFP has more than 10 rows to show, when you open `/shell`, then a Show all button opens the rest and Show fewer closes them again.
+**Scenario:** Given CFP has more than 10 items to show, not counting removal lines, when you open `/shell`, then a Show all button opens the rest and Show fewer closes them again.
 
 **Scenario:** Given you have an account and a shared story is in the list, when you choose Hide, then that story leaves the list and the foot counts it as hidden. Choosing Follow on another story leaves that story in the list.
 

@@ -71,6 +71,7 @@
 
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { firstViewCount } from './storyFilters';
 	import {
 		FIT_OPEN_MS,
 		fitTimerArmed,
@@ -89,7 +90,6 @@
 
 	let { cfp, hasAccount }: { cfp: CfpBlock; hasAccount: boolean } = $props();
 
-	const COLLAPSED_ROWS = 10;
 	/** How long a wheel, touch, key or drag still owns the scroll events that follow it. */
 	const GESTURE_HOLD_MS = 700;
 	const SCROLL_KEYS = new Set([
@@ -126,9 +126,9 @@
 		Math.max(0, cfp.newCount - cfp.items.slice(0, cfp.newCount).filter(isRemovedStub).length),
 	);
 	const lastNew = $derived(isNew.lastIndexOf(true));
-	/** Rows shown collapsed: 10, or more to hold every new row and the first read row. */
+	/** Rows shown collapsed: 10 items, or more to hold every new one and the first read one. Removal lines are not counted. */
 	const collapsedCount = $derived(
-		Math.min(cfp.items.length, Math.max(COLLAPSED_ROWS, lastNew >= 0 ? lastNew + 2 : 0)),
+		firstViewCount(cfp.items, new Set(cfp.items.filter((_, index) => isNew[index]).map((item) => item.id)), null),
 	);
 	const shownCount = $derived(expanded ? cfp.items.length : collapsedCount);
 	const shown = $derived(cfp.items.slice(0, shownCount));

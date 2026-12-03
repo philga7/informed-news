@@ -4,7 +4,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 ## 2026-12-03 — The shell draws removal stubs (NEWS-334)
 
-**Decision:** The shell shows the server's removal text as it is sent. A removal line is not an entry or a CFP item: it is never NEW, and it is not in a story's entry count, chip counts, footer count, Entries per day, What changed, the CFP +N, or any read-up-to time the page sends. A page of entries is ten entries, and removal lines between them come along. On a story it shows under All and is left out under other chips and "New only". An `?entry=` link to a removed entry opens on its line. The server's CFP `newCount` still counts removed items, so the page subtracts the removal lines among the newest `newCount` rows.
+**Decision:** The shell shows the server's removal text as it is sent. A removal line is not an entry or a CFP item: it is never NEW, and it is not in a story's entry count, chip counts, footer count, Entries per day, What changed, the CFP +N, or any read-up-to time the page sends. A page of entries is ten entries, and removal lines between them come along; the collapsed CFP list likewise shows ten items, not ten rows. On a story it shows under All and is left out under other chips and "New only". An `?entry=` link to a removed entry opens on its line. The server's CFP `newCount` still counts removed items, so the page subtracts the removal lines among the newest `newCount` rows.
 
 This supersedes the shell sentences in the entry below: the shell now draws these stubs.
 

@@ -358,4 +358,13 @@ describe('a removed CFP row', () => {
 		await act(() => vi.advanceTimersByTimeAsync(FIT_OPEN_MS + 100));
 		expect(writes()).toEqual([]);
 	});
+
+	it('does not take one of the ten collapsed places', () => {
+		cfpWrites();
+		const items = [cfpStub, ...Array.from({ length: 12 }, (_, index) => cfpItem(`r${index}`, index + 1))];
+		cfpList(items, 0, NEWEST);
+		expect(screen.getByText('Title r9')).toBeVisible();
+		expect(screen.queryByText('Title r10')).toBeNull();
+		expect(screen.getByRole('button', { name: 'Show all' })).toBeVisible();
+	});
 });
