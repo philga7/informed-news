@@ -304,6 +304,9 @@ test('Breaking, CFP and Morning items are fixed; the CFP footer is replaced by d
     ...note,
     dropped: 'Cabinet rumor',
     writtenBy: { agent: TEST_AGENT_ID, name: 'Test agent' },
+    removedAt: null,
+    removedReason: null,
+    removedBy: null,
   });
   assert.equal(await readIngested(pool, 'cfp_day_note', 'not-a-day', TEST_READER), null);
 });
@@ -424,6 +427,36 @@ test('a story read names its creator and last writer in one agent query, not one
   const byUser = (await readIngested(counted.db, 'breaking', breaking.id, TEST_READER)) as { writtenBy: unknown };
   assert.deepEqual(byUser.writtenBy, { user: person.id });
   assert.equal(counted.reads(), 0);
+});
+
+test('a removed story names its remover in the same agent query as its creator and last writer', async (t) => {
+  const pool = store(t);
+  const creatorName = `First ${randomUUID()}`;
+  const editorName = `Second ${randomUUID()}`;
+  const creator = await addAgent(pool, { name: creatorName, tokenHash: hashAgentToken(uid('token')) });
+  const editor = await addAgent(pool, { name: editorName, tokenHash: hashAgentToken(uid('token')) });
+  const post = storyPost();
+  await putStory(pool, { agentId: creator.agent.id }, post);
+  assert.equal((await putStory(pool, { agentId: editor.agent.id }, { ...post, status: 'stalled' })).outcome, 'updated');
+  const at = new Date('2026-12-03T18:12:00.000Z');
+  assert.deepEqual(await softRemove(pool, { agentId: creator.agent.id }, 'story', post.id, 'withdrawn', at), {
+    outcome: 'removed',
+  });
+
+  const counted = countingAgentReads(pool);
+  const read = (await readIngested(counted.db, 'story', post.id, { agentId: creator.agent.id })) as {
+    createdBy: unknown;
+    writtenBy: unknown;
+    removedAt: unknown;
+    removedReason: unknown;
+    removedBy: unknown;
+  };
+  assert.deepEqual(read.createdBy, { agent: creator.agent.id, name: creatorName });
+  assert.deepEqual(read.writtenBy, { agent: editor.agent.id, name: editorName });
+  assert.equal(read.removedAt, '2026-12-03T18:12:00.000Z');
+  assert.equal(read.removedReason, 'withdrawn');
+  assert.deepEqual(read.removedBy, { agent: creator.agent.id, name: creatorName });
+  assert.equal(counted.reads(), 1);
 });
 
 async function otherWriter(pool: Pool): Promise<{ agentId: string }> {

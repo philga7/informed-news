@@ -813,9 +813,9 @@ test('a new entry that corrects another entry of the same story is created, and 
   assert.equal(originalItem.correctedBy, correction.id);
   assert.equal(correctionItem.corrects, original.id);
   assert.equal(correctionItem.correctedBy, null);
-  assert.equal('removedAt' in originalItem, false);
-  assert.equal('removedReason' in originalItem, false);
-  assert.equal('removedBy' in originalItem, false);
+  assert.equal(originalItem.removedAt, null);
+  assert.equal(originalItem.removedReason, null);
+  assert.equal(originalItem.removedBy, null);
 });
 
 test('corrects is 422 for self, a correction, a live correction, another story, a missing id, and a hidden entry', async (t) => {
@@ -1073,4 +1073,75 @@ test('an unknown kind is 404, and a CFP footer id that is not a day is 404', asy
   const day = await post('/api/ingest/cfp_day_note/not-a-day/remove', { json: { reason: 'no' } });
   assert.equal(day.status, 404);
   assert.deepEqual(await day.json(), { error: 'no cfp_day_note with this id' });
+});
+
+test('a read-back of a removed entry and a removed CFP item names the removal, and a live item leaves the three fields null', async (t) => {
+  const post = await serve(t, config());
+  const hub = story();
+  const entry = postedEntry(hub.id, { headline: 'Still standing' });
+  const cfp = { kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Strike', status: 'confirmed' };
+  const ping = { kind: 'breaking', id: uid('b'), occurredAt: '2026-11-26T09:00:00Z', headline: 'Ping', label: 'reported' };
+  const morning = {
+    kind: 'morning',
+    id: uid('m'),
+    card: 'osint',
+    body: 'Washington is pairing diplomacy with force protection.',
+    postedAt: '2026-11-23T11:32:00Z',
+    data: { watch: 'Whether US aircraft return to UK bases.' },
+  };
+  const day = `2099-03-${String(1 + Math.floor(Math.random() * 28)).padStart(2, '0')}`;
+  const note = { kind: 'cfp_day_note', day, stillWorking: 'Iran blockade', dropped: null };
+  for (const json of [hub, entry, cfp, ping, morning, note]) {
+    assert.equal((await post('/api/ingest', { json })).status, 201, JSON.stringify(json).slice(0, 80));
+  }
+
+  const read = async (kind: string, id: string) => {
+    const res = await post(`/api/ingest/${kind}/${encodeURIComponent(id)}`);
+    assert.equal(res.status, 200, `${kind} ${id}`);
+    return ((await res.json()) as { item: Record<string, unknown> }).item;
+  };
+  const removal = (item: Record<string, unknown>) => ({
+    removedAt: item.removedAt,
+    removedReason: item.removedReason,
+    removedBy: item.removedBy,
+  });
+  const none = { removedAt: null, removedReason: null, removedBy: null };
+
+  const liveEntry = await read('entry', entry.id);
+  assert.equal(liveEntry.headline, 'Still standing');
+  assert.equal(liveEntry.corrects, null);
+  assert.equal(liveEntry.correctedBy, null);
+  assert.deepEqual(removal(liveEntry), none);
+  for (const [kind, id] of [
+    ['story', hub.id],
+    ['cfp_item', cfp.id],
+    ['breaking', ping.id],
+    ['morning', morning.id],
+    ['cfp_day_note', day],
+  ] as const) {
+    assert.deepEqual(removal(await read(kind, id)), none, kind);
+  }
+
+  const at = new Date('2026-12-03T18:12:00.000Z');
+  assert.deepEqual(await softRemove(pool, { agentId: TEST_AGENT_ID }, 'entry', entry.id, 'withdrawn', at), {
+    outcome: 'removed',
+  });
+  assert.deepEqual(await softRemove(pool, { agentId: TEST_AGENT_ID }, 'cfp_item', cfp.id, 'duplicate', at), {
+    outcome: 'removed',
+  });
+
+  const removedEntry = await read('entry', entry.id);
+  assert.equal(removedEntry.headline, 'Still standing');
+  assert.equal(removedEntry.corrects, null);
+  assert.equal(removedEntry.correctedBy, null);
+  assert.deepEqual(removal(removedEntry), {
+    removedAt: '2026-12-03T18:12:00.000Z',
+    removedReason: 'withdrawn',
+    removedBy: { agent: TEST_AGENT_ID, name: 'Test agent' },
+  });
+  assert.deepEqual(removal(await read('cfp_item', cfp.id)), {
+    removedAt: '2026-12-03T18:12:00.000Z',
+    removedReason: 'duplicate',
+    removedBy: { agent: TEST_AGENT_ID, name: 'Test agent' },
+  });
 });

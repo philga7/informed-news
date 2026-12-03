@@ -63,7 +63,11 @@ async function post(api: Api, json: unknown, token?: string): Promise<void> {
   assert.ok(res.status === 200 || res.status === 201, `post ${JSON.stringify(json)} answered ${res.status}`);
 }
 
-type Item = { id: string; latestEntry: { id: string; headline: string; occurredAt: string; precision: string } | null };
+type Item = {
+  id: string;
+  removed: boolean;
+  latestEntry: { id: string; headline: string; occurredAt: string; precision: string } | null;
+};
 type Page = { items: Item[]; nextCursor: string | null };
 const list = async (api: Api, query = '', token?: string): Promise<Page> => {
   const res = await api(`/api/ingest/story${query}`, token === undefined ? {} : { token });
@@ -93,6 +97,7 @@ test('the list shows shared stories with their latest entry, and a private story
     status: 'developing',
     lastCheckedAt: '2026-11-26T10:00:00.000Z',
     nextCheckAt: '2026-11-27T10:00:00.000Z',
+    removed: false,
     latestEntry: { id: 'e2', headline: 'Headline e2', occurredAt: '2026-11-26T09:00:00.000Z', precision: 'time' },
   });
   assert.deepEqual(mine.items[1]?.latestEntry, {
@@ -177,4 +182,47 @@ test('the list needs a valid token and a database', async (t) => {
     headers: { authorization: `Bearer ${TEST_AGENT_TOKEN}` },
   });
   assert.equal(res.status, 503);
+});
+
+test("a removed shared story and the creator's removed private story stay listed, and the private one stays off another agent's list", async (t) => {
+  const { pool, api, other } = await setup(t);
+  const owner = await createUser(pool, { email: `${randomUUID()}@example.com`, passwordHash: 'h', displayName: 'O' });
+  await post(api, story('live'));
+  await post(api, story('shared'));
+  await post(api, story('mine', { ownerUserId: owner.id }));
+  for (const id of ['shared', 'mine']) {
+    const res = await api(`/api/ingest/story/${id}/remove`, { json: { reason: 'withdrawn' } });
+    assert.equal(res.status, 200, id);
+  }
+
+  const mine = await list(api);
+  const flagged = Object.fromEntries(mine.items.map((item) => [item.id, item.removed]));
+  assert.deepEqual(flagged, { live: false, mine: true, shared: true });
+
+  const theirs = await list(api, '', other.token);
+  assert.deepEqual(
+    theirs.items.map((item) => item.id),
+    ['live', 'shared'],
+  );
+  assert.equal(theirs.items.find((item) => item.id === 'shared')?.removed, true);
+  assert.equal(theirs.items.some((item) => item.id === 'mine'), false);
+});
+
+test('the latest entry is the newest one that is not removed, and null when every entry is removed', async (t) => {
+  const { api } = await setup(t);
+  await post(api, story('s1'));
+  await post(api, entry('older', 's1', { occurredAt: '2026-11-26T08:00:00Z' }));
+  await post(api, entry('newer', 's1', { occurredAt: '2026-11-26T09:00:00Z' }));
+  const removeNewer = await api('/api/ingest/entry/newer/remove', { json: { reason: 'superseded' } });
+  assert.equal(removeNewer.status, 200);
+
+  const afterNewer = (await list(api)).items[0];
+  assert.equal(afterNewer?.removed, false);
+  assert.equal(afterNewer?.latestEntry?.id, 'older');
+
+  const removeOlder = await api('/api/ingest/entry/older/remove', { json: { reason: 'withdrawn' } });
+  assert.equal(removeOlder.status, 200);
+  const afterBoth = (await list(api)).items[0];
+  assert.equal(afterBoth?.removed, false);
+  assert.equal(afterBoth?.latestEntry, null);
 });

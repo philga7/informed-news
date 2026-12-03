@@ -753,6 +753,22 @@ export type IngestReader = { agentId: string };
 
 type WriterRow = { written_by_agent_id: string | null; written_by_user_id: string | null };
 
+type RemovalRow = {
+  removed_at: Date | null;
+  removed_reason: string | null;
+  removed_by_agent_id: string | null;
+  removed_by_user_id: string | null;
+};
+
+/** Removal on a read-back. Not removed: all three null. Removed: all three set. */
+type RemovalRead = {
+  removedAt: string | null;
+  removedReason: string | null;
+  removedBy: WriterName;
+};
+
+type Attribution = RemovalRead & { writtenBy: WriterName };
+
 const WRITTEN_KEYS = {
   story_entries: 'id',
   breaking_items: 'id',
@@ -761,28 +777,45 @@ const WRITTEN_KEYS = {
   cfp_day_notes: 'day',
 } as const;
 
-async function writtenBy(pool: Pool, table: keyof typeof WRITTEN_KEYS, key: string): Promise<WriterName> {
-  const result = await pool.query<WriterRow>(
-    `SELECT written_by_agent_id, written_by_user_id FROM ${table} WHERE ${WRITTEN_KEYS[table]} = $1`,
+function removalRead(at: Date | null, reason: string | null, by: WriterName | undefined): RemovalRead {
+  return {
+    removedAt: at === null ? null : at.toISOString(),
+    removedReason: reason,
+    removedBy: by ?? null,
+  };
+}
+
+/**
+ * Who wrote the row, and who removed it, from one read of the row and one
+ * `writerName` call. No second query against `agents`.
+ */
+async function attribution(pool: Pool, table: keyof typeof WRITTEN_KEYS, key: string): Promise<Attribution> {
+  const result = await pool.query<WriterRow & RemovalRow>(
+    `SELECT written_by_agent_id, written_by_user_id,
+            removed_at, removed_reason, removed_by_agent_id, removed_by_user_id
+     FROM ${table} WHERE ${WRITTEN_KEYS[table]} = $1`,
     [key],
   );
   const row = result.rows[0];
-  if (row === undefined) return null;
-  const [named] = await writerName(pool, [
+  if (row === undefined) return { writtenBy: null, removedAt: null, removedReason: null, removedBy: null };
+  const [writtenBy, removedBy] = await writerName(pool, [
     { agentId: row.written_by_agent_id, userId: row.written_by_user_id },
+    { agentId: row.removed_by_agent_id, userId: row.removed_by_user_id },
   ]);
-  return named ?? null;
+  return { writtenBy: writtenBy ?? null, ...removalRead(row.removed_at, row.removed_reason, removedBy) };
 }
 
-type StoryAccessRow = WriterRow & {
-  owner_user_id: string | null;
-  created_by_agent_id: string | null;
-  created_by_user_id: string | null;
-};
+type StoryAccessRow = WriterRow &
+  RemovalRow & {
+    owner_user_id: string | null;
+    created_by_agent_id: string | null;
+    created_by_user_id: string | null;
+  };
 
 async function storyAccess(pool: Pool, storyId: string): Promise<StoryAccessRow | null> {
   const result = await pool.query<StoryAccessRow>(
-    `SELECT owner_user_id, created_by_agent_id, created_by_user_id, written_by_agent_id, written_by_user_id
+    `SELECT owner_user_id, created_by_agent_id, created_by_user_id, written_by_agent_id, written_by_user_id,
+            removed_at, removed_reason, removed_by_agent_id, removed_by_user_id
      FROM stories WHERE id = $1`,
     [storyId],
   );
@@ -800,9 +833,10 @@ function hiddenFrom(reader: IngestReader, story: StoryAccessRow | null): boolean
 
 /**
  * What the store holds for one posted item, for an agent's read-back, with who
- * wrote it (`writtenBy`, and a story's `createdBy`). Null when there is none,
- * or when the reader may not see it: another agent gets the same answer as
- * for an id that does not exist.
+ * wrote it (`writtenBy`, and a story's `createdBy`) and whether it was removed
+ * (`removedAt`, `removedReason`, `removedBy`). Those writers are named in one
+ * `writerName` call. Null when there is none, or when the reader may not see
+ * it: another agent gets the same answer as for an id that does not exist.
  */
 export async function readIngested(
   pool: Pool,
@@ -816,51 +850,57 @@ export async function readIngested(
       if (access === null || hiddenFrom(reader, access)) return null;
       const story = await readIngestedStory(pool, id);
       if (story === null) return null;
-      const [creator, lastWriter] = await writerName(pool, [
+      const [creator, lastWriter, remover] = await writerName(pool, [
         { agentId: access.created_by_agent_id, userId: access.created_by_user_id },
         { agentId: access.written_by_agent_id, userId: access.written_by_user_id },
+        { agentId: access.removed_by_agent_id, userId: access.removed_by_user_id },
       ]);
       return {
         ...story,
         createdBy: creator ?? null,
         writtenBy: lastWriter ?? null,
+        ...removalRead(access.removed_at, access.removed_reason, remover),
       };
     }
     case 'entry': {
       const entry = await readStoryEntry(pool, id);
       if (entry === null || hiddenFrom(reader, await storyAccess(pool, entry.storyId))) return null;
+      const who = await attribution(pool, 'story_entries', id);
       return {
         ...entry,
         tags: await entryTagSlugs(pool, id),
-        writtenBy: await writtenBy(pool, 'story_entries', id),
+        writtenBy: who.writtenBy,
         correctedBy: await liveCorrectedBy(pool, id),
+        removedAt: who.removedAt,
+        removedReason: who.removedReason,
+        removedBy: who.removedBy,
       };
     }
     case 'breaking': {
       const item = await readBreakingItem(pool, id);
       if (item === null) return null;
-      const by = await writtenBy(pool, 'breaking_items', id);
-      const ownItem = by !== null && 'agent' in by && by.agent === reader.agentId;
+      const who = await attribution(pool, 'breaking_items', id);
+      const ownItem = who.writtenBy !== null && 'agent' in who.writtenBy && who.writtenBy.agent === reader.agentId;
       if (item.storyId !== null && !ownItem && hiddenFrom(reader, await storyAccess(pool, item.storyId))) {
         return null;
       }
-      return { ...item, writtenBy: by };
+      return { ...item, ...who };
     }
     case 'cfp_item': {
       const item = await readCfpRoundupItem(pool, id);
-      return item === null ? null : { ...item, writtenBy: await writtenBy(pool, 'cfp_roundup_items', id) };
+      return item === null ? null : { ...item, ...(await attribution(pool, 'cfp_roundup_items', id)) };
     }
     case 'cfp_day_note': {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(id)) return null;
       const note = await readCfpDayNote(pool, id);
-      return note === null ? null : { ...note, writtenBy: await writtenBy(pool, 'cfp_day_notes', note.day) };
+      return note === null ? null : { ...note, ...(await attribution(pool, 'cfp_day_notes', note.day)) };
     }
     case 'morning': {
       // The post names the card `card`; the read-back says the same (NEWS-272).
       const item = await readMorningItem(pool, id);
       if (item === null) return null;
       const { kind: card, ...rest } = item;
-      return { ...rest, card, writtenBy: await writtenBy(pool, 'morning_items', id) };
+      return { ...rest, card, ...(await attribution(pool, 'morning_items', id)) };
     }
     default: {
       const unexpected: never = kind;
@@ -879,6 +919,8 @@ export type StoryListItem = {
   status: StoryStatus;
   lastCheckedAt: string | null;
   nextCheckAt: string | null;
+  /** True when this story itself was removed. A removed entry does not set it. */
+  removed: boolean;
   latestEntry: { id: string; headline: string; occurredAt: string; precision: EntryPrecision } | null;
 };
 
@@ -890,6 +932,7 @@ type StoryListRow = {
   status: string;
   last_checked_at: Date | null;
   next_check_at: Date | null;
+  removed: boolean;
   entry_id: string | null;
   entry_headline: string | null;
   entry_occurred_at: Date | null;
@@ -898,10 +941,12 @@ type StoryListRow = {
 
 /**
  * One page of the stories an agent may see (NEWS-264): every shared story and
- * the private ones it created, by story id, after `after` when given. The
- * latest entry follows the Developing list's rule: the greatest `occurred_at`,
- * then the greatest `id`. It asks for one row more than `limit` to know
- * whether another page follows.
+ * the private ones it created, by story id, after `after` when given, including
+ * a story that was removed. `removed` is whether the story itself was removed.
+ * The latest entry is the newest one that is not removed: the greatest
+ * `occurred_at`, then the greatest `id`, among rows with `removed_at` null.
+ * When every entry is removed, `latestEntry` is null. It asks for one row more
+ * than `limit` to know whether another page follows.
  */
 export async function listIngestedStories(
   pool: Pool,
@@ -910,12 +955,14 @@ export async function listIngestedStories(
 ): Promise<{ items: StoryListItem[]; next: string | null }> {
   const result = await pool.query<StoryListRow>(
     `SELECT s.id, s.role, s.hub_id, s.title, s.status, s.last_checked_at, s.next_check_at,
+            s.removed_at IS NOT NULL AS removed,
             l.id AS entry_id, l.headline AS entry_headline, l.occurred_at AS entry_occurred_at,
             l.occurred_precision AS entry_precision
      FROM stories s
      LEFT JOIN LATERAL (
        SELECT e.id, e.headline, e.occurred_at, e.occurred_precision
-       FROM story_entries e WHERE e.story_id = s.id
+       FROM story_entries e
+       WHERE e.story_id = s.id AND e.removed_at IS NULL
        ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1
      ) l ON true
      WHERE (s.owner_user_id IS NULL OR s.created_by_agent_id = $1)
@@ -934,6 +981,7 @@ export async function listIngestedStories(
       status: storyStatus(row.status),
       lastCheckedAt: row.last_checked_at === null ? null : row.last_checked_at.toISOString(),
       nextCheckAt: row.next_check_at === null ? null : row.next_check_at.toISOString(),
+      removed: row.removed,
       latestEntry:
         row.entry_id === null || row.entry_occurred_at === null
           ? null
