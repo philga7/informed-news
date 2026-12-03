@@ -300,7 +300,7 @@ A read-back adds `removedAt`, `removedReason`, and `removedBy`. When the item is
 | 422 `invalid` | `corrects <id> belongs to another story` |
 | 422 `missing` | `corrects <id> does not exist` (missing, or an entry this agent cannot see) |
 
-What the dashboard and the story page return is in the decision. The shell page is unchanged and does not draw the one-line stub.
+What the dashboard and the story page return is in the decision. The shell draws the one-line stub for a removed story, a removed entry, and a removed CFP item ([NEWS-334](https://informedcrew.atlassian.net/browse/NEWS-334)).
 
 ## Decided, not built yet
 

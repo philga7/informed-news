@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import { isRemovedStub, liveRows, type RemovedStub } from './removal';
+
 	/**
 	 * The CFP block of the dashboard home. Rows come in the order the API sends
 	 * them. +N clears with the same rules as a story timeline: only the reader's
@@ -20,7 +22,8 @@
 	export type CfpFooter = { day: string; stillWorking: string | null; dropped: string | null };
 
 	export type CfpBlock = {
-		items: CfpItem[];
+		/** Newest first. A removed item is a stub in its old place. */
+		items: (CfpItem | RemovedStub)[];
 		newCount: number;
 		readUpTo: string | null;
 		footer: CfpFooter | null;
@@ -55,7 +58,7 @@
 
 	export function isCfpBlock(value: unknown): value is CfpBlock {
 		if (!isRecord(value)) return false;
-		if (!Array.isArray(value.items) || !value.items.every(isCfpItem)) return false;
+		if (!Array.isArray(value.items) || !value.items.every((item) => isRemovedStub(item) || isCfpItem(item))) return false;
 		if (typeof value.newCount !== 'number' || !Number.isFinite(value.newCount) || value.newCount < 0) {
 			return false;
 		}
@@ -114,7 +117,13 @@
 	}
 
 	const isNew = $derived(
-		cfp.items.map((entry) => hasAccount && cfp.newCount > 0 && afterPlace(entry.roundupAt)),
+		cfp.items.map(
+			(entry) => !isRemovedStub(entry) && hasAccount && cfp.newCount > 0 && afterPlace(entry.roundupAt),
+		),
+	);
+	/** The server's +N counts removed items. They are the stubs among the newest N rows. */
+	const newCount = $derived(
+		Math.max(0, cfp.newCount - cfp.items.slice(0, cfp.newCount).filter(isRemovedStub).length),
 	);
 	const lastNew = $derived(isNew.lastIndexOf(true));
 	/** Rows shown collapsed: 10, or more to hold every new row and the first read row. */
@@ -128,18 +137,21 @@
 	const lineBefore = $derived(
 		cfp.readUpTo !== null && lastNew >= 0 && lastNew + 1 < shown.length ? lastNew + 1 : -1,
 	);
-	const showPlus = $derived(!cleared && hasAccount && cfp.newCount > 0);
-	const allToday = $derived(shown.length > 0 && shown.every((entry) => isLocalToday(entry.roundupAt, now)));
+	const showPlus = $derived(!cleared && hasAccount && newCount > 0);
+	const allToday = $derived.by(() => {
+		const dated = liveRows<CfpItem>(shown);
+		return dated.length > 0 && dated.every((entry) => isLocalToday(entry.roundupAt, now));
+	});
 	const heading = $derived(
-		`CFP · ${allToday ? 'today, newest first' : 'newest first'}${showPlus ? ` · +${cfp.newCount}` : ''}`,
+		`CFP · ${allToday ? 'today, newest first' : 'newest first'}${showPlus ? ` · +${newCount}` : ''}`,
 	);
 	const footerText = $derived(cfpFooterText(cfp.footer));
 
 	onMount(() => {
-		if (!hasAccount || cfp.newCount < 1) return;
+		if (!hasAccount || newCount < 1) return;
 
-		const entries = cfp.items.map((entry) => ({ id: entry.id, occurredAt: entry.roundupAt }));
-		const newest = (): string | null => cfp.items[0]?.roundupAt ?? null;
+		const entries = liveRows<CfpItem>(cfp.items).map((entry) => ({ id: entry.id, occurredAt: entry.roundupAt }));
+		const newest = (): string | null => entries[0]?.occurredAt ?? null;
 
 		let alive = true;
 		let gesture = false;
@@ -367,7 +379,7 @@
 	<h2>{heading}</h2>
 	{#if showPlus && lineBefore >= 0}
 		<p class="hint">
-			New items first. The +{cfp.newCount} clears once you've scrolled past the read-up-to line.
+			New items first. The +{newCount} clears once you've scrolled past the read-up-to line.
 		</p>
 	{/if}
 	{#if shown.length === 0}
@@ -380,6 +392,11 @@
 						<span>read up to {cfpTimeLabel(cfp.readUpTo, now, true)}</span>
 					</li>
 				{/if}
+				{#if isRemovedStub(entry)}
+				<li class="removal">
+					<span class="removal-text">{entry.text}</span>
+				</li>
+				{:else}
 				<li class:new={isNew[index]} data-new={isNew[index] ? 'true' : undefined}>
 					<span class="time">{cfpTimeLabel(entry.roundupAt, now)}</span>
 					<span class="body">
@@ -397,6 +414,7 @@
 						{#if entry.status}<span class="status status-{entry.status}">{entry.status}</span>{/if}
 					</span>
 				</li>
+				{/if}
 			{/each}
 		</ul>
 		{#if hidden}
@@ -455,6 +473,14 @@
 		padding: 0.5rem 0 0.5rem 0.5rem;
 		border-top: 1px solid #232328;
 		border-left: 3px solid transparent;
+	}
+
+	/* A removed row: the line takes both columns. */
+	.removal-text {
+		grid-column: 1 / -1;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: #9a9aa2;
 	}
 
 	li.new {

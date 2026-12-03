@@ -4,6 +4,7 @@
  */
 
 import type { EntryLabel } from './entryLabels';
+import { isRemovedStub } from './removal';
 
 export const PAGE_SIZE = 10;
 
@@ -23,22 +24,43 @@ export type ChipKey = string;
 export type Chip = { key: ChipKey; label: string; count: number | null };
 
 /**
- * How many entries the first view loads: the newest 10, extended to cover every
- * new entry, one read entry below them, and the `?entry=` target.
+ * How many rows, from the top, hold `count` entries. Removal lines between them
+ * come along and are not counted. When no entry is left below, every row loads.
+ */
+export function rowsThrough(rows: readonly object[], count: number): number {
+	let seen = 0;
+	let end = 0;
+	for (let index = 0; index < rows.length; index += 1) {
+		if (isRemovedStub(rows[index])) continue;
+		if (seen === count) return end;
+		seen += 1;
+		end = index + 1;
+	}
+	return rows.length;
+}
+
+/**
+ * How many rows the first view loads: through the newest 10 entries, extended to
+ * cover every new entry, one read entry below them, and the `?entry=` target.
  */
 export function firstViewCount(
-	entries: readonly { id: string }[],
+	rows: readonly { id: string }[],
 	newIds: ReadonlySet<string>,
 	targetId: string | null,
 ): number {
 	let lastNew = -1;
 	let target = -1;
-	entries.forEach((item, index) => {
+	rows.forEach((item, index) => {
 		if (newIds.has(item.id)) lastNew = index;
 		if (item.id === targetId) target = index;
 	});
-	const throughNew = lastNew === -1 ? 0 : lastNew + 2;
-	return Math.min(entries.length, Math.max(PAGE_SIZE, throughNew, target + 1));
+	let throughNew = 0;
+	if (lastNew !== -1) {
+		const below = rows.findIndex((item, index) => index > lastNew && !isRemovedStub(item));
+		throughNew = below === -1 ? rows.length : below + 1;
+	}
+	const count = Math.max(rowsThrough(rows, PAGE_SIZE), throughNew, target + 1);
+	return rows.slice(count).every(isRemovedStub) ? rows.length : count;
 }
 
 /** The chip words: no "#"; a name that is only the slug reads as words. */
