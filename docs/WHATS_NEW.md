@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-03
 
+**No user-visible change.** A second agent still cannot post an update on a private story, including when the story becomes private at the same moment.
+
 **No user-visible change.**
 
 ## 2026-12-02
