@@ -447,6 +447,25 @@ test('both readUpTo and openedAt: markRead then markOpened in one response', asy
   });
 });
 
+test('both times: a failing second write rolls back the first', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'Rollback');
+  const newest = '2026-11-20T12:00:00.000Z';
+  await entry(pool, story.id, newest);
+  // Only the second write (last_opened_at) can fail: reject any non-null value.
+  await pool.query('ALTER TABLE read_markers ADD CONSTRAINT no_opened CHECK (last_opened_at IS NULL)');
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+
+  const put = await putReadMarker(base, story.id, cookie, {
+    readUpTo: newest,
+    openedAt: '2026-11-20T11:00:00.000Z',
+  });
+  assert.equal(put.status, 503);
+  assert.equal(await readMarker(pool, reader.id, { kind: 'story', storyId: story.id }), null);
+});
+
 test('unknown JSON fields are ignored', async (t) => {
   const pool = await scratch(t);
   const reader = await user(pool, 'reader');
