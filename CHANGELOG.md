@@ -1,3 +1,9 @@
+## [0.65.0](https://github.com/philga7/informed-news/compare/v0.64.1...v0.65.0) (2026-12-03)
+
+### Features
+
+* **NEWS-275:** show the agent name on ingest writtenBy and createdBy ([#366](https://github.com/philga7/informed-news/issues/366)) ([7e9a72e](https://github.com/philga7/informed-news/commit/7e9a72ef5cb6b999c9afcf5666cf3d0fc7df062c))
+
 ## [0.64.1](https://github.com/philga7/informed-news/compare/v0.64.0...v0.64.1) (2026-12-03)
 
 ### Bug Fixes
