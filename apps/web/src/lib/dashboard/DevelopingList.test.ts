@@ -735,3 +735,28 @@ describe('Hidden. Undo (NEWS-310)', () => {
 		expect(screen.queryByText('Hidden.')).toBeNull();
 	});
 });
+
+describe('removed hub on a branch row (NEWS-337)', () => {
+	it('shows "part of <hub>" as plain text with no link when hubLink is false', () => {
+		renderList({
+			developing: [story({ id: 'b1', title: 'Annex', role: 'branch', hubId: 'h1', hubTitle: 'The hub', hubLink: false })],
+		});
+		const row = screen.getByRole('article', { name: 'Annex' });
+		expect(within(row).getByText(/part of/)).toHaveTextContent('part of The hub');
+		expect(within(row).queryByRole('link', { name: 'The hub' })).toBeNull();
+		expect(row.textContent).not.toMatch(/Removed/);
+	});
+
+	it('still links a live hub', () => {
+		renderList({
+			developing: [story({ id: 'b1', title: 'Annex', role: 'branch', hubId: 'h1', hubTitle: 'The hub' })],
+		});
+		expect(screen.getByRole('link', { name: 'The hub' })).toHaveAttribute('href', '/shell/story/h1');
+	});
+
+	it('isDashboardStory accepts hubLink false and rejects hubLink true', () => {
+		const row = story({ id: 'b1', title: 'Annex', role: 'branch', hubId: 'h1', hubTitle: 'The hub' });
+		expect(isDashboardStory({ ...row, hubLink: false })).toBe(true);
+		expect(isDashboardStory({ ...row, hubLink: true })).toBe(false);
+	});
+});

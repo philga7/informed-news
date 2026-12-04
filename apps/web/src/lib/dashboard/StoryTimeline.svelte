@@ -39,6 +39,8 @@
 		cadence: string | null;
 		hubId: string | null;
 		hubTitle: string | null;
+		/** False when a reader's hub is removed: the hub name shows without a link (NEWS-337). */
+		hubLink?: false;
 		categories: TimelineCategory[];
 		private: boolean;
 		hasAccount: boolean;
@@ -107,6 +109,7 @@
 		if (!isStringOrNull(value.cadence) || !isStringOrNull(value.hubId) || !isStringOrNull(value.hubTitle)) {
 			return false;
 		}
+		if (value.hubLink !== undefined && value.hubLink !== false) return false;
 		if (!Array.isArray(value.categories) || !value.categories.every(isCategory)) return false;
 		if (typeof value.private !== 'boolean' || typeof value.hasAccount !== 'boolean') return false;
 		if (value.followState !== 'follow' && value.followState !== 'hide' && value.followState !== null) {
@@ -896,7 +899,11 @@
 {/if}
 {#if timeline.hubId !== null && timeline.hubId !== '' && timeline.hubTitle !== null && timeline.hubTitle !== ''}
 	<p class="part">
-		part of <a href="/shell/story/{encodeURIComponent(timeline.hubId)}">{timeline.hubTitle}</a>
+		{#if timeline.hubLink === false}
+			part of {timeline.hubTitle}
+		{:else}
+			part of <a href="/shell/story/{encodeURIComponent(timeline.hubId)}">{timeline.hubTitle}</a>
+		{/if}
 	</p>
 {/if}
 {#if timeline.hasAccount && follow !== 'hide'}

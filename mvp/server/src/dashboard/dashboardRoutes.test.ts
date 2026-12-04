@@ -878,7 +878,7 @@ test('a reader does not see a removed story in developing, quiet, or hidden', as
   assert.equal(JSON.stringify(anon).includes(developing.id), false);
 });
 
-test('removing a hub leaves its branch on the reader list', async (t) => {
+test('removing a hub leaves its branch on the reader list, named but not linked (NEWS-337)', async (t) => {
   const pool = await scratch(t);
   const parent = await hub(pool, 'Hub title');
   const child = await createStory(pool, TEST_WRITER, {
@@ -890,10 +890,12 @@ test('removing a hub leaves its branch on the reader list', async (t) => {
   await softRemove(pool, TEST_WRITER, 'story', parent.id, 'wrong story', REMOVED_AT);
 
   const seen = await readDashboard(pool, { userId: null, admin: false });
-  assert.deepEqual(seen.developing, [bare(child, { hubTitle: null, hubId: parent.id })]);
+  assert.deepEqual(seen.developing, [
+    bare(child, { hubTitle: 'Hub title', hubId: parent.id, hubLink: false }),
+  ]);
   assert.deepEqual(seen.quiet, []);
   assert.deepEqual(seen.hidden, []);
-  assert.equal(JSON.stringify(seen).includes('Hub title'), false);
+  assert.equal(JSON.stringify(seen).includes('wrong story'), false);
 
   const asAdmin = await readDashboard(pool, { userId: null, admin: true });
   assert.deepEqual(asAdmin.developing, [

@@ -526,6 +526,24 @@ describe('Story timeline page', () => {
 		expect(entryEl('timed')).not.toHaveTextContent('ago');
 	});
 
+	it('names a removed hub as plain text with no link, date or reason for a reader (NEWS-337)', async () => {
+		renderStory(
+			timeline({
+				role: 'branch',
+				title: 'Ceasefire annex',
+				hubId: 'hub-9',
+				hubTitle: 'The hub',
+				hubLink: false,
+				entries: [entry({ id: 'only', occurredAt: '2026-11-01T16:00:00.000Z', headline: 'Annex note' })],
+			} as never),
+		);
+		expect(await screen.findByRole('heading', { name: 'Ceasefire annex' })).toBeVisible();
+		const part = screen.getByText(/part of/);
+		expect(part).toHaveTextContent('part of The hub');
+		expect(screen.queryByRole('link', { name: 'The hub' })).toBeNull();
+		expect(part.textContent).not.toMatch(/Removed|20\d\d/);
+	});
+
 	it('links a branch to the hub it is part of and keeps every facts segment', async () => {
 		const updated = '2026-11-26T14:40:00.000Z';
 		const opened = '2026-11-25T18:30:00.000Z';

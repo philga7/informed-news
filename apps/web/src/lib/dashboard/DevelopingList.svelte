@@ -25,6 +25,8 @@
 		hubTitle: string | null;
 		hubId: string | null;
 		private: boolean;
+		/** False when a reader's hub is removed: the hub name shows without a link (NEWS-337). */
+		hubLink?: false;
 	};
 
 	export type DashboardCategory = { id: string; name: string; count: number };
@@ -66,6 +68,7 @@
 		if (typeof value.hubTitle !== 'string' && value.hubTitle !== null) return false;
 		if (typeof value.hubId !== 'string' && value.hubId !== null) return false;
 		if (typeof value.private !== 'boolean') return false;
+		if (value.hubLink !== undefined && value.hubLink !== false) return false;
 		return true;
 	}
 
@@ -340,7 +343,7 @@
 		{#if row.hubTitle !== null}
 			<p class="part">
 				part of
-				{#if row.hubId !== null && row.hubId !== ''}
+				{#if row.hubId !== null && row.hubId !== '' && row.hubLink !== false}
 					<a href="/shell/story/{encodeURIComponent(row.hubId)}">{row.hubTitle}</a>
 				{:else}
 					{row.hubTitle}
