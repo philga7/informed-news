@@ -18,7 +18,7 @@ There are two places to sign in: the sign-in page at `/shell/sign-in` (email and
 
 Other pages that need a sign-in say **Log in on Topics** and link to Topics.
 
-Accounts are invite-only, one email and password each. The operator makes them with the `npm run users` script; there is no sign-up page. The sign-in page at `/shell/sign-in` takes an email and a password and sends them to `POST /api/login`; the Topics form still sends only the password. When the operator's account is named in the server settings, the Topics password signs in as that account. Each account's place on the dashboard (how far it has read each story, CFP, and Weather, and what it follows or hides) is kept on the account. The dashboard at `/shell` shows the stories and what you follow or hide. How far you have read shows there when a place is already stored. Opening a story on its timeline page and scrolling past every new entry moves that place forward for the story. Scrolling past the CFP read-up-to line on the dashboard moves your CFP place forward. Opening the page alone does not.
+Accounts are invite-only, one email and password each. The operator makes them with the `npm run users` script; there is no sign-up page. The sign-in page at `/shell/sign-in` takes an email and a password and sends them to `POST /api/login`; the Topics form still sends only the password. When the operator's account is named in the server settings, the Topics password signs in as that account. Each account's place on the dashboard (how far it has read each story, CFP, and Weather, and what it follows or hides) is kept on the account. The dashboard at `/shell` shows the stories and what you follow or hide. How far you have read shows there when a place is already stored. Opening a story on its timeline page and scrolling past every new entry moves that place forward for the story. On the dashboard, scrolling past the CFP read-up-to line moves your CFP place forward. If the dashboard fits on screen without scrolling, waiting five seconds moves that place forward.
 
 **Scenario:** Given an account exists, when you sign in with its email and the right password, then you are signed in as that account. The email is matched in any case.
 
@@ -61,6 +61,8 @@ The header uses the same refresh line as the Brief. While a refresh is running i
 **Scenario:** Given a Breaking item is about a private story, when you open `/shell`, then only the story's owner and the operator's account see it. Given an item is about a story you have hidden, then it is left out for you, and hiding a story removes its Breaking rows after the page reloads.
 
 **Scenario:** Given you are signed in with CFP items, when you open `/shell`, then CFP lists them newest first with a +N for the rows after your place and a read-up-to line before the first row you have read. When you scroll past that line, then the +N goes and the blue marks stay until you reload.
+
+**Scenario:** Given you are signed in and the whole dashboard fits on screen without scrolling, when you leave it open for about five seconds, then CFP’s +N clears for your account.
 
 **Scenario:** Given CFP has more than 10 items to show, not counting removal lines, when you open `/shell`, then a Show all button opens the rest and Show fewer closes them again.
 
