@@ -121,10 +121,8 @@
 			(entry) => !isRemovedStub(entry) && hasAccount && cfp.newCount > 0 && afterPlace(entry.roundupAt),
 		),
 	);
-	/** The server's +N counts removed items. They are the stubs among the newest N rows. */
-	const newCount = $derived(
-		Math.max(0, cfp.newCount - cfp.items.slice(0, cfp.newCount).filter(isRemovedStub).length),
-	);
+	/** The server leaves removed rows out of newCount (NEWS-336). */
+	const newCount = $derived(cfp.newCount);
 	const lastNew = $derived(isNew.lastIndexOf(true));
 	/** Rows shown collapsed: 10 items, or more to hold every new one and the first read one. Removal lines are not counted. */
 	const collapsedCount = $derived(

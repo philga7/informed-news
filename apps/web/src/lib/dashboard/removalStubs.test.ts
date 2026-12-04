@@ -335,9 +335,10 @@ describe('a removed CFP row', () => {
 		expect(screen.getByText('Operator sees this')).toBeVisible();
 	});
 
-	it('is not marked or counted as new', () => {
+	it('is not marked as new, and +N is the server count as sent (NEWS-336)', () => {
 		cfpWrites();
-		cfpList([cfpItem('a', 1), cfpStub, cfpItem('c', 3), cfpItem('d', 9)], 3, hoursBack(5));
+		// The server leaves the removed row out of newCount, so 2 means the two live new rows.
+		cfpList([cfpItem('a', 1), cfpStub, cfpItem('c', 3), cfpItem('d', 9)], 2, hoursBack(5));
 		expect(screen.getByRole('heading', { name: /\+2$/ })).toBeVisible();
 		const line = screen.getByText('Removed on 2026-12-02: duplicate').closest('li') as HTMLElement;
 		expect(line).not.toHaveAttribute('data-new');
@@ -353,7 +354,8 @@ describe('a removed CFP row', () => {
 
 	it('shows no +N and writes nothing when only removed rows are newer than the read place', async () => {
 		const writes = cfpWrites();
-		cfpList([cfpStub, cfpItem('b', 2)], 1, hoursBack(2));
+		// The server sends 0: the only newer row is removed (NEWS-336).
+		cfpList([cfpStub, cfpItem('b', 2)], 0, hoursBack(2));
 		expect(screen.getByRole('heading').textContent).not.toContain('+');
 		await act(() => vi.advanceTimersByTimeAsync(FIT_OPEN_MS + 100));
 		expect(writes()).toEqual([]);
