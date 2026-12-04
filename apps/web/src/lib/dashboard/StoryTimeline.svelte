@@ -976,6 +976,7 @@
 		</article>
 		{:else}
 		{@const chip = entryLabelChip(item.label)}
+		{@const entryMark = operatorRemovalText(item)}
 		{@const when = entryWhen(item)}
 		{@const isNew = newIds.has(item.id)}
 		<article
@@ -993,8 +994,8 @@
 				</time>
 			</p>
 			<div class="entry">
-				{#if operatorRemovalText(item) !== null}
-					<p class="removal-mark">{operatorRemovalText(item)}</p>
+				{#if entryMark !== null}
+					<p class="removal-mark">{entryMark}</p>
 				{/if}
 				<p class="chips">
 					{#if isNew}

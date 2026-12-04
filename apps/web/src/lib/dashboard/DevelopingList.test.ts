@@ -47,6 +47,8 @@ function renderList(
 		hidden: { id: string; title: string }[];
 		hasAccount: boolean;
 		onReload: () => void;
+		part: 'all' | 'developing' | 'quiet';
+		onlyWithNews: boolean;
 	}> = {},
 ) {
 	return render(DevelopingList, {
@@ -219,8 +221,9 @@ describe('DevelopingList', () => {
 		expect(heading.compareDocumentPosition(settled) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
 			Node.DOCUMENT_POSITION_FOLLOWING,
 		);
-		expect(settled).toHaveTextContent(readUpToLine(READ_UP_TO));
-		expect(settled).toHaveTextContent('Active');
+		// A quiet row shows "status · time", as the mockup draws it (NEWS-340), not the read place.
+		expect(settled).not.toHaveTextContent(readUpToLine(READ_UP_TO));
+		expect(settled).toHaveTextContent(/Active ?·/);
 		expect(settled).toHaveTextContent('Follow · Hide');
 	});
 
@@ -777,5 +780,55 @@ describe('operator removal mark (NEWS-338)', () => {
 		expect(screen.getByRole('article', { name: 'Live story' }).textContent).not.toContain('Removed on');
 		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
 		expect(screen.getAllByText('Removed on 2026-12-02: wrong story')).toHaveLength(1);
+	});
+});
+
+describe('parts and the news-only switch (NEWS-340)', () => {
+	const fresh = story({ id: 'n1', title: 'Fresh', newCount: 2 });
+	const stale = story({ id: 'n0', title: 'Stale', newCount: 0 });
+	const calm = story({ id: 'q1', title: 'Calm' });
+
+	it('draws only developing rows, chips and the hidden foot for the developing part', () => {
+		renderList({ part: 'developing', hasAccount: true, developing: [fresh], quiet: [calm], hidden: [{ id: 'h', title: 'H' }] });
+		expect(screen.getByRole('article', { name: 'Fresh' })).toBeVisible();
+		expect(screen.queryByRole('article', { name: 'Calm' })).toBeNull();
+		expect(screen.getByRole('group', { name: 'Categories' })).toBeVisible();
+		expect(screen.getByText(/1 hidden/)).toBeVisible();
+	});
+
+	it('draws only quiet rows, with no chips or hidden foot, for the quiet part', () => {
+		renderList({ part: 'quiet', hasAccount: true, developing: [fresh], quiet: [calm], hidden: [{ id: 'h', title: 'H' }] });
+		expect(screen.getByRole('article', { name: 'Calm' })).toBeVisible();
+		expect(screen.queryByRole('article', { name: 'Fresh' })).toBeNull();
+		expect(screen.queryByRole('group', { name: 'Categories' })).toBeNull();
+		expect(screen.queryByText(/hidden/)).toBeNull();
+		expect(screen.queryByRole('heading', { name: 'Quiet' })).toBeNull();
+	});
+
+	it('narrows developing to stories with new entries when the switch is on', () => {
+		renderList({ part: 'developing', developing: [fresh, stale], onlyWithNews: true });
+		expect(screen.getByRole('article', { name: 'Fresh' })).toBeVisible();
+		expect(screen.queryByRole('article', { name: 'Stale' })).toBeNull();
+	});
+
+	it('says no developing stories have news when the switch leaves none', () => {
+		renderList({ part: 'developing', developing: [stale], onlyWithNews: true });
+		expect(screen.getByText('No developing stories have news')).toBeVisible();
+		expect(screen.queryByRole('article')).toBeNull();
+	});
+
+	it('leaves quiet unchanged when the switch is on', () => {
+		renderList({ part: 'quiet', quiet: [calm], onlyWithNews: true });
+		expect(screen.getByRole('article', { name: 'Calm' })).toBeVisible();
+	});
+
+	it('draws a branch row with a Branch badge and its status for screen readers', () => {
+		renderList({
+			part: 'developing',
+			developing: [story({ id: 'b', title: 'Annex', role: 'branch', status: 'active', hubId: 'h', hubTitle: 'Hub' })],
+		});
+		const row = screen.getByRole('article', { name: 'Annex' });
+		expect(within(row).getByText('Branch')).toBeVisible();
+		expect(within(row).getByText('Active')).toBeInTheDocument();
 	});
 });

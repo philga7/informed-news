@@ -1,21 +1,99 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
+	import {
+		parseBriefStatus,
+		postRefresh,
+		REFRESH_ERROR,
+		REFRESH_LOGIN,
+		REFRESH_POLL_MAX_MS,
+		REFRESH_POLL_MS,
+		settleRefresh,
+		type BriefStatus,
+	} from '$lib/brief/briefClient';
+	import ShellHeader from '$lib/shell/ShellHeader.svelte';
+	import { fetchHeaderUpdates } from '$lib/shell/headerClient';
+	import type { HeaderUpdates } from '$lib/shell/headerTimes';
+	import type { ShellPage } from '$lib/shell/shellNav';
 
-	/** The shell page frame: dark page, brand header and the Home and Topics links. */
-	let { current = null, children }: { current?: 'topics' | null; children: Snippet } = $props();
+	/**
+	 * The shell page frame: dark page and the shared header (NEWS-340). Pages other than
+	 * Home and the story page read the header's status and times here. Signed out, the
+	 * header has only the name, links and date line.
+	 */
+	let { current = null, children }: { current?: ShellPage | null; children: Snippet } = $props();
+
+	let status = $state<BriefStatus | null>(null);
+	let updates = $state<HeaderUpdates | null>(null);
+	let refreshing = $state(false);
+	let message = $state<string | null>(null);
+	/** False after unmount, so a poll in flight stops. */
+	let alive = true;
+	let watching = false;
+
+	/** While a run is going, read the overview until it ends, then refresh the times. */
+	async function watchRunning(): Promise<void> {
+		if (watching) return;
+		watching = true;
+		try {
+			for (let waited = 0; alive && status?.running && waited < REFRESH_POLL_MAX_MS; waited += REFRESH_POLL_MS) {
+				await new Promise((resolve) => setTimeout(resolve, REFRESH_POLL_MS));
+				if (!alive) return;
+				status = (await loadStatus()) ?? status;
+			}
+			if (alive && status !== null && !status.running) updates = (await fetchHeaderUpdates()) ?? updates;
+		} finally {
+			watching = false;
+		}
+	}
+
+	async function loadStatus(): Promise<BriefStatus | null> {
+		try {
+			const response = await fetch('/api/brief/overview', { credentials: 'include', cache: 'no-store' });
+			if (!response.ok) return null;
+			const parsed = parseBriefStatus(await response.json());
+			return parsed?.signedIn ? parsed : null;
+		} catch {
+			return null;
+		}
+	}
+
+	async function refresh(): Promise<void> {
+		if (refreshing || status === null || !status.keysOn || status.running) return;
+		refreshing = true;
+		message = null;
+		const clickedAt = Date.now();
+		try {
+			const result = await postRefresh();
+			if (!result.ok && result.unauthenticated) message = REFRESH_LOGIN;
+			else if (!result.ok && (await settleRefresh(clickedAt)) === 'failed') message = REFRESH_ERROR;
+			status = (await loadStatus()) ?? status;
+			updates = (await fetchHeaderUpdates()) ?? updates;
+		} finally {
+			refreshing = false;
+		}
+		void watchRunning();
+	}
+
+	onMount(() => {
+		void (async () => {
+			status = await loadStatus();
+			if (status !== null) updates = await fetchHeaderUpdates();
+			void watchRunning();
+		})();
+		return () => {
+			alive = false;
+		};
+	});
 </script>
 
 <div class="dash">
-	<header>
-		<div class="brand">
-			<h1>Informed News</h1>
-			<p>informed-news</p>
-		</div>
-		<nav>
-			<a href="/shell">Home</a>
-			<a href="/shell/topics" aria-current={current === 'topics' ? 'page' : undefined}>Topics</a>
-		</nav>
-	</header>
+	<ShellHeader {current} {status} {updates} running={refreshing} onRefresh={refresh}>
+		{#if message === REFRESH_LOGIN}
+			<p role="alert"><a href="/shell/topics">{REFRESH_LOGIN}</a></p>
+		{:else if message}
+			<p role="alert">{message}</p>
+		{/if}
+	</ShellHeader>
 	{@render children()}
 </div>
 
@@ -23,60 +101,17 @@
 	.dash {
 		min-height: 100vh;
 		box-sizing: border-box;
-		background: #14161a;
-		color: #e6e2d8;
+		background: #0a0a0b;
+		color: #ededed;
 		font-family: var(--font-sans);
 		font-size: 15px;
 		line-height: 1.45;
 		padding: 1.25rem 1.5rem 3rem;
 	}
 
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.75rem 1.25rem;
-		padding-bottom: 0.85rem;
-		border-bottom: 1px solid #2c3038;
-	}
-
-	.brand {
-		display: flex;
-		align-items: baseline;
-		gap: 0.6rem;
-		margin-right: auto;
-	}
-
-	.brand :global(h1),
-	.brand p {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 600;
-		letter-spacing: -0.01em;
-	}
-
-	.brand p {
-		color: #9c978c;
-		font-weight: 500;
-	}
-
-	nav {
-		display: flex;
-		gap: 0.9rem;
-	}
-
-	nav a {
-		color: #c8c3b8;
-		text-decoration: none;
-	}
-
-	nav a[aria-current='page'] {
-		color: #f3efe6;
-	}
-
 	.dash :global(section) {
 		padding: 1.1rem 0 0.2rem;
-		border-top: 1px solid #2c3038;
+		border-top: 1px solid #242428;
 	}
 
 	.dash :global(h1.page) {
@@ -88,7 +123,7 @@
 
 	.dash :global(.intro) {
 		margin: 0.4rem 0 0.8rem;
-		color: #b7b2a6;
+		color: #a1a1aa;
 		max-width: 44rem;
 	}
 
@@ -99,7 +134,7 @@
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: #9c978c;
+		color: #8b8b93;
 	}
 
 	.dash :global(.field) {
@@ -116,9 +151,9 @@
 		width: 100%;
 		margin-top: 0.25rem;
 		font: inherit;
-		color: #e6e2d8;
+		color: #ededed;
 		background: transparent;
-		border: 1px solid #3c414b;
+		border: 1px solid #3f3f46;
 		padding: 0.3rem 0.5rem;
 	}
 
@@ -127,15 +162,15 @@
 	}
 
 	.dash :global(.field select option) {
-		color: #14161a;
+		color: #0a0a0b;
 	}
 
 	.dash :global(.pill) {
 		font: inherit;
 		font-family: var(--font-mono);
-		color: #f3efe6;
+		color: #ededed;
 		background: transparent;
-		border: 1px solid #3c414b;
+		border: 1px solid #3f3f46;
 		border-radius: 999px;
 		padding: 0.2rem 0.7rem;
 		cursor: pointer;
@@ -148,7 +183,7 @@
 
 	.dash :global(.note) {
 		margin: 0.75rem 0 0;
-		color: #b7b2a6;
+		color: #a1a1aa;
 	}
 
 	.dash :global(.back) {
@@ -156,6 +191,12 @@
 	}
 
 	.dash :global(a) {
-		color: #c8c3b8;
+		color: #d4d4d8;
+	}
+
+	@media (max-width: 39.99rem) {
+		.dash {
+			padding: 1rem 0.9rem 2.5rem;
+		}
 	}
 </style>

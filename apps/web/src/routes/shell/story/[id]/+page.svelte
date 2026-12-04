@@ -9,7 +9,9 @@
 		settleRefresh,
 		type BriefStatus,
 	} from '$lib/brief/briefClient';
-	import FetchStatus from '$lib/dashboard/FetchStatus.svelte';
+	import ShellHeader from '$lib/shell/ShellHeader.svelte';
+	import { fetchHeaderUpdates } from '$lib/shell/headerClient';
+	import type { HeaderUpdates } from '$lib/shell/headerTimes';
 	import StoryTimeline, { isTimeline, type Timeline } from '$lib/dashboard/StoryTimeline.svelte';
 	import { isRemovedStory } from '$lib/dashboard/removal';
 	import { entryHighlightId } from '$lib/dashboard/storyEntryLink';
@@ -196,7 +198,13 @@
 		void load(storyId);
 	});
 
+	/** The header's update times (NEWS-340). */
+	let updates = $state<HeaderUpdates | null>(null);
+
 	onMount(() => {
+		void fetchHeaderUpdates().then((value) => {
+			updates = value;
+		});
 		return () => {
 			refreshWatchAlive = false;
 			clearRunningWatch();
@@ -209,28 +217,12 @@
 </svelte:head>
 
 <div class="dash">
-	<header>
-		<div class="brand">
-			<h1>Informed News</h1>
-			<p>informed-news</p>
-		</div>
-		<nav>
-			<a href="/shell">Home</a>
-			<a href="/shell/topics">Topics</a>
-		</nav>
-		{#if view.kind === 'ready' && view.status}
-			<div class="status">
-				<FetchStatus
-					running={refreshing || view.status.running}
-					runningSince={view.status.runningSince}
-					lastFetchAt={view.status.lastFetchAt}
-					lastFetchOk={view.status.lastFetchOk}
-					keysOn={view.status.keysOn}
-					onRefresh={refreshPipeline}
-				/>
-			</div>
-		{/if}
-	</header>
+	<ShellHeader
+		status={view.kind === 'ready' ? view.status : null}
+		{updates}
+		running={refreshing}
+		onRefresh={refreshPipeline}
+	/>
 
 	{#if view.kind === 'signed-out'}
 		<p class="notice"><a href="/shell/sign-in">Sign in to see the dashboard</a></p>
@@ -252,80 +244,12 @@
 		min-height: 100vh;
 		min-height: 100dvh;
 		box-sizing: border-box;
-		background: #14161a;
+		background: #0a0a0b;
 		color: #e6e2d8;
 		font-family: var(--font-sans);
 		font-size: 15px;
 		line-height: 1.45;
 		padding: 1.25rem 1.5rem 3rem;
-	}
-
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.75rem 1.25rem;
-		padding-bottom: 0.85rem;
-		border-bottom: 1px solid #2c3038;
-	}
-
-	.brand {
-		display: flex;
-		align-items: baseline;
-		gap: 0.6rem;
-		margin-right: auto;
-	}
-
-	.brand :global(h1),
-	.brand p {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 600;
-		letter-spacing: -0.01em;
-	}
-
-	.brand p {
-		color: #9c978c;
-		font-weight: 500;
-	}
-
-	nav {
-		display: flex;
-		gap: 0.9rem;
-	}
-
-	nav a {
-		color: #c8c3b8;
-		text-decoration: none;
-	}
-
-	.status {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.65rem;
-		color: #b7b2a6;
-		font-size: 0.85rem;
-	}
-
-	.status :global(p) {
-		margin: 0;
-	}
-
-	.status :global(button) {
-		font: inherit;
-		font-family: var(--font-mono);
-		color: #f3efe6;
-		background: transparent;
-		border: 1px solid #3c414b;
-		border-radius: 999px;
-		padding: 0.2rem 0.7rem;
-		cursor: pointer;
-	}
-
-	.status :global(button:disabled) {
-		opacity: 0.45;
-		cursor: default;
 	}
 
 	.notice,

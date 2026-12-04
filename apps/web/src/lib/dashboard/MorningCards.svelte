@@ -23,8 +23,8 @@
 	const CARDS = [
 		{ key: 'bluf', title: 'BLUF' },
 		{ key: 'weather', title: 'Weather' },
-		{ key: 'market', title: 'Market' },
-		{ key: 'osint', title: 'OSINT' },
+		{ key: 'market', title: 'Market brief' },
+		{ key: 'osint', title: 'OSINT brief' },
 	] as const;
 
 	type MorningKey = (typeof CARDS)[number]['key'];
@@ -42,6 +42,8 @@
 	type WeatherGridView = { headings: string[]; locations: WeatherLocationView[] };
 
 	type CardView = {
+		/** Weather only: "6:32 AM · alerts 9:59 PM" from the card's issuedAt and alertsAt (NEWS-340). */
+		times?: string | null;
 		title: string;
 		stale: string | null;
 		kind: 'empty' | MorningKey;
@@ -234,6 +236,7 @@
 					title,
 					stale,
 					kind: 'weather',
+					times: weatherTimes(entry.data),
 					body: null,
 					grid: weatherGrid(entry.data),
 					sp: null,
@@ -281,6 +284,21 @@
 		}
 	}
 
+	function clockOf(value: unknown): string | null {
+		if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) return null;
+		return new Date(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+	}
+
+	/** The weather card's issued and alerts times for its header, local time. */
+	function weatherTimes(data: unknown): string | null {
+		if (typeof data !== 'object' || data === null) return null;
+		const record = data as Record<string, unknown>;
+		const issued = clockOf(record.issuedAt);
+		const alerts = clockOf(record.alertsAt);
+		const parts = [issued, alerts === null ? null : `alerts ${alerts}`].filter((part) => part !== null);
+		return parts.length === 0 ? null : parts.join(' · ');
+	}
+
 	function viewsFor(morning: MorningDeck, now: Date): CardView[] {
 		return CARDS.map((card) => cardView(morning, card.key, card.title, now));
 	}
@@ -307,8 +325,13 @@
 
 <div class="row">
 {#each views as view (view.title)}
-	<section>
-		<h3>{view.title}</h3>
+	<section id={view.title === 'Weather' ? 'morning-weather' : undefined}>
+		<div class="card-head">
+			<h3>{view.title}</h3>
+			{#if view.times}
+				<span class="times">· {view.times}</span>
+			{/if}
+		</div>
 		{#if view.kind === 'empty'}
 			<p>nothing yet</p>
 		{:else}
@@ -389,17 +412,36 @@
 	.row {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr);
+		gap: 1rem;
+		align-items: start;
 	}
 
+	/* Boxed cards, as the Round 2 mockup draws them (NEWS-340). */
 	section {
 		min-width: 0;
-		padding: 0 0.9rem;
-		border-left: 1px solid #2c3038;
+		box-sizing: border-box;
+		padding: 0.9rem 1rem 1rem;
+		background: #111113;
+		border: 1px solid #242428;
+		border-radius: 10px;
 	}
 
-	section:first-child {
-		padding-left: 0;
-		border-left: 0;
+	.card-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.2rem 0.4rem;
+		margin: 0 0 0.6rem;
+	}
+
+	.card-head h3 {
+		margin: 0;
+	}
+
+	.times {
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		color: #8b8b93;
 	}
 
 	h3 {
@@ -458,23 +500,13 @@
 		.row {
 			grid-template-columns: 1fr 1fr;
 		}
-
-		section:nth-child(odd) {
-			padding-left: 0;
-			border-left: 0;
-		}
 	}
 
-	/* Must stay after the 72rem block: both match below 640px and the later rule wins. */
-	@media (max-width: 39.99rem) {
+	/* Must stay after the 72rem block: both match below 44rem and the later rule wins. */
+	@media (max-width: 43.99rem) {
 		.row {
 			grid-template-columns: 1fr;
 			row-gap: 1rem;
-		}
-
-		section {
-			padding-left: 0;
-			border-left: 0;
 		}
 	}
 </style>

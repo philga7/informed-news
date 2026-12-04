@@ -60,6 +60,8 @@ export type BriefStatus = {
 	lastFetchAt: string | null;
 	/** `refresh.last.ok` when it is a boolean; otherwise null. */
 	lastFetchOk: boolean | null;
+	/** `refresh.nextAt`, the next scheduled run, when it is a string (NEWS-340). */
+	nextAt: string | null;
 };
 
 export type LoadedBrief = {
@@ -260,6 +262,7 @@ export function parseBriefStatus(body: unknown): BriefStatus | null {
 		runningSince: refresh && typeof refresh.runningSince === 'string' ? refresh.runningSince : null,
 		lastFetchAt: last && typeof last.completedAt === 'string' ? last.completedAt : null,
 		lastFetchOk: last && typeof last.ok === 'boolean' ? last.ok : null,
+		nextAt: refresh && typeof refresh.nextAt === 'string' ? refresh.nextAt : null,
 	};
 }
 

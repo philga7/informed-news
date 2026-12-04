@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REFRESH_POLL_MS } from '$lib/brief/briefClient';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import DashboardHome from './DashboardHome.svelte';
@@ -178,14 +178,15 @@ describe('DashboardHome', () => {
 		expect(block('My topics').getByText('Not on this page yet')).toBeVisible();
 		expect(screen.getAllByText('Not on this page yet')).toHaveLength(1);
 
-		const cards = ['BLUF', 'Weather', 'Market', 'OSINT'] as const;
+		const cards = ['BLUF', 'Weather', 'Market brief', 'OSINT brief'] as const;
 		for (const title of cards) {
 			expect(block(title).getByText('nothing yet')).toBeVisible();
 		}
 		follows(screen.getByRole('heading', { name: 'BLUF' }), screen.getByRole('heading', { name: 'Weather' }));
-		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market' }));
-		follows(screen.getByRole('heading', { name: 'Market' }), screen.getByRole('heading', { name: 'OSINT' }));
-		expect(screen.getAllByText('nothing yet')).toHaveLength(7);
+		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market brief' }));
+		follows(screen.getByRole('heading', { name: 'Market brief' }), screen.getByRole('heading', { name: 'OSINT brief' }));
+		// Developing and Quiet are separate boxes since NEWS-340, so each says nothing yet.
+		expect(screen.getAllByText('nothing yet')).toHaveLength(8);
 
 		expect(screen.queryByText('Missile test headline')).not.toBeInTheDocument();
 		expect(screen.queryByText('Roundup headline')).not.toBeInTheDocument();
@@ -240,7 +241,8 @@ describe('DashboardHome', () => {
 
 		expect(await screen.findByText('3 trackers have news')).toBeVisible();
 		expect(screen.queryByText('0 trackers have news')).not.toBeInTheDocument();
-		expect(screen.queryByRole('link', { name: /Iran talks/ })).not.toBeInTheDocument();
+		// Tracker pills are links since NEWS-340.
+		expect(screen.getByRole('link', { name: 'Iran talks +2' })).toHaveAttribute('href', '/shell/story/s1');
 	});
 
 	it('hides the empty line when a developing story exists and shows a filled morning card', async () => {
@@ -959,5 +961,134 @@ describe('DashboardHome refresh status', () => {
 		expect(login).toHaveAttribute('href', '/shell/topics');
 		expect(login.closest('[role="alert"]')).not.toBeNull();
 		expect(screen.queryByText('Refresh failed. Try again.')).not.toBeInTheDocument();
+	});
+});
+
+describe('dashboard layout pieces (NEWS-340)', () => {
+	const fresh = { ...iranTalks, id: 'n1', title: 'Fresh', newCount: 2 };
+	const stale = { ...iranTalks, id: 'n0', title: 'Stale', newCount: 0 };
+	const updates = {
+		storiesAt: '2026-11-12T21:00:00.000Z',
+		cfpAt: '2026-11-12T21:02:00.000Z',
+		alertsAt: null,
+	};
+
+	function serveHome(account: boolean, dashboard: Record<string, unknown> = {}) {
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, { ok: true, user: account ? { id: 'user-1' } : null });
+			if (url === '/api/dashboard') {
+				return jsonResponse(200, { ...emptyDashboard, developing: [fresh, stale], updates, ...dashboard });
+			}
+			if (url === '/api/brief/overview') {
+				return jsonResponse(200, {
+					...overviewBody({ keysOn: true, running: false, last: { ok: true, completedAt: FETCH_AT } }),
+					refresh: {
+						running: false,
+						runningSince: null,
+						last: { ok: true, completedAt: FETCH_AT },
+						nextAt: '2026-11-13T14:00:00.000Z',
+					},
+				});
+			}
+			return jsonResponse(404, { ok: false });
+		});
+	}
+
+	// The shared test setup stubs localStorage with no-op mocks; these tests need it to keep values.
+	let stored: Map<string, string>;
+	beforeEach(() => {
+		stored = new Map();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => stored.get(key) ?? null,
+			setItem: (key: string, value: string) => void stored.set(key, value),
+			removeItem: (key: string) => void stored.delete(key),
+			clear: () => stored.clear(),
+		});
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('narrows Developing with the switch and remembers it in this browser', async () => {
+		serveHome(true);
+		const first = render(DashboardHome);
+		const toggle = await screen.findByRole('switch', { name: 'Only trackers with news' });
+		expect(screen.getByRole('article', { name: 'Stale' })).toBeVisible();
+		await fireEvent.click(toggle);
+		expect(screen.queryByRole('article', { name: 'Stale' })).toBeNull();
+		expect(screen.getByRole('article', { name: 'Fresh' })).toBeVisible();
+		first.unmount();
+
+		render(DashboardHome);
+		expect(await screen.findByRole('switch', { name: 'Only trackers with news' })).toHaveAttribute(
+			'aria-checked',
+			'true',
+		);
+		expect(screen.queryByRole('article', { name: 'Stale' })).toBeNull();
+	});
+
+	it('hides the switch and keeps every story for the password-only sign-in', async () => {
+		window.localStorage.setItem('informed-news:only-trackers-with-news', 'true');
+		serveHome(false);
+		render(DashboardHome);
+		expect(await screen.findByRole('article', { name: 'Stale' })).toBeVisible();
+		expect(screen.queryByRole('switch')).toBeNull();
+	});
+
+	it('shows the update times, the next run and a green dot after a successful run', async () => {
+		serveHome(true);
+		render(DashboardHome);
+		const stories = await screen.findByText('Stories updated');
+		const time = within(stories).getByText(localTime(updates.storiesAt));
+		expect(time).toHaveAttribute('datetime', updates.storiesAt);
+		expect(within(header()).getByText('CFP')).toBeVisible();
+		expect(within(header()).getByText('next')).toBeVisible();
+		expect(within(header()).queryByText('weather alerts')).toBeNull();
+		expect(header().querySelector('.dot')).toHaveAttribute('data-state', 'ok');
+	});
+
+	it('counts the CFP +N on the trackers line and links it to the CFP block', async () => {
+		serveHome(true, {
+			cfp: {
+				items: [{ id: 'c1', roundupAt: '2026-11-12T21:00:00.000Z', title: 'One', url: null, topic: null, sourceName: null, status: null }],
+				newCount: 1,
+				readUpTo: null,
+				footer: null,
+			},
+		});
+		render(DashboardHome);
+		const pill = await screen.findByRole('link', { name: 'CFP roundups +1' });
+		expect(pill).toHaveAttribute('href', '#cfp');
+		expect(document.getElementById('cfp')).not.toBeNull();
+	});
+});
+
+describe('one action rule across the Developing and Quiet boxes (NEWS-310, NEWS-292)', () => {
+	it('ends a Quiet "Hidden. Undo" line when you act in Developing', async () => {
+		const calm = { ...iranTalks, id: 'q1', title: 'Calm', readUpTo: '2026-11-26T15:00:00.000Z' };
+		const busy = { ...iranTalks, id: 'd1', title: 'Busy', newCount: 1 };
+		let hidden = false;
+		install(({ url, method }) => {
+			if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+			if (url === '/api/dashboard') {
+				return jsonResponse(200, {
+					...emptyDashboard,
+					developing: [busy],
+					quiet: hidden ? [] : [calm],
+					hidden: hidden ? [{ id: 'q1', title: 'Calm' }] : [],
+				});
+			}
+			if (url.endsWith('/follow-state') && method === 'PUT') {
+				if (url.includes('q1')) hidden = true;
+				return jsonResponse(200, { ok: true, state: 'hide', updatedAt: '2026-11-26T15:00:00.000Z' });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		render(DashboardHome);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Hide Calm' }));
+		expect(await screen.findByRole('button', { name: 'Undo hiding Calm' })).toBeVisible();
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Busy' }));
+		await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Undo hiding Calm' })).toBeNull());
 	});
 });

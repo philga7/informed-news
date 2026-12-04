@@ -21,7 +21,8 @@
 	import BreakingList, { isBreakingList, type BreakingItem } from './BreakingList.svelte';
 	import CfpList, { isCfpBlock, type CfpBlock } from './CfpList.svelte';
 	import MorningCards, { type MorningDeck } from './MorningCards.svelte';
-	import FetchStatus from './FetchStatus.svelte';
+	import ShellHeader from '$lib/shell/ShellHeader.svelte';
+	import { isHeaderUpdates, type HeaderUpdates } from '$lib/shell/headerTimes';
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
 
 	/**
@@ -39,6 +40,8 @@
 		morning: MorningDeck;
 		breaking: BreakingItem[];
 		cfp: CfpBlock;
+		/** The header's update times (NEWS-340). An older server omits them. */
+		updates?: HeaderUpdates;
 	};
 
 	type View =
@@ -50,6 +53,33 @@
 	let view = $state<View>({ kind: 'loading' });
 	let refreshing = $state(false);
 	let refreshMessage = $state<string | null>(null);
+	/** "Only trackers with news" (NEWS-340): off at first, then remembered in this browser. */
+	const ONLY_NEWS_KEY = 'informed-news:only-trackers-with-news';
+	let onlyWithNews = $state(false);
+	/** One action rule across the Developing and Quiet boxes. */
+	let actionSeq = $state(0);
+	function nextAction(): number {
+		actionSeq += 1;
+		return actionSeq;
+	}
+
+	function readOnlyWithNews(): boolean {
+		try {
+			return window.localStorage.getItem(ONLY_NEWS_KEY) === 'true';
+		} catch {
+			return false;
+		}
+	}
+
+	function setOnlyWithNews(on: boolean): void {
+		onlyWithNews = on;
+		try {
+			window.localStorage.setItem(ONLY_NEWS_KEY, on ? 'true' : 'false');
+		} catch {
+			// Storage can be off; the switch still works for this visit.
+		}
+	}
+
 	/** When "Refresh failed" was decided, so a later successful run can clear it (NEWS-291). */
 	let refreshFailedAt: number | null = null;
 	/** A newer load drops an older one that is still in flight. */
@@ -72,6 +102,7 @@
 		if (!isRecord(value.morning)) return false;
 		if (!isBreakingList(value.breaking)) return false;
 		if (!isCfpBlock(value.cfp)) return false;
+		if (value.updates !== undefined && !isHeaderUpdates(value.updates)) return false;
 		return true;
 	}
 
@@ -226,6 +257,7 @@
 	});
 
 	onMount(() => {
+		onlyWithNews = readOnlyWithNews();
 		void load();
 		return () => {
 			refreshWatchAlive = false;
@@ -235,70 +267,92 @@
 </script>
 
 <div class="dash">
-	<header>
-		<div class="brand">
-			<h1>Informed News</h1>
-			<p>informed-news</p>
-		</div>
-		<nav>
-			<a href="/shell" aria-current="page">Home</a>
-			<a href="/shell/topics">Topics</a>
-		</nav>
-		{#if view.kind === 'ready' && view.status}
-			<div class="status">
-				<FetchStatus
-					running={refreshing || view.status.running}
-					runningSince={view.status.runningSince}
-					lastFetchAt={view.status.lastFetchAt}
-					lastFetchOk={view.status.lastFetchOk}
-					keysOn={view.status.keysOn}
-					onRefresh={refreshPipeline}
-				/>
-				{#if refreshMessage}
-					{#if refreshMessage === REFRESH_LOGIN}
-						<p role="alert"><a href="/shell/topics">{REFRESH_LOGIN}</a></p>
-					{:else}
-						<p role="alert">{refreshMessage}</p>
-					{/if}
-				{/if}
-			</div>
+	<ShellHeader
+		current="home"
+		status={view.kind === 'ready' ? view.status : null}
+		updates={view.kind === 'ready' ? (view.dashboard.updates ?? null) : null}
+		running={refreshing}
+		onRefresh={refreshPipeline}
+	>
+		{#if refreshMessage}
+			{#if refreshMessage === REFRESH_LOGIN}
+				<p role="alert"><a href="/shell/topics">{REFRESH_LOGIN}</a></p>
+			{:else}
+				<p role="alert">{refreshMessage}</p>
+			{/if}
 		{/if}
-	</header>
+	</ShellHeader>
 
 	{#if view.kind === 'signed-out'}
 		<p class="notice"><a href="/shell/sign-in">Sign in to see the dashboard</a></p>
 	{:else if view.kind === 'unavailable'}
 		<p class="notice">data unavailable</p>
 	{:else if view.kind === 'ready'}
-		<TrackersLine trackers={view.dashboard.trackers} />
-		<section>
-			<BreakingList breaking={view.dashboard.breaking} />
-		</section>
-		<section>
-			<h2>Developing stories</h2>
-			<DevelopingList
-				developing={view.dashboard.developing}
-				quiet={view.dashboard.quiet}
-				categories={view.dashboard.categories}
-				hidden={view.dashboard.hidden}
-				hasAccount={view.hasAccount}
-				onReload={load}
-			/>
-		</section>
-		<section>
-			<h2>Morning</h2>
-			<MorningCards morning={view.dashboard.morning} />
-		</section>
-		<section>
-			<!-- A reload with new CFP data remounts the block, so its clearing starts afresh. -->
-			{#key cfpKey(view.dashboard.cfp)}
-				<CfpList cfp={view.dashboard.cfp} hasAccount={view.hasAccount} />
-			{/key}
-		</section>
-		<section>
-			<h2>My topics</h2>
-			<p class="empty">Not on this page yet</p>
-		</section>
+		<!-- The mockup's order; grid areas let the phone pass (NEWS-344) reorder the boxes. -->
+		<div class="grid">
+			<div class="area trackers">
+				<TrackersLine
+					trackers={view.dashboard.trackers}
+					cfpNew={view.hasAccount ? view.dashboard.cfp.newCount : 0}
+					showSwitch={view.hasAccount}
+					onlyWithNews={view.hasAccount && onlyWithNews}
+					onToggle={setOnlyWithNews}
+				/>
+			</div>
+			<section class="area breaking">
+				<BreakingList breaking={view.dashboard.breaking} />
+			</section>
+			<section class="area box developing">
+				<div class="box-head">
+					<h2>Developing stories</h2>
+					<p class="hint">+N clears once you scroll past the new entries</p>
+				</div>
+				<DevelopingList
+					part="developing"
+					developing={view.dashboard.developing}
+					quiet={view.dashboard.quiet}
+					categories={view.dashboard.categories}
+					hidden={view.dashboard.hidden}
+					hasAccount={view.hasAccount}
+					onlyWithNews={view.hasAccount && onlyWithNews}
+					{actionSeq}
+					onAction={nextAction}
+					onReload={load}
+				/>
+			</section>
+			<section class="area box quiet">
+				<h2>Quiet · no change since you read them</h2>
+				<DevelopingList
+					part="quiet"
+					developing={view.dashboard.developing}
+					quiet={view.dashboard.quiet}
+					categories={view.dashboard.categories}
+					hidden={view.dashboard.hidden}
+					hasAccount={view.hasAccount}
+					{actionSeq}
+					onAction={nextAction}
+					onReload={load}
+				/>
+			</section>
+			<section class="area morning">
+				<div class="box-head start">
+					<h2>Morning</h2>
+					<p class="hint">· 6–8 AM</p>
+				</div>
+				<MorningCards morning={view.dashboard.morning} />
+			</section>
+			<!-- CfpList draws its own box. -->
+			<section class="area cfp" id="cfp">
+				<!-- A reload with new CFP data remounts the block, so its clearing starts afresh. -->
+				{#key cfpKey(view.dashboard.cfp)}
+					<CfpList cfp={view.dashboard.cfp} hasAccount={view.hasAccount} />
+				{/key}
+			</section>
+			<section class="area box topics">
+				<h2>My topics</h2>
+				<p class="empty">Not on this page yet</p>
+			</section>
+		</div>
 	{/if}
 </div>
 
@@ -306,108 +360,129 @@
 	.dash {
 		min-height: 100vh;
 		box-sizing: border-box;
-		background: #14161a;
-		color: #e6e2d8;
+		background: #0a0a0b;
+		color: #ededed;
 		font-family: var(--font-sans);
 		font-size: 15px;
 		line-height: 1.45;
 		padding: 1.25rem 1.5rem 3rem;
 	}
 
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.75rem 1.25rem;
-		padding-bottom: 0.85rem;
-		border-bottom: 1px solid #2c3038;
+	.grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+		grid-template-areas:
+			'trackers trackers'
+			'breaking breaking'
+			'developing quiet'
+			'morning morning'
+			'cfp topics';
+		gap: 1rem;
+		align-items: start;
 	}
 
-	.brand {
+	.area {
+		min-width: 0;
+	}
+
+	.trackers {
+		grid-area: trackers;
+	}
+
+	.breaking {
+		grid-area: breaking;
+	}
+
+	.developing {
+		grid-area: developing;
+	}
+
+	.quiet {
+		grid-area: quiet;
+	}
+
+	.morning {
+		grid-area: morning;
+	}
+
+	.cfp {
+		grid-area: cfp;
+	}
+
+	.topics {
+		grid-area: topics;
+	}
+
+	.box {
+		box-sizing: border-box;
+		padding: 1rem 1.1rem 1.1rem;
+		background: #111113;
+		border: 1px solid #242428;
+		border-radius: 10px;
+	}
+
+	.box-head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 0.6rem;
-		margin-right: auto;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
 	}
 
-	.brand :global(h1),
-	.brand p {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 600;
-		letter-spacing: -0.01em;
+	.box-head.start {
+		justify-content: flex-start;
+		gap: 0.25rem 0.5rem;
 	}
 
-	.brand p {
-		color: #9c978c;
-		font-weight: 500;
-	}
-
-	nav {
-		display: flex;
-		gap: 0.9rem;
-	}
-
-	nav a {
-		color: #c8c3b8;
-		text-decoration: none;
-	}
-
-	nav a[aria-current='page'] {
-		color: #f3efe6;
-	}
-
-	.status {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.65rem;
-		color: #b7b2a6;
-		font-size: 0.85rem;
-	}
-
-	.status :global(p) {
-		margin: 0;
-	}
-
-	.status :global(button) {
-		font: inherit;
+	.hint {
+		margin: 0 0 0.7rem;
 		font-family: var(--font-mono);
-		color: #f3efe6;
-		background: transparent;
-		border: 1px solid #3c414b;
-		border-radius: 999px;
-		padding: 0.2rem 0.7rem;
-		cursor: pointer;
-	}
-
-	.status :global(button:disabled) {
-		opacity: 0.45;
-		cursor: default;
-	}
-
-	section {
-		padding: 1.1rem 0 0.2rem;
-		border-top: 1px solid #2c3038;
+		font-size: 0.72rem;
+		color: #8b8b93;
 	}
 
 	h2 {
 		font-family: var(--font-mono);
 		margin: 0 0 0.7rem;
 		font-size: 0.72rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
+		font-weight: 500;
+		letter-spacing: 0.1em;
 		text-transform: uppercase;
-		color: #9c978c;
+		color: #8b8b93;
 	}
 
 	.empty,
 	.notice {
 		margin: 0.4rem 0 1rem;
-		color: #9c978c;
+		color: #8b8b93;
 	}
 
 	.notice a {
-		color: #e6e2d8;
+		color: #ededed;
+	}
+
+	/* One column, in the same order, until the two-column layout fits (the phone pass is NEWS-344). */
+	@media (max-width: 60rem) {
+		.grid {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas:
+				'trackers'
+				'breaking'
+				'developing'
+				'quiet'
+				'morning'
+				'cfp'
+				'topics';
+		}
+	}
+
+	@media (max-width: 39.99rem) {
+		.dash {
+			padding: 1rem 0.9rem 2.5rem;
+		}
+
+		.box {
+			padding: 0.85rem 0.8rem 0.9rem;
+		}
 	}
 </style>

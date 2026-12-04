@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { mayAddressStory } from './storyAccess.js';
 import { readNewestCfpRoundupTime } from '../store/postgres/cfpRead.js';
-import { readDashboard, type DashboardViewer } from '../store/postgres/dashboardRead.js';
+import { readDashboard, readDashboardUpdates, type DashboardViewer } from '../store/postgres/dashboardRead.js';
 import { isStoryRemoved, readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
 import { markOpened, markRead, markReadAndOpened, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
@@ -116,6 +116,28 @@ export function createDashboardRouter(deps: {
   router.get('/dashboard', (req, res) => {
     void respond(req, res);
   });
+
+  /** The header's update times for shell pages other than Home (NEWS-340). */
+  router.get('/dashboard/updates', (req, res) => {
+    void respondUpdates(req, res);
+  });
+
+  async function respondUpdates(req: Request, res: Response): Promise<void> {
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    try {
+      await config.ready();
+      const updates = await readDashboardUpdates(config.pool, viewerFrom(req, res, deps.operatorEmail));
+      if (!res.headersSent) res.json({ ok: true, updates });
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Dashboard updates read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+    }
+  }
 
   async function respond(req: Request, res: Response): Promise<void> {
     const config = deps.ingest;

@@ -60,7 +60,9 @@ describe('/shell/filtered', () => {
 			'href',
 			'https://example.com/a1',
 		);
-		expect(active.calls[0]).toMatchObject({ url: '/api/triage/filtered?scope=last', credentials: 'include' });
+		// ShellFrame reads the header's status first (NEWS-340); the page's read is the triage list.
+		const pageCalls = active.calls.filter((c) => c.url.startsWith('/api/triage/'));
+		expect(pageCalls[0]).toMatchObject({ url: '/api/triage/filtered?scope=last', credentials: 'include' });
 		expect(screen.getByTestId('filtered-reasons')).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
 		expect(screen.getByRole('link', { name: 'Topics' })).not.toHaveAttribute('aria-current');

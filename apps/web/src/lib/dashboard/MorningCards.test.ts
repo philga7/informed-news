@@ -67,7 +67,8 @@ function renderCards(morning: Partial<Morning> = {}) {
 
 function block(name: string) {
 	const heading = screen.getByRole('heading', { name });
-	const region = heading.parentElement;
+	// The card is its section; the heading sits in a header row inside it (NEWS-340).
+	const region = heading.closest('section') ?? heading.parentElement;
 	if (!(region instanceof HTMLElement)) throw new Error(`missing block for ${name}`);
 	return within(region);
 }
@@ -94,11 +95,11 @@ describe('MorningCards', () => {
 
 		expect(block('BLUF').getByText('nothing yet')).toBeVisible();
 		expect(block('Weather').getByText('nothing yet')).toBeVisible();
-		expect(block('Market').getByText('nothing yet')).toBeVisible();
-		expect(block('OSINT').getByText('nothing yet')).toBeVisible();
+		expect(block('Market brief').getByText('nothing yet')).toBeVisible();
+		expect(block('OSINT brief').getByText('nothing yet')).toBeVisible();
 		follows(screen.getByRole('heading', { name: 'BLUF' }), screen.getByRole('heading', { name: 'Weather' }));
-		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market' }));
-		follows(screen.getByRole('heading', { name: 'Market' }), screen.getByRole('heading', { name: 'OSINT' }));
+		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market brief' }));
+		follows(screen.getByRole('heading', { name: 'Market brief' }), screen.getByRole('heading', { name: 'OSINT brief' }));
 
 		cleanup();
 		renderCards({
@@ -262,7 +263,7 @@ describe('MorningCards', () => {
 			}),
 		});
 
-		const market = block('Market');
+		const market = block('Market brief');
 		const body = market.getByText('Markets mixed');
 		const sp = market.getByText('S&P 7,520.93 -0.38%');
 		const nasdaq = market.getByText('Nasdaq +0.25%');
@@ -299,15 +300,15 @@ describe('MorningCards', () => {
 			}),
 		});
 
-		expect(block('OSINT').getByText('Overnight collection')).toBeVisible();
-		expect(block('OSINT').getByText('Watch: Whether US aircraft return to UK bases.')).toBeVisible();
+		expect(block('OSINT brief').getByText('Overnight collection')).toBeVisible();
+		expect(block('OSINT brief').getByText('Watch: Whether US aircraft return to UK bases.')).toBeVisible();
 
 		cleanup();
 		renderCards({
 			osint: item({ id: 'osint-null', body: 'Quiet night', data: null }),
 		});
 
-		expect(block('OSINT').getByText('Quiet night')).toBeVisible();
+		expect(block('OSINT brief').getByText('Quiet night')).toBeVisible();
 		expect(screen.queryByText(/Watch:/)).not.toBeInTheDocument();
 
 		cleanup();
@@ -315,7 +316,7 @@ describe('MorningCards', () => {
 			osint: item({ id: 'osint-empty', body: 'No line', data: {} }),
 		});
 
-		expect(block('OSINT').getByText('No line')).toBeVisible();
+		expect(block('OSINT brief').getByText('No line')).toBeVisible();
 		expect(screen.queryByText(/Watch:/)).not.toBeInTheDocument();
 
 		cleanup();
@@ -323,7 +324,7 @@ describe('MorningCards', () => {
 			osint: item({ id: 'osint-blank', body: 'Blank watch', data: { watch: '' } }),
 		});
 
-		expect(block('OSINT').getByText('Blank watch')).toBeVisible();
+		expect(block('OSINT brief').getByText('Blank watch')).toBeVisible();
 		expect(screen.queryByText(/Watch:/)).not.toBeInTheDocument();
 	});
 
@@ -400,13 +401,13 @@ describe('MorningCards', () => {
 			expect(rule('th[scope=\'col\'],\n\t.cell')).toMatch(/white-space:\s*nowrap/);
 		});
 
-		it('stacks the cards below 640px and keeps two columns up to 72rem (NEWS-327)', () => {
-			expect(styles).toMatch(/@media \(max-width: 39\.99rem\) \{[^@]*grid-template-columns: 1fr;/);
+		it('stacks the cards below 44rem and keeps two columns up to 72rem (NEWS-327)', () => {
+			// At 640px two columns are too narrow for the weather table, so one column starts below 44rem.
+			expect(styles).toMatch(/@media \(max-width: 43\.99rem\) \{[^@]*grid-template-columns: 1fr;/);
 			expect(styles).toMatch(/@media \(max-width: 72rem\) \{[^@]*grid-template-columns: 1fr 1fr;/);
-			expect(styles).toMatch(/39\.99rem\)[\s\S]*section\s*\{[^}]*padding-left:\s*0/);
 			// Both blocks match below 640px, so the one-column block must come last to win.
-			expect(styles.indexOf('max-width: 39.99rem')).toBeGreaterThan(styles.indexOf('max-width: 72rem'));
-			expect(styles).toMatch(/@media \(max-width: 39\.99rem\)\s*\{[^@]*row-gap:\s*1rem;/);
+			expect(styles.indexOf('max-width: 43.99rem')).toBeGreaterThan(styles.indexOf('max-width: 72rem'));
+			expect(styles).toMatch(/@media \(max-width: 43\.99rem\)\s*\{[^@]*row-gap:\s*1rem;/);
 		});
 	});
 });

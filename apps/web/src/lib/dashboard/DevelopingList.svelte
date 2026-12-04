@@ -175,9 +175,44 @@
 		hidden: HiddenStory[];
 		hasAccount: boolean;
 		onReload: () => void;
+		/**
+		 * Which rows this list draws (NEWS-340). Home draws Developing (with the category chips
+		 * and the hidden foot) and Quiet in separate boxes; `all` keeps both in one list.
+		 */
+		part?: 'all' | 'developing' | 'quiet';
+		/** "Only trackers with news": Developing keeps stories with new entries. Quiet is unchanged. */
+		onlyWithNews?: boolean;
+		/**
+		 * Home draws two lists; one action rule covers both (NEWS-310, NEWS-292). `onAction`
+		 * reports an action here and returns its number; when `actionSeq` moves on to a number
+		 * this list did not take, the other list acted, so this one drops its Undo line and failure.
+		 */
+		actionSeq?: number;
+		onAction?: () => number;
 	}
 
-	let { developing, quiet, categories, hidden, hasAccount, onReload }: Props = $props();
+	let {
+		developing,
+		quiet,
+		categories,
+		hidden,
+		hasAccount,
+		onReload,
+		part = 'all',
+		onlyWithNews = false,
+		actionSeq = 0,
+		onAction = () => 0,
+	}: Props = $props();
+
+	let ownSeq = 0;
+	$effect(() => {
+		if (actionSeq === 0 || actionSeq === ownSeq) return;
+		justHidden = null;
+		failure = null;
+	});
+
+	const drawsDeveloping = $derived(part !== 'quiet');
+	const drawsQuiet = $derived(part !== 'developing');
 
 	const uid = $props.id();
 
@@ -197,16 +232,35 @@
 	const latestByStory = new Map<string, number>();
 
 	const developingShown = $derived(
-		selectedCategoryId === null
-			? developing
-			: developing.filter((row) => row.categories.some((category) => category.id === selectedCategoryId)),
+		!drawsDeveloping
+			? []
+			: developing.filter(
+					(row) =>
+						(selectedCategoryId === null || row.categories.some((category) => category.id === selectedCategoryId)) &&
+						(!onlyWithNews || row.newCount > 0),
+				),
 	);
+	/** The quiet box has no chips, so the category filter applies only when one list draws both. */
 	const quietShown = $derived(
-		selectedCategoryId === null
-			? quiet
-			: quiet.filter((row) => row.categories.some((category) => category.id === selectedCategoryId)),
+		!drawsQuiet
+			? []
+			: part === 'all' && selectedCategoryId !== null
+				? quiet.filter((row) => row.categories.some((category) => category.id === selectedCategoryId))
+				: quiet,
 	);
-	const empty = $derived(developing.length === 0 && quiet.length === 0 && justHidden === null);
+	const empty = $derived(
+		(drawsDeveloping ? developing.length : 0) + (drawsQuiet ? quiet.length : 0) === 0 && justHidden === null,
+	);
+	/** The switch left nothing although there are developing stories. */
+	const noNews = $derived(
+		drawsDeveloping &&
+			onlyWithNews &&
+			developing.some(
+				(row) => selectedCategoryId === null || row.categories.some((category) => category.id === selectedCategoryId),
+			) &&
+			developingShown.length === 0 &&
+			justHidden === null,
+	);
 
 	type Slot = { kind: 'row'; row: DashboardStory } | { kind: 'undo'; item: JustHidden };
 
@@ -279,6 +333,7 @@
 	/** Any action but Undo ends the "Hidden. Undo" line. */
 	function act(): void {
 		justHidden = null;
+		ownSeq = onAction();
 	}
 
 	function onFollow(row: DashboardStory): void {
@@ -305,6 +360,7 @@
 	}
 
 	async function onUndo(item: JustHidden): Promise<void> {
+		ownSeq = onAction();
 		const undone = await send('DELETE', item.id, UNHIDE_FAILED, 'undo');
 		if (undone && justHidden?.id === item.id) justHidden = null;
 	}
@@ -327,57 +383,73 @@
 {#snippet storyRow(row: DashboardStory)}
 	{@const line = entryLine(row, Date.now())}
 	{@const mark = operatorRemovalText(row)}
-	<article aria-labelledby={rowDomId(row.id)}>
+	{@const inQuiet = quiet.some((item) => item.id === row.id)}
+	<article aria-labelledby={rowDomId(row.id)} class:compact={inQuiet}>
 		{#if mark !== null}
 			<p class="removal-mark">{mark}</p>
 		{/if}
-		<p class="kicker">
-			<span>{statusWord(row.status)}</span>
-			{#if row.role === 'branch'}
-				<span>Branch</span>
-			{/if}
-			{#if row.newCount > 0}
-				<span class="count">+{row.newCount} new</span>
-			{/if}
-		</p>
-		<p class="title">
-			<a id={rowDomId(row.id)} href="/shell/story/{encodeURIComponent(row.id)}">{row.title}</a>
-		</p>
-		{#if row.private}
-			<p class="meta">Private</p>
-		{/if}
-		{#if row.hubTitle !== null}
-			<p class="part">
-				part of
-				{#if row.hubId !== null && row.hubId !== '' && row.hubLink !== false}
-					<a href="/shell/story/{encodeURIComponent(row.hubId)}">{row.hubTitle}</a>
+		{#if !inQuiet}
+			<p class="kicker">
+				{#if row.role === 'branch'}
+					<span class="badge" data-status="branch">Branch</span>
+					<span class="sr-only">{statusWord(row.status)}</span>
 				{:else}
-					{row.hubTitle}
+					<span class="badge" data-status={row.status}>{statusWord(row.status)}</span>
+				{/if}
+				{#if row.newCount > 0}
+					<span class="count">+{row.newCount} new</span>
 				{/if}
 			</p>
 		{/if}
-		{#if row.nowSummary !== null}
-			<p class="now">{row.nowSummary}</p>
-		{/if}
-		{#if line?.kind === 'time'}
-			<p class="meta">{line.clock} {line.relative}</p>
-		{:else if line?.kind === 'day'}
-			<p class="meta">{line.label}</p>
-		{/if}
-		{#if row.readUpTo !== null}
-			<p class="meta">{readUpToLine(row.readUpTo)}</p>
-		{/if}
-		{#if hasAccount}
-			<p class="actions">
-				<button type="button" aria-label="{followWord(row)} {row.title}" onclick={() => onFollow(row)}>
-					{followWord(row)}
-				</button>
-				<span> · </span>
-				<button type="button" aria-label="Hide {row.title}" onclick={() => onHide(row)}>Hide</button>
+		<div class="main">
+			<p class="title">
+				<a id={rowDomId(row.id)} href="/shell/story/{encodeURIComponent(row.id)}">{row.title}</a>
+				{#if row.private}
+					<span class="private">Private</span>
+				{/if}
 			</p>
-			{#if failure !== null && failure.place === 'row' && failure.id === row.id}
-				<p role="alert" class="failure">{failure.message}</p>
+			{#if row.hubTitle !== null}
+				<p class="part">
+					<span aria-hidden="true">↳{' '}</span>part of{' '}
+					{#if row.hubId !== null && row.hubId !== '' && row.hubLink !== false}
+						<a href="/shell/story/{encodeURIComponent(row.hubId)}">{row.hubTitle}</a>
+					{:else}
+						{row.hubTitle}
+					{/if}
+				</p>
 			{/if}
+			{#if row.nowSummary !== null}
+				<p class="now">{#if !inQuiet}<span class="now-word">NOW</span>{' '}{/if}{row.nowSummary}</p>
+			{/if}
+		</div>
+		<div class="side">
+			{#if inQuiet}
+				<p class="meta">
+					{statusWord(row.status)}{#if line?.kind === 'time'}{` · ${line.clock}`}{:else if line?.kind === 'day'}{` · ${line.label}`}{/if}
+				</p>
+			{:else}
+				{#if line?.kind === 'time'}
+					<p class="meta clock">{line.clock}</p>
+					<p class="meta">{line.relative}</p>
+				{:else if line?.kind === 'day'}
+					<p class="meta clock">{line.label}</p>
+				{/if}
+				{#if row.readUpTo !== null}
+					<p class="meta read">{readUpToLine(row.readUpTo)}</p>
+				{/if}
+			{/if}
+			{#if hasAccount}
+				<p class="actions">
+					<button type="button" aria-label="{followWord(row)} {row.title}" onclick={() => onFollow(row)}>
+						{followWord(row)}
+					</button>
+					<span aria-hidden="true">{' · '}</span>
+					<button type="button" aria-label="Hide {row.title}" onclick={() => onHide(row)}>Hide</button>
+				</p>
+			{/if}
+		</div>
+		{#if hasAccount && failure !== null && failure.place === 'row' && failure.id === row.id}
+			<p role="alert" class="failure">{failure.message}</p>
 		{/if}
 	</article>
 {/snippet}
@@ -406,8 +478,9 @@
 	<p role="alert" class="failure">{failure.message}</p>
 {/if}
 {#if empty}
-	<p>nothing yet</p>
+	<p class="nothing">nothing yet</p>
 {:else}
+	{#if drawsDeveloping}
 	<div class="chips" role="group" aria-label="Categories">
 		<button
 			type="button"
@@ -426,14 +499,20 @@
 			</button>
 		{/each}
 	</div>
+	{/if}
+	{#if noNews}
+		<p class="nothing">No developing stories have news</p>
+	{/if}
 	{@render slots(developingSlots)}
 	{#if quietSlots.length > 0}
-		<h3 class="quiet">Quiet</h3>
+		{#if part === 'all'}
+			<h3 class="quiet">Quiet</h3>
+		{/if}
 		{@render slots(quietSlots)}
 	{/if}
 {/if}
 
-{#if hasAccount && hidden.length >= 1}
+{#if drawsDeveloping && hasAccount && hidden.length >= 1}
 	<p class="foot">{hidden.length} hidden · <button type="button" aria-expanded={hiddenOpen ? 'true' : 'false'} onclick={toggleHidden}>{hiddenOpen ? 'hide' : 'show'}</button></p>
 	{#if hiddenOpen}
 		<ul>
@@ -451,25 +530,22 @@
 {/if}
 
 <style>
-	/* The operator's mark on a removed original (NEWS-338), in the removal lines' muted style. */
-	.removal-mark {
-		margin: 0 0 0.25rem;
-		font-family: var(--font-mono);
-		font-size: 0.78rem;
-		line-height: 1.55;
-		color: #8b8b93;
-		overflow-wrap: anywhere;
-	}
-
-	.removal-mark {
-		grid-column: 1 / -1;
+	/* Rows as the Round 2 mockup draws them (NEWS-340): badge column, headline, times on the right. */
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
 	}
 
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.4rem;
-		margin: 0 0 0.4rem;
+		margin: 0 0 0.6rem;
 	}
 
 	.chips button,
@@ -484,25 +560,30 @@
 
 	.chips button {
 		font-family: var(--font-mono);
-		border: 1px solid #3c414b;
+		border: 1px solid #242428;
 		border-radius: 999px;
-		padding: 0.15rem 0.65rem;
-		font-size: 0.8rem;
-		color: #d9d4c8;
+		padding: 0.2rem 0.75rem;
+		font-size: 0.78rem;
+		color: #a1a1aa;
 	}
 
 	.chips button[aria-pressed='true'] {
-		background: #e6e2d8;
-		border-color: #e6e2d8;
-		color: #14161a;
+		border-color: #8fb3ff;
+		color: #ededed;
+		background: #161b26;
 	}
 
 	article {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-columns: 7.25rem minmax(0, 1fr) auto;
 		column-gap: 1rem;
-		padding: 0.85rem 0;
-		border-top: 1px solid #2c3038;
+		padding: 0.9rem 0;
+		border-top: 1px solid #242428;
+	}
+
+	article.compact {
+		grid-template-columns: minmax(0, 1fr) auto;
+		padding: 0.75rem 0;
 	}
 
 	.kicker,
@@ -515,23 +596,50 @@
 	}
 
 	.kicker {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.45rem;
 		font-family: var(--font-mono);
-		grid-column: 1;
-		font-size: 0.72rem;
-		font-weight: 600;
+	}
+
+	.badge {
+		display: block;
+		box-sizing: border-box;
+		width: 100%;
+		padding: 0.15rem 0.45rem;
+		border: 1px solid #3f3f46;
+		border-radius: 4px;
+		font-size: 0.68rem;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: #9c978c;
+		color: #8b8b93;
+	}
+
+	.badge[data-status='developing'] {
+		border-color: #8a6524;
+		color: #e5a53d;
+	}
+
+	.badge[data-status='active'] {
+		border-color: #8f3a3a;
+		color: #f87171;
 	}
 
 	.count {
 		font-family: var(--font-mono);
-		color: #e6e2d8;
+		font-size: 0.78rem;
+		color: #8fb3ff;
+	}
+
+	.main {
+		min-width: 0;
 	}
 
 	.title {
-		grid-column: 1;
-		font-size: 1.05rem;
+		font-size: 0.98rem;
+		font-weight: 600;
+		color: #ededed;
 	}
 
 	.title a,
@@ -545,32 +653,70 @@
 		text-decoration: underline;
 	}
 
-	.part,
-	.now,
-	.meta {
-		grid-column: 1;
-		color: #b7b2a6;
+	.private {
+		margin-left: 0.4rem;
+		font-family: var(--font-mono);
+		font-size: 0.68rem;
+		font-weight: 500;
+		text-transform: uppercase;
+		color: #8b8b93;
 	}
 
-	.part,
-	.now {
+	.part {
+		margin-top: 0.25rem;
 		font-family: var(--font-sans);
+		font-size: 0.78rem;
+		color: #a1a1aa;
+	}
+
+	.part a {
+		color: #8fb3ff;
+	}
+
+	.now {
+		margin-top: 0.25rem;
+		font-family: var(--font-sans);
+		font-size: 0.9rem;
+		line-height: 1.5;
+		color: #c4c4cc;
+	}
+
+	.compact .now {
+		color: #a1a1aa;
+	}
+
+	.now-word {
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		color: #8b8b93;
+	}
+
+	.side {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.2rem;
+		text-align: right;
 	}
 
 	.meta {
 		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		color: #a1a1aa;
 	}
 
-	.now {
-		color: #e6e2d8;
+	.meta.clock {
+		color: #ededed;
+	}
+
+	.meta.read {
+		color: #71717a;
 	}
 
 	.actions {
-		grid-column: 2;
-		grid-row: 1 / span 5;
-		align-self: start;
-		color: #d9d4c8;
-		font-size: 0.85rem;
+		margin-top: 0.3rem;
+		color: #71717a;
+		font-size: 0.75rem;
 	}
 
 	.actions button,
@@ -579,6 +725,13 @@
 		font-family: var(--font-mono);
 		border: 0;
 		padding: 0;
+		color: #a1a1aa;
+	}
+
+	.actions button:hover,
+	.foot button:hover,
+	li button:hover {
+		color: #ededed;
 	}
 
 	.quiet {
@@ -588,16 +741,34 @@
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: #9c978c;
+		color: #8b8b93;
+	}
+
+	.nothing {
+		margin: 0.4rem 0;
+		color: #8b8b93;
 	}
 
 	.foot {
-		color: #9c978c;
+		margin: 0.75rem 0 0;
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		color: #8b8b93;
+	}
+
+	.removal-mark {
+		grid-column: 1 / -1;
+		margin: 0 0 0.35rem;
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		line-height: 1.55;
+		color: #8b8b93;
+		overflow-wrap: anywhere;
 	}
 
 	.failure {
 		margin: 0.35rem 0 0;
-		color: #ff8f8f;
+		color: #f87171;
 		font-size: 0.85rem;
 	}
 
@@ -607,9 +778,9 @@
 
 	.undo {
 		margin: 0;
-		padding: 0.85rem 0;
-		border-top: 1px solid #2c3038;
-		color: #9c978c;
+		padding: 0.9rem 0;
+		border-top: 1px solid #242428;
+		color: #8b8b93;
 		font-family: var(--font-mono);
 		font-size: 0.85rem;
 	}
@@ -627,10 +798,6 @@
 		display: block;
 	}
 
-	li .failure {
-		flex-basis: 100%;
-	}
-
 	ul {
 		margin: 0.4rem 0 0;
 		padding: 0;
@@ -643,6 +810,33 @@
 		justify-content: space-between;
 		gap: 1rem;
 		padding: 0.45rem 0;
-		border-top: 1px solid #2c3038;
+		border-top: 1px solid #242428;
+		font-size: 0.88rem;
+	}
+
+	li .failure {
+		flex-basis: 100%;
+	}
+
+	/* One column below 640px; the phone layout itself is NEWS-344. */
+	@media (max-width: 39.99rem) {
+		article {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: 0.4rem;
+		}
+
+		.kicker {
+			flex-direction: row;
+			align-items: center;
+		}
+
+		.badge {
+			width: auto;
+		}
+
+		.side {
+			align-items: flex-start;
+			text-align: left;
+		}
 	}
 </style>

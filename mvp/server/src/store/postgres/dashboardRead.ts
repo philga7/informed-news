@@ -75,7 +75,61 @@ export type DashboardRead = {
   breaking: BreakingItemRow[];
   cfp: CfpRead;
   morning: Record<MorningKind, MorningCard | null>;
+  updates: DashboardUpdates;
 };
+
+/**
+ * The header's update times (NEWS-340), UTC ISO or null when there is nothing:
+ * the newest unremoved entry on a story this viewer may see, the newest
+ * unremoved CFP item, and the latest weather card's `alertsAt`.
+ */
+export type DashboardUpdates = {
+  storiesAt: string | null;
+  cfpAt: string | null;
+  alertsAt: string | null;
+};
+
+const UPDATES_SQL = `SELECT
+  (SELECT MAX(e.occurred_at)
+     FROM story_entries e
+     JOIN stories s ON s.id = e.story_id
+    WHERE e.removed_at IS NULL
+      AND ($1::boolean OR (s.removed_at IS NULL
+           AND (s.owner_user_id IS NULL OR s.owner_user_id = $2::text)))) AS stories_at,
+  (SELECT MAX(roundup_at) FROM cfp_roundup_items WHERE removed_at IS NULL) AS cfp_at`;
+
+function alertsAtOf(card: MorningCard | null): string | null {
+  const value = card?.data?.alertsAt;
+  if (typeof value !== 'string') return null;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
+}
+
+export async function readDashboardUpdates(
+  pool: Pool,
+  viewer: DashboardViewer,
+  weather?: MorningCard | null,
+): Promise<DashboardUpdates> {
+  const times = await pool.query<{ stories_at: Date | string | null; cfp_at: Date | string | null }>(
+    UPDATES_SQL,
+    [viewer.admin, viewer.userId],
+  );
+  const row = times.rows[0];
+  let card = weather;
+  if (card === undefined) {
+    const latest = await pool.query<MorningSqlRow>(
+      `SELECT id, kind, body, link, posted_at, data FROM morning_items
+       WHERE removed_at IS NULL AND kind = 'weather'
+       ORDER BY posted_at DESC, id DESC LIMIT 1`,
+    );
+    card = latest.rows[0] ? cardFrom(latest.rows[0]) : null;
+  }
+  return {
+    storiesAt: iso(row?.stories_at ?? null),
+    cfpAt: iso(row?.cfp_at ?? null),
+    alertsAt: alertsAtOf(card),
+  };
+}
 
 type StorySqlRow = {
   id: string;
@@ -369,5 +423,6 @@ export async function readDashboard(
     breaking: await readBreaking(pool, viewer, now),
     cfp: await readCfp(pool, viewer.userId),
     morning,
+    updates: await readDashboardUpdates(pool, viewer, morning.weather),
   };
 }
