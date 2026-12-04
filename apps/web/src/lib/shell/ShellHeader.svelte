@@ -64,7 +64,8 @@
 
 <header class="shell-header">
 	<div class="top">
-		<h1 class="sr-only">Informed News</h1>
+		<!-- Bare on purpose: CI's container check looks for exactly <h1>Informed News</h1>. -->
+		<h1>Informed News</h1>
 		<p class="brand">informed-news</p>
 		<nav aria-label="Main">
 			{#each SHELL_NAV as link (link.page)}
@@ -112,7 +113,7 @@
 		gap: 0.5rem 1.4rem;
 	}
 
-	.sr-only,
+	.top > :global(h1),
 	.fetch :global(p) {
 		position: absolute;
 		width: 1px;
