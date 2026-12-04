@@ -88,7 +88,16 @@
 		isLocalToday,
 	} from './cfpFormat';
 
-	let { cfp, hasAccount }: { cfp: CfpBlock; hasAccount: boolean } = $props();
+	let {
+		cfp,
+		hasAccount,
+		onCleared = () => {},
+	}: {
+		cfp: CfpBlock;
+		hasAccount: boolean;
+		/** Told when the +N clears, so the trackers line can drop CFP (NEWS-340). */
+		onCleared?: () => void;
+	} = $props();
 
 	/** How long a wheel, touch, key or drag still owns the scroll events that follow it. */
 	const GESTURE_HOLD_MS = 700;
@@ -213,6 +222,7 @@
 			if (ok) {
 				done = true;
 				cleared = true;
+				onCleared();
 			} else {
 				retry = true;
 			}

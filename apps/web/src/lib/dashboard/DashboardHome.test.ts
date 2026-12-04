@@ -371,10 +371,13 @@ describe('DashboardHome', () => {
 			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP/ })).toBeVisible());
 			await reload(reads, 1);
 			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP.*\+1/ })).toBeVisible());
+			expect(screen.getByRole('link', { name: 'CFP roundups +1' })).toBeVisible();
 			await vi.advanceTimersByTimeAsync(5100);
 			await vi.waitFor(() => expect(markerWrites(mock)).toHaveLength(1));
 			expect(markerWrites(mock)[0].body).toEqual({ readUpTo: newer.roundupAt });
 			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP/ }).textContent).not.toMatch(/\+1/));
+			// The trackers line follows the block's clear (NEWS-340 review).
+			expect(screen.queryByRole('link', { name: 'CFP roundups +1' })).toBeNull();
 		});
 
 		it('shows +N again after a clear when a reload brings newer items', async () => {

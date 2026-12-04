@@ -56,6 +56,8 @@
 	/** "Only trackers with news" (NEWS-340): off at first, then remembered in this browser. */
 	const ONLY_NEWS_KEY = 'informed-news:only-trackers-with-news';
 	let onlyWithNews = $state(false);
+	/** The CFP data whose +N the block has cleared; a reload with new CFP data starts afresh. */
+	let cfpClearedKey = $state<string | null>(null);
 	/** One action rule across the Developing and Quiet boxes. */
 	let actionSeq = $state(0);
 	function nextAction(): number {
@@ -299,7 +301,7 @@
 			<div class="area trackers">
 				<TrackersLine
 					trackers={view.dashboard.trackers}
-					cfpNew={view.hasAccount ? view.dashboard.cfp.newCount : 0}
+					cfpNew={view.hasAccount && cfpClearedKey !== cfpKey(view.dashboard.cfp) ? view.dashboard.cfp.newCount : 0}
 					showSwitch={view.hasAccount}
 					onlyWithNews={view.hasAccount && onlyWithNews}
 					onToggle={setOnlyWithNews}
@@ -351,7 +353,13 @@
 			<section class="area cfp" id="cfp">
 				<!-- A reload with new CFP data remounts the block, so its clearing starts afresh. -->
 				{#key cfpKey(view.dashboard.cfp)}
-					<CfpList cfp={view.dashboard.cfp} hasAccount={view.hasAccount} />
+					<CfpList
+						cfp={view.dashboard.cfp}
+						hasAccount={view.hasAccount}
+						onCleared={() => {
+							if (view.kind === 'ready') cfpClearedKey = cfpKey(view.dashboard.cfp);
+						}}
+					/>
 				{/key}
 			</section>
 			<section class="area box topics">
