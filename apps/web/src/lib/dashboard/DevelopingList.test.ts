@@ -67,6 +67,12 @@ beforeEach(() => {
 	vi.setSystemTime(NOW);
 });
 
+function follows(earlier: HTMLElement, later: HTMLElement): void {
+	expect(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+		Node.DOCUMENT_POSITION_FOLLOWING,
+	);
+}
+
 afterEach(() => {
 	cleanup();
 	active?.restore();
@@ -380,7 +386,7 @@ describe('DevelopingList', () => {
 		renderList({ hasAccount: true, onReload, hidden: [{ id: 'h1', title: 'Alpha memo' }] });
 
 		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Unhide' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Unhide Alpha memo' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent('Unhide failed. Try again.');
 		expect(onReload).not.toHaveBeenCalled();
 		expect(screen.getByText('Alpha memo')).toBeVisible();
@@ -551,7 +557,7 @@ describe('DevelopingList', () => {
 
 		const alpha = screen.getByText('Alpha memo').closest('li');
 		if (!(alpha instanceof HTMLElement)) throw new Error('missing hidden title');
-		await fireEvent.click(within(alpha).getByRole('button', { name: 'Unhide' }));
+		await fireEvent.click(within(alpha).getByRole('button', { name: /^Unhide/ }));
 		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
 		expect(active.calls).toEqual([
 			{
@@ -589,3 +595,70 @@ describe('DevelopingList', () => {
 		expect(screen.queryByText('Alpha memo')).not.toBeInTheDocument();
 	});
 });
+
+describe('failure placement (NEWS-292)', () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(NOW);
+	});
+
+	it.each([
+		['Follow Grid', 'Follow failed. Try again.'],
+		['Hide Grid', 'Hide failed. Try again.'],
+	])('shows a failed %s under that row', async (name, message) => {
+		active = installBriefFetchMock(() => jsonResponse(503, { ok: false }));
+		renderList({
+			hasAccount: true,
+			developing: [story({ id: 'story-9', title: 'Grid' }), story({ id: 'story-8', title: 'Pipe' })],
+		});
+		await fireEvent.click(screen.getByRole('button', { name }));
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent(message);
+		expect(screen.getByRole('article', { name: 'Grid' })).toContainElement(alert);
+		expect(screen.getByRole('article', { name: 'Pipe' })).not.toContainElement(alert);
+	});
+
+	it('shows a failed Unhide under that hidden item', async () => {
+		active = installBriefFetchMock(() => jsonResponse(503, { ok: false }));
+		renderList({
+			hasAccount: true,
+			developing: [story({ id: 'story-9', title: 'Grid' })],
+			hidden: [
+				{ id: 'h1', title: 'Alpha memo' },
+				{ id: 'h2', title: 'Beta memo' },
+			],
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Unhide Beta memo' }));
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent('Unhide failed. Try again.');
+		expect(screen.getByText('Beta memo').closest('li')).toContainElement(alert);
+		expect(screen.getByText('Alpha memo').closest('li')).not.toContainElement(alert);
+	});
+
+	it('shows the failure above the list when its row is no longer shown', async () => {
+		active = installBriefFetchMock(() => jsonResponse(503, { ok: false }));
+		const shown = renderList({
+			hasAccount: true,
+			developing: [story({ id: 'story-9', title: 'Grid' })],
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		await screen.findByRole('alert');
+		await shown.rerender({ developing: [story({ id: 'story-8', title: 'Pipe' })] });
+		const alert = screen.getByRole('alert');
+		expect(alert).toHaveTextContent('Follow failed. Try again.');
+		expect(screen.queryByRole('article', { name: 'Grid' })).toBeNull();
+		expect(screen.getByRole('article', { name: 'Pipe' })).not.toContainElement(alert);
+	});
+
+	it('shows an Unhide failure above the list when the hidden list is closed', async () => {
+		active = installBriefFetchMock(() => jsonResponse(503, { ok: false }));
+		renderList({ hasAccount: true, hidden: [{ id: 'h1', title: 'Alpha memo' }] });
+		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Unhide Alpha memo' }));
+		await screen.findByRole('alert');
+		await fireEvent.click(screen.getByRole('button', { name: 'hide' }));
+		expect(screen.getByRole('alert')).toHaveTextContent('Unhide failed. Try again.');
+	});
+});
+

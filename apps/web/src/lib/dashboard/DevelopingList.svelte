@@ -178,7 +178,12 @@
 
 	let selectedCategoryId = $state<string | null>(null);
 	let hiddenOpen = $state(false);
-	let failure = $state<string | null>(null);
+	/**
+	 * The latest failure, kept beside the control that was used (NEWS-292): under the row's
+	 * buttons or under the hidden item. When that place is not on screen it shows above the list.
+	 */
+	type Failure = { message: string; id: string; place: 'row' | 'hidden' };
+	let failure = $state<Failure | null>(null);
 	let requestCount = 0;
 	const latestByStory = new Map<string, number>();
 
@@ -194,10 +199,19 @@
 	);
 	const empty = $derived(developing.length === 0 && quiet.length === 0);
 
+	/** True when the failure's own place is drawn, so it is not repeated above the list. */
+	const failurePlaced = $derived.by(() => {
+		if (failure === null) return false;
+		const { id, place } = failure;
+		if (place === 'row') return [...developingShown, ...quietShown].some((row) => row.id === id);
+		return hasAccount && hiddenOpen && hidden.some((item) => item.id === id);
+	});
+
 	async function send(
 		method: 'PUT' | 'DELETE',
 		id: string,
 		failedMessage: string,
+		place: Failure['place'],
 		state?: 'follow' | 'hide',
 	): Promise<void> {
 		// Only the newest request for a story may set its message, so a late failure
@@ -225,23 +239,23 @@
 			// Fall through to the message.
 		}
 		// Say so and leave the rows as the last dashboard read painted them.
-		if (mine === latestByStory.get(id)) failure = failedMessage;
+		if (mine === latestByStory.get(id)) failure = { message: failedMessage, id, place };
 	}
 
 	function onFollow(row: DashboardStory): void {
 		if (row.followState === 'follow') {
-			void send('DELETE', row.id, FOLLOW_FAILED);
+			void send('DELETE', row.id, FOLLOW_FAILED, 'row');
 			return;
 		}
-		void send('PUT', row.id, FOLLOW_FAILED, 'follow');
+		void send('PUT', row.id, FOLLOW_FAILED, 'row', 'follow');
 	}
 
 	function onHide(row: DashboardStory): void {
-		void send('PUT', row.id, HIDE_FAILED, 'hide');
+		void send('PUT', row.id, HIDE_FAILED, 'row', 'hide');
 	}
 
 	function onUnhide(id: string): void {
-		void send('DELETE', id, UNHIDE_FAILED);
+		void send('DELETE', id, UNHIDE_FAILED, 'hidden');
 	}
 
 	function rowDomId(id: string): string {
@@ -296,12 +310,15 @@
 				<span> · </span>
 				<button type="button" aria-label="Hide {row.title}" onclick={() => onHide(row)}>Hide</button>
 			</p>
+			{#if failure !== null && failure.place === 'row' && failure.id === row.id}
+				<p role="alert" class="failure">{failure.message}</p>
+			{/if}
 		{/if}
 	</article>
 {/snippet}
 
-{#if failure}
-	<p role="alert" class="failure">{failure}</p>
+{#if failure !== null && !failurePlaced}
+	<p role="alert" class="failure">{failure.message}</p>
 {/if}
 {#if empty}
 	<p>nothing yet</p>
@@ -342,7 +359,10 @@
 			{#each hidden as item (item.id)}
 				<li>
 					<span>{item.title}</span>
-					<button type="button" onclick={() => onUnhide(item.id)}>Unhide</button>
+					<button type="button" aria-label="Unhide {item.title}" onclick={() => onUnhide(item.id)}>Unhide</button>
+					{#if failure !== null && failure.place === 'hidden' && failure.id === item.id}
+						<p role="alert" class="failure">{failure.message}</p>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -480,6 +500,20 @@
 		color: #9c978c;
 	}
 
+	.failure {
+		margin: 0.35rem 0 0;
+		color: #ff8f8f;
+		font-size: 0.85rem;
+	}
+
+	article .failure {
+		grid-column: 1 / -1;
+	}
+
+	li .failure {
+		flex-basis: 100%;
+	}
+
 	ul {
 		margin: 0.4rem 0 0;
 		padding: 0;
@@ -488,6 +522,7 @@
 
 	li {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: 1rem;
 		padding: 0.45rem 0;
