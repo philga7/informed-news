@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MorningCards from './MorningCards.svelte';
 
-const NOW = new Date('2026-11-26T15:00:00.000Z');
+// Thursday 26 Nov on the local clock in every zone from UTC-12 to UTC+13 (NEWS-319).
+const NOW = new Date('2026-11-26T10:00:00.000Z');
 
 type MorningItem = {
 	id: string;
@@ -326,12 +328,15 @@ describe('MorningCards', () => {
 	});
 
 	describe('weather table fit', () => {
-		const source = readFileSync('src/lib/dashboard/MorningCards.svelte', 'utf8');
-		const styles = source.slice(source.indexOf('<style>'));
+		// Resolved from this file, so the run folder does not matter (NEWS-319).
+		const source = readFileSync(join(import.meta.dirname, 'MorningCards.svelte'), 'utf8');
+		/** Whitespace collapsed, and one space after each comma, so a reformat keeps the lookups. */
+		const tidy = (css: string): string => css.replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ');
+		const styles = tidy(source.slice(source.indexOf('<style>')));
 
 		function rule(selector: string): string {
-			const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-			const match = new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(styles);
+			const escaped = tidy(selector).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+			const match = new RegExp(`(?:^|[}>]) ?${escaped} ?\\{([^}]*)\\}`).exec(styles);
 			if (match === null) throw new Error(`missing rule ${selector}`);
 			return match[1];
 		}

@@ -73,6 +73,8 @@ function follows(earlier: HTMLElement, later: HTMLElement): void {
 
 afterEach(() => {
 	cleanup();
+	// A failing test that faked the clock must not leak it into later tests (NEWS-319).
+	vi.useRealTimers();
 	active?.restore();
 	active = null;
 });
