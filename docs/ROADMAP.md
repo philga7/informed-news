@@ -82,6 +82,8 @@ Phil's order since 2026-12-03 ([DECISIONS.md](DECISIONS.md#2026-12-03--the-compl
 
 Screens the mockup does not draw (topic pages, Stories, Sources, private story writing, phone layouts) are drafted by Claude and approved by Phil before any build. Everything else waits until these steps are done. Feedback, Transparency and About ([NEWS-316](https://informedcrew.atlassian.net/browse/NEWS-316)) are not part of this order and are expected to come back later.
 
+The drafts for those screens were approved on 2026-12-03, and the details of every step are written into its ticket ([DECISIONS.md](DECISIONS.md#2026-12-03--ui-first-screens-approved-and-step-details-settled-news-340)). No step has been started.
+
 Phil picks the builder for each step when he gives the go.
 
 Builder and approach:

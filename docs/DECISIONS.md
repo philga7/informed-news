@@ -2,6 +2,19 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-03 — UI-first screens approved and step details settled (NEWS-340)
+
+**Decision:** Phil approved Claude's drafts of the screens the mockup does not draw (topic page, All topics, Stories, Sources, private story writing, phone layouts) and settled the details of all six steps of the [UI-first order](ROADMAP.md#ui-first-order-2026-12-03). Each ticket's text holds its details. Choices that change what was written earlier:
+
+- `/` goes to `/shell` for a signed-in reader and to an All topics page when signed out; `/latest/…` redirects, and signed-out access stays (NEWS-312).
+- Stories lists all tracked stories with category and status filters; Sources lists cited outlets with counts and no ratings (NEWS-341, NEWS-342).
+- Account holders write private stories on the Stories pages; they cannot be made public (NEWS-343).
+- Phone screens are designed at 390px and checked at 375px, with tap targets of at least 44px (NEWS-344, NEWS-315).
+
+**Why:** The details are settled before building, so each step starts from its ticket.
+
+**What it rules out:** Starting a step without Phil's go.
+
 ## 2026-12-03 — The complete UI comes first (NEWS-340)
 
 **Decision:** Phil decided the complete UI is built before other work, in the [UI-first order](ROADMAP.md#ui-first-order-2026-12-03). A smaller ticket runs early only when it is done with a larger step. The dashboard follows the Round 2 mockup's layout closely. Claude drafts the screens the mockup does not draw, and Phil approves them before any build. Feedback, Transparency and About are not part of "UI complete"; those links are expected to come back later.
