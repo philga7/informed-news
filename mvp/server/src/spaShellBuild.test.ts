@@ -78,8 +78,8 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
     const shell = await fetch(`${baseUrl}/shell`);
     assert.equal(shell.status, 200);
     const shellHtml = await shell.text();
-    // The shared header (NEWS-340) keeps the heading for assistive tech, so it carries a class.
-    assert.ok(/<h1[^>]*>Informed News<\/h1>/.test(shellHtml), 'expected the Informed News heading');
+    // CI's container check greps the served page for this exact heading, so it must stay bare.
+    assert.ok(shellHtml.includes('<h1>Informed News</h1>'), 'expected the Informed News heading');
     assert.ok(shellHtml.includes('informed-news'), 'expected the informed-news brand');
     const shellLinks = anchors(shellHtml);
     assert.ok(
