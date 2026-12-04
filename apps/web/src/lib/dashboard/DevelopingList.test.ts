@@ -662,3 +662,76 @@ describe('failure placement (NEWS-292)', () => {
 	});
 });
 
+describe('Hidden. Undo (NEWS-310)', () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(NOW);
+	});
+
+	const grid = story({ id: 'story-1', title: 'Grid' });
+	const pipe = story({ id: 'story-2', title: 'Pipe' });
+	const wire = story({ id: 'story-3', title: 'Wire' });
+
+	/** Hide Pipe, then play the reload that drops it into the hidden list. */
+	async function hidePipe(handler: Parameters<typeof installBriefFetchMock>[0]) {
+		active = installBriefFetchMock(handler);
+		const onReload = vi.fn();
+		const shown = renderList({ hasAccount: true, onReload, developing: [grid, pipe, wire] });
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Pipe' }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+		await shown.rerender({ developing: [grid, wire], hidden: [{ id: 'story-2', title: 'Pipe' }] });
+		return { shown, onReload };
+	}
+
+	it('shows "Hidden. Undo" where the row was after Hide succeeds', async () => {
+		await hidePipe(() => jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }));
+		const line = screen.getByText('Hidden.').closest('[data-undo]') as HTMLElement;
+		expect(line).not.toBeNull();
+		follows(screen.getByRole('article', { name: 'Grid' }), line);
+		follows(line, screen.getByRole('article', { name: 'Wire' }));
+		expect(within(line).getByRole('button', { name: 'Undo hiding Pipe' })).toBeVisible();
+	});
+
+	it('Undo sends the unhide and reloads', async () => {
+		const { onReload } = await hidePipe(({ method }) =>
+			method === 'DELETE'
+				? jsonResponse(200, { ok: true, state: null, updatedAt: NOW.toISOString() })
+				: jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }),
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Undo hiding Pipe' }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(2));
+		const last = active?.calls.at(-1);
+		expect(last).toMatchObject({ url: '/api/stories/story-2/follow-state', method: 'DELETE' });
+		expect(screen.queryByText('Hidden.')).toBeNull();
+	});
+
+	it('says Unhide failed near the line when Undo fails, and keeps the line', async () => {
+		await hidePipe(({ method }) =>
+			method === 'DELETE'
+				? jsonResponse(503, { ok: false })
+				: jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }),
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Undo hiding Pipe' }));
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent('Unhide failed. Try again.');
+		const line = screen.getByText('Hidden.').closest('[data-undo]') as HTMLElement;
+		expect(line).toContainElement(alert);
+	});
+
+	it('drops the line at the next action, and the hidden list still offers Unhide', async () => {
+		await hidePipe(() => jsonResponse(200, { ok: true, state: 'follow', updatedAt: NOW.toISOString() }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		expect(screen.queryByText('Hidden.')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
+		expect(screen.getByRole('button', { name: 'Unhide Pipe' })).toBeVisible();
+	});
+
+	it('is gone after a fresh mount (a reload)', async () => {
+		const { shown } = await hidePipe(() =>
+			jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }),
+		);
+		shown.unmount();
+		renderList({ hasAccount: true, developing: [grid, wire], hidden: [{ id: 'story-2', title: 'Pipe' }] });
+		expect(screen.queryByText('Hidden.')).toBeNull();
+	});
+});

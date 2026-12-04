@@ -180,10 +180,14 @@
 	let hiddenOpen = $state(false);
 	/**
 	 * The latest failure, kept beside the control that was used (NEWS-292): under the row's
-	 * buttons or under the hidden item. When that place is not on screen it shows above the list.
+	 * buttons, under the hidden item, or under the "Hidden. Undo" line. When that place is
+	 * not on screen the message shows above the list.
 	 */
-	type Failure = { message: string; id: string; place: 'row' | 'hidden' };
+	type Failure = { message: string; id: string; place: 'row' | 'hidden' | 'undo' };
 	let failure = $state<Failure | null>(null);
+	/** The row just hidden, drawn as "Hidden. Undo" where it was until the next action (NEWS-310). */
+	type JustHidden = { id: string; title: string; list: 'developing' | 'quiet'; index: number };
+	let justHidden = $state<JustHidden | null>(null);
 	let requestCount = 0;
 	const latestByStory = new Map<string, number>();
 
@@ -197,14 +201,38 @@
 			? quiet
 			: quiet.filter((row) => row.categories.some((category) => category.id === selectedCategoryId)),
 	);
-	const empty = $derived(developing.length === 0 && quiet.length === 0);
+	const empty = $derived(developing.length === 0 && quiet.length === 0 && justHidden === null);
+
+	type Slot = { kind: 'row'; row: DashboardStory } | { kind: 'undo'; item: JustHidden };
+
+	/** Rows in order, with the Undo line where the hidden row was once the reload has dropped it. */
+	function withUndo(rows: DashboardStory[], list: JustHidden['list']): Slot[] {
+		const slots: Slot[] = rows.map((row) => ({ kind: 'row', row }));
+		const item = justHidden;
+		if (item === null || item.list !== list || rows.some((row) => row.id === item.id)) return slots;
+		slots.splice(Math.min(item.index, slots.length), 0, { kind: 'undo', item });
+		return slots;
+	}
+
+	const developingSlots = $derived(withUndo(developingShown, 'developing'));
+	const quietSlots = $derived(withUndo(quietShown, 'quiet'));
 
 	/** True when the failure's own place is drawn, so it is not repeated above the list. */
 	const failurePlaced = $derived.by(() => {
 		if (failure === null) return false;
 		const { id, place } = failure;
-		if (place === 'row') return [...developingShown, ...quietShown].some((row) => row.id === id);
-		return hasAccount && hiddenOpen && hidden.some((item) => item.id === id);
+		switch (place) {
+			case 'row':
+				return [...developingShown, ...quietShown].some((row) => row.id === id);
+			case 'hidden':
+				return hasAccount && hiddenOpen && hidden.some((item) => item.id === id);
+			case 'undo':
+				return [...developingSlots, ...quietSlots].some((slot) => slot.kind === 'undo' && slot.item.id === id);
+			default: {
+				const unexpected: never = place;
+				return unexpected;
+			}
+		}
 	});
 
 	async function send(
@@ -213,7 +241,7 @@
 		failedMessage: string,
 		place: Failure['place'],
 		state?: 'follow' | 'hide',
-	): Promise<void> {
+	): Promise<boolean> {
 		// Only the newest request for a story may set its message, so a late failure
 		// from an older request for the same story does not show after a newer one.
 		// A failure for a different story is always shown.
@@ -233,16 +261,23 @@
 			});
 			if (res.ok) {
 				onReload();
-				return;
+				return mine === latestByStory.get(id);
 			}
 		} catch {
 			// Fall through to the message.
 		}
 		// Say so and leave the rows as the last dashboard read painted them.
 		if (mine === latestByStory.get(id)) failure = { message: failedMessage, id, place };
+		return false;
+	}
+
+	/** Any action but Undo ends the "Hidden. Undo" line. */
+	function act(): void {
+		justHidden = null;
 	}
 
 	function onFollow(row: DashboardStory): void {
+		act();
 		if (row.followState === 'follow') {
 			void send('DELETE', row.id, FOLLOW_FAILED, 'row');
 			return;
@@ -250,12 +285,33 @@
 		void send('PUT', row.id, FOLLOW_FAILED, 'row', 'follow');
 	}
 
-	function onHide(row: DashboardStory): void {
-		void send('PUT', row.id, HIDE_FAILED, 'row', 'hide');
+	async function onHide(row: DashboardStory): Promise<void> {
+		act();
+		const inQuiet = quietShown.some((item) => item.id === row.id);
+		const list: JustHidden['list'] = inQuiet ? 'quiet' : 'developing';
+		const index = (inQuiet ? quietShown : developingShown).findIndex((item) => item.id === row.id);
+		const hiddenNow = await send('PUT', row.id, HIDE_FAILED, 'row', 'hide');
+		if (hiddenNow) justHidden = { id: row.id, title: row.title, list, index: Math.max(0, index) };
 	}
 
 	function onUnhide(id: string): void {
+		act();
 		void send('DELETE', id, UNHIDE_FAILED, 'hidden');
+	}
+
+	async function onUndo(item: JustHidden): Promise<void> {
+		const undone = await send('DELETE', item.id, UNHIDE_FAILED, 'undo');
+		if (undone && justHidden?.id === item.id) justHidden = null;
+	}
+
+	function pickCategory(id: string | null): void {
+		act();
+		selectedCategoryId = id;
+	}
+
+	function toggleHidden(): void {
+		act();
+		hiddenOpen = !hiddenOpen;
 	}
 
 	function rowDomId(id: string): string {
@@ -317,6 +373,26 @@
 	</article>
 {/snippet}
 
+{#snippet undoLine(item: JustHidden)}
+	<p class="undo" data-undo>
+		<span>Hidden.</span>
+		<button type="button" aria-label="Undo hiding {item.title}" onclick={() => onUndo(item)}>Undo</button>
+		{#if failure !== null && failure.place === 'undo' && failure.id === item.id}
+			<span role="alert" class="failure">{failure.message}</span>
+		{/if}
+	</p>
+{/snippet}
+
+{#snippet slots(list: Slot[])}
+	{#each list as slot (slot.kind === 'row' ? slot.row.id : `undo:${slot.item.id}`)}
+		{#if slot.kind === 'row'}
+			{@render storyRow(slot.row)}
+		{:else}
+			{@render undoLine(slot.item)}
+		{/if}
+	{/each}
+{/snippet}
+
 {#if failure !== null && !failurePlaced}
 	<p role="alert" class="failure">{failure.message}</p>
 {/if}
@@ -327,7 +403,7 @@
 		<button
 			type="button"
 			aria-pressed={selectedCategoryId === null ? 'true' : 'false'}
-			onclick={() => (selectedCategoryId = null)}
+			onclick={() => pickCategory(null)}
 		>
 			All
 		</button>
@@ -335,25 +411,21 @@
 			<button
 				type="button"
 				aria-pressed={selectedCategoryId === category.id ? 'true' : 'false'}
-				onclick={() => (selectedCategoryId = category.id)}
+				onclick={() => pickCategory(category.id)}
 			>
 				{category.name} {category.count}
 			</button>
 		{/each}
 	</div>
-	{#each developingShown as row (row.id)}
-		{@render storyRow(row)}
-	{/each}
-	{#if quietShown.length > 0}
+	{@render slots(developingSlots)}
+	{#if quietSlots.length > 0}
 		<h3 class="quiet">Quiet</h3>
-		{#each quietShown as row (row.id)}
-			{@render storyRow(row)}
-		{/each}
+		{@render slots(quietSlots)}
 	{/if}
 {/if}
 
 {#if hasAccount && hidden.length >= 1}
-	<p class="foot">{hidden.length} hidden · <button type="button" aria-expanded={hiddenOpen ? 'true' : 'false'} onclick={() => (hiddenOpen = !hiddenOpen)}>{hiddenOpen ? 'hide' : 'show'}</button></p>
+	<p class="foot">{hidden.length} hidden · <button type="button" aria-expanded={hiddenOpen ? 'true' : 'false'} onclick={toggleHidden}>{hiddenOpen ? 'hide' : 'show'}</button></p>
 	{#if hiddenOpen}
 		<ul>
 			{#each hidden as item (item.id)}
@@ -508,6 +580,28 @@
 
 	article .failure {
 		grid-column: 1 / -1;
+	}
+
+	.undo {
+		margin: 0;
+		padding: 0.85rem 0;
+		border-top: 1px solid #2c3038;
+		color: #9c978c;
+		font-family: var(--font-mono);
+		font-size: 0.85rem;
+	}
+
+	.undo button {
+		font: inherit;
+		color: #8fb3ff;
+		background: transparent;
+		border: 0;
+		padding: 0 0 0 0.4rem;
+		cursor: pointer;
+	}
+
+	.undo .failure {
+		display: block;
 	}
 
 	li .failure {
