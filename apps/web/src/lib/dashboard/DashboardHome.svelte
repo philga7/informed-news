@@ -80,8 +80,12 @@
 		}
 	}
 
-	/** When "Refresh failed" was decided, so a later successful run can clear it (NEWS-291). */
-	let refreshFailedAt: number | null = null;
+	/**
+	 * The newest run the server had reported when "Refresh failed" was decided (NEWS-291).
+	 * Server times only: a later successful run must be newer than this to clear the message.
+	 * `undefined` means no failure is showing.
+	 */
+	let failedAfterRun: string | null | undefined = undefined;
 	/** A newer load drops an older one that is still in flight. */
 	let loadGeneration = 0;
 	/** False after unmount, so a poll in flight does not schedule another. */
@@ -212,7 +216,7 @@
 		}
 		refreshing = true;
 		refreshMessage = null;
-		refreshFailedAt = null;
+		failedAfterRun = undefined;
 		clearRunningWatch();
 		const generation = loadGeneration;
 		const clickedAt = Date.now();
@@ -225,7 +229,7 @@
 				if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
 				if (outcome === 'failed') {
 					refreshMessage = REFRESH_ERROR;
-					refreshFailedAt = Date.now();
+					failedAfterRun = view.status?.lastFetchAt ?? null;
 				}
 			} else if (!result.ok) {
 				// Same wording as the Brief: an expired session is not fixed by retrying.
@@ -235,6 +239,8 @@
 			if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
 			// A non-OK overview, bad JSON, or a network error is null. Keep the line we had.
 			if (status === null) return;
+			// The status read right after a failure is the newest run known at that failure.
+			if (refreshMessage === REFRESH_ERROR) failedAfterRun = status.lastFetchAt;
 			view = { ...view, status };
 		} catch {
 			// An unexpected throw leaves the line as it was.
@@ -248,11 +254,11 @@
 	$effect(() => {
 		if (view.kind !== 'ready' || view.status === null) return;
 		const { lastFetchOk, lastFetchAt } = view.status;
-		if (refreshMessage !== REFRESH_ERROR || refreshFailedAt === null) return;
+		if (refreshMessage !== REFRESH_ERROR || failedAfterRun === undefined) return;
 		if (lastFetchOk !== true || lastFetchAt === null) return;
-		if (Date.parse(lastFetchAt) > refreshFailedAt) {
+		if (failedAfterRun === null || Date.parse(lastFetchAt) > Date.parse(failedAfterRun)) {
 			refreshMessage = null;
-			refreshFailedAt = null;
+			failedAfterRun = undefined;
 		}
 	});
 

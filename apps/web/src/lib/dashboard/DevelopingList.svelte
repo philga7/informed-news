@@ -201,10 +201,14 @@
 		part = 'all',
 		onlyWithNews = false,
 		actionSeq = 0,
-		onAction = () => 0,
+		onAction,
 	}: Props = $props();
 
 	let ownSeq = 0;
+	/** Home's shared number when it passes `onAction`; otherwise this list counts its own actions. */
+	function nextOwnSeq(): number {
+		return onAction ? onAction() : ownSeq + 1;
+	}
 	$effect(() => {
 		if (actionSeq === 0 || actionSeq === ownSeq) return;
 		justHidden = null;
@@ -333,7 +337,7 @@
 	/** Any action but Undo ends the "Hidden. Undo" line. */
 	function act(): void {
 		justHidden = null;
-		ownSeq = onAction();
+		ownSeq = nextOwnSeq();
 	}
 
 	function onFollow(row: DashboardStory): void {
@@ -350,8 +354,11 @@
 		const inQuiet = quietShown.some((item) => item.id === row.id);
 		const list: JustHidden['list'] = inQuiet ? 'quiet' : 'developing';
 		const index = (inQuiet ? quietShown : developingShown).findIndex((item) => item.id === row.id);
+		const seq = ownSeq;
 		const hiddenNow = await send('PUT', row.id, HIDE_FAILED, 'row', 'hide');
-		if (hiddenNow) justHidden = { id: row.id, title: row.title, list, index: Math.max(0, index) };
+		// Another action while the hide was in flight ends the Undo line before it starts.
+		const actedSince = ownSeq !== seq || (actionSeq !== 0 && actionSeq !== seq);
+		if (hiddenNow && !actedSince) justHidden = { id: row.id, title: row.title, list, index: Math.max(0, index) };
 	}
 
 	function onUnhide(id: string): void {
@@ -360,7 +367,7 @@
 	}
 
 	async function onUndo(item: JustHidden): Promise<void> {
-		ownSeq = onAction();
+		ownSeq = nextOwnSeq();
 		const undone = await send('DELETE', item.id, UNHIDE_FAILED, 'undo');
 		if (undone && justHidden?.id === item.id) justHidden = null;
 	}

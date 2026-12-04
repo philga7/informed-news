@@ -930,15 +930,25 @@ describe('DashboardHome refresh status', () => {
 			);
 		});
 
-		it('keeps the message while no newer successful run has been reported', async () => {
-			let later: { ok: boolean; completedAt: string } | null = null;
-			failThenLoad(() => later);
+		it('keeps the message while no newer successful run has been reported, by the server clock', async () => {
+			// The last successful run known at the failure is the baseline; the browser clock is not used.
+			// The server clock runs ten minutes ahead of the browser's, so this run looks "later" to Date.now().
+			const known = { ok: true, completedAt: new Date(Date.now() + 600_000).toISOString() };
+			install(({ url, method }) => {
+				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+				if (url === '/api/dashboard') return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks] });
+				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false, last: known }));
+				if (url === '/api/fetch' && method === 'POST') return jsonResponse(502, { ok: false });
+				if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
+					return jsonResponse(200, { ok: true, state: 'follow', updatedAt: '2026-11-26T15:00:00.000Z' });
+				}
+				return jsonResponse(404, { ok: false });
+			});
 			render(DashboardHome);
 			await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
 			expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
-			later = { ok: true, completedAt: new Date(Date.now() - 3_600_000).toISOString() };
 			await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
-			expect(await screen.findByText('Last fetch succeeded')).toBeVisible();
+			await flushPaint();
 			await flushPaint();
 			expect(screen.getByText('Refresh failed. Try again.')).toBeVisible();
 		});

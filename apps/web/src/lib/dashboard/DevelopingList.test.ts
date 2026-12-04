@@ -832,3 +832,25 @@ describe('parts and the news-only switch (NEWS-340)', () => {
 		expect(within(row).getByText('Active')).toBeInTheDocument();
 	});
 });
+
+describe('Hidden. Undo after a slow hide (NEWS-310)', () => {
+	it('does not come back when the reader acted while the hide was in flight', async () => {
+		let finish: (response: Response) => void = () => {};
+		const slow = new Promise<Response>((resolve) => {
+			finish = resolve;
+		});
+		active = installBriefFetchMock(({ url }) =>
+			url.includes('story-2') ? slow : jsonResponse(200, { ok: true, state: 'follow', updatedAt: NOW.toISOString() }),
+		);
+		const onReload = vi.fn();
+		const grid = story({ id: 'story-1', title: 'Grid' });
+		const pipe = story({ id: 'story-2', title: 'Pipe' });
+		const shown = renderList({ hasAccount: true, onReload, developing: [grid, pipe] });
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Pipe' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		finish(jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(2));
+		await shown.rerender({ developing: [grid], hidden: [{ id: 'story-2', title: 'Pipe' }] });
+		expect(screen.queryByText('Hidden.')).toBeNull();
+	});
+});
