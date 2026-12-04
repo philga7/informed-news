@@ -1,3 +1,9 @@
+## [0.69.1](https://github.com/philga7/informed-news/compare/v0.69.0...v0.69.1) (2026-12-04)
+
+### Bug Fixes
+
+* **NEWS-340:** keep the bare shell heading the container check looks for ([#375](https://github.com/philga7/informed-news/issues/375)) ([7ba7140](https://github.com/philga7/informed-news/commit/7ba7140ad8a5eb7ddaa3062565a3469023d9e4b2)), closes [#374](https://github.com/philga7/informed-news/issues/374)
+
 ## [0.69.0](https://github.com/philga7/informed-news/compare/v0.68.3...v0.69.0) (2026-12-04)
 
 ### Features

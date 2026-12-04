@@ -2,7 +2,7 @@
   "name": "informed-news",
   "private": true,
   "license": "UNLICENSED",
-  "version": "0.69.0",
+  "version": "0.69.1",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n server,shell -c blue,magenta \"npm run server\" \"npm run shell\"",
