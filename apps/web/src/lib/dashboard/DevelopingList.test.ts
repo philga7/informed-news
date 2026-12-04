@@ -760,3 +760,22 @@ describe('removed hub on a branch row (NEWS-337)', () => {
 		expect(isDashboardStory({ ...row, hubLink: true })).toBe(false);
 	});
 });
+
+describe('operator removal mark (NEWS-338)', () => {
+	it('shows the server line above a removed row; the hidden list and live rows are unmarked', async () => {
+		renderList({
+			hasAccount: true,
+			developing: [
+				story({ id: 's1', title: 'Gone story', removed: { text: 'Removed on 2026-12-02: wrong story' } } as never),
+				story({ id: 's2', title: 'Live story' }),
+			],
+			hidden: [{ id: 'h1', title: 'Hidden gone', removed: { text: 'Removed on 2026-12-02: wrong story' } } as never],
+		});
+		const gone = screen.getByRole('article', { name: 'Gone story' });
+		const mark = within(gone).getByText('Removed on 2026-12-02: wrong story');
+		expect(mark.compareDocumentPosition(within(gone).getByRole('link', { name: 'Gone story' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(screen.getByRole('article', { name: 'Live story' }).textContent).not.toContain('Removed on');
+		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
+		expect(screen.getAllByText('Removed on 2026-12-02: wrong story')).toHaveLength(1);
+	});
+});

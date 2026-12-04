@@ -544,6 +544,32 @@ describe('Story timeline page', () => {
 		expect(part.textContent).not.toMatch(/Removed|20\d\d/);
 	});
 
+	it('shows the operator the removal line above a removed story and a removed entry (NEWS-338)', async () => {
+		renderStory(
+			timeline({
+				title: 'Gone story',
+				removed: { at: '2026-12-02T15:00:00.000Z', reason: 'wrong story', text: 'Removed on 2026-12-02: wrong story' },
+				entries: [
+					entry({ id: 'e1', headline: 'Gone entry', removed: { at: '2026-12-02T15:00:00.000Z', reason: 'dupe', text: 'Removed on 2026-12-02: dupe' } } as never),
+					entry({ id: 'e2', headline: 'Live entry' }),
+				],
+			} as never),
+		);
+		const heading = await screen.findByRole('heading', { name: 'Gone story' });
+		const storyMark = screen.getByText('Removed on 2026-12-02: wrong story');
+		expect(storyMark.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		const gone = entryEl('e1');
+		const entryMark = within(gone).getByText('Removed on 2026-12-02: dupe');
+		expect(entryMark.compareDocumentPosition(within(gone).getByText('Gone entry')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(entryEl('e2').textContent).not.toContain('Removed on');
+	});
+
+	it('draws no removal line for a reader\'s live story (NEWS-338)', async () => {
+		renderStory(timeline({ title: 'Live story', entries: [entry({ id: 'e2', headline: 'Live entry' })] }));
+		await screen.findByRole('heading', { name: 'Live story' });
+		expect(document.body.textContent).not.toContain('Removed on');
+	});
+
 	it('links a branch to the hub it is part of and keeps every facts segment', async () => {
 		const updated = '2026-11-26T14:40:00.000Z';
 		const opened = '2026-11-25T18:30:00.000Z';

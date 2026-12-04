@@ -48,6 +48,7 @@
 <script lang="ts">
 	import { cfpTimeLabel, isHttpUrl } from './cfpFormat';
 	import { entryLabelChip } from './entryLabels';
+	import { operatorRemovalText } from './removal';
 
 	let { breaking }: { breaking: BreakingItem[] } = $props();
 
@@ -74,7 +75,11 @@
 				{@const href = storyHref(entry)}
 				{@const chip = entryLabelChip(entry.label)}
 				{@const linked = isHttpUrl(entry.url)}
+				{@const mark = operatorRemovalText(entry)}
 				<li>
+					{#if mark !== null}
+						<span class="removal-mark">{mark}</span>
+					{/if}
 					<span class="time">{cfpTimeLabel(entry.occurredAt, now, true)}</span>
 					<span class="headline">
 						{#if href}<a {href}>{entry.headline}</a>{:else}{entry.headline}{/if}
@@ -95,6 +100,19 @@
 </div>
 
 <style>
+	/* The operator's mark on a removed original (NEWS-338), in the removal lines' muted style. */
+	.removal-mark {
+		display: block;
+		flex-basis: 100%;
+		grid-column: 1 / -1;
+		margin: 0 0 0.25rem;
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		line-height: 1.55;
+		color: #8b8b93;
+		overflow-wrap: anywhere;
+	}
+
 	.breaking {
 		background: #111114;
 		border: 1px solid #232328;

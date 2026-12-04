@@ -166,6 +166,8 @@
 </script>
 
 <script lang="ts">
+	import { operatorRemovalText } from './removal';
+
 	interface Props {
 		developing: DashboardStory[];
 		quiet: DashboardStory[];
@@ -324,7 +326,11 @@
 
 {#snippet storyRow(row: DashboardStory)}
 	{@const line = entryLine(row, Date.now())}
+	{@const mark = operatorRemovalText(row)}
 	<article aria-labelledby={rowDomId(row.id)}>
+		{#if mark !== null}
+			<p class="removal-mark">{mark}</p>
+		{/if}
 		<p class="kicker">
 			<span>{statusWord(row.status)}</span>
 			{#if row.role === 'branch'}
@@ -445,6 +451,20 @@
 {/if}
 
 <style>
+	/* The operator's mark on a removed original (NEWS-338), in the removal lines' muted style. */
+	.removal-mark {
+		margin: 0 0 0.25rem;
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		line-height: 1.55;
+		color: #8b8b93;
+		overflow-wrap: anywhere;
+	}
+
+	.removal-mark {
+		grid-column: 1 / -1;
+	}
+
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
