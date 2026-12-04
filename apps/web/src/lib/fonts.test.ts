@@ -70,7 +70,6 @@ describe('shell fonts (NEWS-283)', () => {
 		mono('dashboard/DevelopingList.svelte', '.count');
 		mono('dashboard/DevelopingList.svelte', '.meta');
 		mono('dashboard/DevelopingList.svelte', '.quiet');
-		mono('dashboard/TrackersLine.svelte', '.count');
 		mono('dashboard/DashboardHome.svelte', 'h2');
 		mono('dashboard/MorningCards.svelte', 'h3');
 		mono('brief/StoryArticle.svelte', '.read-badge');
@@ -88,6 +87,9 @@ describe('shell fonts (NEWS-283)', () => {
 	});
 
 	it('keeps the headline button and developing-story prose in sans', () => {
+		// The trackers sentence is a sans headline in the Round 2 mockup (NEWS-340); its pills stay mono.
+		expect(sel('dashboard/TrackersLine.svelte', '.count')).toMatch(/font-family:\s*var\(--font-sans\)/);
+		expect(sel('dashboard/TrackersLine.svelte', 'a')).toMatch(/font-family:\s*var\(--font-mono\)/);
 		expect(sel('brief/StoryArticle.svelte', '.title-button')).toMatch(/font-family:\s*var\(--font-sans\)/);
 		expect(sel('brief/StoryArticle.svelte', '.title-button')).not.toMatch(/--font-mono/);
 		for (const s of ['.part', '.now']) {

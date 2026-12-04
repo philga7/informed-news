@@ -472,7 +472,8 @@ describe('Story timeline page', () => {
 		expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
 
 		await expectOpenedAtOnly(mock);
-		expect(mock.calls.filter((call) => !call.url.includes('/read-marker'))).toEqual([
+		// The shared header reads its own update times (NEWS-340); the page's reads are these.
+		expect(mock.calls.filter((call) => !call.url.includes('/read-marker') && call.url !== '/api/dashboard/updates')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 			{
 				url: '/api/stories/story-1/timeline',
@@ -524,6 +525,50 @@ describe('Story timeline page', () => {
 		expect(dayRow).not.toHaveTextContent(localTime(day));
 		expect(entryEl('timed').querySelector('.clock')?.textContent).toBe(zonedClock(timed));
 		expect(entryEl('timed')).not.toHaveTextContent('ago');
+	});
+
+	it('names a removed hub as plain text with no link, date or reason for a reader (NEWS-337)', async () => {
+		renderStory(
+			timeline({
+				role: 'branch',
+				title: 'Ceasefire annex',
+				hubId: 'hub-9',
+				hubTitle: 'The hub',
+				hubLink: false,
+				entries: [entry({ id: 'only', occurredAt: '2026-11-01T16:00:00.000Z', headline: 'Annex note' })],
+			} as never),
+		);
+		expect(await screen.findByRole('heading', { name: 'Ceasefire annex' })).toBeVisible();
+		const part = screen.getByText(/part of/);
+		expect(part).toHaveTextContent('part of The hub');
+		expect(screen.queryByRole('link', { name: 'The hub' })).toBeNull();
+		expect(part.textContent).not.toMatch(/Removed|20\d\d/);
+	});
+
+	it('shows the operator the removal line above a removed story and a removed entry (NEWS-338)', async () => {
+		renderStory(
+			timeline({
+				title: 'Gone story',
+				removed: { at: '2026-12-02T15:00:00.000Z', reason: 'wrong story', text: 'Removed on 2026-12-02: wrong story' },
+				entries: [
+					entry({ id: 'e1', headline: 'Gone entry', removed: { at: '2026-12-02T15:00:00.000Z', reason: 'dupe', text: 'Removed on 2026-12-02: dupe' } } as never),
+					entry({ id: 'e2', headline: 'Live entry' }),
+				],
+			} as never),
+		);
+		const heading = await screen.findByRole('heading', { name: 'Gone story' });
+		const storyMark = screen.getByText('Removed on 2026-12-02: wrong story');
+		expect(storyMark.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		const gone = entryEl('e1');
+		const entryMark = within(gone).getByText('Removed on 2026-12-02: dupe');
+		expect(entryMark.compareDocumentPosition(within(gone).getByText('Gone entry')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(entryEl('e2').textContent).not.toContain('Removed on');
+	});
+
+	it('draws no removal line for a reader\'s live story (NEWS-338)', async () => {
+		renderStory(timeline({ title: 'Live story', entries: [entry({ id: 'e2', headline: 'Live entry' })] }));
+		await screen.findByRole('heading', { name: 'Live story' });
+		expect(document.body.textContent).not.toContain('Removed on');
 	});
 
 	it('links a branch to the hub it is part of and keeps every facts segment', async () => {
@@ -985,7 +1030,7 @@ describe('Story timeline page', () => {
 		expect(screen.queryByRole('link', { name: 'Sign in to see the dashboard' })).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		expect(document.title).toBe('Informed News');
-		expect(mock.calls.map((call) => call.url)).toEqual(['/api/me', '/api/stories/story-1/timeline']);
+		expect(mock.calls.filter((call) => call.url !== '/api/dashboard/updates').map((call) => call.url)).toEqual(['/api/me', '/api/stories/story-1/timeline']);
 	});
 
 	it('shows the signed-out line and does not load the timeline', async () => {
@@ -1005,7 +1050,7 @@ describe('Story timeline page', () => {
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
 		expect(document.title).toBe('Informed News');
-		expect(mock.calls).toEqual([
+		expect(mock.calls.filter((call) => call.url !== '/api/dashboard/updates')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 		]);
 	});

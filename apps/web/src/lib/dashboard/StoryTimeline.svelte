@@ -7,7 +7,7 @@
 	 */
 
 	import { entryLabelChip, isEntryLabel, type EntryLabel } from './entryLabels';
-	import { isRemovedStub, liveRows, type RemovedStub } from './removal';
+	import { isRemovedStub, liveRows, operatorRemovalText, type RemovedStub } from './removal';
 
 	export type TimelineCitation = { outlet: string; url: string | null };
 	export type TimelineTag = { slug: string; name: string };
@@ -39,6 +39,8 @@
 		cadence: string | null;
 		hubId: string | null;
 		hubTitle: string | null;
+		/** False when a reader's hub is removed: the hub name shows without a link (NEWS-337). */
+		hubLink?: false;
 		categories: TimelineCategory[];
 		private: boolean;
 		hasAccount: boolean;
@@ -107,6 +109,7 @@
 		if (!isStringOrNull(value.cadence) || !isStringOrNull(value.hubId) || !isStringOrNull(value.hubTitle)) {
 			return false;
 		}
+		if (value.hubLink !== undefined && value.hubLink !== false) return false;
 		if (!Array.isArray(value.categories) || !value.categories.every(isCategory)) return false;
 		if (typeof value.private !== 'boolean' || typeof value.hasAccount !== 'boolean') return false;
 		if (value.followState !== 'follow' && value.followState !== 'hide' && value.followState !== null) {
@@ -338,6 +341,8 @@
 	}
 
 	let { timeline, highlightId, rail = null }: Props = $props();
+	/** The operator's line above a removed story (NEWS-338). */
+	const storyMark = $derived(operatorRemovalText(timeline));
 
 	/** The real entries. Removal lines are drawn, and nothing else counts them. */
 	const entries = $derived(liveRows<TimelineEntry>(timeline.entries));
@@ -875,6 +880,9 @@
 </script>
 
 <p class="back"><a href="/shell">{HOME}</a></p>
+{#if storyMark !== null}
+	<p class="removal-mark">{storyMark}</p>
+{/if}
 <p class="kicker">
 	<span>{statusWord(timeline.status)}</span>
 	{#if branch}
@@ -896,7 +904,11 @@
 {/if}
 {#if timeline.hubId !== null && timeline.hubId !== '' && timeline.hubTitle !== null && timeline.hubTitle !== ''}
 	<p class="part">
-		part of <a href="/shell/story/{encodeURIComponent(timeline.hubId)}">{timeline.hubTitle}</a>
+		{#if timeline.hubLink === false}
+			part of {timeline.hubTitle}
+		{:else}
+			part of <a href="/shell/story/{encodeURIComponent(timeline.hubId)}">{timeline.hubTitle}</a>
+		{/if}
 	</p>
 {/if}
 {#if timeline.hasAccount && follow !== 'hide'}
@@ -964,6 +976,7 @@
 		</article>
 		{:else}
 		{@const chip = entryLabelChip(item.label)}
+		{@const entryMark = operatorRemovalText(item)}
 		{@const when = entryWhen(item)}
 		{@const isNew = newIds.has(item.id)}
 		<article
@@ -981,6 +994,9 @@
 				</time>
 			</p>
 			<div class="entry">
+				{#if entryMark !== null}
+					<p class="removal-mark">{entryMark}</p>
+				{/if}
 				<p class="chips">
 					{#if isNew}
 						<span class="chip new">NEW</span>
@@ -1319,6 +1335,16 @@
 		background: var(--tl-highlight);
 		border: 1px solid color-mix(in srgb, var(--tl-blue) 45%, transparent);
 		border-radius: 6px;
+	}
+
+	/* The operator's mark on a removed original (NEWS-338), in the removal lines' muted style. */
+	.removal-mark {
+		margin: 0 0 0.25rem;
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		line-height: 1.55;
+		color: var(--tl-body);
+		overflow-wrap: anywhere;
 	}
 
 	/* A removed entry: one line in its old place, with no date column. */

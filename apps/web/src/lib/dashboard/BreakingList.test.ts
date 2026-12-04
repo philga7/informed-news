@@ -207,3 +207,31 @@ describe('isBreakingList', () => {
 		expect(isBreakingList([{ ...item('a'), storyId: undefined }])).toBe(false);
 	});
 });
+
+describe('operator removal mark (NEWS-338)', () => {
+	it('shows the server line above a removed item, and nothing on a live one', () => {
+		renderList([
+			item('gone', { headline: 'Gone item', removed: { text: 'Removed on 2026-12-02: wrong story' } } as never),
+			item('live', { headline: 'Live item' }),
+		]);
+		const mark = screen.getByText('Removed on 2026-12-02: wrong story');
+		const headline = screen.getByText('Gone item');
+		expect(mark.compareDocumentPosition(headline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(row(0)).toContainElement(mark);
+		expect(row(1).textContent).not.toContain('Removed on');
+	});
+});
+
+describe('Telegram note (NEWS-333)', () => {
+	const NOTE = 'Telegram pings open the story at the new entry';
+
+	it('shows the note when Breaking has items', () => {
+		renderList([item('a')]);
+		expect(screen.getByText(NOTE)).toBeVisible();
+	});
+
+	it('leaves the note off an empty block', () => {
+		renderList([]);
+		expect(screen.queryByText(NOTE)).toBeNull();
+	});
+});

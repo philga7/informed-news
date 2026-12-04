@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MorningCards from './MorningCards.svelte';
 
-const NOW = new Date('2026-11-26T15:00:00.000Z');
+// Thursday 26 Nov on the local clock in every zone from UTC-12 to UTC+13 (NEWS-319).
+const NOW = new Date('2026-11-26T10:00:00.000Z');
 
 type MorningItem = {
 	id: string;
@@ -65,7 +67,8 @@ function renderCards(morning: Partial<Morning> = {}) {
 
 function block(name: string) {
 	const heading = screen.getByRole('heading', { name });
-	const region = heading.parentElement;
+	// The card is its section; the heading sits in a header row inside it (NEWS-340).
+	const region = heading.closest('section') ?? heading.parentElement;
 	if (!(region instanceof HTMLElement)) throw new Error(`missing block for ${name}`);
 	return within(region);
 }
@@ -92,11 +95,11 @@ describe('MorningCards', () => {
 
 		expect(block('BLUF').getByText('nothing yet')).toBeVisible();
 		expect(block('Weather').getByText('nothing yet')).toBeVisible();
-		expect(block('Market').getByText('nothing yet')).toBeVisible();
-		expect(block('OSINT').getByText('nothing yet')).toBeVisible();
+		expect(block('Market brief').getByText('nothing yet')).toBeVisible();
+		expect(block('OSINT brief').getByText('nothing yet')).toBeVisible();
 		follows(screen.getByRole('heading', { name: 'BLUF' }), screen.getByRole('heading', { name: 'Weather' }));
-		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market' }));
-		follows(screen.getByRole('heading', { name: 'Market' }), screen.getByRole('heading', { name: 'OSINT' }));
+		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market brief' }));
+		follows(screen.getByRole('heading', { name: 'Market brief' }), screen.getByRole('heading', { name: 'OSINT brief' }));
 
 		cleanup();
 		renderCards({
@@ -260,7 +263,7 @@ describe('MorningCards', () => {
 			}),
 		});
 
-		const market = block('Market');
+		const market = block('Market brief');
 		const body = market.getByText('Markets mixed');
 		const sp = market.getByText('S&P 7,520.93 -0.38%');
 		const nasdaq = market.getByText('Nasdaq +0.25%');
@@ -297,15 +300,15 @@ describe('MorningCards', () => {
 			}),
 		});
 
-		expect(block('OSINT').getByText('Overnight collection')).toBeVisible();
-		expect(block('OSINT').getByText('Watch: Whether US aircraft return to UK bases.')).toBeVisible();
+		expect(block('OSINT brief').getByText('Overnight collection')).toBeVisible();
+		expect(block('OSINT brief').getByText('Watch: Whether US aircraft return to UK bases.')).toBeVisible();
 
 		cleanup();
 		renderCards({
 			osint: item({ id: 'osint-null', body: 'Quiet night', data: null }),
 		});
 
-		expect(block('OSINT').getByText('Quiet night')).toBeVisible();
+		expect(block('OSINT brief').getByText('Quiet night')).toBeVisible();
 		expect(screen.queryByText(/Watch:/)).not.toBeInTheDocument();
 
 		cleanup();
@@ -313,7 +316,7 @@ describe('MorningCards', () => {
 			osint: item({ id: 'osint-empty', body: 'No line', data: {} }),
 		});
 
-		expect(block('OSINT').getByText('No line')).toBeVisible();
+		expect(block('OSINT brief').getByText('No line')).toBeVisible();
 		expect(screen.queryByText(/Watch:/)).not.toBeInTheDocument();
 
 		cleanup();
@@ -321,20 +324,49 @@ describe('MorningCards', () => {
 			osint: item({ id: 'osint-blank', body: 'Blank watch', data: { watch: '' } }),
 		});
 
-		expect(block('OSINT').getByText('Blank watch')).toBeVisible();
+		expect(block('OSINT brief').getByText('Blank watch')).toBeVisible();
 		expect(screen.queryByText(/Watch:/)).not.toBeInTheDocument();
 	});
 
 	describe('weather table fit', () => {
-		const source = readFileSync('src/lib/dashboard/MorningCards.svelte', 'utf8');
-		const styles = source.slice(source.indexOf('<style>'));
+		// Resolved from this file, so the run folder does not matter (NEWS-319).
+		const source = readFileSync(join(import.meta.dirname, 'MorningCards.svelte'), 'utf8');
+		/** Whitespace collapsed, and one space after each comma, so a reformat keeps the lookups. */
+		const tidy = (css: string): string => css.replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ');
+		const styles = tidy(source.slice(source.indexOf('<style>')));
 
 		function rule(selector: string): string {
-			const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-			const match = new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(styles);
+			const escaped = tidy(selector).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+			const match = new RegExp(`(?:^|[}>/]) ?${escaped} ?\\{([^}]*)\\}`).exec(styles);
 			if (match === null) throw new Error(`missing rule ${selector}`);
 			return match[1];
 		}
+
+		it('gives the Weather card a wider column than the other three (NEWS-327)', () => {
+			expect(rule('.row')).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1\.45fr\) minmax\(0, 1fr\) minmax\(0, 1fr\)/);
+		});
+
+		it('keeps place names whole up to 14 characters and lets longer unspaced strings wrap (NEWS-327)', () => {
+			renderCards({
+				weather: item({
+					id: 'weather-names',
+					body: '',
+					data: {
+						days: ['2026-11-26'],
+						locations: [
+							{ name: 'Dahlonega', days: [{ high: 57, low: 51 }] },
+							{ name: 'St Simons Island', days: [{ high: 60, low: 50 }] },
+							{ name: 'Llanfairpwllgwyngyllgogerychwyrndrobwll', days: [{ high: 50, low: 40 }] },
+						],
+					},
+				}),
+			});
+			const header = (name: string) => screen.getByRole('rowheader', { name });
+			expect(header('Dahlonega').style.minWidth).toBe('9.5ch');
+			expect(header('St Simons Island').style.minWidth).toBe('6.5ch');
+			expect(header('Llanfairpwllgwyngyllgogerychwyrndrobwll').style.minWidth).toBe('14.5ch');
+			expect(rule("th[scope='row']")).toMatch(/overflow-wrap: anywhere/);
+		});
 
 		it('puts the weather table in a keyboard-reachable wrapper', () => {
 			renderCards({
@@ -369,13 +401,13 @@ describe('MorningCards', () => {
 			expect(rule('th[scope=\'col\'],\n\t.cell')).toMatch(/white-space:\s*nowrap/);
 		});
 
-		it('stacks the cards below 640px and keeps two columns up to 52rem', () => {
-			expect(styles).toMatch(/@media \(max-width: 39\.99rem\)\s*\{[^@]*grid-template-columns:\s*1fr;/);
-			expect(styles).toMatch(/@media \(max-width: 52rem\)\s*\{[^@]*grid-template-columns:\s*1fr 1fr;/);
-			expect(styles).toMatch(/39\.99rem\)[\s\S]*section\s*\{[^}]*padding-left:\s*0/);
+		it('stacks the cards below 44rem and keeps two columns up to 72rem (NEWS-327)', () => {
+			// At 640px two columns are too narrow for the weather table, so one column starts below 44rem.
+			expect(styles).toMatch(/@media \(max-width: 43\.99rem\) \{[^@]*grid-template-columns: 1fr;/);
+			expect(styles).toMatch(/@media \(max-width: 72rem\) \{[^@]*grid-template-columns: 1fr 1fr;/);
 			// Both blocks match below 640px, so the one-column block must come last to win.
-			expect(styles.indexOf('max-width: 39.99rem')).toBeGreaterThan(styles.indexOf('max-width: 52rem'));
-			expect(styles).toMatch(/@media \(max-width: 39\.99rem\)\s*\{[^@]*row-gap:\s*1rem;/);
+			expect(styles.indexOf('max-width: 43.99rem')).toBeGreaterThan(styles.indexOf('max-width: 72rem'));
+			expect(styles).toMatch(/@media \(max-width: 43\.99rem\)\s*\{[^@]*row-gap:\s*1rem;/);
 		});
 	});
 });

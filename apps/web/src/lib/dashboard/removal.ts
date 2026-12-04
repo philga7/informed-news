@@ -21,6 +21,15 @@ export function isRemovedStub(value: unknown): value is RemovedStub {
 	return isRecord(value) && value.removed === true && typeof value.id === 'string' && typeof value.text === 'string';
 }
 
+/**
+ * The operator's removal line on an original (NEWS-338): the server's text when the
+ * row carries `removed: { text }`, otherwise null. Readers never get that field.
+ */
+export function operatorRemovalText(row: unknown): string | null {
+	if (!isRecord(row) || !isRecord(row.removed)) return null;
+	return typeof row.removed.text === 'string' ? row.removed.text : null;
+}
+
 /** The rows that are real entries or items. A removal line is neither new nor counted. */
 export function liveRows<T extends object>(rows: readonly (T | RemovedStub)[]): T[] {
 	return rows.filter((row): row is T => !isRemovedStub(row));

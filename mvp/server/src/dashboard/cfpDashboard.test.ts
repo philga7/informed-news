@@ -326,7 +326,8 @@ test('a removed CFP item is a stub in place and a removed footer day is skipped'
   assert.equal(JSON.stringify(cfp.items[0]).includes('Title gone:1'), false);
   assert.equal(cfp.items[1] && 'title' in cfp.items[1] ? cfp.items[1].title : undefined, 'Title live:1');
   assert.deepEqual(cfp.footer, { day: '2026-12-01', stillWorking: 'older', dropped: null });
-  assert.equal(cfp.newCount, 2);
+  // NEWS-336: a removed row is not new for anyone.
+  assert.equal(cfp.newCount, 1);
 
   await softRemove(pool, TEST_WRITER, 'cfp_day_note', '2026-12-01', 'also wrong', at);
   assert.equal((await readCfp(pool, null)).footer, null);

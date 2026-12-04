@@ -8,6 +8,7 @@ import { createApp, type CreateAppDeps } from '../app.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { readDashboard } from '../store/postgres/dashboardRead.js';
 import {
+  createCfpRoundupItem,
   createMorningItem,
   createStory,
   createStoryEntry,
@@ -120,6 +121,11 @@ async function getDashboard(base: string, cookie = ''): Promise<{ status: number
     body = JSON.parse(text) as unknown;
   } catch {
     body = text;
+  }
+  // The header's update times have their own tests (NEWS-340); the shape tests leave them out.
+  if (typeof body === 'object' && body !== null && 'updates' in body) {
+    const { updates: _updates, ...rest } = body as Record<string, unknown>;
+    body = rest;
   }
   return { status: resp.status, body };
 }
@@ -878,7 +884,7 @@ test('a reader does not see a removed story in developing, quiet, or hidden', as
   assert.equal(JSON.stringify(anon).includes(developing.id), false);
 });
 
-test('removing a hub leaves its branch on the reader list', async (t) => {
+test('removing a hub leaves its branch on the reader list, named but not linked (NEWS-337)', async (t) => {
   const pool = await scratch(t);
   const parent = await hub(pool, 'Hub title');
   const child = await createStory(pool, TEST_WRITER, {
@@ -890,10 +896,12 @@ test('removing a hub leaves its branch on the reader list', async (t) => {
   await softRemove(pool, TEST_WRITER, 'story', parent.id, 'wrong story', REMOVED_AT);
 
   const seen = await readDashboard(pool, { userId: null, admin: false });
-  assert.deepEqual(seen.developing, [bare(child, { hubTitle: null, hubId: parent.id })]);
+  assert.deepEqual(seen.developing, [
+    bare(child, { hubTitle: 'Hub title', hubId: parent.id, hubLink: false }),
+  ]);
   assert.deepEqual(seen.quiet, []);
   assert.deepEqual(seen.hidden, []);
-  assert.equal(JSON.stringify(seen).includes('Hub title'), false);
+  assert.equal(JSON.stringify(seen).includes('wrong story'), false);
 
   const asAdmin = await readDashboard(pool, { userId: null, admin: true });
   assert.deepEqual(asAdmin.developing, [
@@ -1097,4 +1105,61 @@ test('follow and hide on a removed story answer a reader as a missing story; the
     assert.equal((await followState(base, 'PUT', story.id, adminCookie, { state: 'hide' })).status, 200);
     assert.equal((await followState(base, 'DELETE', story.id, adminCookie)).status, 204);
   }
+});
+
+test('updates: newest visible entry, newest live CFP item and the weather alerts time (NEWS-340)', async (t) => {
+  const pool = await scratch(t);
+  const owner = await user(pool, 'owner');
+  const other = await user(pool, 'other');
+  const live = await hub(pool, 'Live hub');
+  await entry(pool, live.id, '2026-12-01T20:00:00.000Z');
+  const mine = await hub(pool, 'Mine', { ownerUserId: owner.id });
+  await entry(pool, mine.id, '2026-12-02T09:00:00.000Z');
+  const gone = await hub(pool, 'Gone hub');
+  await entry(pool, gone.id, '2026-12-03T09:00:00.000Z');
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'wrong story', REMOVED_AT);
+  await createCfpRoundupItem(pool, TEST_WRITER, { id: 'cfp:1', roundupAt: '2026-12-01T21:02:00.000Z', title: 'One', url: null });
+  await createCfpRoundupItem(pool, TEST_WRITER, { id: 'cfp:2', roundupAt: '2026-12-02T21:02:00.000Z', title: 'Two', url: null });
+  await softRemove(pool, TEST_WRITER, 'cfp_item', 'cfp:2', 'duplicate', REMOVED_AT);
+  await createMorningItem(pool, TEST_WRITER, {
+    id: 'wx-1',
+    kind: 'weather',
+    body: 'Weather',
+    link: null,
+    postedAt: '2026-12-02T11:32:00Z',
+    data: { unit: 'F', issuedAt: '2026-12-02T06:32:00-05:00', days: ['2026-12-02'], alertsAt: '2026-12-01T21:59:00-05:00', locations: [{ name: 'Jefferson', days: [{ high: 64, low: 54 }] }] },
+  });
+
+  const anon = await readDashboard(pool, { userId: other.id, admin: false });
+  assert.deepEqual(anon.updates, {
+    storiesAt: '2026-12-01T20:00:00.000Z',
+    cfpAt: '2026-12-01T21:02:00.000Z',
+    alertsAt: '2026-12-02T02:59:00.000Z',
+  });
+  const asOwner = await readDashboard(pool, { userId: owner.id, admin: false });
+  assert.equal(asOwner.updates.storiesAt, '2026-12-02T09:00:00.000Z');
+  const asAdmin = await readDashboard(pool, { userId: null, admin: true });
+  assert.equal(asAdmin.updates.storiesAt, '2026-12-03T09:00:00.000Z');
+});
+
+test('updates: every part is null with nothing stored (NEWS-340)', async (t) => {
+  const pool = await scratch(t);
+  const read = await readDashboard(pool, { userId: null, admin: false });
+  assert.deepEqual(read.updates, { storiesAt: null, cfpAt: null, alertsAt: null });
+});
+
+test('GET /api/dashboard/updates: 401 signed out, the same updates signed in (NEWS-340)', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Live hub');
+  await entry(pool, story.id, '2026-12-01T20:00:00.000Z');
+  const base = await serve(t, { ingest: ingest(pool) });
+  const out = await fetch(`${base}/api/dashboard/updates`);
+  assert.equal(out.status, 401);
+  const cookie = await login(base, { password: 'pw' });
+  const res = await fetch(`${base}/api/dashboard/updates`, { headers: { cookie } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {
+    ok: true,
+    updates: { storiesAt: '2026-12-01T20:00:00.000Z', cfpAt: null, alertsAt: null },
+  });
 });

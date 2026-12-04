@@ -88,7 +88,16 @@
 		isLocalToday,
 	} from './cfpFormat';
 
-	let { cfp, hasAccount }: { cfp: CfpBlock; hasAccount: boolean } = $props();
+	let {
+		cfp,
+		hasAccount,
+		onCleared = () => {},
+	}: {
+		cfp: CfpBlock;
+		hasAccount: boolean;
+		/** Told when the +N clears, so the trackers line can drop CFP (NEWS-340). */
+		onCleared?: () => void;
+	} = $props();
 
 	/** How long a wheel, touch, key or drag still owns the scroll events that follow it. */
 	const GESTURE_HOLD_MS = 700;
@@ -121,10 +130,8 @@
 			(entry) => !isRemovedStub(entry) && hasAccount && cfp.newCount > 0 && afterPlace(entry.roundupAt),
 		),
 	);
-	/** The server's +N counts removed items. They are the stubs among the newest N rows. */
-	const newCount = $derived(
-		Math.max(0, cfp.newCount - cfp.items.slice(0, cfp.newCount).filter(isRemovedStub).length),
-	);
+	/** The server leaves removed rows out of newCount (NEWS-336). */
+	const newCount = $derived(cfp.newCount);
 	const lastNew = $derived(isNew.lastIndexOf(true));
 	/** Rows shown collapsed: 10 items, or more to hold every new one and the first read one. Removal lines are not counted. */
 	const collapsedCount = $derived(
@@ -215,6 +222,7 @@
 			if (ok) {
 				done = true;
 				cleared = true;
+				onCleared();
 			} else {
 				retry = true;
 			}

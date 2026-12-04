@@ -25,6 +25,8 @@
 		hubTitle: string | null;
 		hubId: string | null;
 		private: boolean;
+		/** False when a reader's hub is removed: the hub name shows without a link (NEWS-337). */
+		hubLink?: false;
 	};
 
 	export type DashboardCategory = { id: string; name: string; count: number };
@@ -66,6 +68,7 @@
 		if (typeof value.hubTitle !== 'string' && value.hubTitle !== null) return false;
 		if (typeof value.hubId !== 'string' && value.hubId !== null) return false;
 		if (typeof value.private !== 'boolean') return false;
+		if (value.hubLink !== undefined && value.hubLink !== false) return false;
 		return true;
 	}
 
@@ -163,6 +166,8 @@
 </script>
 
 <script lang="ts">
+	import { operatorRemovalText } from './removal';
+
 	interface Props {
 		developing: DashboardStory[];
 		quiet: DashboardStory[];
@@ -170,36 +175,136 @@
 		hidden: HiddenStory[];
 		hasAccount: boolean;
 		onReload: () => void;
+		/**
+		 * Which rows this list draws (NEWS-340). Home draws Developing (with the category chips
+		 * and the hidden foot) and Quiet in separate boxes; `all` keeps both in one list.
+		 */
+		part?: 'all' | 'developing' | 'quiet';
+		/** "Only trackers with news": Developing keeps stories with new entries. Quiet is unchanged. */
+		onlyWithNews?: boolean;
+		/**
+		 * Home draws two lists; one action rule covers both (NEWS-310, NEWS-292). `onAction`
+		 * reports an action here and returns its number; when `actionSeq` moves on to a number
+		 * this list did not take, the other list acted, so this one drops its Undo line and failure.
+		 */
+		actionSeq?: number;
+		onAction?: () => number;
 	}
 
-	let { developing, quiet, categories, hidden, hasAccount, onReload }: Props = $props();
+	let {
+		developing,
+		quiet,
+		categories,
+		hidden,
+		hasAccount,
+		onReload,
+		part = 'all',
+		onlyWithNews = false,
+		actionSeq = 0,
+		onAction,
+	}: Props = $props();
+
+	let ownSeq = 0;
+	/** Home's shared number when it passes `onAction`; otherwise this list counts its own actions. */
+	function nextOwnSeq(): number {
+		return onAction ? onAction() : ownSeq + 1;
+	}
+	$effect(() => {
+		if (actionSeq === 0 || actionSeq === ownSeq) return;
+		justHidden = null;
+		failure = null;
+	});
+
+	const drawsDeveloping = $derived(part !== 'quiet');
+	const drawsQuiet = $derived(part !== 'developing');
 
 	const uid = $props.id();
 
 	let selectedCategoryId = $state<string | null>(null);
 	let hiddenOpen = $state(false);
-	let failure = $state<string | null>(null);
+	/**
+	 * The latest failure, kept beside the control that was used (NEWS-292): under the row's
+	 * buttons, under the hidden item, or under the "Hidden. Undo" line. When that place is
+	 * not on screen the message shows above the list.
+	 */
+	type Failure = { message: string; id: string; place: 'row' | 'hidden' | 'undo' };
+	let failure = $state<Failure | null>(null);
+	/** The row just hidden, drawn as "Hidden. Undo" where it was until the next action (NEWS-310). */
+	type JustHidden = { id: string; title: string; list: 'developing' | 'quiet'; index: number };
+	let justHidden = $state<JustHidden | null>(null);
 	let requestCount = 0;
 	const latestByStory = new Map<string, number>();
 
 	const developingShown = $derived(
-		selectedCategoryId === null
-			? developing
-			: developing.filter((row) => row.categories.some((category) => category.id === selectedCategoryId)),
+		!drawsDeveloping
+			? []
+			: developing.filter(
+					(row) =>
+						(selectedCategoryId === null || row.categories.some((category) => category.id === selectedCategoryId)) &&
+						(!onlyWithNews || row.newCount > 0),
+				),
 	);
+	/** The quiet box has no chips, so the category filter applies only when one list draws both. */
 	const quietShown = $derived(
-		selectedCategoryId === null
-			? quiet
-			: quiet.filter((row) => row.categories.some((category) => category.id === selectedCategoryId)),
+		!drawsQuiet
+			? []
+			: part === 'all' && selectedCategoryId !== null
+				? quiet.filter((row) => row.categories.some((category) => category.id === selectedCategoryId))
+				: quiet,
 	);
-	const empty = $derived(developing.length === 0 && quiet.length === 0);
+	const empty = $derived(
+		(drawsDeveloping ? developing.length : 0) + (drawsQuiet ? quiet.length : 0) === 0 && justHidden === null,
+	);
+	/** The switch left nothing although there are developing stories. */
+	const noNews = $derived(
+		drawsDeveloping &&
+			onlyWithNews &&
+			developing.some(
+				(row) => selectedCategoryId === null || row.categories.some((category) => category.id === selectedCategoryId),
+			) &&
+			developingShown.length === 0 &&
+			justHidden === null,
+	);
+
+	type Slot = { kind: 'row'; row: DashboardStory } | { kind: 'undo'; item: JustHidden };
+
+	/** Rows in order, with the Undo line where the hidden row was once the reload has dropped it. */
+	function withUndo(rows: DashboardStory[], list: JustHidden['list']): Slot[] {
+		const slots: Slot[] = rows.map((row) => ({ kind: 'row', row }));
+		const item = justHidden;
+		if (item === null || item.list !== list || rows.some((row) => row.id === item.id)) return slots;
+		slots.splice(Math.min(item.index, slots.length), 0, { kind: 'undo', item });
+		return slots;
+	}
+
+	const developingSlots = $derived(withUndo(developingShown, 'developing'));
+	const quietSlots = $derived(withUndo(quietShown, 'quiet'));
+
+	/** True when the failure's own place is drawn, so it is not repeated above the list. */
+	const failurePlaced = $derived.by(() => {
+		if (failure === null) return false;
+		const { id, place } = failure;
+		switch (place) {
+			case 'row':
+				return [...developingShown, ...quietShown].some((row) => row.id === id);
+			case 'hidden':
+				return hasAccount && hiddenOpen && hidden.some((item) => item.id === id);
+			case 'undo':
+				return [...developingSlots, ...quietSlots].some((slot) => slot.kind === 'undo' && slot.item.id === id);
+			default: {
+				const unexpected: never = place;
+				return unexpected;
+			}
+		}
+	});
 
 	async function send(
 		method: 'PUT' | 'DELETE',
 		id: string,
 		failedMessage: string,
+		place: Failure['place'],
 		state?: 'follow' | 'hide',
-	): Promise<void> {
+	): Promise<boolean> {
 		// Only the newest request for a story may set its message, so a late failure
 		// from an older request for the same story does not show after a newer one.
 		// A failure for a different story is always shown.
@@ -219,29 +324,62 @@
 			});
 			if (res.ok) {
 				onReload();
-				return;
+				return mine === latestByStory.get(id);
 			}
 		} catch {
 			// Fall through to the message.
 		}
 		// Say so and leave the rows as the last dashboard read painted them.
-		if (mine === latestByStory.get(id)) failure = failedMessage;
+		if (mine === latestByStory.get(id)) failure = { message: failedMessage, id, place };
+		return false;
+	}
+
+	/** Any action but Undo ends the "Hidden. Undo" line. */
+	function act(): void {
+		justHidden = null;
+		ownSeq = nextOwnSeq();
 	}
 
 	function onFollow(row: DashboardStory): void {
+		act();
 		if (row.followState === 'follow') {
-			void send('DELETE', row.id, FOLLOW_FAILED);
+			void send('DELETE', row.id, FOLLOW_FAILED, 'row');
 			return;
 		}
-		void send('PUT', row.id, FOLLOW_FAILED, 'follow');
+		void send('PUT', row.id, FOLLOW_FAILED, 'row', 'follow');
 	}
 
-	function onHide(row: DashboardStory): void {
-		void send('PUT', row.id, HIDE_FAILED, 'hide');
+	async function onHide(row: DashboardStory): Promise<void> {
+		act();
+		const inQuiet = quietShown.some((item) => item.id === row.id);
+		const list: JustHidden['list'] = inQuiet ? 'quiet' : 'developing';
+		const index = (inQuiet ? quietShown : developingShown).findIndex((item) => item.id === row.id);
+		const seq = ownSeq;
+		const hiddenNow = await send('PUT', row.id, HIDE_FAILED, 'row', 'hide');
+		// Another action while the hide was in flight ends the Undo line before it starts.
+		const actedSince = ownSeq !== seq || (actionSeq !== 0 && actionSeq !== seq);
+		if (hiddenNow && !actedSince) justHidden = { id: row.id, title: row.title, list, index: Math.max(0, index) };
 	}
 
 	function onUnhide(id: string): void {
-		void send('DELETE', id, UNHIDE_FAILED);
+		act();
+		void send('DELETE', id, UNHIDE_FAILED, 'hidden');
+	}
+
+	async function onUndo(item: JustHidden): Promise<void> {
+		ownSeq = nextOwnSeq();
+		const undone = await send('DELETE', item.id, UNHIDE_FAILED, 'undo');
+		if (undone && justHidden?.id === item.id) justHidden = null;
+	}
+
+	function pickCategory(id: string | null): void {
+		act();
+		selectedCategoryId = id;
+	}
+
+	function toggleHidden(): void {
+		act();
+		hiddenOpen = !hiddenOpen;
 	}
 
 	function rowDomId(id: string): string {
@@ -251,66 +389,110 @@
 
 {#snippet storyRow(row: DashboardStory)}
 	{@const line = entryLine(row, Date.now())}
-	<article aria-labelledby={rowDomId(row.id)}>
-		<p class="kicker">
-			<span>{statusWord(row.status)}</span>
-			{#if row.role === 'branch'}
-				<span>Branch</span>
-			{/if}
-			{#if row.newCount > 0}
-				<span class="count">+{row.newCount} new</span>
-			{/if}
-		</p>
-		<p class="title">
-			<a id={rowDomId(row.id)} href="/shell/story/{encodeURIComponent(row.id)}">{row.title}</a>
-		</p>
-		{#if row.private}
-			<p class="meta">Private</p>
+	{@const mark = operatorRemovalText(row)}
+	{@const inQuiet = quiet.some((item) => item.id === row.id)}
+	<article aria-labelledby={rowDomId(row.id)} class:compact={inQuiet}>
+		{#if mark !== null}
+			<p class="removal-mark">{mark}</p>
 		{/if}
-		{#if row.hubTitle !== null}
-			<p class="part">
-				part of
-				{#if row.hubId !== null && row.hubId !== ''}
-					<a href="/shell/story/{encodeURIComponent(row.hubId)}">{row.hubTitle}</a>
+		{#if !inQuiet}
+			<p class="kicker">
+				{#if row.role === 'branch'}
+					<span class="badge" data-status="branch">Branch</span>
+					<span class="sr-only">{statusWord(row.status)}</span>
 				{:else}
-					{row.hubTitle}
+					<span class="badge" data-status={row.status}>{statusWord(row.status)}</span>
+				{/if}
+				{#if row.newCount > 0}
+					<span class="count">+{row.newCount} new</span>
 				{/if}
 			</p>
 		{/if}
-		{#if row.nowSummary !== null}
-			<p class="now">{row.nowSummary}</p>
-		{/if}
-		{#if line?.kind === 'time'}
-			<p class="meta">{line.clock} {line.relative}</p>
-		{:else if line?.kind === 'day'}
-			<p class="meta">{line.label}</p>
-		{/if}
-		{#if row.readUpTo !== null}
-			<p class="meta">{readUpToLine(row.readUpTo)}</p>
-		{/if}
-		{#if hasAccount}
-			<p class="actions">
-				<button type="button" aria-label="{followWord(row)} {row.title}" onclick={() => onFollow(row)}>
-					{followWord(row)}
-				</button>
-				<span> · </span>
-				<button type="button" aria-label="Hide {row.title}" onclick={() => onHide(row)}>Hide</button>
+		<div class="main">
+			<p class="title">
+				<a id={rowDomId(row.id)} href="/shell/story/{encodeURIComponent(row.id)}">{row.title}</a>
+				{#if row.private}
+					<span class="private">Private</span>
+				{/if}
 			</p>
+			{#if row.hubTitle !== null}
+				<p class="part">
+					<span aria-hidden="true">↳{' '}</span>part of{' '}
+					{#if row.hubId !== null && row.hubId !== '' && row.hubLink !== false}
+						<a href="/shell/story/{encodeURIComponent(row.hubId)}">{row.hubTitle}</a>
+					{:else}
+						{row.hubTitle}
+					{/if}
+				</p>
+			{/if}
+			{#if row.nowSummary !== null}
+				<p class="now">{#if !inQuiet}<span class="now-word">NOW</span>{' '}{/if}{row.nowSummary}</p>
+			{/if}
+		</div>
+		<div class="side">
+			{#if inQuiet}
+				<p class="meta">
+					{statusWord(row.status)}{#if line?.kind === 'time'}{` · ${line.clock}`}{:else if line?.kind === 'day'}{` · ${line.label}`}{/if}
+				</p>
+			{:else}
+				{#if line?.kind === 'time'}
+					<p class="meta clock">{line.clock}</p>
+					<p class="meta">{line.relative}</p>
+				{:else if line?.kind === 'day'}
+					<p class="meta clock">{line.label}</p>
+				{/if}
+				{#if row.readUpTo !== null}
+					<p class="meta read">{readUpToLine(row.readUpTo)}</p>
+				{/if}
+			{/if}
+			{#if hasAccount}
+				<p class="actions">
+					<button type="button" aria-label="{followWord(row)} {row.title}" onclick={() => onFollow(row)}>
+						{followWord(row)}
+					</button>
+					<span aria-hidden="true">{' · '}</span>
+					<button type="button" aria-label="Hide {row.title}" onclick={() => onHide(row)}>Hide</button>
+				</p>
+			{/if}
+		</div>
+		{#if hasAccount && failure !== null && failure.place === 'row' && failure.id === row.id}
+			<p role="alert" class="failure">{failure.message}</p>
 		{/if}
 	</article>
 {/snippet}
 
-{#if failure}
-	<p role="alert" class="failure">{failure}</p>
+{#snippet undoLine(item: JustHidden)}
+	<p class="undo" data-undo>
+		<span>Hidden.</span>
+		<button type="button" aria-label="Undo hiding {item.title}" onclick={() => onUndo(item)}>Undo</button>
+		{#if failure !== null && failure.place === 'undo' && failure.id === item.id}
+			<span role="alert" class="failure">{failure.message}</span>
+		{/if}
+	</p>
+{/snippet}
+
+{#snippet slots(list: Slot[])}
+	{#each list as slot (slot.kind === 'row' ? slot.row.id : `undo:${slot.item.id}`)}
+		{#if slot.kind === 'row'}
+			{@render storyRow(slot.row)}
+		{:else}
+			{@render undoLine(slot.item)}
+		{/if}
+	{/each}
+{/snippet}
+
+{#if failure !== null && !failurePlaced}
+	<p role="alert" class="failure">{failure.message}</p>
 {/if}
 {#if empty}
-	<p>nothing yet</p>
+	<p class="nothing">nothing yet</p>
 {:else}
+	{#if drawsDeveloping}
 	<div class="chips" role="group" aria-label="Categories">
 		<button
 			type="button"
 			aria-pressed={selectedCategoryId === null ? 'true' : 'false'}
-			onclick={() => (selectedCategoryId = null)}
+			onclick={() => pickCategory(null)}
 		>
 			All
 		</button>
@@ -318,31 +500,36 @@
 			<button
 				type="button"
 				aria-pressed={selectedCategoryId === category.id ? 'true' : 'false'}
-				onclick={() => (selectedCategoryId = category.id)}
+				onclick={() => pickCategory(category.id)}
 			>
 				{category.name} {category.count}
 			</button>
 		{/each}
 	</div>
-	{#each developingShown as row (row.id)}
-		{@render storyRow(row)}
-	{/each}
-	{#if quietShown.length > 0}
-		<h3 class="quiet">Quiet</h3>
-		{#each quietShown as row (row.id)}
-			{@render storyRow(row)}
-		{/each}
+	{/if}
+	{#if noNews}
+		<p class="nothing">No developing stories have news</p>
+	{/if}
+	{@render slots(developingSlots)}
+	{#if quietSlots.length > 0}
+		{#if part === 'all'}
+			<h3 class="quiet">Quiet</h3>
+		{/if}
+		{@render slots(quietSlots)}
 	{/if}
 {/if}
 
-{#if hasAccount && hidden.length >= 1}
-	<p class="foot">{hidden.length} hidden · <button type="button" aria-expanded={hiddenOpen ? 'true' : 'false'} onclick={() => (hiddenOpen = !hiddenOpen)}>{hiddenOpen ? 'hide' : 'show'}</button></p>
+{#if drawsDeveloping && hasAccount && hidden.length >= 1}
+	<p class="foot">{hidden.length} hidden · <button type="button" aria-expanded={hiddenOpen ? 'true' : 'false'} onclick={toggleHidden}>{hiddenOpen ? 'hide' : 'show'}</button></p>
 	{#if hiddenOpen}
 		<ul>
 			{#each hidden as item (item.id)}
 				<li>
 					<span>{item.title}</span>
-					<button type="button" onclick={() => onUnhide(item.id)}>Unhide</button>
+					<button type="button" aria-label="Unhide {item.title}" onclick={() => onUnhide(item.id)}>Unhide</button>
+					{#if failure !== null && failure.place === 'hidden' && failure.id === item.id}
+						<p role="alert" class="failure">{failure.message}</p>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -350,11 +537,22 @@
 {/if}
 
 <style>
+	/* Rows as the Round 2 mockup draws them (NEWS-340): badge column, headline, times on the right. */
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.4rem;
-		margin: 0 0 0.4rem;
+		margin: 0 0 0.6rem;
 	}
 
 	.chips button,
@@ -369,25 +567,30 @@
 
 	.chips button {
 		font-family: var(--font-mono);
-		border: 1px solid #3c414b;
+		border: 1px solid #242428;
 		border-radius: 999px;
-		padding: 0.15rem 0.65rem;
-		font-size: 0.8rem;
-		color: #d9d4c8;
+		padding: 0.2rem 0.75rem;
+		font-size: 0.78rem;
+		color: #a1a1aa;
 	}
 
 	.chips button[aria-pressed='true'] {
-		background: #e6e2d8;
-		border-color: #e6e2d8;
-		color: #14161a;
+		border-color: #8fb3ff;
+		color: #ededed;
+		background: #161b26;
 	}
 
 	article {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
+		grid-template-columns: 7.25rem minmax(0, 1fr) auto;
 		column-gap: 1rem;
-		padding: 0.85rem 0;
-		border-top: 1px solid #2c3038;
+		padding: 0.9rem 0;
+		border-top: 1px solid #242428;
+	}
+
+	article.compact {
+		grid-template-columns: minmax(0, 1fr) auto;
+		padding: 0.75rem 0;
 	}
 
 	.kicker,
@@ -400,23 +603,50 @@
 	}
 
 	.kicker {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.45rem;
 		font-family: var(--font-mono);
-		grid-column: 1;
-		font-size: 0.72rem;
-		font-weight: 600;
+	}
+
+	.badge {
+		display: block;
+		box-sizing: border-box;
+		width: 100%;
+		padding: 0.15rem 0.45rem;
+		border: 1px solid #3f3f46;
+		border-radius: 4px;
+		font-size: 0.68rem;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: #9c978c;
+		color: #8b8b93;
+	}
+
+	.badge[data-status='developing'] {
+		border-color: #8a6524;
+		color: #e5a53d;
+	}
+
+	.badge[data-status='active'] {
+		border-color: #8f3a3a;
+		color: #f87171;
 	}
 
 	.count {
 		font-family: var(--font-mono);
-		color: #e6e2d8;
+		font-size: 0.78rem;
+		color: #8fb3ff;
+	}
+
+	.main {
+		min-width: 0;
 	}
 
 	.title {
-		grid-column: 1;
-		font-size: 1.05rem;
+		font-size: 0.98rem;
+		font-weight: 600;
+		color: #ededed;
 	}
 
 	.title a,
@@ -430,32 +660,70 @@
 		text-decoration: underline;
 	}
 
-	.part,
-	.now,
-	.meta {
-		grid-column: 1;
-		color: #b7b2a6;
+	.private {
+		margin-left: 0.4rem;
+		font-family: var(--font-mono);
+		font-size: 0.68rem;
+		font-weight: 500;
+		text-transform: uppercase;
+		color: #8b8b93;
 	}
 
-	.part,
-	.now {
+	.part {
+		margin-top: 0.25rem;
 		font-family: var(--font-sans);
+		font-size: 0.78rem;
+		color: #a1a1aa;
+	}
+
+	.part a {
+		color: #8fb3ff;
+	}
+
+	.now {
+		margin-top: 0.25rem;
+		font-family: var(--font-sans);
+		font-size: 0.9rem;
+		line-height: 1.5;
+		color: #c4c4cc;
+	}
+
+	.compact .now {
+		color: #a1a1aa;
+	}
+
+	.now-word {
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		color: #8b8b93;
+	}
+
+	.side {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.2rem;
+		text-align: right;
 	}
 
 	.meta {
 		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		color: #a1a1aa;
 	}
 
-	.now {
-		color: #e6e2d8;
+	.meta.clock {
+		color: #ededed;
+	}
+
+	.meta.read {
+		color: #71717a;
 	}
 
 	.actions {
-		grid-column: 2;
-		grid-row: 1 / span 5;
-		align-self: start;
-		color: #d9d4c8;
-		font-size: 0.85rem;
+		margin-top: 0.3rem;
+		color: #71717a;
+		font-size: 0.75rem;
 	}
 
 	.actions button,
@@ -464,6 +732,13 @@
 		font-family: var(--font-mono);
 		border: 0;
 		padding: 0;
+		color: #a1a1aa;
+	}
+
+	.actions button:hover,
+	.foot button:hover,
+	li button:hover {
+		color: #ededed;
 	}
 
 	.quiet {
@@ -473,11 +748,61 @@
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: #9c978c;
+		color: #8b8b93;
+	}
+
+	.nothing {
+		margin: 0.4rem 0;
+		color: #8b8b93;
 	}
 
 	.foot {
-		color: #9c978c;
+		margin: 0.75rem 0 0;
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		color: #8b8b93;
+	}
+
+	.removal-mark {
+		grid-column: 1 / -1;
+		margin: 0 0 0.35rem;
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		line-height: 1.55;
+		color: #8b8b93;
+		overflow-wrap: anywhere;
+	}
+
+	.failure {
+		margin: 0.35rem 0 0;
+		color: #f87171;
+		font-size: 0.85rem;
+	}
+
+	article .failure {
+		grid-column: 1 / -1;
+	}
+
+	.undo {
+		margin: 0;
+		padding: 0.9rem 0;
+		border-top: 1px solid #242428;
+		color: #8b8b93;
+		font-family: var(--font-mono);
+		font-size: 0.85rem;
+	}
+
+	.undo button {
+		font: inherit;
+		color: #8fb3ff;
+		background: transparent;
+		border: 0;
+		padding: 0 0 0 0.4rem;
+		cursor: pointer;
+	}
+
+	.undo .failure {
+		display: block;
 	}
 
 	ul {
@@ -488,9 +813,37 @@
 
 	li {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: 1rem;
 		padding: 0.45rem 0;
-		border-top: 1px solid #2c3038;
+		border-top: 1px solid #242428;
+		font-size: 0.88rem;
+	}
+
+	li .failure {
+		flex-basis: 100%;
+	}
+
+	/* One column below 640px; the phone layout itself is NEWS-344. */
+	@media (max-width: 39.99rem) {
+		article {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: 0.4rem;
+		}
+
+		.kicker {
+			flex-direction: row;
+			align-items: center;
+		}
+
+		.badge {
+			width: auto;
+		}
+
+		.side {
+			align-items: flex-start;
+			text-align: left;
+		}
 	}
 </style>

@@ -53,8 +53,10 @@ export type StoryTimeline = {
   earlierSummary: string | null;
   hubId: string | null;
   hubTitle: string | null;
-  /** Set only when the hub is removed. A live hub omits it. */
+  /** Set only for the admin when the hub is removed. A live hub omits it. */
   hubRemoved?: { text: string };
+  /** False only when a reader's hub is removed: the title shows as plain text (NEWS-337). */
+  hubLink?: false;
   categories: { id: string; name: string }[];
   private: boolean;
   hasAccount: boolean;
@@ -196,6 +198,7 @@ export async function readStoryTimeline(
   let hubId: string | null = null;
   let hubTitle: string | null = null;
   let hubRemoved: { text: string } | undefined;
+  let hubLink: false | undefined;
   if (story.role === 'branch' && story.hubId !== null) {
     hubId = story.hubId;
     const hub = await pool.query<{ title: string; removed_at: Date | string | null; removed_reason: string | null }>(
@@ -205,8 +208,10 @@ export async function readStoryTimeline(
     const row = hub.rows[0];
     const note = removalNote(row?.removed_at, row?.removed_reason ?? null);
     if (note !== undefined) {
-      hubRemoved = note;
-      hubTitle = viewer.admin ? (row?.title ?? null) : null;
+      // NEWS-337: a reader keeps the hub's name, with no link, date or reason. The operator is unchanged.
+      hubTitle = row?.title ?? null;
+      if (viewer.admin) hubRemoved = note;
+      else hubLink = false;
     } else {
       hubTitle = row?.title ?? null;
     }
@@ -249,6 +254,7 @@ export async function readStoryTimeline(
     hubId,
     hubTitle,
     ...(hubRemoved === undefined ? {} : { hubRemoved }),
+    ...(hubLink === undefined ? {} : { hubLink }),
     categories,
     private: story.ownerUserId !== null,
     hasAccount: account,

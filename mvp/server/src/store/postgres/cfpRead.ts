@@ -8,7 +8,8 @@ import { cfpStatus, type CfpStatus } from './vocabulary.js';
  * +N and read place, and the latest day's footer. CFP is shared by everyone,
  * so the list and footer do not depend on the viewer; only +N and readUpTo do.
  * A removed item stays in its list position as a stub. The footer is the
- * latest day that is not removed. newCount still counts a removed item.
+ * latest day that is not removed. newCount leaves removed items out for every
+ * viewer (NEWS-336).
  */
 
 export const CFP_ITEM_LIMIT = 100;
@@ -71,7 +72,8 @@ export async function readCfp(pool: Pool, userId: string | null): Promise<CfpRea
     const counted = await pool.query<{ read_up_to: Date | string | null; new_count: number | string }>(
       `SELECT m.read_up_to,
          (SELECT COUNT(*) FROM cfp_roundup_items i
-          WHERE m.read_up_to IS NULL OR i.roundup_at > m.read_up_to)::int AS new_count
+          WHERE i.removed_at IS NULL
+            AND (m.read_up_to IS NULL OR i.roundup_at > m.read_up_to))::int AS new_count
        FROM (SELECT $1::text AS user_id) u
        LEFT JOIN read_markers m ON m.user_id = u.user_id AND m.tracker_kind = 'cfp'`,
       [userId],

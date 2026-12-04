@@ -89,7 +89,9 @@ describe('/shell/topics', () => {
 		expect(screen.getByText('horoscope')).toBeInTheDocument();
 
 		const gets = mock.calls.filter((c) => c.method === 'GET');
-		expect(gets.map((c) => c.url).sort()).toEqual(['/api/brief/mutes', '/api/topics']);
+		// ShellFrame reads the header's status and times (NEWS-340); the page's own reads are these.
+		const pageGets = gets.filter((c) => c.url !== '/api/brief/overview' && c.url !== '/api/dashboard/updates');
+		expect(pageGets.map((c) => c.url).sort()).toEqual(['/api/brief/mutes', '/api/topics']);
 		expect(gets.every((c) => c.credentials === 'include')).toBe(true);
 	});
 

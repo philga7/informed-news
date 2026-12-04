@@ -47,6 +47,8 @@ function renderList(
 		hidden: { id: string; title: string }[];
 		hasAccount: boolean;
 		onReload: () => void;
+		part: 'all' | 'developing' | 'quiet';
+		onlyWithNews: boolean;
 	}> = {},
 ) {
 	return render(DevelopingList, {
@@ -66,6 +68,12 @@ beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['Date'] });
 	vi.setSystemTime(NOW);
 });
+
+function follows(earlier: HTMLElement, later: HTMLElement): void {
+	expect(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+		Node.DOCUMENT_POSITION_FOLLOWING,
+	);
+}
 
 afterEach(() => {
 	cleanup();
@@ -213,8 +221,9 @@ describe('DevelopingList', () => {
 		expect(heading.compareDocumentPosition(settled) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
 			Node.DOCUMENT_POSITION_FOLLOWING,
 		);
-		expect(settled).toHaveTextContent(readUpToLine(READ_UP_TO));
-		expect(settled).toHaveTextContent('Active');
+		// A quiet row shows "status · time", as the mockup draws it (NEWS-340), not the read place.
+		expect(settled).not.toHaveTextContent(readUpToLine(READ_UP_TO));
+		expect(settled).toHaveTextContent(/Active ?·/);
 		expect(settled).toHaveTextContent('Follow · Hide');
 	});
 
@@ -380,7 +389,7 @@ describe('DevelopingList', () => {
 		renderList({ hasAccount: true, onReload, hidden: [{ id: 'h1', title: 'Alpha memo' }] });
 
 		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Unhide' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Unhide Alpha memo' }));
 		expect(await screen.findByRole('alert')).toHaveTextContent('Unhide failed. Try again.');
 		expect(onReload).not.toHaveBeenCalled();
 		expect(screen.getByText('Alpha memo')).toBeVisible();
@@ -551,7 +560,7 @@ describe('DevelopingList', () => {
 
 		const alpha = screen.getByText('Alpha memo').closest('li');
 		if (!(alpha instanceof HTMLElement)) throw new Error('missing hidden title');
-		await fireEvent.click(within(alpha).getByRole('button', { name: 'Unhide' }));
+		await fireEvent.click(within(alpha).getByRole('button', { name: /^Unhide/ }));
 		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
 		expect(active.calls).toEqual([
 			{
@@ -587,5 +596,261 @@ describe('DevelopingList', () => {
 		expect(foot).toHaveTextContent('2 hidden · show');
 		expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument();
 		expect(screen.queryByText('Alpha memo')).not.toBeInTheDocument();
+	});
+});
+
+describe('failure placement (NEWS-292)', () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(NOW);
+	});
+
+	it.each([
+		['Follow Grid', 'Follow failed. Try again.'],
+		['Hide Grid', 'Hide failed. Try again.'],
+	])('shows a failed %s under that row', async (name, message) => {
+		active = installBriefFetchMock(() => jsonResponse(503, { ok: false }));
+		renderList({
+			hasAccount: true,
+			developing: [story({ id: 'story-9', title: 'Grid' }), story({ id: 'story-8', title: 'Pipe' })],
+		});
+		await fireEvent.click(screen.getByRole('button', { name }));
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent(message);
+		expect(screen.getByRole('article', { name: 'Grid' })).toContainElement(alert);
+		expect(screen.getByRole('article', { name: 'Pipe' })).not.toContainElement(alert);
+	});
+
+	it('shows a failed Unhide under that hidden item', async () => {
+		active = installBriefFetchMock(() => jsonResponse(503, { ok: false }));
+		renderList({
+			hasAccount: true,
+			developing: [story({ id: 'story-9', title: 'Grid' })],
+			hidden: [
+				{ id: 'h1', title: 'Alpha memo' },
+				{ id: 'h2', title: 'Beta memo' },
+			],
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Unhide Beta memo' }));
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent('Unhide failed. Try again.');
+		expect(screen.getByText('Beta memo').closest('li')).toContainElement(alert);
+		expect(screen.getByText('Alpha memo').closest('li')).not.toContainElement(alert);
+	});
+
+	it('shows the failure above the list when its row is no longer shown', async () => {
+		active = installBriefFetchMock(() => jsonResponse(503, { ok: false }));
+		const shown = renderList({
+			hasAccount: true,
+			developing: [story({ id: 'story-9', title: 'Grid' })],
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		await screen.findByRole('alert');
+		await shown.rerender({ developing: [story({ id: 'story-8', title: 'Pipe' })] });
+		const alert = screen.getByRole('alert');
+		expect(alert).toHaveTextContent('Follow failed. Try again.');
+		expect(screen.queryByRole('article', { name: 'Grid' })).toBeNull();
+		expect(screen.getByRole('article', { name: 'Pipe' })).not.toContainElement(alert);
+	});
+
+	it('shows an Unhide failure above the list when the hidden list is closed', async () => {
+		active = installBriefFetchMock(() => jsonResponse(503, { ok: false }));
+		renderList({ hasAccount: true, hidden: [{ id: 'h1', title: 'Alpha memo' }] });
+		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Unhide Alpha memo' }));
+		await screen.findByRole('alert');
+		await fireEvent.click(screen.getByRole('button', { name: 'hide' }));
+		expect(screen.getByRole('alert')).toHaveTextContent('Unhide failed. Try again.');
+	});
+});
+
+describe('Hidden. Undo (NEWS-310)', () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(NOW);
+	});
+
+	const grid = story({ id: 'story-1', title: 'Grid' });
+	const pipe = story({ id: 'story-2', title: 'Pipe' });
+	const wire = story({ id: 'story-3', title: 'Wire' });
+
+	/** Hide Pipe, then play the reload that drops it into the hidden list. */
+	async function hidePipe(handler: Parameters<typeof installBriefFetchMock>[0]) {
+		active = installBriefFetchMock(handler);
+		const onReload = vi.fn();
+		const shown = renderList({ hasAccount: true, onReload, developing: [grid, pipe, wire] });
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Pipe' }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+		await shown.rerender({ developing: [grid, wire], hidden: [{ id: 'story-2', title: 'Pipe' }] });
+		return { shown, onReload };
+	}
+
+	it('shows "Hidden. Undo" where the row was after Hide succeeds', async () => {
+		await hidePipe(() => jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }));
+		const line = screen.getByText('Hidden.').closest('[data-undo]') as HTMLElement;
+		expect(line).not.toBeNull();
+		follows(screen.getByRole('article', { name: 'Grid' }), line);
+		follows(line, screen.getByRole('article', { name: 'Wire' }));
+		expect(within(line).getByRole('button', { name: 'Undo hiding Pipe' })).toBeVisible();
+	});
+
+	it('Undo sends the unhide and reloads', async () => {
+		const { onReload } = await hidePipe(({ method }) =>
+			method === 'DELETE'
+				? jsonResponse(200, { ok: true, state: null, updatedAt: NOW.toISOString() })
+				: jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }),
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Undo hiding Pipe' }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(2));
+		const last = active?.calls.at(-1);
+		expect(last).toMatchObject({ url: '/api/stories/story-2/follow-state', method: 'DELETE' });
+		expect(screen.queryByText('Hidden.')).toBeNull();
+	});
+
+	it('says Unhide failed near the line when Undo fails, and keeps the line', async () => {
+		await hidePipe(({ method }) =>
+			method === 'DELETE'
+				? jsonResponse(503, { ok: false })
+				: jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }),
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Undo hiding Pipe' }));
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent('Unhide failed. Try again.');
+		const line = screen.getByText('Hidden.').closest('[data-undo]') as HTMLElement;
+		expect(line).toContainElement(alert);
+	});
+
+	it('drops the line at the next action, and the hidden list still offers Unhide', async () => {
+		await hidePipe(() => jsonResponse(200, { ok: true, state: 'follow', updatedAt: NOW.toISOString() }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		expect(screen.queryByText('Hidden.')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
+		expect(screen.getByRole('button', { name: 'Unhide Pipe' })).toBeVisible();
+	});
+
+	it('is gone after a fresh mount (a reload)', async () => {
+		const { shown } = await hidePipe(() =>
+			jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }),
+		);
+		shown.unmount();
+		renderList({ hasAccount: true, developing: [grid, wire], hidden: [{ id: 'story-2', title: 'Pipe' }] });
+		expect(screen.queryByText('Hidden.')).toBeNull();
+	});
+});
+
+describe('removed hub on a branch row (NEWS-337)', () => {
+	it('shows "part of <hub>" as plain text with no link when hubLink is false', () => {
+		renderList({
+			developing: [story({ id: 'b1', title: 'Annex', role: 'branch', hubId: 'h1', hubTitle: 'The hub', hubLink: false })],
+		});
+		const row = screen.getByRole('article', { name: 'Annex' });
+		expect(within(row).getByText(/part of/)).toHaveTextContent('part of The hub');
+		expect(within(row).queryByRole('link', { name: 'The hub' })).toBeNull();
+		expect(row.textContent).not.toMatch(/Removed/);
+	});
+
+	it('still links a live hub', () => {
+		renderList({
+			developing: [story({ id: 'b1', title: 'Annex', role: 'branch', hubId: 'h1', hubTitle: 'The hub' })],
+		});
+		expect(screen.getByRole('link', { name: 'The hub' })).toHaveAttribute('href', '/shell/story/h1');
+	});
+
+	it('isDashboardStory accepts hubLink false and rejects hubLink true', () => {
+		const row = story({ id: 'b1', title: 'Annex', role: 'branch', hubId: 'h1', hubTitle: 'The hub' });
+		expect(isDashboardStory({ ...row, hubLink: false })).toBe(true);
+		expect(isDashboardStory({ ...row, hubLink: true })).toBe(false);
+	});
+});
+
+describe('operator removal mark (NEWS-338)', () => {
+	it('shows the server line above a removed row; the hidden list and live rows are unmarked', async () => {
+		renderList({
+			hasAccount: true,
+			developing: [
+				story({ id: 's1', title: 'Gone story', removed: { text: 'Removed on 2026-12-02: wrong story' } } as never),
+				story({ id: 's2', title: 'Live story' }),
+			],
+			hidden: [{ id: 'h1', title: 'Hidden gone', removed: { text: 'Removed on 2026-12-02: wrong story' } } as never],
+		});
+		const gone = screen.getByRole('article', { name: 'Gone story' });
+		const mark = within(gone).getByText('Removed on 2026-12-02: wrong story');
+		expect(mark.compareDocumentPosition(within(gone).getByRole('link', { name: 'Gone story' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(screen.getByRole('article', { name: 'Live story' }).textContent).not.toContain('Removed on');
+		await fireEvent.click(screen.getByRole('button', { name: 'show' }));
+		expect(screen.getAllByText('Removed on 2026-12-02: wrong story')).toHaveLength(1);
+	});
+});
+
+describe('parts and the news-only switch (NEWS-340)', () => {
+	const fresh = story({ id: 'n1', title: 'Fresh', newCount: 2 });
+	const stale = story({ id: 'n0', title: 'Stale', newCount: 0 });
+	const calm = story({ id: 'q1', title: 'Calm' });
+
+	it('draws only developing rows, chips and the hidden foot for the developing part', () => {
+		renderList({ part: 'developing', hasAccount: true, developing: [fresh], quiet: [calm], hidden: [{ id: 'h', title: 'H' }] });
+		expect(screen.getByRole('article', { name: 'Fresh' })).toBeVisible();
+		expect(screen.queryByRole('article', { name: 'Calm' })).toBeNull();
+		expect(screen.getByRole('group', { name: 'Categories' })).toBeVisible();
+		expect(screen.getByText(/1 hidden/)).toBeVisible();
+	});
+
+	it('draws only quiet rows, with no chips or hidden foot, for the quiet part', () => {
+		renderList({ part: 'quiet', hasAccount: true, developing: [fresh], quiet: [calm], hidden: [{ id: 'h', title: 'H' }] });
+		expect(screen.getByRole('article', { name: 'Calm' })).toBeVisible();
+		expect(screen.queryByRole('article', { name: 'Fresh' })).toBeNull();
+		expect(screen.queryByRole('group', { name: 'Categories' })).toBeNull();
+		expect(screen.queryByText(/hidden/)).toBeNull();
+		expect(screen.queryByRole('heading', { name: 'Quiet' })).toBeNull();
+	});
+
+	it('narrows developing to stories with new entries when the switch is on', () => {
+		renderList({ part: 'developing', developing: [fresh, stale], onlyWithNews: true });
+		expect(screen.getByRole('article', { name: 'Fresh' })).toBeVisible();
+		expect(screen.queryByRole('article', { name: 'Stale' })).toBeNull();
+	});
+
+	it('says no developing stories have news when the switch leaves none', () => {
+		renderList({ part: 'developing', developing: [stale], onlyWithNews: true });
+		expect(screen.getByText('No developing stories have news')).toBeVisible();
+		expect(screen.queryByRole('article')).toBeNull();
+	});
+
+	it('leaves quiet unchanged when the switch is on', () => {
+		renderList({ part: 'quiet', quiet: [calm], onlyWithNews: true });
+		expect(screen.getByRole('article', { name: 'Calm' })).toBeVisible();
+	});
+
+	it('draws a branch row with a Branch badge and its status for screen readers', () => {
+		renderList({
+			part: 'developing',
+			developing: [story({ id: 'b', title: 'Annex', role: 'branch', status: 'active', hubId: 'h', hubTitle: 'Hub' })],
+		});
+		const row = screen.getByRole('article', { name: 'Annex' });
+		expect(within(row).getByText('Branch')).toBeVisible();
+		expect(within(row).getByText('Active')).toBeInTheDocument();
+	});
+});
+
+describe('Hidden. Undo after a slow hide (NEWS-310)', () => {
+	it('does not come back when the reader acted while the hide was in flight', async () => {
+		let finish: (response: Response) => void = () => {};
+		const slow = new Promise<Response>((resolve) => {
+			finish = resolve;
+		});
+		active = installBriefFetchMock(({ url }) =>
+			url.includes('story-2') ? slow : jsonResponse(200, { ok: true, state: 'follow', updatedAt: NOW.toISOString() }),
+		);
+		const onReload = vi.fn();
+		const grid = story({ id: 'story-1', title: 'Grid' });
+		const pipe = story({ id: 'story-2', title: 'Pipe' });
+		const shown = renderList({ hasAccount: true, onReload, developing: [grid, pipe] });
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Pipe' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Grid' }));
+		finish(jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalledTimes(2));
+		await shown.rerender({ developing: [grid], hidden: [{ id: 'story-2', title: 'Pipe' }] });
+		expect(screen.queryByText('Hidden.')).toBeNull();
 	});
 });

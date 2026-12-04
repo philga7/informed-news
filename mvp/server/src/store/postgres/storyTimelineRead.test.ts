@@ -593,7 +593,7 @@ test('correctedBy on the original entry is the id of the unremoved correction', 
   assert.equal(still.corrects, null);
 });
 
-test('a branch timeline names a removed hub with hubRemoved and hides the title from a reader', async (t) => {
+test('a branch timeline gives a reader a removed hub\'s title with no link or removal text (NEWS-337)', async (t) => {
   const pool = await scratch(t);
   const parent = await hub(pool, 'Parent hub');
   const child = await branch(pool, parent, 'Child branch');
@@ -610,18 +610,21 @@ test('a branch timeline names a removed hub with hubRemoved and hides the title 
   const readerView = await readStoryTimeline(pool, child.id, { userId: null, admin: false });
   assert.ok(readerView && readerView.removed !== true);
   assert.equal(readerView.hubId, parent.id);
-  assert.equal(readerView.hubTitle, null);
-  assert.deepEqual(readerView.hubRemoved, { text: 'Removed on 2026-12-02: wrong story' });
+  assert.equal(readerView.hubTitle, 'Parent hub');
+  assert.equal(readerView.hubLink, false);
+  assert.equal(Object.hasOwn(readerView, 'hubRemoved'), false);
+  assert.equal(JSON.stringify(readerView).includes('wrong story'), false);
+  assert.equal(JSON.stringify(readerView).includes('2026-12-02'), false);
   const readerEntry = readerView.entries[0];
   assert.ok(readerEntry && readerEntry.removed !== true);
   assert.equal(readerEntry.headline, 'Branch update');
-  assert.equal(JSON.stringify(readerView).includes('Parent hub'), false);
 
   const adminView = await readStoryTimeline(pool, child.id, { userId: null, admin: true });
   assert.ok(adminView && adminView.removed !== true);
   assert.equal(adminView.hubId, parent.id);
   assert.equal(adminView.hubTitle, 'Parent hub');
   assert.deepEqual(adminView.hubRemoved, { text: 'Removed on 2026-12-02: wrong story' });
+  assert.equal(Object.hasOwn(adminView, 'hubLink'), false);
   const adminEntry = adminView.entries[0];
   assert.ok(adminEntry && adminEntry.removed !== true);
   assert.equal(adminEntry.headline, 'Branch update');
@@ -633,4 +636,5 @@ test('a branch timeline names a removed hub with hubRemoved and hides the title 
   assert.equal(live.hubId, liveParent.id);
   assert.equal(live.hubTitle, 'Live hub');
   assert.equal(Object.hasOwn(live, 'hubRemoved'), false);
+  assert.equal(Object.hasOwn(live, 'hubLink'), false);
 });

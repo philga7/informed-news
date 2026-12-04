@@ -47,6 +47,7 @@ describe('parseBriefStatus', () => {
 			runningSince: null,
 			lastFetchAt: null,
 			lastFetchOk: null,
+			nextAt: null,
 		});
 	});
 
@@ -59,6 +60,7 @@ describe('parseBriefStatus', () => {
 			runningSince: null,
 			lastFetchAt: null,
 			lastFetchOk: null,
+			nextAt: null,
 		});
 	});
 
@@ -128,6 +130,7 @@ describe('loadBrief status', () => {
 			runningSince: null,
 			lastFetchAt: FAILED_AT,
 			lastFetchOk: false,
+			nextAt: null,
 		});
 	});
 });

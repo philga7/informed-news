@@ -6,6 +6,14 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-04
+
+The dashboard now matches the Round 2 mockup: boxed blocks, Developing beside Quiet, CFP beside My topics, and boxed Morning cards with a wider Weather card. Every shell page has the same header, with a status dot (green after a good run, red after a failed one), when stories, CFP and weather alerts last updated, the next run, Refresh, and today's date.
+
+"N trackers have news" now counts CFP and Weather too, and each tracker is a link to its story or block. CFP leaves the line once its +N clears. A new "Only trackers with news" switch narrows Developing to stories with new entries and is remembered in your browser.
+
+Breaking shows "Telegram pings open the story at the new entry" when it has items. CFP's +N no longer counts removed rows. "Refresh failed" goes away once a later run succeeds. A Follow, Hide or Unhide failure now shows next to the button you used, and after hiding a story "Hidden. Undo" sits where it was. A branch whose hub was removed still says which story it is part of, without a link. Weather place names no longer break in the middle, and the cards drop to two columns, then one, so the forecast table fits its card on screens 375px and wider. The operator's account sees "Removed on <date>: <reason>" above removed stories, entries and Breaking items.
+
 ## 2026-12-03
 
 The dashboard, sign-in and other shell pages now sit flush with the edge of the window. When the whole dashboard fits on screen, CFP’s +N clears after about five seconds.

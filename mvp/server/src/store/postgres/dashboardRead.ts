@@ -20,8 +20,8 @@ import {
  * developing, quiet, and hidden, plus category counts, trackers, and the
  * latest Morning card of each kind. A removed story is absent unless the
  * viewer is admin. An admin row keeps its title and summary and adds
- * `removed`. A branch names its hub. When that hub is removed, a non-admin
- * gets `hubTitle` null and the admin keeps the original title. Latest-entry
+ * `removed`. A branch names its hub, removed or not; when that hub is removed a
+ * non-admin also gets `hubLink: false` so the shell shows it unlinked (NEWS-337). Latest-entry
  * time and newCount skip removed entries for every viewer. Morning keeps the
  * latest unremoved card of each kind.
  */
@@ -43,12 +43,14 @@ export type DashboardStoryRow = {
   categories: { id: string; name: string }[];
   /** `"follow"` when this viewer follows the story. A hide is not a row. */
   followState: 'follow' | null;
-  /** The hub title for a branch. Null when it is not a branch, or when a non-admin's hub was removed. */
+  /** The hub title for a branch, otherwise null. A removed hub keeps its title (NEWS-337). */
   hubTitle: string | null;
   /** The hub id for a branch, otherwise null. */
   hubId: string | null;
   /** True when the story has an owner. */
   private: boolean;
+  /** False only when a non-admin's hub is removed: show the title without a link. */
+  hubLink?: false;
   /** Set only when the story is removed. Live rows omit it. */
   removed?: { text: string };
 };
@@ -73,7 +75,61 @@ export type DashboardRead = {
   breaking: BreakingItemRow[];
   cfp: CfpRead;
   morning: Record<MorningKind, MorningCard | null>;
+  updates: DashboardUpdates;
 };
+
+/**
+ * The header's update times (NEWS-340), UTC ISO or null when there is nothing:
+ * the newest unremoved entry on a story this viewer may see, the newest
+ * unremoved CFP item, and the latest weather card's `alertsAt`.
+ */
+export type DashboardUpdates = {
+  storiesAt: string | null;
+  cfpAt: string | null;
+  alertsAt: string | null;
+};
+
+const UPDATES_SQL = `SELECT
+  (SELECT MAX(e.occurred_at)
+     FROM story_entries e
+     JOIN stories s ON s.id = e.story_id
+    WHERE e.removed_at IS NULL
+      AND ($1::boolean OR (s.removed_at IS NULL
+           AND (s.owner_user_id IS NULL OR s.owner_user_id = $2::text)))) AS stories_at,
+  (SELECT MAX(roundup_at) FROM cfp_roundup_items WHERE removed_at IS NULL) AS cfp_at`;
+
+function alertsAtOf(card: MorningCard | null): string | null {
+  const value = card?.data?.alertsAt;
+  if (typeof value !== 'string') return null;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
+}
+
+export async function readDashboardUpdates(
+  pool: Pool,
+  viewer: DashboardViewer,
+  weather?: MorningCard | null,
+): Promise<DashboardUpdates> {
+  const times = await pool.query<{ stories_at: Date | string | null; cfp_at: Date | string | null }>(
+    UPDATES_SQL,
+    [viewer.admin, viewer.userId],
+  );
+  const row = times.rows[0];
+  let card = weather;
+  if (card === undefined) {
+    const latest = await pool.query<MorningSqlRow>(
+      `SELECT id, kind, body, link, posted_at, data FROM morning_items
+       WHERE removed_at IS NULL AND kind = 'weather'
+       ORDER BY posted_at DESC, id DESC LIMIT 1`,
+    );
+    card = latest.rows[0] ? cardFrom(latest.rows[0]) : null;
+  }
+  return {
+    storiesAt: iso(row?.stories_at ?? null),
+    cfpAt: iso(row?.cfp_at ?? null),
+    alertsAt: alertsAtOf(card),
+  };
+}
 
 type StorySqlRow = {
   id: string;
@@ -84,6 +140,7 @@ type StorySqlRow = {
   owner_user_id: string | null;
   hub_id: string | null;
   hub_title: string | null;
+  hub_removed: boolean | null;
   latest_entry_at: Date | string | null;
   latest_entry_precision: string | null;
   read_up_to: Date | string | null;
@@ -150,10 +207,8 @@ SELECT
   v.hub_id,
   v.removed_at,
   v.removed_reason,
-  CASE
-    WHEN $1::boolean OR hub.removed_at IS NULL THEN hub.title
-    ELSE NULL
-  END AS hub_title,
+  hub.title AS hub_title,
+  (hub.removed_at IS NOT NULL) AS hub_removed,
   l.occurred_at AS latest_entry_at,
   l.occurred_precision AS latest_entry_precision,
   m.read_up_to,
@@ -205,7 +260,7 @@ function byTitleThenId(a: { title: string; id: string }, b: { title: string; id:
   return 0;
 }
 
-function storyFrom(row: StorySqlRow, followed: boolean): DashboardStoryRow {
+function storyFrom(row: StorySqlRow, followed: boolean, admin: boolean): DashboardStoryRow {
   const precision =
     row.latest_entry_precision === null ? null : entryPrecision(row.latest_entry_precision);
   const story: DashboardStoryRow = {
@@ -224,6 +279,7 @@ function storyFrom(row: StorySqlRow, followed: boolean): DashboardStoryRow {
     hubId: row.hub_id,
     private: row.owner_user_id !== null,
   };
+  if (row.hub_removed === true && !admin) story.hubLink = false;
   const removed = removalNote(row.removed_at, row.removed_reason);
   if (removed !== undefined) story.removed = removed;
   return story;
@@ -293,7 +349,7 @@ export async function readDashboard(
       }
       case 'follow':
       case null: {
-        const item = storyFrom(row, state === 'follow');
+        const item = storyFrom(row, state === 'follow', viewer.admin);
         if (row.has_marker && item.newCount === 0) quiet.push(item);
         else developing.push(item);
         break;
@@ -367,5 +423,6 @@ export async function readDashboard(
     breaking: await readBreaking(pool, viewer, now),
     cfp: await readCfp(pool, viewer.userId),
     morning,
+    updates: await readDashboardUpdates(pool, viewer, morning.weather),
   };
 }
