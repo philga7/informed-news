@@ -284,6 +284,15 @@
 	function viewsFor(morning: MorningDeck, now: Date): CardView[] {
 		return CARDS.map((card) => cardView(morning, card.key, card.title, now));
 	}
+
+	/**
+	 * A place name stays whole (NEWS-327): its row header is at least as wide as its
+	 * longest word, up to 14 characters. A longer unspaced string still wraps.
+	 */
+	export function placeMinWidth(name: string): string {
+		const longest = Math.max(0, ...name.split(/\s+/).map((word) => word.length));
+		return `${Math.min(longest, 14) + 0.5}ch`;
+	}
 </script>
 
 <script lang="ts">
@@ -323,7 +332,7 @@
 					{#each view.grid.locations as location, index (`${location.name}-${index}`)}
 						<tbody>
 							<tr>
-								<th scope="row">{location.name}</th>
+								<th scope="row" style:min-width={placeMinWidth(location.name)}>{location.name}</th>
 								{#each location.cells as cell, cellIndex (`${location.name}-${cellIndex}`)}
 									<td class="cell">{cell ?? ''}</td>
 								{/each}
@@ -376,9 +385,10 @@
 </div>
 
 <style>
+	/* The Weather card is wider than the other three, as in the mockup (NEWS-327). */
 	.row {
 		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr);
 	}
 
 	section {
@@ -443,7 +453,8 @@
 		color: #c4841d;
 	}
 
-	@media (max-width: 52rem) {
+	/* Two columns before the weather table would have to scroll inside a four-column card. */
+	@media (max-width: 72rem) {
 		.row {
 			grid-template-columns: 1fr 1fr;
 		}
@@ -454,7 +465,7 @@
 		}
 	}
 
-	/* Must stay after the 52rem block: both match below 640px and the later rule wins. */
+	/* Must stay after the 72rem block: both match below 640px and the later rule wins. */
 	@media (max-width: 39.99rem) {
 		.row {
 			grid-template-columns: 1fr;

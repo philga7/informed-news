@@ -336,10 +336,36 @@ describe('MorningCards', () => {
 
 		function rule(selector: string): string {
 			const escaped = tidy(selector).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-			const match = new RegExp(`(?:^|[}>]) ?${escaped} ?\\{([^}]*)\\}`).exec(styles);
+			const match = new RegExp(`(?:^|[}>/]) ?${escaped} ?\\{([^}]*)\\}`).exec(styles);
 			if (match === null) throw new Error(`missing rule ${selector}`);
 			return match[1];
 		}
+
+		it('gives the Weather card a wider column than the other three (NEWS-327)', () => {
+			expect(rule('.row')).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1\.45fr\) minmax\(0, 1fr\) minmax\(0, 1fr\)/);
+		});
+
+		it('keeps place names whole up to 14 characters and lets longer unspaced strings wrap (NEWS-327)', () => {
+			renderCards({
+				weather: item({
+					id: 'weather-names',
+					body: '',
+					data: {
+						days: ['2026-11-26'],
+						locations: [
+							{ name: 'Dahlonega', days: [{ high: 57, low: 51 }] },
+							{ name: 'St Simons Island', days: [{ high: 60, low: 50 }] },
+							{ name: 'Llanfairpwllgwyngyllgogerychwyrndrobwll', days: [{ high: 50, low: 40 }] },
+						],
+					},
+				}),
+			});
+			const header = (name: string) => screen.getByRole('rowheader', { name });
+			expect(header('Dahlonega').style.minWidth).toBe('9.5ch');
+			expect(header('St Simons Island').style.minWidth).toBe('6.5ch');
+			expect(header('Llanfairpwllgwyngyllgogerychwyrndrobwll').style.minWidth).toBe('14.5ch');
+			expect(rule("th[scope='row']")).toMatch(/overflow-wrap: anywhere/);
+		});
 
 		it('puts the weather table in a keyboard-reachable wrapper', () => {
 			renderCards({
@@ -374,12 +400,12 @@ describe('MorningCards', () => {
 			expect(rule('th[scope=\'col\'],\n\t.cell')).toMatch(/white-space:\s*nowrap/);
 		});
 
-		it('stacks the cards below 640px and keeps two columns up to 52rem', () => {
-			expect(styles).toMatch(/@media \(max-width: 39\.99rem\)\s*\{[^@]*grid-template-columns:\s*1fr;/);
-			expect(styles).toMatch(/@media \(max-width: 52rem\)\s*\{[^@]*grid-template-columns:\s*1fr 1fr;/);
+		it('stacks the cards below 640px and keeps two columns up to 72rem (NEWS-327)', () => {
+			expect(styles).toMatch(/@media \(max-width: 39\.99rem\) \{[^@]*grid-template-columns: 1fr;/);
+			expect(styles).toMatch(/@media \(max-width: 72rem\) \{[^@]*grid-template-columns: 1fr 1fr;/);
 			expect(styles).toMatch(/39\.99rem\)[\s\S]*section\s*\{[^}]*padding-left:\s*0/);
 			// Both blocks match below 640px, so the one-column block must come last to win.
-			expect(styles.indexOf('max-width: 39.99rem')).toBeGreaterThan(styles.indexOf('max-width: 52rem'));
+			expect(styles.indexOf('max-width: 39.99rem')).toBeGreaterThan(styles.indexOf('max-width: 72rem'));
 			expect(styles).toMatch(/@media \(max-width: 39\.99rem\)\s*\{[^@]*row-gap:\s*1rem;/);
 		});
 	});
