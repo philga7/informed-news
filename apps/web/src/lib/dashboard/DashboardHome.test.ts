@@ -60,7 +60,8 @@ async function flushPaint(): Promise<void> {
 
 function block(name: string | RegExp) {
 	const heading = screen.getByRole('heading', { name });
-	const region = heading.parentElement;
+	// The block is its section; a heading may sit in a header row inside it.
+	const region = heading.closest('section') ?? heading.parentElement;
 	if (!(region instanceof HTMLElement)) throw new Error(`missing block for ${name}`);
 	return within(region);
 }

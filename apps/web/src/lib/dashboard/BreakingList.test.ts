@@ -221,3 +221,17 @@ describe('operator removal mark (NEWS-338)', () => {
 		expect(row(1).textContent).not.toContain('Removed on');
 	});
 });
+
+describe('Telegram note (NEWS-333)', () => {
+	const NOTE = 'Telegram pings open the story at the new entry';
+
+	it('shows the note when Breaking has items', () => {
+		renderList([item('a')]);
+		expect(screen.getByText(NOTE)).toBeVisible();
+	});
+
+	it('leaves the note off an empty block', () => {
+		renderList([]);
+		expect(screen.queryByText(NOTE)).toBeNull();
+	});
+});

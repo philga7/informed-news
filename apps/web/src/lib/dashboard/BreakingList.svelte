@@ -66,7 +66,12 @@
 </script>
 
 <div class="breaking">
-	<h2>Breaking · last 24 h</h2>
+	<div class="head">
+		<h2>Breaking · last 24 h</h2>
+		{#if breaking.length > 0}
+			<p class="note">Telegram pings open the story at the new entry</p>
+		{/if}
+	</div>
 	{#if breaking.length === 0}
 		<p class="nothing">nothing yet</p>
 	{:else}
@@ -100,6 +105,21 @@
 </div>
 
 <style>
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+	}
+
+	.head .note {
+		margin: 0;
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		color: #8b8b93;
+	}
+
 	/* The operator's mark on a removed original (NEWS-338), in the removal lines' muted style. */
 	.removal-mark {
 		display: block;
