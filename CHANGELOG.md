@@ -1,3 +1,9 @@
+## [0.68.3](https://github.com/philga7/informed-news/compare/v0.68.2...v0.68.3) (2026-12-04)
+
+### Bug Fixes
+
+* **NEWS-318:** remove the body margin around the shell pages ([#372](https://github.com/philga7/informed-news/issues/372)) ([50e791e](https://github.com/philga7/informed-news/commit/50e791ef0969e37cca550c72a84862c7a421c6b5))
+
 ## [0.68.2](https://github.com/philga7/informed-news/compare/v0.68.1...v0.68.2) (2026-12-03)
 
 ### Bug Fixes
