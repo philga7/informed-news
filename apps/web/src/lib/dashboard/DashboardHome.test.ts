@@ -890,6 +890,57 @@ describe('DashboardHome refresh status', () => {
 		expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
 	});
 
+	describe('Refresh failed after a later run (NEWS-291)', () => {
+		function failThenLoad(laterRun: () => { ok: boolean; completedAt: string } | null) {
+			let failed = false;
+			install(({ url, method }) => {
+				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+				if (url === '/api/dashboard') return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks] });
+				if (url === '/api/brief/overview') {
+					return jsonResponse(
+						200,
+						overviewBody({ keysOn: true, running: false, last: failed ? laterRun() : null }),
+					);
+				}
+				if (url === '/api/fetch' && method === 'POST') {
+					failed = true;
+					return jsonResponse(502, { ok: false });
+				}
+				if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
+					return jsonResponse(200, { ok: true, state: 'follow', updatedAt: '2026-11-26T15:00:00.000Z' });
+				}
+				return jsonResponse(404, { ok: false });
+			});
+		}
+
+		it('clears the message when a later load shows a successful run that ended after the failure', async () => {
+			let later: { ok: boolean; completedAt: string } | null = null;
+			failThenLoad(() => later);
+			render(DashboardHome);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+			expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
+			later = { ok: true, completedAt: new Date(Date.now() + 60_000).toISOString() };
+			await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
+			expect(await screen.findByText('Last fetch succeeded')).toBeVisible();
+			await vi.waitFor(() =>
+				expect(screen.queryByText('Refresh failed. Try again.')).not.toBeInTheDocument(),
+			);
+		});
+
+		it('keeps the message while no newer successful run has been reported', async () => {
+			let later: { ok: boolean; completedAt: string } | null = null;
+			failThenLoad(() => later);
+			render(DashboardHome);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+			expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
+			later = { ok: true, completedAt: new Date(Date.now() - 3_600_000).toISOString() };
+			await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
+			expect(await screen.findByText('Last fetch succeeded')).toBeVisible();
+			await flushPaint();
+			expect(screen.getByText('Refresh failed. Try again.')).toBeVisible();
+		});
+	});
+
 	it('shows the login line, not Refresh failed, when the refresh POST is 401', async () => {
 		install(({ url, method }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);

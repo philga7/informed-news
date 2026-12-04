@@ -50,6 +50,8 @@
 	let view = $state<View>({ kind: 'loading' });
 	let refreshing = $state(false);
 	let refreshMessage = $state<string | null>(null);
+	/** When "Refresh failed" was decided, so a later successful run can clear it (NEWS-291). */
+	let refreshFailedAt: number | null = null;
 	/** A newer load drops an older one that is still in flight. */
 	let loadGeneration = 0;
 	/** False after unmount, so a poll in flight does not schedule another. */
@@ -179,6 +181,7 @@
 		}
 		refreshing = true;
 		refreshMessage = null;
+		refreshFailedAt = null;
 		clearRunningWatch();
 		const generation = loadGeneration;
 		const clickedAt = Date.now();
@@ -189,7 +192,10 @@
 			if (!result.ok && !result.unauthenticated) {
 				const outcome = await settleRefresh(clickedAt);
 				if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
-				if (outcome === 'failed') refreshMessage = REFRESH_ERROR;
+				if (outcome === 'failed') {
+					refreshMessage = REFRESH_ERROR;
+					refreshFailedAt = Date.now();
+				}
 			} else if (!result.ok) {
 				// Same wording as the Brief: an expired session is not fixed by retrying.
 				refreshMessage = REFRESH_LOGIN;
@@ -206,6 +212,18 @@
 			if (refreshWatchAlive) watchRunningFetch();
 		}
 	}
+
+	/** Any status load that reports a successful run ending after the failure clears it. */
+	$effect(() => {
+		if (view.kind !== 'ready' || view.status === null) return;
+		const { lastFetchOk, lastFetchAt } = view.status;
+		if (refreshMessage !== REFRESH_ERROR || refreshFailedAt === null) return;
+		if (lastFetchOk !== true || lastFetchAt === null) return;
+		if (Date.parse(lastFetchAt) > refreshFailedAt) {
+			refreshMessage = null;
+			refreshFailedAt = null;
+		}
+	});
 
 	onMount(() => {
 		void load();
