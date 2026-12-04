@@ -1,3 +1,9 @@
+## [0.69.0](https://github.com/philga7/informed-news/compare/v0.68.3...v0.69.0) (2026-12-04)
+
+### Features
+
+* **NEWS-340, NEWS-291, NEWS-292, NEWS-310, NEWS-319, NEWS-327, NEWS-333, NEWS-336, NEWS-337, NEWS-338:** match the dashboard to the Round 2 mockup ([#374](https://github.com/philga7/informed-news/issues/374)) ([908a64b](https://github.com/philga7/informed-news/commit/908a64babacd7f5863f778eaa644269237b81dd9))
+
 ## [0.68.3](https://github.com/philga7/informed-news/compare/v0.68.2...v0.68.3) (2026-12-04)
 
 ### Bug Fixes
