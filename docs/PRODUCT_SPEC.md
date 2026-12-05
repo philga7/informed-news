@@ -110,9 +110,9 @@ A sign-in with no account sees a shared story only: no Follow, Hide, NEW marks, 
 
 The right rail, when it has anything to show, is five kinds of panel, in this order:
 
-- Seats. Each seats panel for the story is its own card, titled with that panel's name. A bar is split in proportion to each bloc, with the bloc's name and number under it, a mark at the number needed to govern when the story has one, and a one-line note.
+- Seats. Each seats panel for the story is its own card, titled with that panel's name. A bar is split in proportion to each bloc, with the bloc's name and number under it, a mark at the number needed to govern when the story has one, and a one-line note. When the story gives the chamber's total number of seats, the bar stands for that total: seats no bloc holds are an empty stretch at the end, and the mark sits at its true place. Without a total, the bar is the blocs' sum.
 - Next dates. Up to five dates from today on, in Eastern time, soonest first. A single day reads like "Tue Nov 17". A range reads like "Dec 9-11". The label may wrap. A date that is already over is left out, including a range that has ended. A range that is still going is kept.
-- Entries per day. One bar for each day from the story's first entry to its latest, including days with none. The latest day is highlighted. The count ignores filters, New only, and how many entries the timeline has loaded onto the page. It uses the same day the entry row shows.
+- Entries per day. One bar for each day from the story's first entry to its latest, including days with none. The latest bar is highlighted. When the first and latest entry days are more than 60 days apart, each bar is a week (Monday to Sunday, so the axis starts on the Monday of the first entry's week) and the title reads "Entries per week"; more than 365 days apart, each bar is a month and the title reads "Entries per month", with the axis in months ("Jan 2025"). The count ignores filters, New only, and how many entries the timeline has loaded onto the page. It uses the same day the entry row shows.
 - Sources cited in these entries. Outlet names, with how many times each is cited, grouped under the group they were filed in, wrapping on the line. A name with a link opens that citation. A one-line note sits under the list when the story has one. This is separate from the source chips on each entry.
 - Related stories. Each row is the other story's title, which opens that story, and a one-line note under it. Only stories this one points to are listed.
 
@@ -141,6 +141,10 @@ When a story was removed, anyone who is not the operator sees one line, "Removed
 **Scenario:** Given a branch story, when you open its story page, then it names the hub story it is part of, and that name is a link to the hub's story page.
 
 **Scenario:** Given a story with a seats panel "26th Knesset" of Coalition 58 and Opposition 52, a threshold of 61, and the note "61 to govern - neither bloc has it", when you open the story page, then the rail shows that title, both numbers, the mark, and the note.
+
+**Scenario:** Given that seats panel also gives a total of 120 seats, when you open the story page, then the blocs fill 110 of 120 parts of the bar, the last 10 parts are empty, and the mark sits at 61 of 120.
+
+**Scenario:** Given a story whose entries run from January 1, 2025 to January 2, 2026, when you open its story page, then the chart is titled "Entries per month", has one bar for each month from Jan 2025 to Jan 2026, and its axis reads "Jan 2025" and "Jan 2026". A story whose entries span 61 to 365 days gets "Entries per week" instead.
 
 **Scenario:** Given a story has a date yesterday, a range that is still open, and six dates from today on, when you open the story page, then yesterday is hidden and the five soonest of what remains are shown, the open range first.
 

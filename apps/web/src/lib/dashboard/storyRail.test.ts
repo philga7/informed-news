@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import StoryRail from './StoryRail.svelte';
 import {
 	entriesPerDay,
+	entryChart,
 	formatStoryDate,
 	formatStoryDateRange,
 	httpCitation,
+	isStoryRail,
 	type StoryRail as Rail,
 } from './storyRail';
 
@@ -53,6 +55,111 @@ describe('story rail dates and chart', () => {
 		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 		const want = known[zone];
 		if (want !== undefined) expect(local).toBe(want);
+	});
+});
+
+function days(first: string, count: number): { occurredAt: string; precision: 'day' }[] {
+	const start = Date.parse(`${first}T00:00:00.000Z`);
+	return Array.from({ length: count }, (_, index) => ({
+		occurredAt: new Date(start + index * 86_400_000).toISOString().slice(0, 10),
+		precision: 'day' as const,
+	}));
+}
+
+function ends(first: string, last: string): { occurredAt: string; precision: 'day' }[] {
+	return [
+		{ occurredAt: first, precision: 'day' },
+		{ occurredAt: last, precision: 'day' },
+	];
+}
+
+describe('entries chart buckets on long stories (NEWS-330)', () => {
+	it('keeps one bar a day up to a 60-day span', () => {
+		const chart = entryChart(ends('2026-01-01', '2026-03-02'));
+		expect(chart.unit).toBe('day');
+		expect(chart.buckets).toHaveLength(61);
+	});
+
+	it('switches to weekly bars, Monday to Sunday, after 60 days', () => {
+		// 2026-01-01 is a Thursday; its week starts Mon Dec 29, 2025.
+		const chart = entryChart([...ends('2026-01-01', '2026-03-03'), ...days('2026-01-04', 2)]);
+		expect(chart.unit).toBe('week');
+		expect(chart.buckets[0]).toEqual({ date: '2025-12-29', count: 2 });
+		expect(chart.buckets[1]).toEqual({ date: '2026-01-05', count: 1 });
+		expect(chart.buckets[chart.buckets.length - 1]).toEqual({ date: '2026-03-02', count: 1 });
+		expect(chart.buckets).toHaveLength(10);
+		expect(chart.buckets.reduce((sum, bucket) => sum + bucket.count, 0)).toBe(4);
+	});
+
+	it('keeps weekly bars up to a 365-day span, then switches to monthly bars', () => {
+		expect(entryChart(ends('2025-01-01', '2026-01-01')).unit).toBe('week');
+		const chart = entryChart([...ends('2025-01-01', '2026-01-02'), { occurredAt: '2025-01-20', precision: 'day' }]);
+		expect(chart.unit).toBe('month');
+		expect(chart.buckets[0]).toEqual({ date: '2025-01-01', count: 2 });
+		expect(chart.buckets[1]).toEqual({ date: '2025-02-01', count: 0 });
+		expect(chart.buckets[chart.buckets.length - 1]).toEqual({ date: '2026-01-01', count: 1 });
+		expect(chart.buckets).toHaveLength(13);
+	});
+
+	it('titles the chart by its bars and labels the axis to match', () => {
+		render(StoryRail, { props: { rail: empty, entries: ends('2025-01-01', '2026-01-02'), now: NOW } });
+		expect(screen.getByRole('heading', { name: 'ENTRIES PER MONTH' })).toBeVisible();
+		expect(screen.getByText('Jan 2025')).toBeVisible();
+		expect(screen.getByText('Jan 2026')).toBeVisible();
+		expect(screen.getByRole('img', { name: 'Entries per month from Jan 2025 to Jan 2026' })).toBeVisible();
+		expect(document.querySelectorAll('[data-day]')).toHaveLength(13);
+	});
+
+	it('titles a weekly chart ENTRIES PER WEEK', () => {
+		render(StoryRail, { props: { rail: empty, entries: ends('2026-01-01', '2026-03-03'), now: NOW } });
+		expect(screen.getByRole('heading', { name: 'ENTRIES PER WEEK' })).toBeVisible();
+		expect(screen.getByRole('img', { name: 'Entries per week from Dec 29, 2025 to Mar 2, 2026' })).toBeVisible();
+	});
+});
+
+describe('seats total (NEWS-330)', () => {
+	function seatsRail(total: number | null | undefined): Rail {
+		const panel: Rail['seats'][number] = {
+			title: 'Seats',
+			segments: [
+				{ name: 'Netanyahu bloc', value: 53 },
+				{ name: 'Eisenkot bloc', value: 48 },
+			],
+			threshold: 61,
+			note: null,
+		};
+		if (total !== undefined) panel.total = total;
+		return { ...empty, seats: [panel] };
+	}
+
+	function markLeft(): string {
+		const mark = document.querySelector('[data-threshold="true"]');
+		if (!(mark instanceof HTMLElement)) throw new Error('no mark');
+		return mark.style.left;
+	}
+
+	it('places the mark at the threshold share of the total, and leaves the rest of the bar empty', () => {
+		render(StoryRail, { props: { rail: seatsRail(120), entries: [], now: NOW } });
+		expect(markLeft()).toBe(`${(61 / 120) * 100}%`);
+		const rest = document.querySelector('[data-rest="true"]');
+		expect(rest).toBeInstanceOf(HTMLElement);
+		expect((rest as HTMLElement).style.flex).toMatch(/^19\b/);
+		expect(screen.getByRole('img', { name: /threshold 61, total 120/ })).toBeVisible();
+	});
+
+	it('without a total, the bar is the segments and the mark is at threshold over their sum', () => {
+		render(StoryRail, { props: { rail: seatsRail(null), entries: [], now: NOW } });
+		expect(markLeft()).toBe(`${(61 / 101) * 100}%`);
+		expect(document.querySelector('[data-rest="true"]')).toBeNull();
+	});
+
+	it('reads a rail with and without the total field', () => {
+		const base = { ok: true, ...empty };
+		const seat = { title: 'S', segments: [{ name: 'A', value: 1 }], threshold: null, note: null };
+		expect(isStoryRail({ ...base, seats: [seat] })).toBe(true);
+		expect(isStoryRail({ ...base, seats: [{ ...seat, total: 5 }] })).toBe(true);
+		expect(isStoryRail({ ...base, seats: [{ ...seat, total: null }] })).toBe(true);
+		expect(isStoryRail({ ...base, seats: [{ ...seat, total: 'all' }] })).toBe(false);
 	});
 });
 

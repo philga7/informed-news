@@ -18,6 +18,8 @@ export type StoryRailSeatsPanel = {
   title: string;
   segments: { name: string; value: number }[];
   threshold: number | null;
+  /** The chamber's size when the agent sent one (NEWS-330). Null: the bar is the segments' sum. */
+  total: number | null;
   note: string | null;
 };
 
@@ -79,15 +81,17 @@ function seatsFromRow(row: SeatsPanelRow): StoryRailSeatsPanel | null {
     if (typeof name !== 'string' || typeof value !== 'number' || !Number.isFinite(value)) return null;
     segments.push({ name, value });
   }
-  const { threshold, note } = payload;
+  const { threshold, total, note } = payload;
   if (threshold !== undefined && threshold !== null && (typeof threshold !== 'number' || !Number.isFinite(threshold))) {
     return null;
   }
+  if (total !== undefined && total !== null && (typeof total !== 'number' || !Number.isFinite(total))) return null;
   if (note !== undefined && note !== null && typeof note !== 'string') return null;
   return {
     title: row.title,
     segments,
     threshold: typeof threshold === 'number' ? threshold : null,
+    total: typeof total === 'number' ? total : null,
     note: typeof note === 'string' ? note : null,
   };
 }

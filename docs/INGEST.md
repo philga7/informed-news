@@ -229,7 +229,7 @@ Text in `data` is up to 500 characters a field, and `data` is up to 32 KB.
 
 A story panel's `payload` is checked by its `kind`:
 
-- `seats`: `{ "segments": [ { "name": "Bloc A", "value": 58 } ], "threshold": 61, "note": "Ten seats undecided" }`. There are 1 to 20 segments, values are 0 or more, and `threshold` and `note` are optional.
+- `seats`: `{ "segments": [ { "name": "Bloc A", "value": 58 } ], "threshold": 61, "total": 120, "note": "Ten seats undecided" }`. There are 1 to 20 segments, values are 0 or more, and `threshold`, `total` and `note` are optional. `total` is the number of seats in the chamber: it must be at least the segments' sum and at least `threshold`, or the post is **422**. With a total, the story page draws the segments as shares of it and puts the threshold mark at `threshold / total`; without one, the bar is the segments' sum, as before (NEWS-330).
 - Any other kind: any JSON object up to 32 KB.
 
 ## One-line morning message

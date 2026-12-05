@@ -96,6 +96,28 @@ test('a broken Market card, OSINT card or any BLUF data is refused', () => {
   );
 });
 
+test('a Seats panel may carry a total number of seats, at least its segments and threshold (NEWS-330)', () => {
+  const seats = {
+    segments: [
+      { name: 'Bloc A', value: 53 },
+      { name: 'Bloc B', value: 48 },
+    ],
+    threshold: 61,
+  };
+  checkPanelPayload('seats', { ...seats, total: 120 });
+  checkPanelPayload('seats', { ...seats, total: 101 });
+  checkPanelPayload('seats', { ...seats, total: null });
+  assert.throws(
+    () => checkPanelPayload('seats', { ...seats, total: 100 }),
+    /payload.total must be at least the segments' sum \(101\)/,
+  );
+  assert.throws(
+    () => checkPanelPayload('seats', { segments: [{ name: 'A', value: 10 }], threshold: 61, total: 60 }),
+    /payload.total must be at least the threshold \(61\)/,
+  );
+  assert.throws(() => checkPanelPayload('seats', { ...seats, total: 'all' }), /payload.total must be a number/);
+});
+
 test('a Seats panel is checked; other panel kinds only have a size cap', () => {
   const seats = {
     segments: [
@@ -112,6 +134,8 @@ test('a Seats panel is checked; other panel kinds only have a size cap', () => {
     /value must be between 0/,
   );
   assert.throws(() => checkPanelPayload('seats', { ...seats, extra: true }), /unknown field extra/);
+
+  assert.throws(() => checkPanelPayload('seats', { ...seats, total: -1 }), /total must be between 0/);
 
   checkPanelPayload('polls', { anything: ['goes', 1, { nested: true }] });
   assert.throws(
