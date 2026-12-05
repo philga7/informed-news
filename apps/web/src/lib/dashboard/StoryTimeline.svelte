@@ -8,6 +8,7 @@
 
 	import { entryLabelChip, isEntryLabel, type EntryLabel } from './entryLabels';
 	import { isRemovedStub, liveRows, operatorRemovalText, type RemovedStub } from './removal';
+	import { entryCount } from './WhatChanged.svelte';
 
 	export type TimelineCitation = { outlet: string; url: string | null };
 	export type TimelineTag = { slug: string; name: string };
@@ -274,7 +275,7 @@
 		if (story.cadence !== null && story.cadence.trim() !== '') parts.push(story.cadence);
 		const entries = liveRows<TimelineEntry>(story.entries);
 		const oldest = entries[entries.length - 1];
-		if (oldest) parts.push(`${entries.length} entries since ${sinceDate(oldest)}`);
+		if (oldest) parts.push(`${entryCount(entries.length)} since ${sinceDate(oldest)}`);
 		if (story.lastOpenedAt !== null) parts.push(`you last opened ${openedAtText(story.lastOpenedAt)}`);
 		return parts.join(` ${DOT} `);
 	}

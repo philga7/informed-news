@@ -600,7 +600,7 @@ describe('Story timeline page', () => {
 		expect(hub.parentElement?.textContent).toContain('part of');
 		expect(hub.textContent).not.toContain('part of');
 
-		const facts = `Updated ${zonedClock(updated)} ${DOT} When something happens ${DOT} 1 entries since ${since} ${DOT} you last opened ${openedText(opened)}`;
+		const facts = `Updated ${zonedClock(updated)} ${DOT} When something happens ${DOT} 1 entry since ${since} ${DOT} you last opened ${openedText(opened)}`;
 		expect(screen.getByText(facts)).toBeVisible();
 	});
 
