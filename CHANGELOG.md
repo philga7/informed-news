@@ -1,3 +1,9 @@
+## [0.70.0](https://github.com/philga7/informed-news/compare/v0.69.1...v0.70.0) (2026-12-06)
+
+### Features
+
+* **NEWS-301, NEWS-300, NEWS-309, NEWS-326, NEWS-330:** build the story page header, Telegram banner and timeline fixes ([#376](https://github.com/philga7/informed-news/issues/376)) ([63e7f8b](https://github.com/philga7/informed-news/commit/63e7f8b0d2af32590c4b792833a9694bc152f75b))
+
 ## [0.69.1](https://github.com/philga7/informed-news/compare/v0.69.0...v0.69.1) (2026-12-04)
 
 ### Bug Fixes
