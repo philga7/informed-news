@@ -46,8 +46,10 @@
 		saveError = null;
 		data = { ...data, states: withTopicState(data.states, id, state) };
 		if (!(await writeTopicState(id, state))) {
-			// Put back only this topic, so a change made meanwhile to another one stays.
-			if (data) data = { ...data, states: withTopicState(data.states, id, before) };
+			// Put back only this topic, and only if no later change to it has replaced this one.
+			if (data && (data.states.get(id) ?? null) === state) {
+				data = { ...data, states: withTopicState(data.states, id, before) };
+			}
 			saveError = TOPIC_STATE_ERROR;
 		}
 	}

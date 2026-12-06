@@ -79,7 +79,9 @@
 		myTopicsError = null;
 		myTopics = { ...myTopics, states: withTopicState(myTopics.states, topicId, state) };
 		if (!(await writeTopicState(topicId, state))) {
-			if (myTopics) myTopics = { ...myTopics, states: withTopicState(myTopics.states, topicId, before) };
+			if (myTopics && (myTopics.states.get(topicId) ?? null) === state) {
+				myTopics = { ...myTopics, states: withTopicState(myTopics.states, topicId, before) };
+			}
 			myTopicsError = TOPIC_STATE_ERROR;
 		}
 	}

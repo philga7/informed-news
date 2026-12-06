@@ -237,4 +237,35 @@ describe('a topic page when a write fails', () => {
 		expect(screen.getByRole('button', { name: 'Follow Israel politics' }).getAttribute('aria-pressed')).toBe('true');
 		expect(screen.getByRole('button', { name: 'Follow Iran war' }).getAttribute('aria-pressed')).toBe('false');
 	});
+
+	it('a failed first write does not undo a later change to the same topic', async () => {
+		setPath('/shell/topics');
+		const pending: ((ok: boolean) => void)[] = [];
+		installBriefFetchMock(({ url, body }) => {
+			if (url === '/api/batches/latest') return jsonResponse(200, { id: 'batch-1' });
+			if (url === '/api/batches/batch-1/categories') {
+				return jsonResponse(200, { categories: [{ id: 'world', categoryName: 'Brief' }] });
+			}
+			if (url.startsWith('/api/batches/batch-1/categories/world/stories')) {
+				return jsonResponse(200, { stories: [story('s1', 'Committee grants a request'), story('s3', 'Strike near Hormuz')] });
+			}
+			if (url === '/api/brief/overview') return jsonResponse(200, OVERVIEW);
+			if (url === '/api/topic-states') return jsonResponse(200, { ok: true, states: [] });
+			if (url === '/api/topics/iran/follow-state') {
+				if ((body as { state?: string } | undefined)?.state === 'hide') return jsonResponse(200, { ok: true });
+				return new Promise((resolve) => {
+					pending.push((ok) => resolve(ok ? jsonResponse(200, { ok: true }) : jsonResponse(503, { ok: false })));
+				});
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		render(TopicsPage, { props: {} });
+		await screen.findByText('Strike near Hormuz');
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran war' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide topic Iran war' }));
+		await waitFor(() => expect(screen.queryByText('Strike near Hormuz')).toBeNull());
+		pending[0]?.(false);
+		expect(await screen.findByRole('alert')).toHaveTextContent('Could not save that');
+		expect(screen.queryByText('Strike near Hormuz')).toBeNull();
+	});
 });
