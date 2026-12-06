@@ -1,3 +1,9 @@
+## [0.71.0](https://github.com/philga7/informed-news/compare/v0.70.0...v0.71.0) (2026-12-06)
+
+### Features
+
+* **NEWS-348:** open the shell dashboard at / and keep the old Brief at its own link ([a48da35](https://github.com/philga7/informed-news/commit/a48da350b8737429322b1759e3fe571b094f28fa)), closes [#375](https://github.com/philga7/informed-news/issues/375)
+
 ## [0.70.0](https://github.com/philga7/informed-news/compare/v0.69.1...v0.70.0) (2026-12-06)
 
 ### Features
