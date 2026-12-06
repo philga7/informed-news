@@ -56,7 +56,7 @@ test('shell paths hit the shell, other pages are 404, Express keeps healthz and 
   const { baseUrl, close } = await startServer(app);
 
   try {
-    for (const pathname of ['/shell', '/shell/deep', '/shell/missing', '/', '/latest/world/1']) {
+    for (const pathname of ['/shell', '/shell/deep', '/shell/missing', '/', '/brief', '/latest/world/1']) {
       const response = await fetch(`${baseUrl}${pathname}`);
       assert.equal(response.status, 200, pathname);
       assert.equal(await response.text(), 'shell-page', pathname);
@@ -80,7 +80,7 @@ test('shell paths hit the shell, other pages are 404, Express keeps healthz and 
     assert.equal(fetchResp.status, 401);
     assert.equal(fetchRequestCount, 0, 'the shell does not see /api/fetch; Express answered');
 
-    assert.deepEqual(shellSeen, ['/shell', '/shell/deep', '/shell/missing', '/', '/latest/world/1']);
+    assert.deepEqual(shellSeen, ['/shell', '/shell/deep', '/shell/missing', '/', '/brief', '/latest/world/1']);
   } finally {
     await close();
   }

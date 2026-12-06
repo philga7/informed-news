@@ -4,7 +4,7 @@ Plain-language list of what Informed News does now. Features and scenarios only.
 
 A ship-loop pull request edits this file when what a reader can do changes. If behavior did not change, leave the file unchanged.
 
-The home page is the Brief, on the shell at `/`. Shared story links are `/latest/…` on that same shell. Your topics decide what is searched for and what is left out. There is no review queue and no step where you accept a story onto the Brief.
+The home page is the dashboard, on the shell at `/` and at `/shell`. The Brief is at `/brief`. Shared story links are `/latest/…` on that same shell. Your topics decide what is searched for and what is left out. There is no review queue and no step where you accept a story onto the Brief.
 
 ## Sign in
 
@@ -32,7 +32,7 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 ## Dashboard
 
-The dashboard is at `/shell`. The home page stays the Brief at `/`. The dashboard follows the Round 2 mockup: dark, with boxed blocks. On a wide screen Developing stories sits beside Quiet and CFP beside My topics; below about 960px wide the blocks stack in the same order. The nav is Home and Topics; Stories and Sources join it when those pages exist.
+The dashboard is at `/` and at `/shell`. Opening `/` stays on `/`. The dashboard follows the Round 2 mockup: dark, with boxed blocks. On a wide screen Developing stories sits beside Quiet and CFP beside My topics; below about 960px wide the blocks stack in the same order. The nav is Home and Topics; Stories and Sources join it when those pages exist.
 
 Every shell page (dashboard, story page, Topics, Filtered, Sign in) has the same header: the name, the nav, and, when you are signed in, a status dot, the update times and Refresh, with today's date and time on the line below. The dot is green after a successful run, red after a failed one, and amber while one is running. The times read "Stories updated · CFP · weather alerts · next": the newest story entry you can see, the newest CFP item, the weather card's alerts time, and the next scheduled run, each in your local time with the short weekday when it is not today. A part with no value is left out.
 
@@ -58,7 +58,9 @@ Refresh in the header works as on the Brief, and the dot and a line for assistiv
 
 **Scenario:** Given you press Refresh on `/shell`, when the refresh fails or never starts, then the header says "Refresh failed. Try again."; when the server refuses it because you are signed out, then it says "Log in on Topics to refresh" instead, as a link to Topics.
 
-**Scenario:** Given you are signed out, when you open `/shell`, then it links to the sign-in page and does not list stories.
+**Scenario:** Given you are signed out, when you open `/` or `/shell`, then it links to the sign-in page and does not list stories, and the address of `/` stays `/`.
+
+**Scenario:** Given you are signed in, when you open `/`, then you see the same dashboard as `/shell`, and the address stays `/`.
 
 **Scenario:** Given you are signed in and the database is unavailable, when you open `/shell`, then the page says data unavailable and the blocks are empty.
 
@@ -210,7 +212,7 @@ There is no Radar page. `/radar` is not found.
 
 ## The Brief
 
-The Brief is the home page on the shell at `/`, under the heading **Your topics**. One section per desired topic that has something to show: all Core sections first, then all Watch sections, in saved topic order (not the A–Z order on the Topics page). The level name (Core or Watch) sits next to the topic name.
+The Brief is at `/brief`, under the heading **Your topics**. One section per desired topic that has something to show: all Core sections first, then all Watch sections, in saved topic order (not the A–Z order on the Topics page). The level name (Core or Watch) sits next to the topic name.
 
 A story that matches several topics appears once, under the earliest matching section in that order. A story whose topics are all gone or undesired is not shown.
 
@@ -220,15 +222,15 @@ Topics with nothing to show are one line at the bottom: `Nothing new: …` (Core
 
 Stories are from about the last two days. Older ones drop off.
 
-**Scenario:** Given you have no desired topics, when you open the Brief on the shell at `/`, then it says “No topics yet” and links to Topics.
+**Scenario:** Given you have no desired topics, when you open the Brief at `/brief`, then it says “No topics yet” and links to Topics.
 
-**Scenario:** Given you have topics and nothing new for them, when you open the Brief on the shell at `/`, then it says “No new stories for your topics” and lists the quiet topics.
+**Scenario:** Given you have topics and nothing new for them, when you open the Brief at `/brief`, then it says “No new stories for your topics” and lists the quiet topics.
 
-**Scenario:** Given no stories have been saved yet, when you open the shell at `/`, then you see the owned-brief fixture: a single sample story (“Owned brief fixture — CFP sample…”) and no topic sections, plus the status line and, when signed in, Refresh.
+**Scenario:** Given no stories have been saved yet, when you open `/brief`, then you see the owned-brief fixture: a single sample story (“Owned brief fixture — CFP sample…”) and no topic sections, plus the status line and, when signed in, Refresh.
 
 **Scenario:** Given you open a shared article link (`/latest/…`), when the page loads, then that story is on the shell.
 
-**Scenario:** Given single-page mode, when you open the Brief, then you see the shell’s plain list at `/`.
+**Scenario:** Given single-page mode, when you open the Brief, then you see the shell’s plain list at `/brief`.
 
 **Scenario:** Given a topic has five kept stories, when you view its section, then three are visible and **More (2)** reveals the other two.
 
@@ -407,7 +409,7 @@ The bar also says, in plain language, when a search source failed, when stories 
 
 **Scenario:** Given a refresh is already running, when you look at Refresh, then the button says “Refreshing…” and stays disabled, the status line says “Refreshing since” your local time, the page checks until that fetch finishes, then the status line shows the result in your local time, and a click does not start a second fetch.
 
-**Scenario:** Given stories have been saved and you open the Brief on the shell at `/`, when the page loads, then Approved is selected and you see topic sections, not the Filtered list.
+**Scenario:** Given stories have been saved and you open the Brief at `/brief`, when the page loads, then Approved is selected and you see topic sections, not the Filtered list.
 
 **Scenario:** Given the last refresh dropped stories, when you choose Filtered, then you see those drops with an advisory reason expander, and topic sections are hidden.
 
@@ -423,7 +425,7 @@ The Brief can keep running while this computer is off. Stories already saved are
 
 **Scenario:** Given the extra search service is not set up, when refresh runs, then new stories still come from Google News.
 
-**Scenario:** Given Tailscale is installed on your laptop or phone and you are on Phil's private network, when you open the always-on copy, then the Brief shows on the shell at `/` without a password, and refresh, Topics, Filtered out, and other changes ask for the password.
+**Scenario:** Given Tailscale is installed on your laptop or phone and you are on Phil's private network, when you open the always-on copy, then the dashboard shows at `/` without a password, the Brief is at `/brief`, and refresh, Topics, Filtered out, and other changes ask for the password.
 
 **Scenario:** Given you are on the public internet, when you try to open the always-on copy, then it does not open.
 
@@ -470,7 +472,7 @@ The selection stays on the same story when the list changes (for example after A
 
 **Scenario:** Given you open a shared link (`/latest/…`) and the story is on the Brief, when you view it on the shell, then the title is plain text, not an expand button. A keyword filter can still blur that story. Citation marks still show on that card once it is not blurred. `j` and `k` select nothing, so Enter, o, and x do not collapse that story. **View latest stories** brings the normal shortcuts back.
 
-**Scenario:** Given you open a shared link (`/latest/…`) and the story cannot be found, when the page loads, then you see the normal Brief on the shell at `/`, a notice that the shared story could not be found, and the address no longer says you are in the shared view.
+**Scenario:** Given you open a shared link (`/latest/…`) and the story cannot be found, when the page loads, then you see the normal Brief, a notice that the shared story could not be found, and the address no longer says you are in the shared view.
 
 **Scenario:** Given you choose View latest stories and then open that same shared link (`/latest/…`) again, when the page handles it, then the shared story is followed again on the shell.
 
@@ -480,9 +482,9 @@ There is no About page and no public Transparency page. Both went away with Kite
 
 ## Shell
 
-The Brief at `/` is the shell. `/shell` is the dashboard, not that Brief. It has no Map tab and no Signals tab. A deeper page at `/shell/deep` stays on that page when you reload it.
+`/` and `/shell` are the dashboard. The Brief is at `/brief`. The shell has no Map tab and no Signals tab. A deeper page at `/shell/deep` stays on that page when you reload it. **Back to Brief** on Topics and Filtered out opens `/brief`. **View latest stories** on a shared story opens `/brief`.
 
-**Scenario:** Given you open `/shell` while signed in, when the page loads, then you see the dashboard, and you do not see a Map or Signals tab.
+**Scenario:** Given you open `/` or `/shell` while signed in, when the page loads, then you see the dashboard, and you do not see a Map or Signals tab. The address of `/` stays `/`.
 
 **Scenario:** Given you open `/shell/deep`, when you reload, then you are still on that shell page.
 

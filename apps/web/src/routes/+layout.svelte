@@ -6,7 +6,9 @@
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
-	const shellPage = $derived(page.url.pathname === '/shell' || page.url.pathname.startsWith('/shell/'));
+	const shellPage = $derived(
+		page.url.pathname === '/' || page.url.pathname === '/shell' || page.url.pathname.startsWith('/shell/'),
+	);
 
 	beforeNavigate(({ from, to, cancel }) => {
 		if (!to) {

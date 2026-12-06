@@ -123,7 +123,7 @@
 		{/if}
 	{/if}
 
-	<p class="back"><a href="/">{FILTERED_BACK_TO_BRIEF}</a></p>
+	<p class="back"><a href="/brief">{FILTERED_BACK_TO_BRIEF}</a></p>
 </ShellFrame>
 
 <style>

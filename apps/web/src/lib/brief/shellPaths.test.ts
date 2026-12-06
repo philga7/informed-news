@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { shellOwnsPath } from './shellPaths';
 
 describe('shellOwnsPath', () => {
-	it('is true for Brief, /shell, and /latest paths', () => {
+	it('is true for the dashboard, the Brief, /shell, and /latest paths', () => {
 		const owned = [
 			'/',
+			'/brief',
+			'/brief/',
 			'/shell',
 			'/shell/',
 			'/shell/deep',
@@ -21,6 +23,8 @@ describe('shellOwnsPath', () => {
 		const notOwned = [
 			'',
 			'/shellish',
+			'/briefish',
+			'/brief/extra',
 			'/latestish',
 			'/topics',
 			'/transparency',

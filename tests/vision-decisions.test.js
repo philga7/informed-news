@@ -53,8 +53,8 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(vision, /Signals/);
 		assert.match(vision, /Map/);
 		assert.match(vision, /news section first/i);
-		assert.match(vision, /When the image is served, the running Brief is the SPA Briefs module at `\/`/);
-		assert.match(vision, /`npm run dev` still serves Kite at `\/`/);
+		assert.match(vision, /When the image is served, the shell dashboard is at `\/` and the Brief is at `\/brief`/);
+		assert.match(vision, /`npm run dev` serves that same shell/);
 		assert.match(
 			vision,
 			/Kite Brief code remains in the repo until \[NEWS-202\]\([^)]+\) and \[NEWS-203\]/,

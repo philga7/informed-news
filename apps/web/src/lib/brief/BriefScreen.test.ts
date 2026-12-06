@@ -857,13 +857,13 @@ describe('BriefScreen story links (NEWS-204)', () => {
 		mock.restore();
 	});
 
-	it('leaving a shared view restores the full Brief, and View latest goes to /', async () => {
+	it('leaving a shared view restores the full Brief, and View latest goes to /brief', async () => {
 		setPath('/latest/world/1?shared=1');
 		let mock = install({ stories: threeStories() });
 		render(BriefScreen);
 		expect(await screen.findByText('Viewing a shared story')).toBeVisible();
 		await fireEvent.click(screen.getByRole('button', { name: 'View latest stories' }));
-		expect(goto).toHaveBeenCalledWith('/');
+		expect(goto).toHaveBeenCalledWith('/brief');
 		cleanup();
 		mock.restore();
 

@@ -2,7 +2,7 @@
 
 Verify the greenfield path: **login → Refresh → classify → dual citations + depth honesty + framing + clusters / selection signal** (CFP always; curated RSS when `radar-sources.json` is present).
 
-There is no review step: a refresh runs the whole pipeline (sources → topic search → triage → Brief summaries → full stories) and the Brief at `/` shows triage's kept stories by topic ([docs/BRIEF.md](../docs/BRIEF.md)). Claims extraction is not part of Refresh. X/Twitter history is not part of Refresh ([NEWS-123](https://informedcrew.atlassian.net/browse/NEWS-123); [docs/BIRDCLAW.md](../docs/BIRDCLAW.md)).
+There is no review step: a refresh runs the whole pipeline (sources → topic search → triage → Brief summaries → full stories) and the Brief at `/brief` shows triage's kept stories by topic ([docs/BRIEF.md](../docs/BRIEF.md)). Claims extraction is not part of Refresh. X/Twitter history is not part of Refresh ([NEWS-123](https://informedcrew.atlassian.net/browse/NEWS-123); [docs/BIRDCLAW.md](../docs/BIRDCLAW.md)).
 
 ## Prerequisites
 

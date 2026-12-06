@@ -75,6 +75,28 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
   const { baseUrl, close } = await startServer(app);
 
   try {
+    const root = await fetch(`${baseUrl}/`, { redirect: 'manual' });
+    assert.equal(root.status, 200);
+    const rootHtml = await root.text();
+    // The address stays /. The dashboard is served here; it is not a redirect to /shell.
+    assert.ok(rootHtml.includes('<h1>Informed News</h1>'), 'expected the dashboard heading at /');
+    assert.equal(rootHtml.includes('Add story'), false, '/ is the dashboard, not the Brief');
+    const rootLinks = anchors(rootHtml);
+    assert.ok(
+      rootLinks.some((link) => link.href === '/shell' && link.text === 'Home'),
+      'expected a Home link to /shell',
+    );
+
+    const brief = await fetch(`${baseUrl}/brief`, { redirect: 'manual' });
+    assert.equal(brief.status, 200);
+    const briefHtml = await brief.text();
+    assert.ok(briefHtml.includes('Add story'), 'expected the Brief at /brief');
+    assert.equal(
+      briefHtml.includes('<h1>Informed News</h1>'),
+      false,
+      'the Brief heading is not the bare shell heading the container check looks for',
+    );
+
     const shell = await fetch(`${baseUrl}/shell`);
     assert.equal(shell.status, 200);
     const shellHtml = await shell.text();

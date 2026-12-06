@@ -655,10 +655,10 @@
 	}
 
 	async function viewLatest(): Promise<void> {
-		// Stay in the shared view until `/` commits. Clearing `sharedActive` first
+		// Stay in the shared view until `/brief` commits. Clearing `sharedActive` first
 		// paints the topic list on this page, then `goto` remounts BriefScreen and
 		// drops a selection made in that gap.
-		await goto('/');
+		await goto('/brief');
 	}
 
 	function releaseSummary(id: string): void {

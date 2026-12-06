@@ -433,7 +433,7 @@
 		</p>
 	{/if}
 
-	<p class="back"><a href="/">{TOPICS_BACK_TO_BRIEF}</a></p>
+	<p class="back"><a href="/brief">{TOPICS_BACK_TO_BRIEF}</a></p>
 </ShellFrame>
 
 <style>

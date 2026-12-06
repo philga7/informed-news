@@ -4,9 +4,11 @@ import { test } from 'node:test';
 
 import { shellHandlerPath, shellOwnsPath } from './serveShell.js';
 
-test('shellOwnsPath is true for Brief, /shell, and /latest paths', () => {
+test('shellOwnsPath is true for the dashboard, the Brief, /shell, and /latest paths', () => {
   const owned = [
     '/',
+    '/brief',
+    '/brief/',
     '/shell',
     '/shell/',
     '/shell/deep',
@@ -23,6 +25,8 @@ test('shellOwnsPath is false for lookalikes and non-shell routes', () => {
   const notOwned = [
     '',
     '/shellish',
+    '/briefish',
+    '/brief/extra',
     '/latestish',
     '/topics',
     '/transparency',
