@@ -3,13 +3,13 @@
 **Copyright © 2025 Sandiebeach LLC. All Rights Reserved.**  
 **Proprietary Software — See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md)**
 
-The UI is the shell (`apps/web`): dashboard at `/` and `/shell`, Brief at `/brief` and `/latest/…`, Topics at `/shell/topics`, Filtered at `/shell/filtered`. Default `npm run dev` is the shell plus **`mvp/server`**. The vendored Kite UI was removed (NEWS-313). The old React feed is archived at `_legacy/mvp-web/` (NEWS-46).
+The UI is the shell (`apps/web`): dashboard at `/` and `/shell`, Brief on All topics (`/shell/topics`) and topic pages (`/shell/topics/<id>`; `/brief` and `/latest/…` redirect there), Edit topics at `/shell/topics/edit`, Filtered at `/shell/filtered`. Default `npm run dev` is the shell plus **`mvp/server`**. The vendored Kite UI was removed (NEWS-313). The old React feed is archived at `_legacy/mvp-web/` (NEWS-46).
 
 ## Stack
 
 | Layer | Path | Role |
 |-------|------|------|
-| UI (shell) | `apps/web` | SvelteKit. Dashboard at `/` and `/shell`, Brief at `/brief` and `/latest/…`, Topics, Filtered. `npm run dev` serves it at :5173 |
+| UI (shell) | `apps/web` | SvelteKit. Dashboard at `/` and `/shell`, Brief on All topics (`/shell/topics`) and topic pages (`/shell/topics/<id>`; `/brief` and `/latest/…` redirect there), Edit topics, Filtered. `npm run dev` serves it at :5173 |
 | API | `mvp/server` | Express: auth, fetch, classify, articles |
 | Data | `mvp/data/*.json` | Flat-file article + meta store (gitignored) |
 | Archived UI | `_legacy/mvp-web` | Former React feed — not on the product path |
@@ -80,7 +80,7 @@ Brief guide: [docs/BRIEF.md](docs/BRIEF.md). Owned brief: [docs/OWNED_BRIEF.md](
 | `npm run typecheck` | Typecheck `mvp/server` |
 | `npm test` | MVP server unit tests, run against a fresh temp `MVP_DATA_DIR` (never `mvp/data`); fails if a test leaves files there |
 | `npm run test:repo` | Provenance + default-entrypoint checks |
-| `npm run test:e2e` | Playwright smoke on its own seeded stack (shell dashboard at `/`, Brief at `/brief`, via :5174, API :3101) |
+| `npm run test:e2e` | Playwright smoke on its own seeded stack (shell dashboard at `/`, All topics at `/shell/topics`, via :5174, API :3101) |
 | `npm run build` | Build archived `_legacy/mvp-web` (the build in `vercel.json`) |
 
 ## Versioning & CI

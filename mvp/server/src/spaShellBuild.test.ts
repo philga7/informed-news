@@ -87,15 +87,20 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
       'expected a Home link to /shell',
     );
 
+    // NEWS-312: the old Brief address goes to All topics, which carries the topic Brief.
     const brief = await fetch(`${baseUrl}/brief`, { redirect: 'manual' });
-    assert.equal(brief.status, 200);
-    const briefHtml = await brief.text();
-    assert.ok(briefHtml.includes('Add story'), 'expected the Brief at /brief');
-    assert.equal(
-      briefHtml.includes('<h1>Informed News</h1>'),
-      false,
-      'the Brief heading is not the bare shell heading the container check looks for',
-    );
+    assert.equal(brief.status, 307);
+    assert.equal(brief.headers.get('location'), '/shell/topics');
+    const topics = await fetch(`${baseUrl}/shell/topics`, { redirect: 'manual' });
+    assert.equal(topics.status, 200);
+    const topicsHtml = await topics.text();
+    assert.ok(topicsHtml.includes('All topics'), 'expected All topics at /shell/topics');
+    // The Brief and its tools draw in the browser once the reader's topic states load.
+    assert.ok(topicsHtml.includes('/shell/_app/'), 'expected the shell on All topics');
+    const topicPage = await fetch(`${baseUrl}/shell/topics/some-topic`, { redirect: 'manual' });
+    assert.equal(topicPage.status, 200);
+    const edit = await fetch(`${baseUrl}/shell/topics/edit`, { redirect: 'manual' });
+    assert.equal(edit.status, 200);
 
     const shell = await fetch(`${baseUrl}/shell`);
     assert.equal(shell.status, 200);
@@ -167,7 +172,7 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
   }
 });
 
-test('built shell serves the Brief at bare /latest and /latest/world/1', async () => {
+test('built shell redirects /latest and /latest/world, and serves /latest/world/1 to redirect in the browser', async () => {
   if (!existsSync(handlerPath)) {
     throw new Error('apps/web build is missing; run `bun run build` in apps/web');
   }
@@ -184,12 +189,15 @@ test('built shell serves the Brief at bare /latest and /latest/world/1', async (
   const { baseUrl, close } = await startServer(app);
 
   try {
-    for (const pathname of ['/latest', '/latest/world/1']) {
-      const resp = await fetch(`${baseUrl}${pathname}`);
-      assert.equal(resp.status, 200, pathname);
-      const html = await resp.text();
-      assert.ok(html.includes('/shell/_app/'), `${pathname} should be the shell`);
+    for (const pathname of ['/latest', '/latest/world']) {
+      const resp = await fetch(`${baseUrl}${pathname}`, { redirect: 'manual' });
+      assert.equal(resp.status, 307, pathname);
+      assert.equal(resp.headers.get('location'), '/shell/topics', pathname);
     }
+    // A shared story link needs the Brief to find its topic, so the browser redirects it.
+    const resp = await fetch(`${baseUrl}/latest/world/1`, { redirect: 'manual' });
+    assert.equal(resp.status, 200);
+    assert.ok((await resp.text()).includes('/shell/_app/'), '/latest/world/1 should be the shell');
   } finally {
     await close();
   }

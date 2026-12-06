@@ -84,6 +84,7 @@ import type { FeedbackSnapshot, FeedbackTopicSnapshot, TrackedEntry } from './st
 import type { TrackedClaimEntry } from './store/index.js';
 import type { Article } from './types/article.js';
 import { createDashboardRouter } from './dashboard/dashboardRoutes.js';
+import { createTopicFollowRouter } from './dashboard/topicFollowRoutes.js';
 import { createIngestRouter } from './ingest/ingestRoutes.js';
 import type { IngestConfig } from './ingest/openIngest.js';
 
@@ -413,6 +414,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
 
   app.use('/api', requireApiSession(deps.accounts));
   app.use('/api', createDashboardRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  app.use('/api', createTopicFollowRouter({ ingest: deps.ingest, readTopics: readTopicList }));
   app.use('/api', createAuthRouter(deps.accounts));
 
   /**

@@ -4,7 +4,7 @@ Plain-language list of what Informed News does now. Features and scenarios only.
 
 A ship-loop pull request edits this file when what a reader can do changes. If behavior did not change, leave the file unchanged.
 
-The home page is the dashboard, on the shell at `/` and at `/shell`. The Brief is at `/brief`. Shared story links are `/latest/…` on that same shell. Your topics decide what is searched for and what is left out. There is no review queue and no step where you accept a story onto the Brief.
+The home page is the dashboard, on the shell at `/` and at `/shell`. The topic Brief is on All topics (`/shell/topics`) and on a page per topic (`/shell/topics/<topic>`). The old Brief addresses, `/brief` and shared `/latest/…` links, open those pages. Your topics decide what is searched for and what is left out. There is no review queue and no step where you accept a story onto the Brief.
 
 ## Sign in
 
@@ -36,7 +36,7 @@ The dashboard is at `/` and at `/shell`. Opening `/` stays on `/`. The dashboard
 
 Every shell page (dashboard, story page, Topics, Filtered, Sign in) has the same header: the name, the nav, and, when you are signed in, a status dot, the update times and Refresh, with today's date and time on the line below. The dot is green after a successful run, red after a failed one, and amber while one is running. The times read "Stories updated · CFP · weather alerts · next": the newest story entry you can see, the newest CFP item, the weather card's alerts time, and the next scheduled run, each in your local time with the short weekday when it is not today. A part with no value is left out.
 
-Signed in, you see how many trackers have news (each story with new entries, then CFP when it has new rows for your account, then Weather when it has news). Each tracker is a link: a story opens that story, CFP and Weather jump to their blocks. With an account, an "Only trackers with news" switch narrows Developing to stories with new entries (Quiet is unchanged); it starts off and is remembered in that browser, and when nothing matches Developing says "No developing stories have news". A sign-in with no account has no switch. Then come Breaking, Developing stories, Morning, CFP, and My topics. Breaking lists the last 24 hours of Breaking items, newest first, each with its time, headline, label chip and source, under the note "Telegram pings open the story at the new entry" (shown only when there are items); My topics says it is not on this page yet. CFP shows the newest roundup items, newest first, each with its roundup time, topic, headline, source (a link when the item has an address) and status (working, unconfirmed or confirmed). Rows newer than your read place show a blue bar, and the CFP heading shows +N. A read-up-to line separates them from the rest. The block shows 10 rows, or more to include every new row and the first read row, and Show all opens the rest. A footer lists what is still being worked and what was dropped. Scrolling past the read-up-to line (or to the end of the page, or waiting 5 seconds on a page that cannot scroll) clears the +N for your account. Opening the page alone does not.
+Signed in, you see how many trackers have news (each story with new entries, then CFP when it has new rows for your account, then Weather when it has news). Each tracker is a link: a story opens that story, CFP and Weather jump to their blocks. With an account, an "Only trackers with news" switch narrows Developing to stories with new entries (Quiet is unchanged); it starts off and is remembered in that browser, and when nothing matches Developing says "No developing stories have news". A sign-in with no account has no switch. Then come Breaking, Developing stories, Morning, CFP, and My topics. Breaking lists the last 24 hours of Breaking items, newest first, each with its time, headline, label chip and source, under the note "Telegram pings open the story at the new entry" (shown only when there are items). My topics is described under Topics. CFP shows the newest roundup items, newest first, each with its roundup time, topic, headline, source (a link when the item has an address) and status (working, unconfirmed or confirmed). Rows newer than your read place show a blue bar, and the CFP heading shows +N. A read-up-to line separates them from the rest. The block shows 10 rows, or more to include every new row and the first read row, and Show all opens the rest. A footer lists what is still being worked and what was dropped. Scrolling past the read-up-to line (or to the end of the page, or waiting 5 seconds on a page that cannot scroll) clears the +N for your account. Opening the page alone does not.
 
 Developing lists the shared stories you have not hidden, plus your own private stories. The operator's account also sees every private story, and those rows are marked Private. A sign-in that is not tied to an account sees shared stories only. A row shows its status (a branch shows Branch) and its +N new on the left, the headline and NOW line in the middle, and the latest entry time, how long ago, and how far you had read on the right. A branch is its own row and says which story it is part of. When the hub was removed, a reader still sees "part of <hub name>", as plain text with no link, date or reason; the operator's account still gets the link. Category chips include every category, even one with no stories, and choosing one filters Developing; Quiet is not filtered. Stories you have already read, with nothing newer, sit in the Quiet box, each with its status and latest entry time. Until a read place is stored, every entry counts as new and nothing is Quiet.
 
@@ -64,7 +64,7 @@ Refresh in the header works as on the Brief, and the dot and a line for assistiv
 
 **Scenario:** Given you are signed in and the database is unavailable, when you open `/shell`, then the page says data unavailable and the blocks are empty.
 
-**Scenario:** Given you are signed in and nothing has been posted, when you open `/shell`, then each filled block, including CFP, says nothing yet, and My topics says it is not on this page yet.
+**Scenario:** Given you are signed in and nothing has been posted, when you open `/shell`, then each filled block, including CFP, says nothing yet, and My topics lists your topics with their counts.
 
 **Scenario:** Given Breaking items from the last 24 hours, when you open `/shell`, then Breaking lists every one, newest first, with no Show all. Each row has its time (with the weekday when it is not today), the headline, a label chip, and the source, with what it came through when the item names it (for example "Reuters via CFP"). The headline opens the story, at the entry when the item names one, and is plain text when the item has no story. The source name links to the item's address when it is an http or https address. A row about a private story says Private. With none, Breaking says nothing yet.
 
@@ -190,7 +190,33 @@ When a story was removed, anyone who is not the operator sees one line, "Removed
 
 ## Topics
 
-Topics (`/shell/topics`) is your list of what the Brief looks for and what it filters out. Changes save immediately. It uses the dashboard's dark look and header (Home and Topics links). Signed out, it shows the password field and a link to the sign-in page at `/shell/sign-in`.
+The header's **Topics** link opens All topics (`/shell/topics`). Editing your topics is behind **Edit topics**, at `/shell/topics/edit`.
+
+### My topics, All topics and topic pages
+
+**My topics** is a box on the dashboard (after CFP) and the side column on All topics and every topic page. It lists each desired topic with a link to its page, how many stories are shown and how many were filtered out, and a **why shown** line that is closed until you open it. Both counts cover the last two days, as the Brief does. Filtered out counts stories that were considered for that topic and dropped; a story dropped before any topic matched counts for no topic. **Why shown** names only the topic's real rules: its level (Core or Watch), up to four of its keywords when you are signed in, and "nothing new since <day>" when nothing is shown and the last story kept for it is older than two days. The box heading opens All topics. Signed in, it has **Edit topics**; the side column also links to **Filtered-out stories**.
+
+With an account you can **Follow** and **Hide** a topic, on its page and beside each heading on All topics. Following lists the topic first in My topics and marks it Following; it does not filter or notify. Hiding takes the topic out of My topics, its section out of All topics, and its pill out of the row, for you only. Follow and Hide appear only once your topic choices have loaded. A line "N hidden topic(s) · Show" lists them, each with **Unhide**. Fetching carries on for a hidden topic, and its page still opens, marked Hidden, with **Show topic**. If a change cannot be saved, the page puts it back and says so.
+
+All topics shows the topic Brief: a row of pills (All, then each topic you have not hidden, with its shown count) and one section per topic with stories. A topic page shows only that topic: its name, level and counts, Follow and Hide topic, the pills with that topic marked, and its stories under "Stories · last two days, pinned first, then by significance". Both pages keep the Brief's tools: Add story, Settings with keyword filters, Approved / Filtered / All, three stories then **More**, full stories, Like, **Less like this**, Remove on your own stories, and Mark as read. A topic page opened with `?story=<id>` opens that story (under More too) and scrolls to it.
+
+Signed out, All topics and topic pages stay readable. There is no Follow or Hide, and their My topics column has a **Sign in** link that comes back to the same page, query included. The dashboard signed out shows only its sign-in link. On a topic page the Filtered view (Approved / Filtered / All) still lists every filtered story, not only that topic's.
+
+**Scenario:** Given you open All topics, when the page loads, then you see a section per topic with stories, the topic pills, and My topics beside them (below them on a narrow screen), each topic with "N shown · M filtered out" and a closed "why shown".
+
+**Scenario:** Given you are signed in with an account, when you choose Hide topic beside a heading on All topics, then that section, its pill and its My topics row go away at once, and "1 hidden topic · Show" appears. Show then Unhide brings it back.
+
+**Scenario:** Given you follow a topic, when you look at My topics, then it is listed first and marked Following, and All topics shows the same stories as before.
+
+**Scenario:** Given a topic has nothing new, when you open its page, then it says "No new stories for this topic in the last two days."
+
+**Scenario:** Given you open a topic page for a topic that does not exist, when the page loads, then it says "Topic not found" and links to All topics.
+
+**Scenario:** Given you are signed out, when you open a topic page and choose Sign in, then after signing in you are back on that topic page.
+
+### Edit topics
+
+Edit topics (`/shell/topics/edit`) is your list of what the Brief looks for and what it filters out. Changes save immediately. It uses the dashboard's dark look and header (Home and Topics links). Signed out, it shows the password field and a link to the sign-in page at `/shell/sign-in`. **← Back to All topics** returns to `/shell/topics`.
 
 - **Core** and **Watch** are desired topics. Core topics are not held to a significance bar. Watch topics keep a story only when it is judged a significant development.
 - **Undesired** topics describe what to filter out. They never get a Brief section.
@@ -212,7 +238,7 @@ There is no Radar page. `/radar` is not found.
 
 ## The Brief
 
-The Brief is at `/brief`, under the heading **Your topics**. One section per desired topic that has something to show: all Core sections first, then all Watch sections, in saved topic order (not the A–Z order on the Topics page). The level name (Core or Watch) sits next to the topic name.
+The Brief is the topic list on All topics (`/shell/topics`) and, one topic at a time, on topic pages. The old address `/brief` goes to All topics. One section per desired topic that has something to show: all Core sections first, then all Watch sections, in saved topic order (not the A–Z order on the Topics page). The level name (Core or Watch) sits next to the topic name.
 
 A story that matches several topics appears once, under the earliest matching section in that order. A story whose topics are all gone or undesired is not shown.
 
@@ -222,15 +248,15 @@ Topics with nothing to show are one line at the bottom: `Nothing new: …` (Core
 
 Stories are from about the last two days. Older ones drop off.
 
-**Scenario:** Given you have no desired topics, when you open the Brief at `/brief`, then it says “No topics yet” and links to Topics.
+**Scenario:** Given you have no desired topics, when you open All topics, then it says “No topics yet” and links to Edit topics.
 
-**Scenario:** Given you have topics and nothing new for them, when you open the Brief at `/brief`, then it says “No new stories for your topics” and lists the quiet topics.
+**Scenario:** Given you have topics and nothing new for them, when you open All topics, then it says “No new stories for your topics” and lists the quiet topics.
 
-**Scenario:** Given no stories have been saved yet, when you open `/brief`, then you see the owned-brief fixture: a single sample story (“Owned brief fixture — CFP sample…”) and no topic sections, plus the status line and, when signed in, Refresh.
+**Scenario:** Given no stories have been saved yet, when you open All topics, then you see the owned-brief fixture: a single sample story (“Owned brief fixture — CFP sample…”) and no topic sections.
 
-**Scenario:** Given you open a shared article link (`/latest/…`), when the page loads, then that story is on the shell.
+**Scenario:** Given you open an old shared article link (`/latest/<category>/<n>`), when the page loads, then you land on the topic page of the topic that holds that story, with the story open. If it is in no topic, or cannot be found, you land on All topics. `/brief`, `/latest` and `/latest/<category>` go to All topics.
 
-**Scenario:** Given single-page mode, when you open the Brief, then you see the shell’s plain list at `/brief`.
+**Scenario:** Given single-page mode, when you open All topics, then you see the shell’s plain list.
 
 **Scenario:** Given a topic has five kept stories, when you view its section, then three are visible and **More (2)** reveals the other two.
 
@@ -409,7 +435,7 @@ The bar also says, in plain language, when a search source failed, when stories 
 
 **Scenario:** Given a refresh is already running, when you look at Refresh, then the button says “Refreshing…” and stays disabled, the status line says “Refreshing since” your local time, the page checks until that fetch finishes, then the status line shows the result in your local time, and a click does not start a second fetch.
 
-**Scenario:** Given stories have been saved and you open the Brief at `/brief`, when the page loads, then Approved is selected and you see topic sections, not the Filtered list.
+**Scenario:** Given stories have been saved and you open All topics, when the page loads, then Approved is selected and you see topic sections, not the Filtered list.
 
 **Scenario:** Given the last refresh dropped stories, when you choose Filtered, then you see those drops with an advisory reason expander, and topic sections are hidden.
 
@@ -425,7 +451,7 @@ The Brief can keep running while this computer is off. Stories already saved are
 
 **Scenario:** Given the extra search service is not set up, when refresh runs, then new stories still come from Google News.
 
-**Scenario:** Given Tailscale is installed on your laptop or phone and you are on Phil's private network, when you open the always-on copy, then the dashboard shows at `/` without a password, the Brief is at `/brief`, and refresh, Topics, Filtered out, and other changes ask for the password.
+**Scenario:** Given Tailscale is installed on your laptop or phone and you are on Phil's private network, when you open the always-on copy, then the dashboard shows at `/` without a password, All topics is at `/shell/topics`, and refresh, Topics, Filtered out, and other changes ask for the password.
 
 **Scenario:** Given you are on the public internet, when you try to open the always-on copy, then it does not open.
 
@@ -470,19 +496,15 @@ On the Brief, `j` and `k` move through the stories on screen. `G` jumps to the l
 
 The selection stays on the same story when the list changes (for example after Add story, Remove, or a reload) and clears if that story is gone. Nothing is announced for a selection you did not make.
 
-**Scenario:** Given you open a shared link (`/latest/…`) and the story is on the Brief, when you view it on the shell, then the title is plain text, not an expand button. A keyword filter can still blur that story. Citation marks still show on that card once it is not blurred. `j` and `k` select nothing, so Enter, o, and x do not collapse that story. **View latest stories** brings the normal shortcuts back.
-
-**Scenario:** Given you open a shared link (`/latest/…`) and the story cannot be found, when the page loads, then you see the normal Brief, a notice that the shared story could not be found, and the address no longer says you are in the shared view.
-
-**Scenario:** Given you choose View latest stories and then open that same shared link (`/latest/…`) again, when the page handles it, then the shared story is followed again on the shell.
+**Scenario:** Given you open an old shared link (`/latest/…`), when it opens, then it goes to the topic page with that story open (see The Brief), and `j` and `k` work as on any topic page.
 
 ## About and Transparency
 
-There is no About page and no public Transparency page. Both went away with Kite ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313)); a shell replacement is not scheduled. The Brief footer links to Topics only. The old Radar link is gone.
+There is no About page and no public Transparency page. Both went away with Kite ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313)); a shell replacement is not scheduled. All topics and topic pages have no footer; the header's Topics link and My topics take its place. The old Radar link is gone.
 
 ## Shell
 
-`/` and `/shell` are the dashboard. The Brief is at `/brief`. The shell has no Map tab and no Signals tab. A deeper page at `/shell/deep` stays on that page when you reload it. **Back to Brief** on Topics and Filtered out opens `/brief`. **View latest stories** on a shared story opens `/brief`.
+`/` and `/shell` are the dashboard. All topics is at `/shell/topics`, a topic page at `/shell/topics/<topic>`, and Edit topics at `/shell/topics/edit`. `/brief` and `/latest/…` redirect there. The shell has no Map tab and no Signals tab. A deeper page at `/shell/deep` stays on that page when you reload it. **← Back to All topics** on Edit topics and Filtered out opens `/shell/topics`.
 
 **Scenario:** Given you open `/` or `/shell` while signed in, when the page loads, then you see the dashboard, and you do not see a Map or Signals tab. The address of `/` stays `/`.
 

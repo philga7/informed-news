@@ -24,6 +24,15 @@
 	import ShellHeader from '$lib/shell/ShellHeader.svelte';
 	import { isHeaderUpdates, type HeaderUpdates } from '$lib/shell/headerTimes';
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
+	import MyTopics from '$lib/topics/MyTopics.svelte';
+	import {
+		myTopicsFromOverview,
+		TOPIC_STATE_ERROR,
+		withTopicState,
+		writeTopicState,
+		type MyTopicsData,
+		type TopicState,
+	} from '$lib/topics/myTopics';
 
 	/**
 	 * Home at / and /shell. The nav is in the first render. Block headings appear
@@ -51,6 +60,31 @@
 		| { kind: 'ready'; dashboard: DashboardOk; hasAccount: boolean; status: BriefStatus | null };
 
 	let view = $state<View>({ kind: 'loading' });
+	/** The My topics box (NEWS-312), read after the dashboard is ready. */
+	let myTopics = $state<MyTopicsData | null>(null);
+	let myTopicsLoaded = $state(false);
+	let myTopicsError = $state<string | null>(null);
+
+	/** The last overview body read, for the My topics counts. */
+	let overviewBody: unknown = null;
+
+	async function loadTopics(): Promise<void> {
+		myTopics = overviewBody === null ? null : await myTopicsFromOverview(overviewBody);
+		myTopicsLoaded = true;
+	}
+
+	async function setTopicState(topicId: string, state: TopicState | null): Promise<void> {
+		if (!myTopics) return;
+		const before = myTopics.states.get(topicId) ?? null;
+		myTopicsError = null;
+		myTopics = { ...myTopics, states: withTopicState(myTopics.states, topicId, state) };
+		if (!(await writeTopicState(topicId, state))) {
+			if (myTopics && (myTopics.states.get(topicId) ?? null) === state) {
+				myTopics = { ...myTopics, states: withTopicState(myTopics.states, topicId, before) };
+			}
+			myTopicsError = TOPIC_STATE_ERROR;
+		}
+	}
 	let refreshing = $state(false);
 	let refreshMessage = $state<string | null>(null);
 	/** "Only trackers with news" (NEWS-340): off at first, then remembered in this browser. */
@@ -125,7 +159,9 @@
 				cache: 'no-store',
 			});
 			if (!response.ok) return null;
-			return parseBriefStatus(await response.json());
+			const body: unknown = await response.json();
+			overviewBody = body;
+			return parseBriefStatus(body);
 		} catch {
 			return null;
 		}
@@ -159,6 +195,7 @@
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
 			view = { kind: 'ready', dashboard: body, hasAccount: account, status };
 			watchRunningFetch();
+			void loadTopics();
 		} catch {
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
 			view = { kind: 'unavailable' };
@@ -284,7 +321,7 @@
 	>
 		{#if refreshMessage}
 			{#if refreshMessage === REFRESH_LOGIN}
-				<p role="alert"><a href="/shell/topics">{REFRESH_LOGIN}</a></p>
+				<p role="alert"><a href="/shell/topics/edit">{REFRESH_LOGIN}</a></p>
 			{:else}
 				<p role="alert">{refreshMessage}</p>
 			{/if}
@@ -363,8 +400,13 @@
 				{/key}
 			</section>
 			<section class="area box topics">
-				<h2>My topics</h2>
-				<p class="empty">Not on this page yet</p>
+				{#if myTopics}
+					<MyTopics data={myTopics} onState={(id, state) => void setTopicState(id, state)} />
+					{#if myTopicsError}<p class="notice" role="alert">{myTopicsError}</p>{/if}
+				{:else}
+					<h2>My topics</h2>
+					<p class="empty">{myTopicsLoaded ? 'My topics could not be loaded.' : 'Loading…'}</p>
+				{/if}
 			</section>
 		</div>
 	{/if}

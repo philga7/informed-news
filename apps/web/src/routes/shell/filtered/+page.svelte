@@ -78,7 +78,7 @@
 
 	{#if unauthenticated}
 		<p class="note" role="alert">
-			<a href="/shell/topics">{FILTERED_LOGIN_HINT}</a>
+			<a href="/shell/topics/edit">{FILTERED_LOGIN_HINT}</a>
 		</p>
 	{:else}
 		<div class="bar">
@@ -123,7 +123,7 @@
 		{/if}
 	{/if}
 
-	<p class="back"><a href="/brief">{FILTERED_BACK_TO_BRIEF}</a></p>
+	<p class="back"><a href="/shell/topics">{FILTERED_BACK_TO_BRIEF}</a></p>
 </ShellFrame>
 
 <style>

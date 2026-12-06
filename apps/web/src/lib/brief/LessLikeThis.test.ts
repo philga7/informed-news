@@ -135,7 +135,7 @@ describe('LessLikeThis', () => {
 		expect(alert).toHaveTextContent(
 			'A topic named "Royal row deepens" already exists, so nothing was saved.',
 		);
-		expect(alert.querySelector('a[href="/shell/topics"]')).toHaveTextContent('View Topics');
+		expect(alert.querySelector('a[href="/shell/topics/edit"]')).toHaveTextContent('View Topics');
 		expect(screen.getByLabelText('Undesired topic name')).toBeInTheDocument();
 		expect(screen.queryByTestId('less-like-this-success')).not.toBeInTheDocument();
 
@@ -152,7 +152,7 @@ describe('LessLikeThis', () => {
 
 		const alert = await screen.findByRole('alert');
 		expect(alert).toHaveTextContent('Log in on Topics to use Less like this');
-		expect(alert.querySelector('a[href="/shell/topics"]')).not.toBeNull();
+		expect(alert.querySelector('a[href="/shell/topics/edit"]')).not.toBeNull();
 	});
 
 	it('a 5xx shows the generic retry line, not the server message, and keeps the panel open', async () => {

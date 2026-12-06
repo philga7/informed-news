@@ -1,3 +1,6 @@
+import { buildTopicSummaries } from './topicSummaries.js';
+import type { Topic } from '../types/topic.js';
+import type { TriageStore } from '../types/triage.js';
 import { Router } from 'express';
 import type { Response } from 'express';
 import {
@@ -77,6 +80,8 @@ type OwnedBrief =
     citationCheckLogs: CitationCheckLogStore;
     meta: StoreMeta;
     degraded: BriefDegradedStore[];
+    triage: TriageStore;
+    topics: Topic[];
   };
 
 function isOwnedBatchId(batchId: string): boolean {
@@ -158,7 +163,7 @@ export function createKiteBriefRouter(
       refresh: meta.refresh ?? null,
       now: at,
     });
-    return { fixture: false, brief, fullStories, citationCheckLogs, meta, degraded };
+    return { fixture: false, brief, fullStories, citationCheckLogs, meta, degraded, triage, topics: topics.topics };
   }
 
   async function loadEnrichments() {
@@ -318,12 +323,24 @@ export function createKiteBriefRouter(
         degraded: owned.fixture ? [] : owned.degraded,
         providers: currentProviderConfig(env),
       });
+      const signedIn = req.session?.authenticated === true;
+      const topics = owned.fixture
+        ? []
+        : buildTopicSummaries({
+            topics: owned.topics,
+            sections: overview.sections,
+            quiet: overview.quiet,
+            triage: owned.triage,
+            signedIn,
+            now: now(),
+          });
       res.set('Cache-Control', 'private, no-store');
       res.json({
         ...overview,
+        topics,
         version: readAppVersion(),
         keysOn: providerKeysOn(env),
-        signedIn: req.session?.authenticated === true,
+        signedIn,
       });
     } catch (err) {
       res.status(500).json({ ok: false, error: errorMessage(err) });

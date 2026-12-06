@@ -151,7 +151,7 @@
 		{#if summaryKind === 'loading'}
 			<p aria-live="polite">{BRIEF_SUMMARY_LOADING}</p>
 		{:else if summaryKind === 'login'}
-			<p><a href="/shell/topics">{BRIEF_SUMMARY_LOGIN_HINT}</a></p>
+			<p><a href="/shell/topics/edit">{BRIEF_SUMMARY_LOGIN_HINT}</a></p>
 		{:else if summaryKind === 'error'}
 			<p>{BRIEF_SUMMARY_ERROR}</p>
 		{:else}
@@ -174,7 +174,7 @@
 		{#if showContent && fullPhase?.phase === 'loading'}
 			<p aria-live="polite">{BRIEF_FULL_STORY_LOADING}</p>
 		{:else if showContent && fullPhase?.phase === 'login'}
-			<p><a href="/shell/topics">{BRIEF_FULL_STORY_LOGIN_HINT}</a></p>
+			<p><a href="/shell/topics/edit">{BRIEF_FULL_STORY_LOGIN_HINT}</a></p>
 		{:else if showContent && fullPhase?.phase === 'error'}
 			<p>{fullPhase.message}</p>
 		{:else if showContent && !shared && !fullPhase && story.informed_full_story_status === 'missing'}

@@ -66,7 +66,7 @@ describe('/shell/filtered', () => {
 		expect(screen.getByTestId('filtered-reasons')).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
 		expect(screen.getByRole('link', { name: 'Topics' })).not.toHaveAttribute('aria-current');
-		expect(screen.getByRole('link', { name: '← Back to Brief' })).toHaveAttribute('href', '/brief');
+		expect(screen.getByRole('link', { name: '← Back to All topics' })).toHaveAttribute('href', '/shell/topics');
 	});
 
 	it('loads the wider window when it is chosen', async () => {
@@ -87,7 +87,7 @@ describe('/shell/filtered', () => {
 		render(FilteredPage);
 		expect(await screen.findByRole('link', { name: 'Log in on Topics to see filtered stories' })).toHaveAttribute(
 			'href',
-			'/shell/topics',
+			'/shell/topics/edit',
 		);
 	});
 

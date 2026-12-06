@@ -195,7 +195,7 @@ describe('BriefScreen empty topic copy', () => {
 		render(BriefScreen);
 		expect(await screen.findByRole('heading', { name: 'Your topics', level: 2 })).toBeVisible();
 		expect(screen.getByText(/No topics yet\./)).toBeVisible();
-		expect(screen.getByRole('link', { name: 'Add topics' })).toHaveAttribute('href', '/shell/topics');
+		expect(screen.getByRole('link', { name: 'Add topics' })).toHaveAttribute('href', '/shell/topics/edit');
 		expect(screen.queryByText('No new stories for your topics.')).not.toBeInTheDocument();
 		mock.restore();
 	});
@@ -264,7 +264,7 @@ describe('BriefScreen summary request', () => {
 
 		release(jsonResponse(401, { ok: false }));
 		const login = await screen.findByRole('link', { name: 'Log in on Topics to load summaries' });
-		expect(login).toHaveAttribute('href', '/shell/topics');
+		expect(login).toHaveAttribute('href', '/shell/topics/edit');
 		await tick();
 		expect(mock.summaryPosts()).toBe(1);
 
@@ -347,7 +347,7 @@ describe('BriefScreen full story, seen marks, and refresh clock', () => {
 		render(BriefScreen);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Battery storage rises' }));
 		const login = await screen.findByRole('link', { name: 'Log in on Topics to load full stories' });
-		expect(login).toHaveAttribute('href', '/shell/topics');
+		expect(login).toHaveAttribute('href', '/shell/topics/edit');
 		expect(mock.fullPosts()).toBe(1);
 		mock.restore();
 	});
@@ -857,13 +857,13 @@ describe('BriefScreen story links (NEWS-204)', () => {
 		mock.restore();
 	});
 
-	it('leaving a shared view restores the full Brief, and View latest goes to /brief', async () => {
+	it('leaving a shared view restores the full Brief, and View latest goes to All topics', async () => {
 		setPath('/latest/world/1?shared=1');
 		let mock = install({ stories: threeStories() });
 		render(BriefScreen);
 		expect(await screen.findByText('Viewing a shared story')).toBeVisible();
 		await fireEvent.click(screen.getByRole('button', { name: 'View latest stories' }));
-		expect(goto).toHaveBeenCalledWith('/brief');
+		expect(goto).toHaveBeenCalledWith('/shell/topics');
 		cleanup();
 		mock.restore();
 

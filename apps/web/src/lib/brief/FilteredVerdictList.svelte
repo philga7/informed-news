@@ -17,7 +17,7 @@
 	<p>Dropped by the last triage run. Advisory reasons are AI-assisted, not ground truth.</p>
 	{#if unauthenticated}
 		<p>
-			<a href="/shell/topics">{FILTERED_LOGIN}</a>
+			<a href="/shell/topics/edit">{FILTERED_LOGIN}</a>
 		</p>
 	{:else if loading && items === null}
 		<p aria-live="polite">Loading filtered stories…</p>

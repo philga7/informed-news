@@ -1,5 +1,5 @@
 <script lang="ts">
-	import BriefScreen from '$lib/brief/BriefScreen.svelte';
+	import LegacyBriefRedirect from '$lib/topics/LegacyBriefRedirect.svelte';
 </script>
 
-<BriefScreen />
+<LegacyBriefRedirect />

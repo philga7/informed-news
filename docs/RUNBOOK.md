@@ -187,7 +187,7 @@ A ready QA process returns 200. This document does not claim that curl has been 
 
 `REFRESH_INTERVAL_HOURS=off` keeps the timer and the startup catch-up off. Refresh only during a capped window.
 
-QA Bot refreshes from the Brief button, not a raw POST. Sign in on Topics, open the Brief at `/brief`, and read the status line (version, keys on or off, last fetch). If it says the keys are off, Refresh is disabled. Turn the two provider keys on in `/opt/informed-news/qa.env` and recreate the container with the command in [Recreate without a build](#recreate-without-a-build), then press Refresh once. One press starts one fetch. Do not send a raw `POST /api/fetch`. The live env file stays untouched. Keys off remains the standing state outside a capped window.
+QA Bot refreshes from the shell header's Refresh button, not a raw POST. Sign in on Edit topics (`/shell/topics/edit`), then read the header's status dot and fetch time. If the provider keys are off, Refresh is disabled. Turn the two provider keys on in `/opt/informed-news/qa.env` and recreate the container with the command in [Recreate without a build](#recreate-without-a-build), then press Refresh once. One press starts one fetch. Do not send a raw `POST /api/fetch`. The live env file stays untouched. Keys off remains the standing state outside a capped window.
 
 ### Recreate without a build
 

@@ -76,7 +76,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-describe('/shell/topics', () => {
+describe('/shell/topics/edit', () => {
 	it('lists topics by Core, Watch and Undesired, with the mute rules, and loads with the session', async () => {
 		const mock = install({ topics: [IRAN, CHIPS, SPORTS], rules: [RULE], signedIn: true });
 		render(TopicsPage);
@@ -100,7 +100,7 @@ describe('/shell/topics', () => {
 		render(TopicsPage);
 		await screen.findByText('Iran');
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
-		expect(screen.getByRole('link', { name: '← Back to Brief' })).toHaveAttribute('href', '/brief');
+		expect(screen.getByRole('link', { name: '← Back to All topics' })).toHaveAttribute('href', '/shell/topics');
 		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/shell/topics');
 		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('aria-current', 'page');
 		expect(screen.getByRole('link', { name: 'See what was filtered out' })).toHaveAttribute(

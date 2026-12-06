@@ -53,7 +53,8 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(vision, /Signals/);
 		assert.match(vision, /Map/);
 		assert.match(vision, /news section first/i);
-		assert.match(vision, /When the image is served, the shell dashboard is at `\/` and the Brief is at `\/brief`/);
+		// NEWS-312: the Brief moved onto All topics; `/brief` redirects there.
+		assert.match(vision, /When the image is served, the shell dashboard is at `\/` and the Brief is on All topics \(`\/shell\/topics`\)/);
 		assert.match(vision, /`npm run dev` serves that same shell/);
 		assert.match(
 			vision,

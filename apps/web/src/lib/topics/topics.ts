@@ -153,7 +153,7 @@ export const TOPICS_LOGOUT_LABEL = 'Log out';
 
 export const TOPICS_FOOTER_NOTE = 'Changes save immediately — no restart needed.';
 
-export const TOPICS_BACK_TO_BRIEF = '← Back to Brief';
+export const TOPICS_BACK_TO_BRIEF = '← Back to All topics';
 
 export const TOPICS_MUTES_KEYWORD_REQUIRED = 'Keyword is required.';
 
