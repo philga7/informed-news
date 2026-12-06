@@ -107,7 +107,9 @@ describe('NEWS-42 nav shell route map', () => {
 	it('lets the shell own Brief URLs (NEWS-200, NEWS-348)', () => {
 		assert.equal(shellOwnsPath('/'), true);
 		assert.equal(shellOwnsPath('/brief'), true);
+		assert.equal(shellOwnsPath('/brief/'), true);
 		assert.equal(shellOwnsPath('/briefish'), false);
+		assert.equal(shellOwnsPath('/brief/extra'), false);
 		assert.equal(shellOwnsPath('/latest/world/1'), true);
 		assert.equal(shellOwnsPath('/topics'), false);
 		assert.equal(shellOwnsPath('/map'), false);

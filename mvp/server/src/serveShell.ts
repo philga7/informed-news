@@ -7,7 +7,7 @@ import path from 'node:path';
  */
 export function shellOwnsPath(pathname: string): boolean {
   if (pathname === '/' || pathname === '/shell' || pathname.startsWith('/shell/')) return true;
-  if (pathname === '/brief' || pathname.startsWith('/brief/')) return true;
+  if (pathname === '/brief' || pathname === '/brief/') return true;
   if (pathname === '/latest' || pathname.startsWith('/latest/')) return true;
   return false;
 }

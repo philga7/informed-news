@@ -2,7 +2,7 @@
 
 Informed News is one OSINT product in [philga7/informed-news](https://github.com/philga7/informed-news). This file is the target. Binding choices live in [DECISIONS.md](DECISIONS.md). Ordering lives in [ROADMAP.md](ROADMAP.md).
 
-When the image is served, the shell dashboard is at `/` and the Brief is at `/brief`, with `mvp/server`. `npm run dev` still serves Kite at `/`. Kite Brief code remains in the repo until [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203). The operator's topics drive sources and filtering. Jev scores stories in triage. Ollama writes Brief verbiage for stories that are shown. There is no review queue. Today's triage order is [TRIAGE.md](TRIAGE.md): config blocklist, mute and keywords, duplicate grouping (including duplicate-of-already-kept) on the keyword survivors, a Jev headline check, survivor scrape, then a Jev body check. Nothing in that path calls Ollama.
+When the image is served, the shell dashboard is at `/` and the Brief is at `/brief`, with `mvp/server`. `npm run dev` serves that same shell. Kite Brief code remains in the repo until [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203). The operator's topics drive sources and filtering. Jev scores stories in triage. Ollama writes Brief verbiage for stories that are shown. There is no review queue. Today's triage order is [TRIAGE.md](TRIAGE.md): config blocklist, mute and keywords, duplicate grouping (including duplicate-of-already-kept) on the keyword survivors, a Jev headline check, survivor scrape, then a Jev body check. Nothing in that path calls Ollama.
 
 The shape of the target follows the [Menon Lab stack](https://themenonlab.blog/blog/osint-shadowbroker-crucix-thinkcreate-intel-stack) (raw, then scoring, then output).
 
@@ -20,7 +20,7 @@ One API (`mvp/server`) and one MCP server sit in front of all three layers. The 
 
 ## SPA shell
 
-One SPA shell in this repo replaces Kite one view at a time. When the image is served, the dashboard is at `/` and the Brief is at `/brief`. `npm run dev` still serves Kite at `/`. Kite Brief code remains in the repo until [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203). Each module has its own link:
+One SPA shell in this repo replaces Kite one view at a time. When the image is served, the dashboard is at `/` and the Brief is at `/brief`. `npm run dev` serves that same shell. Kite Brief code remains in the repo until [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203). Each module has its own link:
 
 - Dashboard (at `/` when the image is served)
 - Briefs (at `/brief` when the image is served)

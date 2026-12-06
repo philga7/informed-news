@@ -24,6 +24,7 @@ describe('shellOwnsPath', () => {
 			'',
 			'/shellish',
 			'/briefish',
+			'/brief/extra',
 			'/latestish',
 			'/topics',
 			'/transparency',

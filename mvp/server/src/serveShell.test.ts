@@ -26,6 +26,7 @@ test('shellOwnsPath is false for lookalikes and non-shell routes', () => {
     '',
     '/shellish',
     '/briefish',
+    '/brief/extra',
     '/latestish',
     '/topics',
     '/transparency',
