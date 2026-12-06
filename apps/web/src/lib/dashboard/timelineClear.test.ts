@@ -7,11 +7,14 @@ import {
 	caughtUpLineAfterWrite,
 	fitTimerArmed,
 	newEntries,
+	newestNewEntry,
 	markerPutInit,
+	onScreen,
 	nextWriteDelayMs,
 	oldestNewEntry,
 	openedAtBody,
 	readUpToAfterPass,
+	readUpToOnEntryVisit,
 	readUpToOnUserScroll,
 	SWIPE_MIN_PX,
 	swipeTravelled,
@@ -237,16 +240,16 @@ describe('fit timer', () => {
 describe('Caught up sentence', () => {
 	it('names the new-block count from the load after a successful clear', () => {
 		expect(caughtUpClearedSentence(2)).toBe(
-			'\u2713 Caught up. The +2 cleared when you scrolled past the new entries.',
+			'\u2713 Caught up. The +2 is cleared.',
 		);
 		expect(caughtUpClearedSentence(newEntries(three, MARK).length)).toBe(
-			'\u2713 Caught up. The +2 cleared when you scrolled past the new entries.',
+			'\u2713 Caught up. The +2 is cleared.',
 		);
 		expect(caughtUpClearedSentence(newEntries(three, null).length)).toBe(
-			'\u2713 Caught up. The +3 cleared when you scrolled past the new entries.',
+			'\u2713 Caught up. The +3 is cleared.',
 		);
 		expect(caughtUpLineAfterWrite(true, 1)).toBe(
-			'\u2713 Caught up. The +1 cleared when you scrolled past the new entries.',
+			'\u2713 Caught up. The +1 is cleared.',
 		);
 		expect(caughtUpLineAfterWrite(false, 2)).toBeNull();
 		expect(caughtUpLineAfterWrite(true, 0)).toBeNull();
@@ -294,5 +297,51 @@ describe('swipeTravelled', () => {
 	it('counts as a swipe when the origin or the point is unknown', () => {
 		expect(swipeTravelled(null, 5, 5)).toBe(true);
 		expect(swipeTravelled({ x: 0, y: 0 }, Number.NaN, 5)).toBe(true);
+	});
+});
+
+describe('a long page opened at an entry (NEWS-300)', () => {
+	const base = {
+		hasAccount: true,
+		entries: three,
+		readUpTo: MARK,
+		sawNewest: true,
+		sawOldest: true,
+		userScrolled: true,
+	};
+
+	it('clears once the newest and the oldest new entry have been on screen and the reader scrolled', () => {
+		expect(readUpToOnEntryVisit(base)).toBe(NEWEST);
+	});
+
+	it('does not clear on the open or the jump alone, with both entries seen', () => {
+		expect(readUpToOnEntryVisit({ ...base, userScrolled: false })).toBeNull();
+	});
+
+	it('needs both ends of the new block', () => {
+		expect(readUpToOnEntryVisit({ ...base, sawNewest: false })).toBeNull();
+		expect(readUpToOnEntryVisit({ ...base, sawOldest: false })).toBeNull();
+	});
+
+	it('applies on a first visit, where every entry is new', () => {
+		expect(readUpToOnEntryVisit({ ...base, readUpTo: null })).toBe(NEWEST);
+	});
+
+	it('sends nothing with no account or nothing new', () => {
+		expect(readUpToOnEntryVisit({ ...base, hasAccount: false })).toBeNull();
+		expect(readUpToOnEntryVisit({ ...base, readUpTo: NEWEST })).toBeNull();
+	});
+
+	it('names the newest new entry', () => {
+		expect(newestNewEntry(three, MARK)?.id).toBe('newest');
+		expect(newestNewEntry(three, NEWEST)).toBeNull();
+	});
+
+	it('counts any part inside the viewport as on screen', () => {
+		expect(onScreen(-50, 1, 800)).toBe(true);
+		expect(onScreen(799, 900, 800)).toBe(true);
+		expect(onScreen(-50, 0, 800)).toBe(false);
+		expect(onScreen(800, 900, 800)).toBe(false);
+		expect(onScreen(Number.NaN, 10, 800)).toBe(false);
 	});
 });

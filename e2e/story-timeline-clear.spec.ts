@@ -174,7 +174,7 @@ test('a tall timeline clears after a wheel passes the oldest new entry', async (
 		{ readUpTo: NEWEST },
 	]);
 	await expect(
-		page.getByText('\u2713 Caught up. The +3 cleared when you scrolled past the new entries.'),
+		page.getByText('\u2713 Caught up. The +3 is cleared.'),
 	).toBeVisible();
 	await expect(page.getByText('NEW', { exact: true })).toHaveCount(3);
 	expect(await openedLines(page)).toEqual(factsBefore);
@@ -195,6 +195,78 @@ test('an entry query does not send readUpTo after the jump or five seconds', asy
 	await page.waitForTimeout(6_000);
 	expect(puts.filter((put) => put.body.readUpTo !== undefined)).toEqual([]);
 	expect(puts.filter((put) => put.body.openedAt !== undefined && put.body.readUpTo === undefined)).toHaveLength(1);
+});
+
+async function wheelUntil(page: Page, id: string, deltaY: number, seen: (top: number, bottom: number, height: number) => boolean): Promise<void> {
+	const target = page.locator(`[data-entry-id="${id}"]`);
+	await page.mouse.move(480, 360);
+	for (let step = 0; step < 80; step += 1) {
+		const box = await target.evaluate((el) => {
+			const rect = el.getBoundingClientRect();
+			return { top: rect.top, bottom: rect.bottom, height: document.documentElement.clientHeight };
+		});
+		if (seen(box.top, box.bottom, box.height)) return;
+		await page.mouse.wheel(0, deltaY);
+		await page.waitForTimeout(30);
+	}
+	throw new Error(`never reached ${id}`);
+}
+
+const fullyIn = (top: number, bottom: number, height: number) => top >= 0 && bottom <= height;
+
+test('NEWS-300: a long page opened below the new block clears after scrolling up over it', async ({ page }) => {
+	const puts: MarkerPut[] = [];
+	await installStory(page, timeline(tallEntries(NEWEST), MARK), puts);
+	await page.goto('/shell/story/story-1?entry=old-24');
+	await expect(page.locator('[data-entry-id="old-24"]')).toHaveAttribute('data-highlight', 'true');
+	await expect.poll(() => puts.some((put) => put.body.openedAt !== undefined)).toBe(true);
+	await page.waitForTimeout(400);
+	expect(puts.some((put) => put.body.readUpTo !== undefined)).toBe(false);
+	// Up past the oldest new entry, then on to the newest.
+	await wheelUntil(page, 'n1', -500, fullyIn);
+	await expect
+		.poll(() => puts.find((put) => put.body.readUpTo !== undefined)?.body.readUpTo, { timeout: 4_000 })
+		.toBe(NEWEST);
+	await expect(page.getByText('\u2713 Caught up. The +3 is cleared.')).toBeVisible();
+});
+
+test('NEWS-300: a first visit opened at an entry clears once both ends were on screen after a scroll', async ({ page }) => {
+	const puts: MarkerPut[] = [];
+	const entries = tallEntries(NEWEST);
+	await installStory(page, timeline(entries, null), puts);
+	await page.goto('/shell/story/story-1?entry=old-12');
+	await expect(page.locator('[data-entry-id="old-12"]')).toHaveAttribute('data-highlight', 'true');
+	await expect(page.getByText('NEW', { exact: true })).toHaveCount(entries.length);
+	await wheelUntil(page, 'old-27', 700, (top, bottom, height) => bottom > 0 && top < height);
+	await page.waitForTimeout(400);
+	expect(puts.some((put) => put.body.readUpTo !== undefined)).toBe(false);
+	await wheelUntil(page, 'n1', -700, (top, bottom, height) => bottom > 0 && top < height);
+	await expect
+		.poll(() => puts.find((put) => put.body.readUpTo !== undefined)?.body.readUpTo, { timeout: 4_000 })
+		.toBe(NEWEST);
+	await expect(page.getByText(`\u2713 Caught up. The +${entries.length} is cleared.`)).toBeVisible();
+});
+
+test('NEWS-300: the jump alone never clears, even with the whole new block on screen', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const puts: MarkerPut[] = [];
+	await installStory(page, timeline(tallEntries(NEWEST), MARK), puts);
+	await page.goto('/shell/story/story-1?entry=n2');
+	await expect(page.locator('[data-entry-id="n2"]')).toHaveAttribute('data-highlight', 'true');
+	const both = await page.evaluate(() =>
+		['n1', 'n3'].every((id) => {
+			const rect = document.querySelector(`[data-entry-id="${id}"]`)!.getBoundingClientRect();
+			return rect.bottom > 0 && rect.top < document.documentElement.clientHeight;
+		}),
+	);
+	expect(both).toBe(true);
+	await page.waitForTimeout(6_000);
+	expect(puts.some((put) => put.body.readUpTo !== undefined)).toBe(false);
+	await page.mouse.move(480, 360);
+	await page.mouse.wheel(0, 120);
+	await expect
+		.poll(() => puts.find((put) => put.body.readUpTo !== undefined)?.body.readUpTo, { timeout: 4_000 })
+		.toBe(NEWEST);
 });
 
 test('a short timeline under a taller rail still clears after about five seconds', async ({ page }) => {
@@ -270,7 +342,7 @@ test('a short timeline with no entry query clears after about five seconds', asy
 	expect(gap).toBeLessThan(8_000);
 	expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
 	await expect(
-		page.getByText('\u2713 Caught up. The +1 cleared when you scrolled past the new entries.'),
+		page.getByText('\u2713 Caught up. The +1 is cleared.'),
 	).toBeVisible();
 });
 
@@ -303,7 +375,7 @@ for (const [name, query, readUpTo, newCount] of [
 			.poll(() => puts.find((put) => put.body.readUpTo !== undefined)?.body.readUpTo, { timeout: 4_000 })
 			.toBe(NEWEST);
 		await expect(
-			page.getByText('✓ Caught up. The +2 cleared when you scrolled past the new entries.'),
+			page.getByText('✓ Caught up. The +2 is cleared.'),
 		).toBeVisible();
 	});
 }

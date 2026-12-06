@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 const NEWEST = '2026-11-26T14:00:00.000Z';
 const MARK = '2026-11-26T12:30:00.000Z';
 const FILLER = 'The envoy waited through another round of talks. '.repeat(6);
-const CAUGHT = '✓ Caught up. The +2 cleared when you scrolled past the new entries.';
+const CAUGHT = '✓ Caught up. The +2 is cleared.';
 
 function entry(id: string, occurredAt: string, tags: string[], body: string | null): Record<string, unknown> {
 	return {

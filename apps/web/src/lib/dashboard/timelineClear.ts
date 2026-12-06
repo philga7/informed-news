@@ -106,6 +106,55 @@ function loadedNewestOccurredAt(entries: readonly TimelineClearEntry[]): string 
 	return newest;
 }
 
+/** The newest entry in the new block, or null when nothing is new. */
+export function newestNewEntry(
+	entries: readonly TimelineClearEntry[],
+	readUpTo: string | null,
+): TimelineClearEntry | null {
+	let newest: TimelineClearEntry | null = null;
+	let newestMs = Number.NEGATIVE_INFINITY;
+	for (const item of newEntries(entries, readUpTo)) {
+		const at = occurredMs(item.occurredAt);
+		const ms = Number.isFinite(at) ? at : Number.NEGATIVE_INFINITY;
+		if (newest === null || ms > newestMs) {
+			newest = item;
+			newestMs = ms;
+		}
+	}
+	return newest;
+}
+
+/** Some part of a box from `top` to `bottom` is inside a viewport `height` tall. */
+export function onScreen(top: number, bottom: number, height: number): boolean {
+	if (!Number.isFinite(top) || !Number.isFinite(bottom) || !Number.isFinite(height)) return false;
+	return bottom > 0 && top < height;
+}
+
+export type EntryVisitInput = {
+	hasAccount: boolean;
+	entries: readonly TimelineClearEntry[];
+	readUpTo: string | null;
+	/** The newest new entry has been on screen during this visit. */
+	sawNewest: boolean;
+	/** The oldest new entry has been on screen during this visit. */
+	sawOldest: boolean;
+	/** This call comes from a scroll the reader made, not the jump or a control. */
+	userScrolled: boolean;
+};
+
+/**
+ * A long page opened with `?entry=` (NEWS-300): the time to send once both the newest
+ * and the oldest new entry have been on screen and the reader has scrolled. Opening
+ * the page or the deep-link jump alone sends nothing. A first visit (no stored read
+ * place) is the same rule over every entry.
+ */
+export function readUpToOnEntryVisit(input: EntryVisitInput): string | null {
+	if (!input.hasAccount || !input.userScrolled) return null;
+	if (!input.sawNewest || !input.sawOldest) return null;
+	if (newEntries(input.entries, input.readUpTo).length === 0) return null;
+	return loadedNewestOccurredAt(input.entries);
+}
+
 /** True when `bottom` is at or above the viewport top. */
 export function bottomEdgePassed(bottom: number, viewportTop: number): boolean {
 	if (!Number.isFinite(bottom) || !Number.isFinite(viewportTop)) return false;
@@ -163,8 +212,9 @@ export function fitTimerArmed(input: FitTimerInput): boolean {
 	return Number.isFinite(input.scrollSpan) && input.scrollSpan <= 1;
 }
 
+/** Phil's wording since 2026-12-03 (NEWS-300): true however the count cleared. */
 export function caughtUpClearedSentence(count: number): string {
-	return `\u2713 Caught up. The +${count} cleared when you scrolled past the new entries.`;
+	return `\u2713 Caught up. The +${count} is cleared.`;
 }
 
 /** The cleared sentence after a successful write. A failed write leaves the line unchanged. */

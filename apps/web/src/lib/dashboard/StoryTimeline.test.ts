@@ -1094,7 +1094,7 @@ describe('Story timeline page', () => {
 	});
 });
 
-const CLEARED_TWO = '\u2713 Caught up. The +2 cleared when you scrolled past the new entries.';
+const CLEARED_TWO = '\u2713 Caught up. The +2 is cleared.';
 const NEWEST_AT = '2026-11-26T14:00:00.000Z';
 const MID_AT = '2026-11-26T13:00:00.000Z';
 const MARK_AT = '2026-11-26T12:00:00.000Z';

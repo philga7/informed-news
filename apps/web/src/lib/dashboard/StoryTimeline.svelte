@@ -324,10 +324,13 @@
 		fitTimerArmed,
 		markerPutInit,
 		newEntries,
+		newestNewEntry,
 		nextWriteDelayMs,
 		oldestNewEntry,
+		onScreen,
 		openedAtBody,
 		readUpToAfterPass,
+		readUpToOnEntryVisit,
 		readUpToOnUserScroll,
 		swipeTravelled,
 		type MarkerWrite,
@@ -474,6 +477,11 @@
 		let fitTimer: number | null = null;
 		let sawOpen = false;
 		let sawRead = false;
+		/** `?entry=` visits only: each end of the new block has been on screen (NEWS-300). */
+		let sawNewest = false;
+		let sawOldest = false;
+		/** Where the page stood after its own last scroll (the jump, a redraw). */
+		let settledTop = 0;
 		const queue: MarkerWrite[] = [];
 
 		const scrollRoot = (): HTMLElement => {
@@ -590,8 +598,56 @@
 			schedule('wait');
 		};
 
+		/** Some part of this entry is on screen now. A filtered-out entry is not drawn, so it is not. */
+		const entryOnScreen = (id: string): boolean => {
+			const el = document.querySelector(`[data-entry-id="${escapeAttr(id)}"]`);
+			if (!(el instanceof HTMLElement)) return false;
+			const box = el.getBoundingClientRect();
+			return onScreen(box.top, box.bottom, scrollRoot().clientHeight);
+		};
+
+		/**
+		 * `?entry=` visits (NEWS-300): note each end of the new block once it has been on
+		 * screen, after the jump, a redraw, or any scroll. Seeing them is not clearing them.
+		 */
+		const noteSeen = (): void => {
+			if (highlightId === null) return;
+			if (!sawNewest) {
+				const newest = newestNewEntry(entries, timeline.readUpTo);
+				if (newest && entryOnScreen(newest.id)) sawNewest = true;
+			}
+			if (!sawOldest) {
+				const oldest = oldestNewEntry(entries, timeline.readUpTo);
+				if (oldest && entryOnScreen(oldest.id)) sawOldest = true;
+			}
+		};
+
+		/**
+		 * A long page opened at an entry clears once both ends of the new block have been
+		 * on screen and the reader has scrolled. A page that cannot scroll keeps the
+		 * five-second rule. A pointer drag counts only when it moved the page.
+		 */
+		const evaluateEntryVisit = (): void => {
+			noteSeen();
+			if (scrollSpan() <= 1) return;
+			const time = readUpToOnEntryVisit({
+				hasAccount: timeline.hasAccount,
+				entries,
+				readUpTo: timeline.readUpTo,
+				sawNewest,
+				sawOldest,
+				// A drag counts when it moved the page, such as the scrollbar; a tap's jitter does not.
+				userScrolled: !pointerDrag || Math.abs(scrollRoot().scrollTop - settledTop) >= 1,
+			});
+			if (time !== null) enqueue({ readUpTo: time });
+		};
+
 		const evaluate = (): void => {
 			if (!alive || !gesture || !everyNewShown) return;
+			if (highlightId !== null) {
+				evaluateEntryVisit();
+				return;
+			}
 			const bottomAfter = oldestBottom();
 			if (bottomAfter === null) return;
 			const time = readUpToOnUserScroll({
@@ -715,6 +771,8 @@
 		if (open) enqueue(open);
 
 		const captureBottom = (): void => {
+			noteSeen();
+			settledTop = scrollRoot().scrollTop;
 			const bottom = oldestBottom();
 			if (bottom === null) return;
 			bottomBefore = bottom;

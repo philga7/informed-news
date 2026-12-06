@@ -168,7 +168,7 @@ describe('a removed entry', () => {
 		const writes = () => calls.calls.filter((call) => call.url.endsWith('/read-marker'));
 		await vi.waitFor(() => expect(writes()).toHaveLength(2), { timeout: FIT_OPEN_MS + 4_000 });
 		expect(writes()[1]?.body).toEqual({ readUpTo: hoursBack(1) });
-		expect(await screen.findByText(/The \+2 cleared/)).toBeVisible();
+		expect(await screen.findByText(/The \+2 is cleared\./)).toBeVisible();
 	}, 15_000);
 
 	it('keeps Caught up when the newest slot was removed', async () => {
