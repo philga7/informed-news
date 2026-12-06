@@ -135,7 +135,8 @@
 				<p class="stories-sub">Pinned first, then by significance</p>
 			{/if}
 
-			{#if !notFound}
+			<!-- Wait for the reader's topic states, so a hidden topic never flashes on All topics. -->
+			{#if loaded && !notFound}
 				{#key topicId}
 					<BriefScreen
 						embedded
