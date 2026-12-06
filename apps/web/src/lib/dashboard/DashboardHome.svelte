@@ -26,7 +26,7 @@
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
 
 	/**
-	 * Home at /shell. The nav is in the first render. Block headings appear
+	 * Home at / and /shell. The nav is in the first render. Block headings appear
 	 * after /api/me and /api/dashboard. A 401 skips the blocks.
 	 */
 

@@ -1,5 +1,9 @@
 <script lang="ts">
-	import BriefScreen from '$lib/brief/BriefScreen.svelte';
+	import DashboardHome from '$lib/dashboard/DashboardHome.svelte';
 </script>
 
-<BriefScreen />
+<svelte:head>
+	<title>Informed News</title>
+</svelte:head>
+
+<DashboardHome />

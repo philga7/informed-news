@@ -117,7 +117,7 @@ test('the Brief keeps its original inset after leaving the shell', async ({ page
 	await page.goto('/shell/topics');
 	await expect(page.locator('body')).toHaveCSS('margin', '0px');
 	await page.getByRole('link', { name: /back to brief/i }).click();
-	await expect(page).toHaveURL('/');
+	await expect(page).toHaveURL('/brief');
 	await expect(page.getByRole('heading', { name: 'Informed News' })).toBeVisible();
 	await expect(page.locator('body')).toHaveCSS('margin', '8px');
 

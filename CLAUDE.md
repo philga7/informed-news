@@ -38,7 +38,7 @@ Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without spending re
 
 | Path | Role |
 |---|---|
-| `apps/web/` | The UI (SvelteKit shell): Brief at `/` and `/latest/…`, `/shell` dashboard, Topics, Filtered. Unit tests live there |
+| `apps/web/` | The UI (SvelteKit shell): dashboard at `/` and `/shell`, Brief at `/brief` and `/latest/…`, Topics, Filtered. Unit tests live there |
 | `mvp/server/` | Express API + pipeline |
 | `mvp/data/` | Runtime JSON (never commit) |
 | `mvp/.env` | Secrets (never commit); see `mvp/.env.example` |

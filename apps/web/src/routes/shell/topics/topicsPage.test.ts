@@ -100,7 +100,7 @@ describe('/shell/topics', () => {
 		render(TopicsPage);
 		await screen.findByText('Iran');
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
-		expect(screen.getByRole('link', { name: '← Back to Brief' })).toHaveAttribute('href', '/');
+		expect(screen.getByRole('link', { name: '← Back to Brief' })).toHaveAttribute('href', '/brief');
 		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/shell/topics');
 		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('aria-current', 'page');
 		expect(screen.getByRole('link', { name: 'See what was filtered out' })).toHaveAttribute(

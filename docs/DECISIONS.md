@@ -2,6 +2,18 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-06 — The shell dashboard opens at the site root and the Brief keeps its own link (NEWS-348)
+
+**Decision:** Opening `/` shows the shell dashboard, signed in and signed out. The address stays `/`: that page is served there, and it is not a redirect to `/shell`. `/shell` still shows the same dashboard. The older Brief moves to `/brief` and still works there. **View latest stories** goes to `/brief`. Shared story links stay at `/latest/…`. `/shell/topics`, `/shell/filtered`, `/shell/sign-in`, and `/shell/story/…` are unchanged. Topics and Filtered out **Back to Brief** point at `/brief`. A morning message still points at a story entry (`/shell/story/…`), not at the Brief.
+
+This reverses the 2026-12-01 choice that the Brief stays at `/` ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313), [ROADMAP](ROADMAP.md) row 14). It does not build topic pages ([NEWS-312](https://informedcrew.atlassian.net/browse/NEWS-312)).
+
+**Why:** The shell is the product, and none of the UI-first steps had moved `/`, so the served home was still the older Brief. The dashboard is one page the root can render, so serving it at `/` keeps the address without a second copy of its routes.
+
+**Supersedes:** "it stays at `/`" in the [2026-12-01 NEWS-313 entry](#2026-12-01--kite-removed-fallback-stays-feedback-and-transparency-pages-dropped-news-313). `/latest/…` is unchanged. Per-topic pages stay the [2026-12-03 reversal](#2026-12-03--the-complete-ui-comes-first-news-340).
+
+**What it rules out:** A redirect of `/` to `/shell`, moving `/latest/…` or the `/shell/…` pages, and removing the Brief.
+
 ## 2026-12-05 — Step 2 of the UI-first order: the story page as built (NEWS-301)
 
 **Decision:** The story page follows page 2 of the Round 2 mockup, with Phil's choices of 2026-12-03 as written in each ticket:
@@ -231,7 +243,7 @@ This supersedes one sentence in [2026-11-26 — One token per agent, and who wro
 
 ## 2026-12-01 — Kite removed: fallback stays, Feedback and Transparency pages dropped (NEWS-313)
 
-**Decision:** Kite is removed from the repo, the dev entry, the image and the server (NEWS-313). Phil chose the smallest change for the Brief: it stays at `/` and `/latest/…` in the shell, with no per-topic pages and no redirect, so row 14 (NEWS-312) is folded into this change. Superseded for per-topic pages by [2026-12-03](#2026-12-03--the-complete-ui-comes-first-news-340). Two things follow from taking Kite out whole:
+**Decision:** Kite is removed from the repo, the dev entry, the image and the server (NEWS-313). Phil chose the smallest change for the Brief: it stays at `/` and `/latest/…` in the shell, with no per-topic pages and no redirect, so row 14 (NEWS-312) is folded into this change. Superseded for per-topic pages by [2026-12-03](#2026-12-03--the-complete-ui-comes-first-news-340). Superseded for the Brief staying at `/` by [2026-12-06](#2026-12-06--the-shell-dashboard-opens-at-the-site-root-and-the-brief-keeps-its-own-link-news-348): `/` is the dashboard and the Brief is at `/brief`. `/latest/…` stays. Two things follow from taking Kite out whole:
 - The Kite-only pages `/about`, `/transparency`, `/feedback`, `/contribute` and `/radar` are gone and return `404`. The shell Brief no longer links to Feedback or Transparency, and a `feedback:<id>` citation is plain text. The server routes stay, including `/api/feedback`.
 - The password-only operator fallback and the Topics "MVP password" field are **not** retired here. The hermetic e2e stack has no Postgres and signs in with that password, so retiring it needs the stack to run with a database first. That is a separate ticket.
 

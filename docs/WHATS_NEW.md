@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-06
+
+Opening the site now shows the dashboard, the same page as the shell home, whether you are signed in or not. The address stays there. The older Brief, with its topics and story cards, is at its own link. Shared story links are unchanged. Topics and Filtered out still link back to the Brief, and View latest stories on a shared story opens the Brief.
+
 ## 2026-12-05
 
 The story page now matches the Round 2 mockup at the top: a breadcrumb ("← Home", then Stories and the story's categories), the status in a coloured box on one line with when it was updated and how many entries it has, and the NOW summary in its own box. Long words and links in the title, the hub line and that line now wrap instead of pushing the page sideways.
@@ -120,7 +124,7 @@ The Brief and the dashboard now use the Geist typefaces: Geist Sans for text and
 
 ## 2026-11-26
 
-The dashboard is at `/shell`, on a dark page with dividers rather than boxes. Signed in, you see which stories have news, the developing stories, and the morning cards (a short brief, weather, the market figures, and a watch line). You can follow a story or hide it. Hiding takes it off your list, and you can show the hidden titles and put one back. The home page is still the Brief. While a refresh is running, the Brief says so, including after you reload, and the last fetch time is in your local time.
+The dashboard is at `/shell`, on a dark page with dividers rather than boxes. Signed in, you see which stories have news, the developing stories, and the morning cards (a short brief, weather, the market figures, and a watch line). You can follow a story or hide it. Hiding takes it off your list, and you can show the hidden titles and put one back. The home page was still the Brief then. Since 2026-12-06 the home page is the dashboard and the Brief is at its own link. While a refresh is running, the Brief says so, including after you reload, and the last fetch time is in your local time.
 
 Bot tokens: no user-visible change. Each bot that sends stories to the server now has a token of its own, which can be turned off or replaced without touching the others, and the server records which bot wrote each story, update and item. The Brief is unchanged.
 
@@ -220,17 +224,17 @@ On the Brief, a story you mark as read now shows a **Read** label and a muted lo
 
 ## 2026-11-07
 
-The Brief at `/` is the shell. It has the same topic sections, keyboard, filters, and shared links, including full stories, saved read marks, article links, and the refresh clock.
+The Brief is on the shell. Since 2026-12-06 it is at its own link, and the home page is the dashboard. It has the same topic sections, keyboard, filters, and shared links, including full stories, saved read marks, article links, and the refresh clock.
 
 ## 2026-11-05
 
-A shell page is at `/shell`. The Brief is still the home page. Opening `/shell/deep` and reloading stays on that page. There is no Map or Signals page.
+A shell page is at `/shell`. The Brief was still the home page then. Since 2026-12-06 the home page is the dashboard and the Brief is at its own link. Opening `/shell/deep` and reloading stays on that page. There is no Map or Signals page.
 
 The Brief refresh bar has a **Feedback** link beside Filtered out. It opens a list of the Like and Not relevant choices you saved, newest first, with the headline, outlet, story link, topics, choice, comment, and when you saved it. You can switch a choice, edit the comment, and delete an entry after you confirm. It needs a sign-in. Not relevant still does not hide a story.
 
 When a story’s advisory reason cites one of those entries, the citation is a link to that entry. After you delete it, the reason text stays and the citation says feedback was removed.
 
-**No user-visible change.** The Brief is still the home page.
+**No user-visible change.** The Brief was still the home page then. Since 2026-12-06 the home page is the dashboard and the Brief is at its own link.
 
 ## 2026-11-04
 
