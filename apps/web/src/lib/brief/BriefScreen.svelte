@@ -2,7 +2,8 @@
 	import { goto, replaceState } from '$app/navigation';
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack, type Snippet } from 'svelte';
+	import { TOPICS_EDIT_HREF, TOPICS_HREF } from '$lib/topics/myTopics';
 	import {
 		applyFullStory,
 		autoFullStoryRequestKeys,
@@ -70,6 +71,27 @@
 		selectedStoryAnnouncement,
 	} from './keyboard';
 	import StoryArticle from './StoryArticle.svelte';
+
+	/**
+	 * NEWS-312: All topics and a topic page carry this Brief inside the shell frame
+	 * (`embedded`: no Brief header or category chip, dark colours). `topicId` keeps
+	 * one topic's section; otherwise `hiddenTopicIds` leaves the reader's hidden
+	 * topics out. `openStoryId` opens and scrolls to one story (`?story=`).
+	 * `sectionActions` draws Follow and Hide beside each section heading.
+	 */
+	let {
+		topicId = null,
+		hiddenTopicIds = new Set<string>(),
+		embedded = false,
+		openStoryId = null,
+		sectionActions,
+	}: {
+		topicId?: string | null;
+		hiddenTopicIds?: ReadonlySet<string>;
+		embedded?: boolean;
+		openStoryId?: string | null;
+		sectionActions?: Snippet<[{ topicId: string; name: string; level: 'core' | 'watch' }]>;
+	} = $props();
 
 	const VERDICT_VIEWS = ['approved', 'filtered', 'all'] as const;
 	type VerdictView = (typeof VERDICT_VIEWS)[number];
@@ -174,7 +196,13 @@
 	const summaryGeneration = new Map<string, number>();
 
 	const showTopics = $derived(loaded && overview !== null && !singlePage && !sharedActive);
-	const grouped = $derived(overview ? groupTopicBrief(overview, stories) : []);
+	const grouped = $derived(
+		overview
+			? groupTopicBrief(overview, stories).filter((section) =>
+					topicId !== null ? section.topicId === topicId : !hiddenTopicIds.has(section.topicId),
+				)
+			: [],
+	);
 	const afterHide = $derived(
 		contentFilter.keywords.length > 0 && contentFilter.filterMode === 'hide'
 			? hideFilteredStories(grouped, (story) => Boolean(matchByKey[storyKey(story)]?.length))
@@ -185,7 +213,18 @@
 			openMore[section.topicId] ? [...section.top, ...section.more] : section.top,
 		),
 	);
-	const capped = $derived(stories.slice(0, storyCount));
+	/**
+	 * A topic page in the plain list (single-page mode, or no overview) keeps
+	 * only that topic's stories; with no overview it has none to show.
+	 */
+	const topicStoryIds = $derived.by(() => {
+		if (topicId === null) return null;
+		const section = overview?.sections.find((s) => s.topicId === topicId);
+		return new Set(section ? [...section.storyIds, ...section.moreIds] : []);
+	});
+	const capped = $derived(
+		(topicStoryIds === null ? stories : stories.filter((s) => s.id && topicStoryIds.has(s.id))).slice(0, storyCount),
+	);
 	const flatShown = $derived(
 		contentFilter.keywords.length > 0 && contentFilter.filterMode === 'hide'
 			? capped.filter((story) => !matchByKey[storyKey(story)]?.length)
@@ -201,7 +240,9 @@
 		if (contentFilter.filterMode === 'hide') return afterHide.hiddenCount;
 		return visibleTopicStories.filter((story) => Boolean(matchByKey[storyKey(story)]?.length)).length;
 	});
-	const quiet = $derived(overview ? quietLine(overview.quiet) : null);
+	const quiet = $derived(
+		overview && topicId === null ? quietLine(overview.quiet.filter((topic) => !hiddenTopicIds.has(topic.id))) : null,
+	);
 	const renderedStories = $derived.by(() => {
 		if (!loaded || sharedActive) return [];
 		if (showTopics) return showsApproved(verdictView) ? visibleTopicStories : [];
@@ -658,7 +699,7 @@
 		// Stay in the shared view until `/brief` commits. Clearing `sharedActive` first
 		// paints the topic list on this page, then `goto` remounts BriefScreen and
 		// drops a selection made in that gap.
-		await goto('/brief');
+		await goto(TOPICS_HREF);
 	}
 
 	function releaseSummary(id: string): void {
@@ -880,19 +921,32 @@
 			linkedIndex = null;
 			return;
 		}
-		const index = storyIndexFromPath(url.pathname);
+		const openIndex = openStoryId ? stories.findIndex((s) => s.id === openStoryId) : -1;
+		const index = openStoryId ? (openIndex < 0 ? null : openIndex) : storyIndexFromPath(url.pathname);
 		linkedIndex = index;
 		if (index === null) {
 			linkedAppliedPath = '';
 			return;
 		}
-		if (linkedAppliedPath === url.pathname) return;
+		const appliedKey = openStoryId ? `story:${openStoryId}` : url.pathname;
+		if (linkedAppliedPath === appliedKey) return;
 		const story = stories[index];
 		if (!story) return;
-		linkedAppliedPath = url.pathname;
+		linkedAppliedPath = appliedKey;
 		untrack(() => {
 			const key = storyKey(story);
 			expandedStories = { ...expandedStories, [key]: true };
+			if (openStoryId) {
+				// A story under More opens its topic's More first (NEWS-312).
+				const holder = grouped.find((section) => section.more.includes(story));
+				if (holder) openMore = { ...openMore, [holder.topicId]: true };
+				// A story in no shown section (a hidden topic) is not on the page: nothing to scroll to.
+				const shown = holder ?? grouped.find((section) => section.top.includes(story));
+				if (!shown && showTopics) return;
+				void tick().then(() =>
+					document.querySelector('[data-linked-story="true"]')?.scrollIntoView?.({ block: 'start' }),
+				);
+			}
 		});
 	});
 
@@ -941,9 +995,9 @@
 	/>
 {/snippet}
 
-<div class="screen">
+<div class="screen" class:embedded>
 	<header class="top">
-		<h1 class="brand">Informed News</h1>
+		{#if !embedded}<h1 class="brand">Informed News</h1>{/if}
 		<div class="top-actions">
 			<button type="button" aria-label="Settings" onclick={() => openSettings('language')}>Settings</button>
 			{#if !sharedActive}
@@ -952,7 +1006,8 @@
 		</div>
 	</header>
 
-	{#if status}
+	<!-- Embedded: the shell header already carries Refresh and the fetch status. -->
+	{#if status && !embedded}
 		<div class="status" data-testid="brief-status">
 			<p>Version {status.version}</p>
 			{#if status.signedIn}
@@ -966,7 +1021,7 @@
 					onRefresh={refreshBrief}
 				/>
 				{#if refreshMessage === REFRESH_LOGIN}
-					<p role="alert"><a href="/shell/topics">{REFRESH_LOGIN}</a></p>
+					<p role="alert"><a href={TOPICS_EDIT_HREF}>{REFRESH_LOGIN}</a></p>
 				{:else if refreshMessage}
 					<p role="alert">{refreshMessage}</p>
 				{/if}
@@ -974,7 +1029,7 @@
 		</div>
 	{/if}
 
-	{#if !sharedActive}
+	{#if !sharedActive && !embedded}
 		<ul aria-label="News categories">
 			<li>
 				<button type="button" ondblclick={expandAll}>{categoryName}</button>
@@ -1003,7 +1058,7 @@
 		</div>
 		{@render card(sharedStory)}
 	{:else if showTopics && overview}
-		<section class="topics-heading" aria-label={BRIEF_STORIES_SECTION_TITLE}>
+		<section class="topics-heading" class:sr-only={embedded} aria-label={BRIEF_STORIES_SECTION_TITLE}>
 			<h2>{BRIEF_STORIES_SECTION_TITLE}</h2>
 		</section>
 		<div data-testid="brief-refresh-bar">
@@ -1045,9 +1100,11 @@
 				</p>
 			{:else if afterHide.sections.length === 0}
 				<p>
-					{#if overview.quiet.length === 0}
+					{#if topicId !== null}
+						No new stories for this topic in the last two days.
+					{:else if overview.quiet.length === 0}
 						No topics yet.
-						<a href="/shell/topics">Add topics</a>
+						<a href={TOPICS_EDIT_HREF}>Add topics</a>
 						to build your Brief.
 					{:else}
 						No new stories for your topics.
@@ -1060,9 +1117,12 @@
 					data-testid="topic-brief-section"
 					aria-labelledby={'topic-' + section.topicId}
 				>
-					<header class="section-head">
+					<header class="section-head" class:sr-only={topicId !== null}>
 						<h3 id={'topic-' + section.topicId}>{section.name}</h3>
 						<span>{BRIEF_LEVEL_LABEL[section.level]}</span>
+						{#if sectionActions}
+							<span class="section-actions">{@render sectionActions(section)}</span>
+						{/if}
 					</header>
 					{#each section.top as story (storyKey(story))}
 						{@render card(story)}
@@ -1118,9 +1178,11 @@
 		{/if}
 	{/if}
 
-	<footer>
-		<a href="/shell/topics">Topics</a>
-	</footer>
+	{#if !embedded}
+		<footer>
+			<a href="/shell/topics">Topics</a>
+		</footer>
+	{/if}
 </div>
 
 {#if settingsOpen}
@@ -1215,6 +1277,92 @@
 {/if}
 
 <style>
+	/* NEWS-312: inside the shell frame (All topics, topic pages), on the dark palette. */
+	.screen.embedded {
+		max-width: none;
+		margin: 0;
+		padding: 0;
+		color: #ededed;
+	}
+
+	.embedded .top {
+		justify-content: flex-end;
+	}
+
+	.embedded .status,
+	.embedded .topics-heading,
+	.embedded :global(.meta) {
+		color: #8b8b93;
+	}
+
+	.embedded .topics-heading h2 {
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		font-weight: 500;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: #8b8b93;
+	}
+
+	.embedded .section-head {
+		border-bottom-color: #242428;
+		padding-bottom: 0.35rem;
+	}
+
+	.embedded .section-head h3 {
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		font-weight: 500;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+	}
+
+	.section-actions {
+		font-family: var(--font-sans);
+		display: inline-flex;
+		gap: 0.5rem;
+		margin-left: auto;
+		text-transform: none;
+		letter-spacing: normal;
+	}
+
+	.embedded :global(.story-card) {
+		border-bottom-color: #242428;
+	}
+
+	.embedded :global(.story-card-read .title-text),
+	.embedded :global(.read-badge) {
+		color: #8b8b93;
+	}
+
+	.embedded :global(a) {
+		color: #8fb3ff;
+	}
+
+	.embedded :global(button) {
+		background: #111113;
+		color: #ededed;
+		border: 1px solid #242428;
+		border-radius: 6px;
+		padding: 0.25rem 0.6rem;
+		font: inherit;
+		font-size: 0.85rem;
+		cursor: pointer;
+	}
+
+	.embedded :global(button[aria-pressed='true']) {
+		border-color: #8fb3ff;
+		color: #8fb3ff;
+	}
+
+	.embedded :global(.title-button) {
+		background: none;
+		border: 0;
+		padding: 0;
+		font-size: inherit;
+		text-align: left;
+	}
+
 	.screen {
 		max-width: 40rem;
 		margin: 0 auto;

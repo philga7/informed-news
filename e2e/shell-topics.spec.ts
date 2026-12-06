@@ -88,7 +88,7 @@ async function installApi(page: Page, topics: Topic[]): Promise<{ topics: Topic[
 
 test('add a topic, then remove it', async ({ page }) => {
 	await installApi(page, [topic('t1', 'Iran')]);
-	await page.goto('/shell/topics');
+	await page.goto('/shell/topics/edit');
 	await expect(page.getByRole('article', { name: 'Iran' })).toBeVisible();
 
 	const add = page.getByRole('region', { name: 'Add topic' });
@@ -102,15 +102,15 @@ test('add a topic, then remove it', async ({ page }) => {
 });
 
 for (const width of [375, 390]) {
-	for (const path of ['/shell/topics', '/shell/filtered']) {
+	for (const path of ['/shell/topics/edit', '/shell/filtered']) {
 		test(`${path} does not scroll sideways at ${width}px`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 800 });
 			await installApi(page, [
 				topic('t1', LONG, { description: LONG, keywords: [LONG], searchQuery: LONG, notes: LONG }),
 			]);
 			await page.goto(path);
-			await expect(page.getByRole('heading', { level: 1, name: path === '/shell/topics' ? 'Topics' : 'Filtered out' })).toBeVisible();
-			if (path === '/shell/topics') await expect(page.getByRole('article', { name: LONG })).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1, name: path === '/shell/topics/edit' ? 'Topics' : 'Filtered out' })).toBeVisible();
+			if (path === '/shell/topics/edit') await expect(page.getByRole('article', { name: LONG })).toBeVisible();
 			else await expect(page.getByTestId('filtered-item')).toBeVisible();
 
 			const overflow = await page.evaluate(() => ({

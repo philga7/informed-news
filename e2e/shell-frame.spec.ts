@@ -113,15 +113,15 @@ for (const width of [375, 390]) {
 	});
 }
 
-test('the Brief keeps its original inset after leaving the shell', async ({ page }) => {
-	await page.goto('/shell/topics');
+test('Back to All topics and old shared links stay inside the shell frame (NEWS-312)', async ({ page }) => {
+	await page.goto('/shell/topics/edit');
 	await expect(page.locator('body')).toHaveCSS('margin', '0px');
-	await page.getByRole('link', { name: /back to brief/i }).click();
-	await expect(page).toHaveURL('/brief');
-	await expect(page.getByRole('heading', { name: 'Informed News' })).toBeVisible();
-	await expect(page.locator('body')).toHaveCSS('margin', '8px');
+	await page.getByRole('link', { name: /back to all topics/i }).click();
+	await expect(page).toHaveURL('/shell/topics');
+	await expect(page.getByRole('heading', { name: 'All topics' })).toBeVisible();
+	await expect(page.locator('body')).toHaveCSS('margin', '0px');
 
 	await page.goto('/latest/world/0');
-	await expect(page.getByRole('heading', { name: 'Informed News' })).toBeVisible();
-	await expect(page.locator('body')).toHaveCSS('margin', '8px');
+	await expect(page).toHaveURL(/\/shell\/topics(\/|$|\?)/);
+	await expect(page.locator('body')).toHaveCSS('margin', '0px');
 });

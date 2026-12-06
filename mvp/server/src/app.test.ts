@@ -3453,6 +3453,12 @@ test('GET /api/brief/overview: sections with More split, quiet, notices, nextAt,
       ],
       quiet: [{ id: 'quiet', name: 'Palantir', level: 'core' }],
       filteredOut: null,
+      // NEWS-312: one row per desired topic; no keywords signed out.
+      topics: [
+        { topicId: 'core', name: 'Iran', level: 'core', shown: 4, filteredOut: 0, lastNewAt: BRIEF_RECENT, keywords: [] },
+        { topicId: 'watch', name: 'Gas prices', level: 'watch', shown: 1, filteredOut: 0, lastNewAt: BRIEF_RECENT, keywords: [] },
+        { topicId: 'quiet', name: 'Palantir', level: 'core', shown: 0, filteredOut: 0, lastNewAt: null, keywords: [] },
+      ],
       version: readAppVersion(),
       keysOn: true,
       signedIn: false,

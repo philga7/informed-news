@@ -53,7 +53,7 @@ _legacy/
 - `npm run dev` — **mvp/server + shell** (UI http://localhost:5173, API :3001)
 - `npm run typecheck` — `mvp/server`
 - `npm run test:repo` — provenance + default-entrypoint + retire-mvp-web checks
-- `npm run test:e2e` — Playwright smoke (own seeded stack; shell dashboard at `/`, Brief at `/brief`, public :5174)
+- `npm run test:e2e` — Playwright smoke (own seeded stack; shell dashboard at `/`, All topics at `/shell/topics`, public :5174)
 - `cd apps/web && bun run check` — svelte-check (expect 0 errors, 0 warnings); `bun run test:unit` — shell vitest
 
 Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product UI.
@@ -95,7 +95,7 @@ Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product
 
 ## When adding features
 
-1. The shell (`apps/web`) is the only UI: dashboard at `/` and `/shell`, Brief at `/brief` and `/latest/…`, Topics at `/shell/topics`, Filtered at `/shell/filtered`. Kite is removed (NEWS-313). `npm run dev` is `mvp/server + shell`
+1. The shell (`apps/web`) is the only UI: dashboard at `/` and `/shell`, Brief on All topics (`/shell/topics`) and topic pages (`/shell/topics/<id>`; `/brief` and `/latest/…` redirect there), Edit topics at `/shell/topics/edit`, Filtered at `/shell/filtered`. Kite is removed (NEWS-313). `npm run dev` is `mvp/server + shell`
 2. Pipeline types/services under `mvp/server`
 3. Routes live in `mvp/server/src/app.ts` (`createApp`) (plus auth router)
 4. Update README / this file / smoke docs when the operator path changes

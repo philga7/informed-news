@@ -76,7 +76,7 @@ export const FILTERED_NON_FINAL_NOTE = 'Retried next refresh';
 
 export const FILTERED_ARTICLE_GONE = 'Article no longer stored';
 
-export const FILTERED_BACK_TO_BRIEF = '← Back to Brief';
+export const FILTERED_BACK_TO_BRIEF = '← Back to All topics';
 
 export const FILTERED_LINK_LABEL = 'Filtered out';
 

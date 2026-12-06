@@ -89,7 +89,7 @@
 <div class="dash">
 	<ShellHeader {current} {status} {updates} running={refreshing} onRefresh={refresh}>
 		{#if message === REFRESH_LOGIN}
-			<p role="alert"><a href="/shell/topics">{REFRESH_LOGIN}</a></p>
+			<p role="alert"><a href="/shell/topics/edit">{REFRESH_LOGIN}</a></p>
 		{:else if message}
 			<p role="alert">{message}</p>
 		{/if}

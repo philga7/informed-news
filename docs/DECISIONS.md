@@ -2,6 +2,24 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-06 — Step 3 of the UI-first order: My topics, topic follow and hide, topic pages (NEWS-312)
+
+**Decision:** Built as NEWS-312 and the approved draft (Jira comment 10509) say, with Phil's answers of 2026-12-06 (about 2:15 PM ET) where [NEWS-348](#2026-12-06--the-shell-dashboard-opens-at-the-site-root-and-the-brief-keeps-its-own-link-news-348) had changed the ground since 2026-12-03:
+
+- `/` stays as NEWS-348 built it: the dashboard, signed in and signed out, with no redirect. A signed-out reader reaches All topics from the header's Topics link. This replaces "`/` takes a signed-out visitor to All topics" in NEWS-312.
+- All topics is `/shell/topics`, a topic page `/shell/topics/<topicId>`, and the topic editing page moves to `/shell/topics/edit`.
+- `/brief`, `/latest` and `/latest/<category>` answer `307` to `/shell/topics`. A shared story link `/latest/<category>/<index>` is resolved in the browser: the topic page of the first Brief section that holds that story, with `?story=<articleId>` opening it, or All topics when no section does or the read fails.
+- Counts: shown is the topic's Brief section (top and More). Filtered out is every dropped triage record whose candidate topics include the topic, triaged in the last `TRIAGE_WINDOW_HOURS` (48), the Brief's window. A drop with no candidate topic counts for no topic. They are `topics` on the public `GET /api/brief/overview`, one row per desired topic; its keywords are sent only to a signed-in reader.
+- "Why shown" names the level, up to four keywords (signed in), and "nothing new since <weekday>" only when nothing is shown and the newest kept record for the topic is older than the window.
+- Topic follow and hide use `user_follows` (no schema change): `GET /api/topic-states`, `PUT` and `DELETE /api/topics/:id/follow-state`, behind the session; only desired topics; a session with no account gets 403. Follow lists the topic first and marks it Following. Hide leaves the topic out of My topics, All topics and the pills for that user; its page still opens, marked Hidden. Neither filters stories nor changes fetching.
+- Login hints that said "Log in on Topics" now link to `/shell/topics/edit`, which keeps the password form. Signed-out topic pages link to `/shell/sign-in?next=<page>` (the NEWS-301 helper).
+
+**Why:** Phil's step 3 go and his answers to the conflict between NEWS-312 (2026-12-03) and NEWS-348 (2026-12-06).
+
+**Supersedes:** In the NEWS-348 entry, "moving `/latest/…`" and "removing the Brief" under "What it rules out": the Brief now lives on All topics and topic pages, and the old addresses redirect. In the [2026-12-03 approval entry](#2026-12-03--ui-first-screens-approved-and-step-details-settled-news-340), "`/` goes to `/shell` for a signed-in reader and to an All topics page when signed out".
+
+**What it rules out:** A server redirect for `/latest/<category>/<index>` (it needs the reader's Brief), a topic whose id is `edit`, follow or hide changing what is fetched, and a filtered-out count for drops that matched no topic.
+
 ## 2026-12-06 — The shell dashboard opens at the site root and the Brief keeps its own link (NEWS-348)
 
 **Decision:** Opening `/` shows the shell dashboard, signed in and signed out. The address stays `/`: that page is served there, and it is not a redirect to `/shell`. `/shell` still shows the same dashboard. The older Brief moves to `/brief` and still works there. **View latest stories** goes to `/brief`. Shared story links stay at `/latest/…`. `/shell/topics`, `/shell/filtered`, `/shell/sign-in`, and `/shell/story/…` are unchanged. Topics and Filtered out **Back to Brief** point at `/brief`. A morning message still points at a story entry (`/shell/story/…`), not at the Brief.
@@ -12,7 +30,7 @@ This reverses the 2026-12-01 choice that the Brief stays at `/` ([NEWS-313](http
 
 **Supersedes:** "it stays at `/`" in the [2026-12-01 NEWS-313 entry](#2026-12-01--kite-removed-fallback-stays-feedback-and-transparency-pages-dropped-news-313). `/latest/…` is unchanged. Per-topic pages stay the [2026-12-03 reversal](#2026-12-03--the-complete-ui-comes-first-news-340).
 
-**What it rules out:** A redirect of `/` to `/shell`, moving `/latest/…` or the `/shell/…` pages, and removing the Brief.
+**What it rules out:** A redirect of `/` to `/shell`, moving `/latest/…` or the `/shell/…` pages, and removing the Brief. Superseded for `/latest/…` and the Brief by [NEWS-312](#2026-12-06--step-3-of-the-ui-first-order-my-topics-topic-follow-and-hide-topic-pages-news-312): the old addresses redirect to All topics and topic pages.
 
 ## 2026-12-05 — Step 2 of the UI-first order: the story page as built (NEWS-301)
 

@@ -44,11 +44,11 @@ Yes, with a small server change. Each triage record keeps `topicIds`. Dropped re
 
 | Task | Status | Commit | Notes |
 |---|---|---|---|
-| T1 overview topic summaries | pending | | |
-| T2 topic follow routes | pending | | |
-| T3 shell data helpers | pending | | |
-| T4 MyTopics box | pending | | |
-| T5 pages | pending | | |
-| T6 redirects and links | pending | | |
-| T7 docs and e2e | pending | | |
-| Final review (fresh sub-agent) | pending | | |
+| T1 overview topic summaries | done | NEWS-312 commit | `topicSummaries.ts`; overview test updated |
+| T2 topic follow routes | done | NEWS-312 commit | `topicFollowRoutes.ts`, Postgres tests |
+| T3 shell data helpers | done | NEWS-312 commit | `myTopics.ts` |
+| T4 MyTopics box | done | NEWS-312 commit | dashboard reuses its overview read |
+| T5 pages | done | NEWS-312 commit | `TopicsPage.svelte`; BriefScreen `embedded` |
+| T6 redirects and links | done | NEWS-312 commit | 307 for `/brief`, `/latest`, `/latest/<cat>`; browser for story links |
+| T7 docs and e2e | done | NEWS-312 commit | `e2e/shell-topic-pages.spec.ts` |
+| Final review (fresh sub-agent) | done | NEWS-312 commit | 1 Important (Less like this links), minors fixed: canFollow on failed states read, per-topic revert, topic filter in plain list, a11y names, doc drift |

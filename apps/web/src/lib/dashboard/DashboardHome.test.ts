@@ -175,8 +175,9 @@ describe('DashboardHome', () => {
 		expect(block('Developing stories').getByText('nothing yet')).toBeVisible();
 		expect(block('Breaking · last 24 h').getByText('nothing yet')).toBeVisible();
 		expect(block(/^CFP/).getByText('nothing yet')).toBeVisible();
-		expect(block('My topics').getByText('Not on this page yet')).toBeVisible();
-		expect(screen.getAllByText('Not on this page yet')).toHaveLength(1);
+		// No overview here, so the My topics box says it could not load (NEWS-312).
+		expect(await block('My topics').findByText('My topics could not be loaded.')).toBeVisible();
+		expect(screen.queryByText('Not on this page yet')).not.toBeInTheDocument();
 
 		const cards = ['BLUF', 'Weather', 'Market brief', 'OSINT brief'] as const;
 		for (const title of cards) {
@@ -957,6 +958,40 @@ describe('DashboardHome refresh status', () => {
 		});
 	});
 
+	it('fills My topics from the overview and the reader topic states, and Unhide clears a hide (NEWS-312)', async () => {
+		const writes: { url: string; method: string }[] = [];
+		install(({ url, method }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
+			if (url === '/api/brief/overview') {
+				return jsonResponse(200, {
+					...overviewBody({ keysOn: false, running: false }),
+					topics: [
+						{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 6, filteredOut: 41, lastNewAt: null, keywords: [] },
+						{ topicId: 'fed', name: 'Fed & rates', level: 'watch', shown: 0, filteredOut: 12, lastNewAt: null, keywords: [] },
+					],
+				});
+			}
+			if (url === '/api/topic-states') return jsonResponse(200, { ok: true, states: [{ topicId: 'fed', state: 'hide' }] });
+			if (url === '/api/topics/fed/follow-state') {
+				writes.push({ url, method });
+				return new Response(null, { status: 204 });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+
+		render(DashboardHome);
+		const link = await screen.findByRole('link', { name: 'Israel politics' });
+		expect(link).toHaveAttribute('href', '/shell/topics/israel');
+		expect(screen.getByText('6 shown · 41 filtered out')).toBeVisible();
+		expect(screen.getByRole('link', { name: 'My topics' })).toHaveAttribute('href', '/shell/topics');
+		expect(screen.queryByRole('link', { name: 'Fed & rates' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Unhide Fed & rates' }));
+		expect(await screen.findByText('0 shown · 12 filtered out')).toBeVisible();
+		expect(writes).toEqual([{ url: '/api/topics/fed/follow-state', method: 'DELETE' }]);
+	});
+
 	it('shows the login line, not Refresh failed, when the refresh POST is 401', async () => {
 		install(({ url, method }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
@@ -971,7 +1006,7 @@ describe('DashboardHome refresh status', () => {
 		render(DashboardHome);
 		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
 		const login = await screen.findByRole('link', { name: 'Log in on Topics to refresh' });
-		expect(login).toHaveAttribute('href', '/shell/topics');
+		expect(login).toHaveAttribute('href', '/shell/topics/edit');
 		expect(login.closest('[role="alert"]')).not.toBeNull();
 		expect(screen.queryByText('Refresh failed. Try again.')).not.toBeInTheDocument();
 	});

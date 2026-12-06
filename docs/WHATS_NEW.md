@@ -8,7 +8,11 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-06
 
-Opening the site now shows the dashboard, the same page as the shell home, whether you are signed in or not. The address stays there. The older Brief, with its topics and story cards, is at its own link. Shared story links are unchanged. Topics and Filtered out still link back to the Brief, and View latest stories on a shared story opens the Brief.
+Topics now have pages. **Topics** in the header opens All topics: the topic Brief, with a row of topic pills and your **My topics** list beside it. Each topic has its own page with its stories from the last two days, how many were shown and how many were filtered out. All the Brief's tools are still there: Add story, keyword filters, More, full stories, Like, Less like this and Mark as read. Editing your topics moved behind **Edit topics**.
+
+My topics also fills its box on the dashboard. Each topic shows "N shown · M filtered out" and a "why shown" line you can open, which names the topic's level and a few of its keywords, and says "nothing new since" a day when a topic has been quiet for more than two days. **Follow** lists a topic first; **Hide topic** takes it out of My topics and All topics for you only, and "1 hidden topic · Show" brings it back. Hiding does not stop fetching.
+
+Opening the site shows the dashboard, the same page as the shell home, whether you are signed in or not. The older Brief address now opens All topics, and an old shared story link opens its topic's page with that story open. Signed out, All topics and topic pages stay readable, and signing in brings you back to the same page. Edit topics and Filtered out link back to All topics.
 
 ## 2026-12-05
 
