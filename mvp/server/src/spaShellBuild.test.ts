@@ -95,7 +95,8 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
     assert.equal(topics.status, 200);
     const topicsHtml = await topics.text();
     assert.ok(topicsHtml.includes('All topics'), 'expected All topics at /shell/topics');
-    assert.ok(topicsHtml.includes('Add story'), 'expected the Brief tools on All topics');
+    // The Brief and its tools draw in the browser once the reader's topic states load.
+    assert.ok(topicsHtml.includes('/shell/_app/'), 'expected the shell on All topics');
     const topicPage = await fetch(`${baseUrl}/shell/topics/some-topic`, { redirect: 'manual' });
     assert.equal(topicPage.status, 200);
     const edit = await fetch(`${baseUrl}/shell/topics/edit`, { redirect: 'manual' });
