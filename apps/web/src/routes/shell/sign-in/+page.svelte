@@ -1,7 +1,15 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import SignInForm from '$lib/dashboard/SignInForm.svelte';
 	import ShellHeader from '$lib/shell/ShellHeader.svelte';
+	import { safeReturnPath } from '$lib/shell/signInReturn';
+
+	/** Back to the page that sent the reader here, when it is on this site (NEWS-301). */
+	function afterSignIn(): void {
+		const next = safeReturnPath(page.url.searchParams.get('next'), page.url.origin);
+		void goto(next ?? '/shell');
+	}
 </script>
 
 <svelte:head>
@@ -13,7 +21,7 @@
 
 	<section>
 		<h2>Sign in</h2>
-		<SignInForm onSignedIn={() => void goto('/shell')} />
+		<SignInForm onSignedIn={afterSignIn} />
 	</section>
 </div>
 

@@ -6,6 +6,18 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-05
+
+The story page now matches the Round 2 mockup at the top: a breadcrumb ("← Home", then Stories and the story's categories), the status in a coloured box on one line with when it was updated and how many entries it has, and the NOW summary in its own box. Long words and links in the title, the hub line and that line now wrap instead of pushing the page sideways.
+
+A link from a Telegram message now says so: a blue "Opened from Telegram · jumped to the entry it was about" note sits at the top with a Dismiss button, and the entry it was about is marked "From Telegram". Dismiss hides the note and a reload does not bring it back. If you were signed out, signing in now brings you back to the same story and entry.
+
+When you open a long story at a linked entry, the +N now clears once you have scrolled and both the newest and the oldest new entry have been on screen, whichever way you scrolled; before, it could stay or need a scroll back up. The caught-up line reads "✓ Caught up. The +N is cleared." The facts line says "1 entry" for a story with one.
+
+On the timeline, a tag called Official no longer gets a second Official chip. With a chip on, "show more" keeps going until another matching entry appears, the footer counts matching entries, and it goes away when none are left. When the last "show more" removes the footer, the keyboard focus moves to the first new entry, and "No entries match." is read out by screen readers.
+
+In the story's side column, a seats bar can show the whole chamber, with the empty seats at the end and the "to govern" mark in its true place. A story that runs past 60 days shows entries per week, and past a year entries per month.
+
 ## 2026-12-04
 
 The dashboard now matches the Round 2 mockup: boxed blocks, Developing beside Quiet, CFP beside My topics, and boxed Morning cards with a wider Weather card. Every shell page has the same header, with a status dot (green after a good run, red after a failed one), when stories, CFP and weather alerts last updated, the next run, Refresh, and today's date.

@@ -5,6 +5,12 @@
  */
 export type ShellPage = 'home' | 'topics';
 
+/**
+ * Where the Stories page will live (NEWS-341). The story page breadcrumb links
+ * "Stories" here only once an entry with this href is in SHELL_NAV (NEWS-301).
+ */
+export const STORIES_HREF = '/shell/stories';
+
 export const SHELL_NAV: readonly { page: ShellPage; href: string; label: string }[] = [
 	{ page: 'home', href: '/shell', label: 'Home' },
 	{ page: 'topics', href: '/shell/topics', label: 'Topics' },

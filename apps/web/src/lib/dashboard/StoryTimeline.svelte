@@ -306,6 +306,7 @@
 
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import { SHELL_NAV, STORIES_HREF } from '$lib/shell/shellNav';
 	import StoryRail from './StoryRail.svelte';
 	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
 	import { storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
@@ -341,9 +342,41 @@
 		highlightId: string | null;
 		/** Null when the rail read failed. The chart still uses timeline.entries. */
 		rail?: StoryRailData | null;
+		/** The link carried `from=telegram` (NEWS-301). The page reads it once per load. */
+		fromTelegram?: boolean;
+		/** Dismiss was pressed: the page drops `from=telegram` from the address. */
+		onDismissTelegram?: () => void;
 	}
 
-	let { timeline, highlightId, rail = null }: Props = $props();
+	let { timeline, highlightId, rail = null, fromTelegram = false, onDismissTelegram }: Props = $props();
+
+	/**
+	 * The entry a Telegram link opened, when it is a live entry on this story. A missing
+	 * or removed entry gets no banner and no badge (NEWS-301).
+	 */
+	const telegramEntryId = $derived(
+		fromTelegram && highlightId !== null && liveRows<TimelineEntry>(timeline.entries).some((item) => item.id === highlightId)
+			? highlightId
+			: null,
+	);
+	/** Dismiss hides the banner only. The badge and the highlight stay for the visit. */
+	let bannerDismissed = $state(false);
+	const showBanner = $derived(telegramEntryId !== null && !bannerDismissed);
+	/** Stories becomes a link once the Stories page is in the nav (NEWS-341). */
+	const storiesHref = SHELL_NAV.find((item) => item.href === STORIES_HREF)?.href ?? null;
+
+	// A new Telegram entry on the same page brings the banner back.
+	$effect(() => {
+		void telegramEntryId;
+		untrack(() => {
+			bannerDismissed = false;
+		});
+	});
+
+	function dismissBanner(): void {
+		bannerDismissed = true;
+		onDismissTelegram?.();
+	}
 	/** The operator's line above a removed story (NEWS-338). */
 	const storyMark = $derived(operatorRemovalText(timeline));
 
@@ -959,28 +992,41 @@
 	}
 </script>
 
-<p class="back"><a href="/shell">{HOME}</a></p>
+{#if showBanner}
+	<div class="telegram" data-telegram-banner>
+		<p><span class="tg-from"><span aria-hidden="true">{ARROW}</span> Opened from Telegram</span> {DOT} jumped to the entry it was about</p>
+		<button type="button" onclick={dismissBanner}>Dismiss</button>
+	</div>
+{/if}
+<nav class="crumbs" aria-label="Breadcrumb">
+	<a class="home" href="/shell">{HOME}</a>
+	<span class="trail">
+		{#if storiesHref !== null}<a href={storiesHref}>Stories</a>{:else}Stories{/if}{#each timeline.categories as category (category.id)}<span class="sep">{' / '}</span>{category.name}{/each}
+	</span>
+</nav>
 {#if storyMark !== null}
 	<p class="removal-mark">{storyMark}</p>
 {/if}
-<p class="kicker">
-	<span>{statusWord(timeline.status)}</span>
+<p class="header-line">
+	<span class="status" data-status={timeline.status}>{statusWord(timeline.status)}</span>
 	{#if branch}
-		<span>{branch}</span>
+		<span class="mark">{branch}</span>
 	{/if}
 	{#if timeline.private}
-		<span>Private</span>
+		<span class="mark">Private</span>
 	{/if}
 	{#if timeline.hasAccount && follow === 'hide'}
-		<span>Hidden</span>
+		<span class="mark">Hidden</span>
+	{/if}
+	{#if facts !== ''}
+		<span class="facts">{facts}</span>
 	{/if}
 </p>
-{#if facts !== ''}
-	<p class="facts">{facts}</p>
-{/if}
 <h2>{timeline.title}</h2>
 {#if timeline.nowSummary !== null}
-	<p class="now"><span class="now-word">NOW</span> {timeline.nowSummary}</p>
+	<div class="now-box">
+		<p class="now"><span class="now-word">NOW</span> {timeline.nowSummary}</p>
+	</div>
 {/if}
 {#if timeline.hubId !== null && timeline.hubId !== '' && timeline.hubTitle !== null && timeline.hubTitle !== ''}
 	<p class="part">
@@ -1080,6 +1126,9 @@
 					<p class="removal-mark">{entryMark}</p>
 				{/if}
 				<p class="chips">
+					{#if telegramEntryId === item.id}
+						<span class="chip telegram">From Telegram</span>
+					{/if}
 					{#if isNew}
 						<span class="chip new">NEW</span>
 					{/if}
@@ -1134,30 +1183,115 @@
 </div>
 
 <style>
-	.back {
-		margin: 0.9rem 0 0.7rem;
+	/* The "Opened from Telegram" note (NEWS-301), boxed in blue as the mockup draws it. */
+	.telegram {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+		margin: 0.9rem 0 0;
+		padding: 0.6rem 0.75rem 0.6rem 0.9rem;
+		background: #111114;
+		border: 1px solid color-mix(in srgb, #8fb0ff 40%, transparent);
+		border-radius: 8px;
+		font-family: var(--font-mono);
+		font-size: 0.8rem;
+		color: #9a9aa2;
 	}
 
-	.back a,
+	.telegram p {
+		margin: 0;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.tg-from {
+		color: #8fb0ff;
+	}
+
+	.telegram button,
+	.crumbs .home {
+		font-family: var(--font-mono);
+		font-size: 0.8rem;
+		color: #ececee;
+		background: #141417;
+		border: 1px solid #2a2a30;
+		border-radius: 6px;
+		padding: 0.3rem 0.7rem;
+		cursor: pointer;
+		text-decoration: none;
+	}
+
+	.telegram button:focus-visible,
+	.crumbs a:focus-visible {
+		outline: 2px solid #8fb0ff;
+		outline-offset: 2px;
+	}
+
+	.crumbs {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 0.9rem;
+		margin: 0.9rem 0 0.7rem;
+		font-family: var(--font-mono);
+		font-size: 0.8rem;
+	}
+
+	.trail {
+		min-width: 0;
+		color: #62626a;
+		overflow-wrap: anywhere;
+	}
+
+	.trail a,
 	.part a {
 		color: #e6e2d8;
 	}
 
-	.kicker {
-		font-family: var(--font-mono);
+	/* Status box, marks and facts on one line that wraps (NEWS-301). */
+	.header-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.35rem 0.6rem;
 		margin: 0;
+		font-family: var(--font-mono);
+		font-size: 0.82rem;
+	}
+
+	.status,
+	.mark {
+		flex: none;
+		padding: 0.1rem 0.45rem;
+		border: 1px solid #3f3f46;
+		border-radius: 4px;
 		font-size: 0.72rem;
-		font-weight: 600;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
-		color: #9c978c;
+		color: #8b8b93;
+	}
+
+	/* The dashboard's status colours (DevelopingList). */
+	.status[data-status='developing'] {
+		border-color: #8a6524;
+		color: #e5a53d;
+	}
+
+	.status[data-status='active'] {
+		border-color: #8f3a3a;
+		color: #f87171;
+	}
+
+	.mark {
+		border-style: dashed;
 	}
 
 	.facts {
-		font-family: var(--font-mono);
-		margin: 0.35rem 0 0;
+		min-width: 0;
 		color: #b7b2a6;
-		font-size: 0.85rem;
+		overflow-wrap: anywhere;
 	}
 
 	h2 {
@@ -1178,23 +1312,32 @@
 		font-family: var(--font-sans);
 	}
 
+	.now-box {
+		margin: 0.7rem 0 0;
+		padding: 0.75rem 0.95rem;
+		background: #111114;
+		border: 1px solid #232328;
+		border-radius: 8px;
+	}
+
 	.now {
-		margin: 0.55rem 0 0;
+		margin: 0;
 		color: #e6e2d8;
 		overflow-wrap: anywhere;
 	}
 
 	.now-word {
-		font-family: var(--font-sans);
-		font-weight: 600;
-		letter-spacing: 0.08em;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		letter-spacing: 0.06em;
 		margin-right: 0.45rem;
-		color: #f3efe6;
+		color: #62626a;
 	}
 
 	.part {
 		margin: 0.4rem 0 0;
 		color: #b7b2a6;
+		overflow-wrap: anywhere;
 	}
 
 	.actions {
@@ -1512,6 +1655,13 @@
 	.chip.amber {
 		color: var(--tl-amber);
 		border-color: color-mix(in srgb, var(--tl-amber) 45%, transparent);
+	}
+
+	/* The entry a Telegram link opened (NEWS-301): blue, with a faint blue fill. */
+	.chip.telegram {
+		color: var(--tl-blue);
+		background: color-mix(in srgb, var(--tl-blue) 10%, transparent);
+		border-color: color-mix(in srgb, var(--tl-blue) 55%, transparent);
 	}
 
 	.chip.new {

@@ -3,6 +3,7 @@ import {
 	acceptMorningMessage,
 	buildMorningMessage,
 	entryHighlightId,
+	fromTelegramLink,
 	parseStoryEntryLink,
 	storyEntryPath,
 } from './storyEntryLink';
@@ -12,8 +13,10 @@ const STORY = 'grok:story:iran';
 const ENTRY = 'grok:entry:9';
 const PATH = '/shell/story/grok%3Astory%3Airan?entry=grok%3Aentry%3A9';
 const HREF = `${ORIGIN}${PATH}`;
+/** A Telegram link is the entry link plus `from=telegram` (NEWS-301). */
+const TG_HREF = `${HREF}&from=telegram`;
 const LINE = 'Iran talks: a new proposal';
-const MESSAGE = `${LINE}\n${HREF}`;
+const MESSAGE = `${LINE}\n${TG_HREF}`;
 
 describe('parseStoryEntryLink', () => {
 	it('reads a story-entry link as the story id and the entry id', () => {
@@ -33,6 +36,26 @@ describe('parseStoryEntryLink', () => {
 		expect(parseStoryEntryLink('https://news.example/shell/story/s1?entry=e2&utm=1')).toBeNull();
 		expect(parseStoryEntryLink('https://news.example/shell/story/s1?entry=e2#top')).toBeNull();
 		expect(parseStoryEntryLink('javascript:alert(1)')).toBeNull();
+	});
+});
+
+describe('Telegram links (NEWS-301)', () => {
+	it('reads a story-entry link that also carries from=telegram', () => {
+		expect(parseStoryEntryLink(TG_HREF)).toEqual({ storyId: STORY, entryId: ENTRY });
+		expect(parseStoryEntryLink('/shell/story/s1?entry=e2&from=telegram')).toEqual({ storyId: 's1', entryId: 'e2' });
+		expect(parseStoryEntryLink('/shell/story/s1?entry=e2&from=email')).toBeNull();
+		expect(parseStoryEntryLink('/shell/story/s1?entry=e2&from=telegram&from=telegram')).toBeNull();
+	});
+
+	it('marks a story page opened from Telegram only by exactly one from=telegram on an entry link for it', () => {
+		expect(fromTelegramLink(`http://localhost/shell/story/s1?entry=e2&from=telegram`, 's1')).toBe(true);
+		expect(fromTelegramLink(`http://localhost/shell/story/s1?from=telegram&entry=e2#x`, 's1')).toBe(true);
+		expect(fromTelegramLink(`http://localhost/shell/story/s1?entry=e2`, 's1')).toBe(false);
+		expect(fromTelegramLink(`http://localhost/shell/story/s1?from=telegram`, 's1')).toBe(false);
+		expect(fromTelegramLink(`http://localhost/shell/story/s1?entry=e2&from=Telegram`, 's1')).toBe(false);
+		expect(fromTelegramLink(`http://localhost/shell/story/s1?entry=e2&from=telegram&from=telegram`, 's1')).toBe(false);
+		expect(fromTelegramLink(`http://localhost/shell/story/s9?entry=e2&from=telegram`, 's1')).toBe(false);
+		expect(fromTelegramLink('not a url', 's1')).toBe(false);
 	});
 });
 
@@ -73,10 +96,17 @@ describe('morning message', () => {
 	it('accepts that message and returns the line and the entry', () => {
 		expect(acceptMorningMessage(MESSAGE, ORIGIN)).toEqual({
 			line: LINE,
-			href: HREF,
+			href: TG_HREF,
 			storyId: STORY,
 			entryId: ENTRY,
 		});
+	});
+
+	it('needs the Telegram mark on the link, and only that one extra key (NEWS-301)', () => {
+		expect(acceptMorningMessage(`${LINE}\n${HREF}`, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(`${LINE}\n${HREF}&from=email`, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(`${LINE}\n${TG_HREF}&x=1`, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(`${LINE}\n${ORIGIN}/shell/story/grok%3Astory%3Airan?from=telegram&entry=grok%3Aentry%3A9`, ORIGIN)).toBeNull();
 	});
 
 	it('rejects a message that is not one line plus that site link', () => {
@@ -88,8 +118,8 @@ describe('morning message', () => {
 		expect(acceptMorningMessage(LINE, ORIGIN)).toBeNull();
 		expect(acceptMorningMessage(`${LINE}\n${PATH}`, ORIGIN)).toBeNull();
 		expect(acceptMorningMessage(`${LINE}\nhttps://other.example${PATH}`, ORIGIN)).toBeNull();
-		expect(acceptMorningMessage(`${LINE}\n${HREF}\nextra`, ORIGIN)).toBeNull();
-		expect(acceptMorningMessage(`${LINE}\r\n${HREF}`, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(`${LINE}\n${TG_HREF}\nextra`, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(`${LINE}\r\n${TG_HREF}`, ORIGIN)).toBeNull();
 		expect(acceptMorningMessage(`${LINE}\nhttps://news.example/shell`, ORIGIN)).toBeNull();
 		expect(
 			acceptMorningMessage(
@@ -97,18 +127,18 @@ describe('morning message', () => {
 				ORIGIN,
 			),
 		).toBeNull();
-		expect(acceptMorningMessage(` \n${HREF}`, ORIGIN)).toBeNull();
+		expect(acceptMorningMessage(` \n${TG_HREF}`, ORIGIN)).toBeNull();
 		expect(buildMorningMessage({ line: LINE, origin: ORIGIN, storyId: '..', entryId: 'e2' })).toBeNull();
 		expect(acceptMorningMessage(`${LINE}\n${ORIGIN}/shell/story/..?entry=e2`, ORIGIN)).toBeNull();
 		expect(acceptMorningMessage(`${MESSAGE}\n`, ORIGIN)).toBeNull();
 		const exact = 'x'.repeat(200);
 		expect(buildMorningMessage({ line: exact, origin: ORIGIN, storyId: STORY, entryId: ENTRY })).toBe(
-			`${exact}\n${HREF}`,
+			`${exact}\n${TG_HREF}`,
 		);
 		const atCap = '\u{1F600}'.repeat(100);
 		expect(atCap).toHaveLength(200);
 		expect(buildMorningMessage({ line: atCap, origin: ORIGIN, storyId: STORY, entryId: ENTRY })).toBe(
-			`${atCap}\n${HREF}`,
+			`${atCap}\n${TG_HREF}`,
 		);
 		const over = '\u{1F600}'.repeat(101);
 		expect(over).toHaveLength(202);

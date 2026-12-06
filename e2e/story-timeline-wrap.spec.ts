@@ -29,15 +29,15 @@ async function installStory(page: Page): Promise<void> {
 	const payload = {
 		ok: true,
 		id: 'story-1',
-		role: 'hub',
 		status: 'developing',
-		title: 'Iran talks',
+		title: `Iran talks ${LONG}`,
 		nowSummary: LONG,
 		nowUpdatedAt: null,
-		cadence: null,
-		hubId: null,
-		hubTitle: null,
-		categories: [],
+		cadence: LONG,
+		role: 'branch',
+		hubId: 'hub-1',
+		hubTitle: LONG,
+		categories: [{ id: 'long', name: LONG }],
 		private: false,
 		hasAccount: true,
 		followState: null,
@@ -66,8 +66,9 @@ for (const width of [375, 390]) {
 	test(`long unbroken text wraps inside the card at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 800 });
 		await installStory(page);
-		await page.goto('/shell/story/story-1');
+		await page.goto('/shell/story/story-1?entry=body&from=telegram');
 		await expect(page.locator('[data-entry-id="label"]')).toBeVisible();
+		await expect(page.locator('[data-telegram-banner]')).toBeVisible();
 		await expect(page.locator('.now')).toBeVisible();
 
 		const overflow = await page.evaluate(() => ({
@@ -91,7 +92,18 @@ for (const width of [375, 390]) {
 			const digestTexts = Array.from(document.querySelectorAll('.digest .text')).map((el, i) =>
 				measure(`digest text ${i + 1}`, el, cardRight),
 			);
+			const one = (selector: string) => document.querySelector(selector)!;
 			return [
+				// Header parts NEWS-306 left alone, and the NEWS-301 additions.
+				measure('title', one('h2'), viewRight),
+				measure('hub line', one('.part'), viewRight),
+				measure('facts', one('.facts'), viewRight),
+				measure('header line', one('.header-line'), viewRight),
+				measure('breadcrumb', one('.crumbs'), viewRight),
+				measure('breadcrumb trail', one('.trail'), viewRight),
+				measure('telegram banner', one('[data-telegram-banner]'), viewRight),
+				measure('telegram banner text', one('[data-telegram-banner] p'), viewRight),
+				measure('NOW box', one('.now-box'), viewRight),
 				measure('.now', document.querySelector('.now')!, viewRight),
 				measure('body', row('body').querySelector('.body')!, cardRight),
 				measure('headline', row('headline').querySelector('.headline')!, cardRight),

@@ -24,7 +24,7 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 **Scenario:** Given you sign in with an email that has no account, or with the wrong password, then you stay signed out and get the same refusal either way.
 
-**Scenario:** Given you are on the sign-in page at `/shell/sign-in`, when you enter an account's email (in any case) and the right password, then you are signed in as that account and land on `/shell`; given a wrong password or an email with no account, you stay on the page and get the same refusal either way.
+**Scenario:** Given you are on the sign-in page at `/shell/sign-in`, when you enter an account's email (in any case) and the right password, then you are signed in as that account and land on `/shell`, or back on the story page that sent you there when it did; given a wrong password or an email with no account, you stay on the page and get the same refusal either way.
 
 **Scenario:** Given the operator disables your account, or sets a new password for it, while you are signed in, when you next do something that needs a sign-in, then you are signed out.
 
@@ -90,7 +90,11 @@ Refresh in the header works as on the Brief, and the dot and a line for assistiv
 
 ## Story page
 
-The story page is at `/shell/story/<id>`, opened from a title on the dashboard or from a direct link. It uses the same header as the dashboard (Home and Topics). Home is not marked current. Signed out, it links to the sign-in page and does not offer Follow or Hide.
+The story page is at `/shell/story/<id>`, opened from a title on the dashboard or from a direct link. It uses the same header as the dashboard (Home and Topics). Home is not marked current. Signed out, it links to the sign-in page and does not offer Follow or Hide; after signing in you come back to the same story, and to the same entry when the link named one. The sign-in page only follows a return address on this site; anything else goes to the dashboard.
+
+Under the header, a breadcrumb reads "← Home" (a link to the dashboard), then "Stories" and the story's categories, such as "Stories / Elections / Middle East". Stories and the categories are plain text for now. Below it, one line carries the status in a coloured box (Developing in amber, Active in red, the others grey), Branch, Private or Hidden when they apply, and the facts below, wrapping on a narrow screen. Then come the title and the NOW summary in its own box. Long unbroken text in the title, the hub line, the facts and the breadcrumb wraps instead of pushing the page sideways.
+
+A link that names an entry and carries `from=telegram` (the form Telegram messages use) shows a blue box above the breadcrumb: "↗ Opened from Telegram · jumped to the entry it was about", with a Dismiss button, and that entry gets a "From Telegram" mark beside its NEW mark. Dismiss hides the box only; the mark and the highlight stay for the visit, and `from=telegram` is dropped from the address, so a reload shows no box. A link with `?entry=` but no `from=telegram` only highlights the entry. When the named entry is not on the story, or was removed, there is no box and no mark.
 
 The page shows the story's status, when it was updated, its cadence when there is one, how many entries it has ("1 entry" for one) and the date of the oldest, and when you last opened it when that is known. The updated time and the last-opened time each carry the same short zone name as the entries (such as ET); the last-opened text is the same as the "you last opened this story" divider. A branch names which story it is part of, as a link to that story; when that hub was removed, a reader sees its name as plain text with no link, date or reason. The operator sees "Removed on <date>: <reason>" above a removed story's header and above each removed entry. The NOW line is the current summary. With an account, Follow and Hide work here; hiding removes the story from your dashboard list but stays on this page, and you can undo it. That header block is full width.
 
@@ -135,6 +139,12 @@ When a story was removed, anyone who is not the operator sees one line, "Removed
 **Scenario:** Given you have an account and NEW entries, when you choose a chip that hides one of them and scroll to the end, then the +N stays. When you choose All and scroll past the new block, then it clears.
 
 **Scenario:** Given you have an account and two NEW entries on a long story, when you turn on New only and the page can no longer scroll, then the +N clears after about five seconds.
+
+**Scenario:** Given a Telegram message links to `/shell/story/<id>?entry=<entry>&from=telegram` for a real entry, when you open it, then the page jumps to that entry, highlights it, marks it "From Telegram", and shows "Opened from Telegram · jumped to the entry it was about" with Dismiss. When you press Dismiss, then the box goes away, the mark and highlight stay, and reloading the page shows no box.
+
+**Scenario:** Given you are signed out and open that Telegram link, when you follow "Sign in" and sign in, then you land back on the same story at the same entry, with the box. Given a sign-in address whose return goes to another site, when you sign in, then you land on the dashboard.
+
+**Scenario:** Given a story in Elections and Middle East, when you open its story page, then the breadcrumb reads "← Home Stories / Elections / Middle East", and only "← Home" is a link.
 
 **Scenario:** Given you open a story page with `?entry=<id>` for a real entry, when the page loads, then that entry is highlighted. Given the id does not exist, or the entry value is blank or not an id, when the page loads, then it opens at the top with no error.
 
