@@ -5,6 +5,7 @@ import {
 	filterEntries,
 	firstViewCount,
 	footerText,
+	nextLoadCount,
 	tagLabel,
 	type FilterEntry,
 } from './storyFilters';
@@ -83,6 +84,53 @@ describe('chips', () => {
 	});
 });
 
+describe('one Official chip (NEWS-326)', () => {
+	it('folds a tag named or slugged official into the Official chip, which matches the label or the tag', () => {
+		const rows = [
+			row('label', { label: 'official' }),
+			row('slug', { tags: [{ slug: 'official', name: 'official' }] }),
+			row('name', { tags: [{ slug: 'gov-statements', name: '#Official' }] }),
+			row('both', { label: 'official_ruling', tags: [{ slug: 'official', name: 'official' }] }),
+			row('other', { tags: [{ slug: 'knesset', name: 'knesset' }] }),
+		];
+		expect(chipsFor(rows, rows, 'all')).toEqual([
+			{ key: 'all', label: 'All', count: null },
+			{ key: 'tag:knesset', label: 'Knesset', count: 1 },
+			{ key: 'official', label: 'Official', count: 4 },
+		]);
+		expect(filterEntries(rows, 'official').map((item) => item.id)).toEqual(['label', 'slug', 'name', 'both']);
+	});
+});
+
+describe('nextLoadCount (NEWS-326)', () => {
+	const tagged = { slug: 'knesset', name: 'knesset' };
+	// e0..e29; only e14 and e27 carry the tag.
+	const rows = Array.from({ length: 30 }, (_, index) =>
+		row(`e${index}`, { tags: index === 14 || index === 27 ? [tagged] : [] }),
+	);
+
+	it('loads 10 more under All', () => {
+		expect(nextLoadCount(rows, 10, 'all')).toBe(20);
+		expect(nextLoadCount(rows, 25, 'all')).toBe(30);
+	});
+
+	it('under a chip, loads 10 more and keeps going until one more entry matches', () => {
+		expect(nextLoadCount(rows, 10, 'tag:knesset')).toBe(20);
+		expect(nextLoadCount(rows, 15, 'tag:knesset')).toBe(28);
+	});
+
+	it('loads the rest when no entry below matches', () => {
+		expect(nextLoadCount(rows, 28, 'tag:knesset')).toBe(30);
+		expect(nextLoadCount(rows, 10, 'official')).toBe(30);
+	});
+
+	it('counts entries, not removal lines', () => {
+		const stub = { id: 'gone', removed: true, text: 'Removed on 2026-11-01: x' };
+		const mixed = [row('a'), stub, row('b'), row('c', { tags: [tagged] })];
+		expect(nextLoadCount(mixed, 1, 'tag:knesset')).toBe(4);
+	});
+});
+
 describe('dividerIndex', () => {
 	const isNew = (item: FilterEntry) => item.id.startsWith('n');
 
@@ -119,6 +167,12 @@ describe('footerText', () => {
 		const same = [row('x', { occurredAt: '2025-11-03T09:00:00.000Z' }), row('y', { occurredAt: '2025-11-03T01:00:00.000Z' })];
 		expect(footerText(10, 12, same, null, { now, locale: 'en-US' })).toBe(
 			'Showing 10 of 12 entries · earlier (Nov 3, 2025)',
+		);
+	});
+
+	it('counts matching entries under a chip (NEWS-326)', () => {
+		expect(footerText(3, 7, hidden, null, { now, locale: 'en-US', matching: true })).toBe(
+			'Showing 3 of 7 matching entries · earlier (Oct 27–Nov 3)',
 		);
 	});
 

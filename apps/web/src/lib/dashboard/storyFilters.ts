@@ -70,10 +70,40 @@ export function tagLabel(tag: FilterTag): string {
 	return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/**
+ * A tag that is Official by slug or by chip name, in any case. It has no chip of its
+ * own: the one Official chip matches it as well as the two official labels (NEWS-326).
+ */
+export function isOfficialTag(tag: FilterTag): boolean {
+	return tag.slug.trim().toLowerCase() === 'official' || tagLabel(tag).trim().toLowerCase() === 'official';
+}
+
 function matches(item: FilterEntry, key: ChipKey): boolean {
 	if (key === 'all') return true;
-	if (key === 'official') return item.label === 'official' || item.label === 'official_ruling';
+	if (key === 'official') {
+		return item.label === 'official' || item.label === 'official_ruling' || item.tags.some(isOfficialTag);
+	}
 	return item.tags.some((tag) => `tag:${tag.slug}` === key);
+}
+
+/** True when this row is an entry the chip shows. A removal line matches only All. */
+function rowMatches(row: object, key: ChipKey): boolean {
+	if (isRemovedStub(row)) return false;
+	return matches(row as FilterEntry, key);
+}
+
+/**
+ * Rows to load after "show more" when `loaded` entries are on the page: 10 more
+ * entries, and under a chip, on until one more matching entry is in or none is
+ * left (NEWS-326). Removal lines come along and are not counted.
+ */
+export function nextLoadCount(rows: readonly object[], loaded: number, key: ChipKey): number {
+	const tenMore = rowsThrough(rows, loaded + PAGE_SIZE);
+	if (key === 'all') return tenMore;
+	const loadedRows = rowsThrough(rows, loaded);
+	const next = rows.findIndex((row, index) => index >= loadedRows && rowMatches(row, key));
+	if (next === -1) return rows.length;
+	return Math.max(tenMore, next + 1);
 }
 
 export function filterEntries<T extends FilterEntry>(entries: readonly T[], key: ChipKey): T[] {
@@ -91,7 +121,9 @@ export function chipsFor(
 ): Chip[] {
 	const tags = new Map<ChipKey, string>();
 	for (const item of every) {
-		for (const tag of item.tags) tags.set(`tag:${tag.slug}`, tagLabel(tag));
+		for (const tag of item.tags) {
+			if (!isOfficialTag(tag)) tags.set(`tag:${tag.slug}`, tagLabel(tag));
+		}
 	}
 	const withCount = (key: ChipKey, label: string): Chip => ({
 		key,
@@ -117,6 +149,9 @@ export function dividerIndex<T>(visible: readonly T[], isNew: (item: T) => boole
 
 export type DateOptions = { now?: Date; locale?: string; timeZone?: string };
 
+/** `matching`: a chip is on, so the counts are of matching entries (NEWS-326). */
+export type FooterOptions = DateOptions & { matching?: boolean };
+
 /** "Oct 27": a day-precision entry keeps its UTC date. The year shows only when it is not this year. */
 function shortDate(item: Pick<FilterEntry, 'occurredAt' | 'precision'>, options: DateOptions): string {
 	const timeZone = item.precision === 'day' ? 'UTC' : options.timeZone;
@@ -131,18 +166,22 @@ function shortDate(item: Pick<FilterEntry, 'occurredAt' | 'precision'>, options:
 	});
 }
 
-/** The footer line. `hidden` is the unloaded tail, newest first, and is not empty. */
+/**
+ * The footer line. `hidden` is the unloaded tail, newest first, and is not empty.
+ * Under a chip, `shown`, `total` and `hidden` are the matching entries only.
+ */
 export function footerText(
 	shown: number,
 	total: number,
 	hidden: readonly FilterEntry[],
 	earlierSummary: string | null,
-	options: DateOptions = {},
+	options: FooterOptions = {},
 ): string {
 	const newest = shortDate(hidden[0], options);
 	const oldest = shortDate(hidden[hidden.length - 1], options);
 	const dates = oldest === newest ? oldest : `${oldest}–${newest}`;
 	const summary = earlierSummary?.trim() ?? '';
 	const earlier = summary === '' ? `earlier (${dates})` : `earlier: ${summary} (${dates})`;
-	return `Showing ${shown} of ${total} entries · ${earlier}`;
+	const noun = options.matching === true ? 'matching entries' : 'entries';
+	return `Showing ${shown} of ${total} ${noun} · ${earlier}`;
 }

@@ -310,13 +310,12 @@
 	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
 	import { storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
 	import {
-		PAGE_SIZE,
 		chipsFor,
 		dividerIndex,
 		filterEntries,
 		firstViewCount,
 		footerText,
-		rowsThrough,
+		nextLoadCount,
 		type ChipKey,
 	} from './storyFilters';
 	import {
@@ -386,16 +385,26 @@
 	const chips = $derived(chipsFor(entries, counted, chipKey));
 	/** False while a filter hides a new entry. Nothing clears then. */
 	const everyNewShown = $derived(visible.filter((item) => newIds.has(item.id)).length === newIds.size);
-	const footer = $derived(
-		newOnly || loadedCount >= timeline.entries.length
-			? null
-			: footerText(
-					loadedEntries.length,
-					entries.length,
-					liveRows<TimelineEntry>(timeline.entries.slice(loadedCount)),
-					timeline.earlierSummary,
-				),
-	);
+	/**
+	 * Under All, the footer counts loaded entries. Under a chip it counts matching
+	 * entries, and is gone when no unloaded entry matches (NEWS-326).
+	 */
+	const footer = $derived.by(() => {
+		if (newOnly || loadedCount >= timeline.entries.length) return null;
+		const hidden = liveRows<TimelineEntry>(timeline.entries.slice(loadedCount));
+		if (chipKey === 'all') {
+			return footerText(loadedEntries.length, entries.length, hidden, timeline.earlierSummary);
+		}
+		const hiddenMatching = filterEntries(hidden, chipKey);
+		if (hiddenMatching.length === 0) return null;
+		return footerText(
+			filterEntries(loadedEntries, chipKey).length,
+			filterEntries(entries, chipKey).length,
+			hiddenMatching,
+			timeline.earlierSummary,
+			{ matching: true },
+		);
+	});
 
 	function choose(key: ChipKey): void {
 		if (key === chipKey) return;
@@ -408,9 +417,21 @@
 		afterListChange?.();
 	}
 
-	function showMore(): void {
-		pagedTo = rowsThrough(timeline.entries, loadedEntries.length + PAGE_SIZE);
+	/**
+	 * 10 more entries, or under a chip on until one more matches (NEWS-326). When that
+	 * removes the footer, focus moves to the first newly shown entry rather than the page.
+	 * Focus is not a scroll the reader made: afterListChange holds the clearing rules.
+	 */
+	async function showMore(): Promise<void> {
+		const before = new Set(visible.map((item) => item.id));
+		pagedTo = nextLoadCount(timeline.entries, loadedEntries.length, chipKey);
 		afterListChange?.();
+		await tick();
+		if (footer !== null) return;
+		const first = visible.find((item) => !before.has(item.id));
+		if (!first) return;
+		const el = document.querySelector(`[data-entry-id="${escapeAttr(first.id)}"]`);
+		if (el instanceof HTMLElement) el.focus();
 	}
 
 	/** How long a wheel, touch, key, or pointer drag still owns the scroll events that follow it. */
@@ -968,6 +989,7 @@
 	{#each visible as item, index (item.id)}
 		{#if isRemovedStub(item)}
 		<article
+			tabindex="-1"
 			class="removal"
 			data-entry-id={item.id}
 			data-highlight={highlightId === item.id ? 'true' : undefined}
@@ -981,6 +1003,7 @@
 		{@const when = entryWhen(item)}
 		{@const isNew = newIds.has(item.id)}
 		<article
+			tabindex="-1"
 			data-entry-id={item.id}
 			data-highlight={highlightId === item.id ? 'true' : undefined}
 			data-new={isNew ? 'true' : undefined}
@@ -1038,11 +1061,12 @@
 		{/if}
 	{/each}
 	</div>
-	{#if timeline.entries.length > 0 && visible.length === 0}
-		<p class="none">No entries match.</p>
+	{#if timeline.entries.length > 0}
+		<!-- Always there, so a screen reader hears it fill (NEWS-326). -->
+		<p class="none" role="status" class:empty={visible.length > 0}>{#if visible.length === 0}No entries match.{/if}</p>
 	{/if}
 	{#if footer !== null}
-		<p class="more" data-tl-control><button type="button" onclick={showMore}>{footer}</button></p>
+		<p class="more" data-tl-control><button type="button" onclick={() => void showMore()}>{footer}</button></p>
 	{/if}
 </section>
 </div>
@@ -1268,6 +1292,15 @@
 	.more button:focus-visible {
 		outline: 2px solid var(--tl-blue);
 		outline-offset: 2px;
+	}
+
+	.none.empty {
+		padding: 0;
+	}
+
+	article:focus-visible {
+		outline: 2px solid var(--tl-blue);
+		outline-offset: -2px;
 	}
 
 	.none {

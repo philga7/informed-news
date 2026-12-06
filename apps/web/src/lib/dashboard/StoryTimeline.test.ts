@@ -1856,11 +1856,58 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 		expect(chip(/^Knesset/)).toHaveAttribute('aria-pressed', 'true');
 		expect(chip('All')).toHaveAttribute('aria-pressed', 'false');
 		expect(ids()).toEqual(['e0', 'e2', 'e4', 'e6', 'e8']);
-		expect(footer()?.textContent).toContain('Showing 10 of 12 entries');
+		expect(footer()?.textContent).toContain('Showing 5 of 6 matching entries');
 		await fireEvent.click(footer() as HTMLElement);
+		expect(ids()).toEqual(['e0', 'e2', 'e4', 'e6', 'e8', 'e10']);
 		expect(names()).toEqual(['All', 'Fraud claims 1', 'Knesset 6', 'Official 1']);
 		await fireEvent.click(chip(/^Official/));
 		expect(ids()).toEqual(['e1']);
+	});
+
+	it('under a chip, shows more until another match appears, and hides the footer when none is left (NEWS-326)', async () => {
+		const entries = run(30, (index) => ({ tags: index === 2 || index === 24 ? [knesset] : [] }));
+		await shown(timeline({ readUpTo: NEWEST_AT, entries }));
+		await fireEvent.click(chip(/^Knesset/));
+		expect(ids()).toEqual(['e2']);
+		expect(footer()?.textContent).toContain('Showing 1 of 2 matching entries');
+		await fireEvent.click(footer() as HTMLElement);
+		expect(ids()).toEqual(['e2', 'e24']);
+		expect(footer()).not.toBeInTheDocument();
+		await fireEvent.click(chip('All'));
+		expect(ids()).toHaveLength(25);
+		expect(footer()?.textContent).toContain('Showing 25 of 30 entries');
+	});
+
+	it('moves focus to the first newly shown entry when the last show more removes the footer (NEWS-326)', async () => {
+		await shown(timeline({ readUpTo: NEWEST_AT, entries: run(15) }));
+		const button = footer() as HTMLElement;
+		button.focus();
+		await fireEvent.click(button);
+		expect(footer()).not.toBeInTheDocument();
+		await vi.waitFor(() => expect(document.activeElement).toBe(entryEl('e10')));
+		expect(entryEl('e10')).toHaveAttribute('tabindex', '-1');
+		expect(readMarkerCalls(active as Mock).filter((call) => JSON.stringify(call.body).includes('readUpTo'))).toEqual([]);
+	});
+
+	it('keeps focus on the footer while it stays', async () => {
+		await shown(timeline({ readUpTo: NEWEST_AT, entries: run(25) }));
+		const button = footer() as HTMLElement;
+		button.focus();
+		await fireEvent.click(button);
+		expect(footer()).toBe(button);
+		expect(document.activeElement).toBe(button);
+	});
+
+	it('announces "No entries match." in a status region that is there before it fills (NEWS-326)', async () => {
+		const entries = run(3, (index) => ({ tags: index === 2 ? [knesset] : [] }));
+		await shown(timeline({ readUpTo: markAfter(2), entries }));
+		const status = screen.getByRole('status');
+		expect(status).toHaveTextContent('');
+		await fireEvent.click(chip(/^Knesset/));
+		await fireEvent.click(newOnly());
+		expect(ids()).toEqual([]);
+		expect(screen.getByRole('status')).toBe(status);
+		expect(status).toHaveTextContent('No entries match.');
 	});
 
 	it('narrows to new entries with New only, hides the footer, and says when nothing matches', async () => {
