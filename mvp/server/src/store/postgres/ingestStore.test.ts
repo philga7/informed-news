@@ -163,6 +163,19 @@ test('a nested id that belongs to another story, a repeated id, or a missing cat
     'invalid',
     /segments must hold/,
   );
+  await refused(
+    putStory(
+      pool,
+      TEST_WRITER,
+      storyPost({
+        panels: [
+          { id: uid('p'), kind: 'seats', title: 'Seats', payload: { segments: [{ name: 'A', value: 70 }], total: 60 } },
+        ],
+      }),
+    ),
+    'invalid',
+    /total must be at least/,
+  );
   await refused(putStory(pool, TEST_WRITER, storyPost({ id: 'bad id' })), 'invalid', /id must be/);
 });
 

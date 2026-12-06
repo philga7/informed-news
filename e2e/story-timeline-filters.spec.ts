@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 const NEWEST = '2026-11-26T14:00:00.000Z';
 const MARK = '2026-11-26T12:30:00.000Z';
 const FILLER = 'The envoy waited through another round of talks. '.repeat(6);
-const CAUGHT = '✓ Caught up. The +2 cleared when you scrolled past the new entries.';
+const CAUGHT = '✓ Caught up. The +2 is cleared.';
 
 function entry(id: string, occurredAt: string, tags: string[], body: string | null): Record<string, unknown> {
 	return {
@@ -138,6 +138,20 @@ for (const [width, height] of [
 			await footer(page).click();
 			await expect(shownRows(page)).toHaveCount(26);
 			await expect(footer(page)).toHaveCount(0);
+			// The footer is gone, so focus moves to the first newly shown entry (NEWS-326).
+			await expect(page.locator('[data-entry-id="old-18"]')).toBeFocused();
+			await page.waitForTimeout(1_500);
+			expect(reads).toEqual([]);
+		});
+
+		test('Enter on the last footer moves focus to the first new row and never clears (NEWS-326)', async ({ page }) => {
+			const reads = await installStory(page, rows(14, FILLER));
+			await page.goto('/shell/story/story-1');
+			await expect(shownRows(page)).toHaveCount(10);
+			await footer(page).focus();
+			await page.keyboard.press('Enter');
+			await expect(shownRows(page)).toHaveCount(16);
+			await expect(page.locator('[data-entry-id="old-8"]')).toBeFocused();
 			await page.waitForTimeout(1_500);
 			expect(reads).toEqual([]);
 		});

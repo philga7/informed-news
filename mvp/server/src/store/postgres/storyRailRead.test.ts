@@ -165,6 +165,7 @@ test('seats: two panels in sort then id order; other kinds and malformed seats a
         { name: 'Right', value: 35.5 },
       ],
       threshold: 61,
+      total: 120,
       note: 'Needs 61',
     },
   });
@@ -190,6 +191,7 @@ test('seats: two panels in sort then id order; other kinds and malformed seats a
     ['bad-segment-name', { segments: [{ name: 7, value: 1 }] }],
     ['bad-segment-value', { segments: [{ name: 'A', value: 'lots' }] }],
     ['bad-threshold', { segments: [{ name: 'A', value: 1 }], threshold: 'x' }],
+    ['bad-total', { segments: [{ name: 'A', value: 1 }], total: 'x' }],
   ];
   for (const [id, payload] of malformed) {
     await pool.query(
@@ -202,7 +204,7 @@ test('seats: two panels in sort then id order; other kinds and malformed seats a
   const result = await rail(pool, story.id);
   assert.ok(result && result.removed !== true);
   assert.deepEqual(result.seats, [
-    { title: 'Earliest sort', segments: [{ name: 'All', value: 120 }], threshold: null, note: null },
+    { title: 'Earliest sort', segments: [{ name: 'All', value: 120 }], threshold: null, total: null, note: null },
     {
       title: 'First tie',
       segments: [
@@ -210,9 +212,10 @@ test('seats: two panels in sort then id order; other kinds and malformed seats a
         { name: 'Right', value: 35.5 },
       ],
       threshold: 61,
+      total: 120,
       note: 'Needs 61',
     },
-    { title: 'Second tie', segments: [{ name: 'Yes', value: 5 }], threshold: null, note: null },
+    { title: 'Second tie', segments: [{ name: 'Yes', value: 5 }], threshold: null, total: null, note: null },
   ]);
 });
 

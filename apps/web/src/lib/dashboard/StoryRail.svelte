@@ -4,8 +4,9 @@
 	 * omitted when every panel is empty, so the page stays one column.
 	 */
 	import {
-		entriesPerDay,
+		entryChart,
 		formatChartDay,
+		formatChartMonth,
 		formatStoryDateRange,
 		httpCitation,
 		type RailEntry,
@@ -19,7 +20,10 @@
 
 	const seats = $derived((rail?.seats ?? []).filter((panel) => panel.segments.length > 0));
 	const dates = $derived(rail?.dates ?? []);
-	const buckets = $derived(entriesPerDay(entries));
+	const chart = $derived(entryChart(entries));
+	const buckets = $derived(chart.buckets);
+	/** "day", "week" or "month" in the title and the chart's name (NEWS-330). */
+	const unitWord = $derived(chart.unit);
 	const sourceGroups = $derived((rail?.sources.groups ?? []).filter((group) => group.outlets.length > 0));
 	const sourceNote = $derived(sourceGroups.length > 0 ? (rail?.sources.note ?? null) : null);
 	const related = $derived(rail?.related ?? []);
@@ -31,6 +35,7 @@
 		const first = buckets[0]?.date;
 		const last = buckets[buckets.length - 1]?.date;
 		if (first === undefined || last === undefined) return null;
+		if (chart.unit === 'month') return { first: formatChartMonth(first), last: formatChartMonth(last) };
 		const withYear = first.slice(0, 4) !== last.slice(0, 4);
 		return { first: formatChartDay(first, withYear), last: formatChartDay(last, withYear) };
 	});
@@ -39,16 +44,31 @@
 
 	function seatLabel(panel: (typeof seats)[number]): string {
 		const parts = panel.segments.map((segment) => `${segment.name} ${segment.value}`);
-		const sum = panel.segments.reduce((total, segment) => total + segment.value, 0);
-		if (panel.threshold !== null && sum > 0) parts.push(`threshold ${panel.threshold}`);
+		if (panel.threshold !== null && barSize(panel) > 0) parts.push(`threshold ${panel.threshold}`);
+		if (typeof panel.total === 'number') parts.push(`total ${panel.total}`);
 		return parts.join(', ');
+	}
+
+	function segmentSum(panel: (typeof seats)[number]): number {
+		return panel.segments.reduce((total, segment) => total + segment.value, 0);
+	}
+
+	/** What the whole bar stands for: the sent total when it holds the segments, else their sum (NEWS-330). */
+	function barSize(panel: (typeof seats)[number]): number {
+		const sum = segmentSum(panel);
+		return typeof panel.total === 'number' && panel.total >= sum ? panel.total : sum;
+	}
+
+	/** Seats in the total that no segment holds: the empty end of the bar. */
+	function restOf(panel: (typeof seats)[number]): number {
+		return barSize(panel) - segmentSum(panel);
 	}
 
 	function markerAt(panel: (typeof seats)[number]): number | null {
 		if (panel.threshold === null) return null;
-		const sum = panel.segments.reduce((total, segment) => total + segment.value, 0);
-		if (sum <= 0) return null;
-		return Math.min(1, Math.max(0, panel.threshold / sum));
+		const size = barSize(panel);
+		if (size <= 0) return null;
+		return Math.min(1, Math.max(0, panel.threshold / size));
 	}
 </script>
 
@@ -69,6 +89,9 @@
 								></span>
 							{/if}
 						{/each}
+						{#if restOf(panel) > 0}
+							<span class="seg rest" style:flex={String(restOf(panel))} data-rest="true"></span>
+						{/if}
 					</div>
 					{#if marker !== null}
 						<span class="threshold" style:left="{marker * 100}%" data-threshold="true"></span>
@@ -104,11 +127,11 @@
 
 		{#if buckets.length > 0 && chartEnds !== null}
 			<section class="card" aria-labelledby="rail-chart">
-				<h3 id="rail-chart">ENTRIES PER DAY</h3>
+				<h3 id="rail-chart">ENTRIES PER {unitWord.toUpperCase()}</h3>
 				<div
 					class="chart"
 					role="img"
-					aria-label="Entries per day from {chartEnds.first} to {chartEnds.last}"
+					aria-label="Entries per {unitWord} from {chartEnds.first} to {chartEnds.last}"
 				>
 					<div class="bars">
 						{#each buckets as bucket, index (bucket.date)}
@@ -225,6 +248,11 @@
 	.seg {
 		min-width: 0;
 		height: 100%;
+	}
+
+	/* Seats in the sent total that no bloc holds (NEWS-330). */
+	.seg.rest {
+		background: #232328;
 	}
 
 	.threshold {

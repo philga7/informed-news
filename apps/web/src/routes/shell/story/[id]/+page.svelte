@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
 		parseBriefStatus,
@@ -14,7 +15,8 @@
 	import type { HeaderUpdates } from '$lib/shell/headerTimes';
 	import StoryTimeline, { isTimeline, type Timeline } from '$lib/dashboard/StoryTimeline.svelte';
 	import { isRemovedStory } from '$lib/dashboard/removal';
-	import { entryHighlightId } from '$lib/dashboard/storyEntryLink';
+	import { entryHighlightId, fromTelegramLink } from '$lib/dashboard/storyEntryLink';
+	import { signInHref } from '$lib/shell/signInReturn';
 	import { isStoryRail, type StoryRail } from '$lib/dashboard/storyRail';
 
 	/**
@@ -40,6 +42,24 @@
 
 	const storyId = $derived(typeof page.params.id === 'string' ? page.params.id : '');
 	const highlightId = $derived(entryHighlightId(page.url.href, storyId));
+	/**
+	 * Read once per load, not from the live address: Dismiss drops `from=telegram`
+	 * from the address, and the badge stays for the visit (NEWS-301).
+	 */
+	let fromTelegram = $state(false);
+	/** Back to this story, and entry, after signing in (NEWS-301). */
+	const signIn = $derived(signInHref(`${page.url.pathname}${page.url.search}`));
+
+	/** Dismiss: the address keeps `entry` and loses `from`, so a reload shows no banner. */
+	function dropTelegramMark(): void {
+		const url = new URL(page.url.href);
+		url.searchParams.delete('from');
+		try {
+			replaceState(`${url.pathname}${url.search}${url.hash}`, {});
+		} catch {
+			history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+		}
+	}
 
 	/** A string is the removal line: the story was removed after the timeline read. */
 	async function loadRail(id: string): Promise<StoryRail | string | null> {
@@ -74,6 +94,7 @@
 		const generation = ++loadGeneration;
 		clearRunningWatch();
 		view = { kind: 'loading' };
+		fromTelegram = untrack(() => fromTelegramLink(page.url.href, id));
 		try {
 			const me = await fetch('/api/me', { credentials: 'include', cache: 'no-store' });
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
@@ -198,6 +219,18 @@
 		void load(storyId);
 	});
 
+	/**
+	 * An in-app link to another entry on this story does not reload it: read the
+	 * Telegram mark again then. Dismiss keeps `entry`, so it does not re-run this.
+	 */
+	$effect(() => {
+		const id = storyId;
+		void highlightId;
+		untrack(() => {
+			fromTelegram = fromTelegramLink(page.url.href, id);
+		});
+	});
+
 	/** The header's update times (NEWS-340). */
 	let updates = $state<HeaderUpdates | null>(null);
 
@@ -225,7 +258,7 @@
 	/>
 
 	{#if view.kind === 'signed-out'}
-		<p class="notice"><a href="/shell/sign-in">Sign in to see the dashboard</a></p>
+		<p class="notice"><a href={signIn}>Sign in to see the dashboard</a></p>
 	{:else if view.kind === 'unavailable'}
 		<p class="notice">data unavailable</p>
 	{:else if view.kind === 'missing'}
@@ -235,7 +268,13 @@
 		<p class="notice removal">{view.text}</p>
 		<p class="back"><a href="/shell">← Home</a></p>
 	{:else if view.kind === 'ready'}
-		<StoryTimeline timeline={view.timeline} highlightId={highlightId} rail={view.rail} />
+		<StoryTimeline
+			timeline={view.timeline}
+			{highlightId}
+			rail={view.rail}
+			{fromTelegram}
+			onDismissTelegram={dropTelegramMark}
+		/>
 	{/if}
 </div>
 

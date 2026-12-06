@@ -229,7 +229,7 @@ Text in `data` is up to 500 characters a field, and `data` is up to 32 KB.
 
 A story panel's `payload` is checked by its `kind`:
 
-- `seats`: `{ "segments": [ { "name": "Bloc A", "value": 58 } ], "threshold": 61, "note": "Ten seats undecided" }`. There are 1 to 20 segments, values are 0 or more, and `threshold` and `note` are optional.
+- `seats`: `{ "segments": [ { "name": "Bloc A", "value": 58 } ], "threshold": 61, "total": 120, "note": "Ten seats undecided" }`. There are 1 to 20 segments, values are 0 or more, and `threshold`, `total` and `note` are optional. `total` is the number of seats in the chamber: it must be at least the segments' sum and at least `threshold`, or the post is **422**. With a total, the story page draws the segments as shares of it and puts the threshold mark at `threshold / total`; without one, the bar is the segments' sum, as before (NEWS-330).
 - Any other kind: any JSON object up to 32 KB.
 
 ## One-line morning message
@@ -240,12 +240,16 @@ A message is exactly two lines, split by one line feed (`\n`), with no carriage 
 
 ```
 Iran talks: a new proposal
-https://news.example/shell/story/grok%3Astory%3Airan?entry=grok%3Aentry%3A9
+https://news.example/shell/story/grok%3Astory%3Airan?entry=grok%3Aentry%3A9&from=telegram
 ```
 
 - The first line is the text: 1 to 200, counted as JavaScript string length (UTF-16 code units), the same count as a headline. No leading or trailing space, no control characters.
-- The second line is one absolute `http` or `https` link on the site origin. The path is the story page the site already opens, `/shell/story/<storyId>?entry=<entryId>`. Both ids are caller ids (see [Ids and retries](#ids-and-retries)). A colon in an id is written `%3A`. A story id made only of dots is not a link, because a URL drops `.` and `..`. There is no other query and no fragment. A link to the home screen, or a path with no entry, is not this message.
+- The second line is one absolute `http` or `https` link on the site origin. The path is the story page the site already opens, `/shell/story/<storyId>?entry=<entryId>&from=telegram`. Both ids are caller ids (see [Ids and retries](#ids-and-retries)). A colon in an id is written `%3A`. A story id made only of dots is not a link, because a URL drops `.` and `..`. `entry` comes first and `from=telegram` second; there is no other query and no fragment. A link to the home screen, a path with no entry, or a link without `from=telegram` is not this message.
 - The site highlights that entry. Another query key or a fragment on the page does not drop the highlight. This message still rejects both. An id that is well formed but not on the story opens the story at the top with no error. A blank entry, or a value that is not an id, is not an entry link.
+
+### Telegram links
+
+Every link a bot sends in Telegram to a story entry, the morning line and a Breaking ping alike, is the entry link plus `&from=telegram` (NEWS-301). With it, the story page shows "Opened from Telegram · jumped to the entry it was about" above the breadcrumb, with Dismiss, and a "From Telegram" mark on that entry. Without it, the link only highlights the entry. Only exactly one `from=telegram` counts, and only when the entry is a live entry on that story: a missing or removed entry gets neither. Dismiss drops `from=telegram` from the address, so a reload shows no banner. A signed-out reader who signs in comes back to the same link. News Desk Bot's messages switch to this form in [NEWS-332](https://informedcrew.atlassian.net/browse/NEWS-332).
 
 ## Private stories
 

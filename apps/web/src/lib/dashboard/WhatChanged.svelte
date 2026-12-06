@@ -23,6 +23,11 @@
 		return { count: picked.length, lines };
 	}
 
+	/** "1 entry", "0 entries", "34 entries". The facts line uses it too (NEWS-309). */
+	export function entryCount(count: number): string {
+		return `${count} ${count === 1 ? 'entry' : 'entries'}`;
+	}
+
 	/** "Unchanged: <note>", without doubling a note that already starts with the word. */
 	export function unchangedLine(note: string | null): string | null {
 		if (note === null || note.trim() === '') return null;
@@ -41,7 +46,7 @@
 
 	let { digest, since, unchangedNote }: Props = $props();
 
-	const count = $derived(`${digest.count} ${digest.count === 1 ? 'entry' : 'entries'}`);
+	const count = $derived(entryCount(digest.count));
 	const range = $derived(since === null ? count : `${since} → now · ${count}`);
 	const unchanged = $derived(unchangedLine(unchangedNote));
 </script>

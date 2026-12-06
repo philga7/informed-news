@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { replaceState } from '$app/navigation';
 import { page } from '$app/state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
@@ -6,6 +7,8 @@ import { entryLabelChip, type EntryLabel } from './entryLabels';
 import StoryPage from '../../routes/shell/story/[id]/+page.svelte';
 import StoryTimeline, { entryWhen, shortZoneName } from './StoryTimeline.svelte';
 import { FIT_OPEN_MS, WRITE_GAP_MS } from './timelineClear';
+
+vi.mock('$app/navigation', () => ({ goto: vi.fn(), replaceState: vi.fn() }));
 
 const NOW = new Date('2026-11-26T15:00:00.000Z');
 const DOT = '\u00B7';
@@ -600,7 +603,7 @@ describe('Story timeline page', () => {
 		expect(hub.parentElement?.textContent).toContain('part of');
 		expect(hub.textContent).not.toContain('part of');
 
-		const facts = `Updated ${zonedClock(updated)} ${DOT} When something happens ${DOT} 1 entries since ${since} ${DOT} you last opened ${openedText(opened)}`;
+		const facts = `Updated ${zonedClock(updated)} ${DOT} When something happens ${DOT} 1 entry since ${since} ${DOT} you last opened ${openedText(opened)}`;
 		expect(screen.getByText(facts)).toBeVisible();
 	});
 
@@ -1044,7 +1047,7 @@ describe('Story timeline page', () => {
 		render(StoryPage);
 
 		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
-		expect(signIn).toHaveAttribute('href', '/shell/sign-in');
+		expect(signIn).toHaveAttribute('href', '/shell/sign-in?next=%2Fshell%2Fstory%2Fstory-1');
 		expect(screen.queryByText('Should Not Load')).not.toBeInTheDocument();
 		expect(screen.queryByText('Story not found')).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
@@ -1094,7 +1097,7 @@ describe('Story timeline page', () => {
 	});
 });
 
-const CLEARED_TWO = '\u2713 Caught up. The +2 cleared when you scrolled past the new entries.';
+const CLEARED_TWO = '\u2713 Caught up. The +2 is cleared.';
 const NEWEST_AT = '2026-11-26T14:00:00.000Z';
 const MID_AT = '2026-11-26T13:00:00.000Z';
 const MARK_AT = '2026-11-26T12:00:00.000Z';
@@ -1856,11 +1859,58 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 		expect(chip(/^Knesset/)).toHaveAttribute('aria-pressed', 'true');
 		expect(chip('All')).toHaveAttribute('aria-pressed', 'false');
 		expect(ids()).toEqual(['e0', 'e2', 'e4', 'e6', 'e8']);
-		expect(footer()?.textContent).toContain('Showing 10 of 12 entries');
+		expect(footer()?.textContent).toContain('Showing 5 of 6 matching entries');
 		await fireEvent.click(footer() as HTMLElement);
+		expect(ids()).toEqual(['e0', 'e2', 'e4', 'e6', 'e8', 'e10']);
 		expect(names()).toEqual(['All', 'Fraud claims 1', 'Knesset 6', 'Official 1']);
 		await fireEvent.click(chip(/^Official/));
 		expect(ids()).toEqual(['e1']);
+	});
+
+	it('under a chip, shows more until another match appears, and hides the footer when none is left (NEWS-326)', async () => {
+		const entries = run(30, (index) => ({ tags: index === 2 || index === 24 ? [knesset] : [] }));
+		await shown(timeline({ readUpTo: NEWEST_AT, entries }));
+		await fireEvent.click(chip(/^Knesset/));
+		expect(ids()).toEqual(['e2']);
+		expect(footer()?.textContent).toContain('Showing 1 of 2 matching entries');
+		await fireEvent.click(footer() as HTMLElement);
+		expect(ids()).toEqual(['e2', 'e24']);
+		expect(footer()).not.toBeInTheDocument();
+		await fireEvent.click(chip('All'));
+		expect(ids()).toHaveLength(25);
+		expect(footer()?.textContent).toContain('Showing 25 of 30 entries');
+	});
+
+	it('moves focus to the first newly shown entry when the last show more removes the footer (NEWS-326)', async () => {
+		await shown(timeline({ readUpTo: NEWEST_AT, entries: run(15) }));
+		const button = footer() as HTMLElement;
+		button.focus();
+		await fireEvent.click(button);
+		expect(footer()).not.toBeInTheDocument();
+		await vi.waitFor(() => expect(document.activeElement).toBe(entryEl('e10')));
+		expect(entryEl('e10')).toHaveAttribute('tabindex', '-1');
+		expect(readMarkerCalls(active as Mock).filter((call) => JSON.stringify(call.body).includes('readUpTo'))).toEqual([]);
+	});
+
+	it('keeps focus on the footer while it stays', async () => {
+		await shown(timeline({ readUpTo: NEWEST_AT, entries: run(25) }));
+		const button = footer() as HTMLElement;
+		button.focus();
+		await fireEvent.click(button);
+		expect(footer()).toBe(button);
+		expect(document.activeElement).toBe(button);
+	});
+
+	it('announces "No entries match." in a status region that is there before it fills (NEWS-326)', async () => {
+		const entries = run(3, (index) => ({ tags: index === 2 ? [knesset] : [] }));
+		await shown(timeline({ readUpTo: markAfter(2), entries }));
+		const status = screen.getByRole('status');
+		expect(status).toHaveTextContent('');
+		await fireEvent.click(chip(/^Knesset/));
+		await fireEvent.click(newOnly());
+		expect(ids()).toEqual([]);
+		expect(screen.getByRole('status')).toBe(status);
+		expect(status).toHaveTextContent('No entries match.');
 	});
 
 	it('narrows to new entries with New only, hides the footer, and says when nothing matches', async () => {
@@ -2126,5 +2176,116 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 				restore();
 			}
 		});
+	});
+});
+
+describe('Story page header, breadcrumb and Telegram banner (NEWS-301)', () => {
+	const BANNER = `Opened from Telegram ${DOT} jumped to the entry it was about`;
+	const two = () => [
+		entry({ id: 'e1', occurredAt: '2026-11-26T14:10:00.000Z', headline: 'Newest' }),
+		entry({ id: 'e2', occurredAt: '2026-11-26T13:10:00.000Z', headline: 'Pinged', label: 'official_ruling' }),
+	];
+	const badge = () => screen.queryByText('From Telegram', { exact: true });
+	/** The banner's text runs across spans, so read the box. */
+	const banner = () => document.querySelector('[data-telegram-banner]');
+	async function findBanner(): Promise<HTMLElement> {
+		await vi.waitFor(() => expect(banner()).not.toBeNull());
+		const box = banner() as HTMLElement;
+		expect(box.querySelector('p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(`\u2197 ${BANNER}`);
+		return box;
+	}
+
+	beforeEach(() => {
+		vi.mocked(replaceState).mockClear();
+	});
+
+	it('draws the breadcrumb: Home as a link, then Stories and the categories as plain text', async () => {
+		renderStory(
+			timeline({
+				categories: [
+					{ id: 'elections', name: 'Elections' },
+					{ id: 'me', name: 'Middle East' },
+				],
+				entries: two(),
+			}),
+		);
+		const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
+		expect(within(crumbs).getByRole('link', { name: HOME })).toHaveAttribute('href', '/shell');
+		expect(within(crumbs).getAllByRole('link')).toHaveLength(1);
+		expect(crumbs.textContent?.replace(/\s+/g, ' ').trim()).toBe(`${HOME} Stories / Elections / Middle East`);
+	});
+
+	it('puts the status box and the facts on one header line above the title, with NOW boxed', async () => {
+		renderStory(timeline({ status: 'developing', nowSummary: 'Certified result stands.', entries: two() }));
+		await screen.findByRole('heading', { name: 'Iran talks' });
+		const status = screen.getByText('Developing');
+		expect(status).toHaveAttribute('data-status', 'developing');
+		const line = status.closest('.header-line');
+		expect(line).not.toBeNull();
+		expect(within(line as HTMLElement).getByText(/2 entries since/)).toBeVisible();
+		follows(line as HTMLElement, screen.getByRole('heading', { name: 'Iran talks' }));
+		const now = screen.getByText('Certified result stands.', { exact: false });
+		expect(now.closest('.now-box')).not.toBeNull();
+	});
+
+	it('shows the banner and the badge for a Telegram link to an entry on the story', async () => {
+		renderStory(timeline({ entries: two() }), { query: '?entry=e2&from=telegram' });
+		const box = await findBanner();
+		expect(entryEl('e2')).toHaveAttribute('data-highlight', 'true');
+		expect(within(entryEl('e2')).getByText('From Telegram', { exact: true })).toBeVisible();
+		expect(within(entryEl('e1')).queryByText('From Telegram', { exact: true })).toBeNull();
+		follows(box, screen.getByRole('navigation', { name: 'Breadcrumb' }));
+	});
+
+	it('Dismiss hides only the banner and drops from=telegram from the address', async () => {
+		renderStory(timeline({ entries: two() }), { query: '?entry=e2&from=telegram' });
+		await findBanner();
+		await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+		expect(banner()).not.toBeInTheDocument();
+		expect(within(entryEl('e2')).getByText('From Telegram', { exact: true })).toBeVisible();
+		expect(entryEl('e2')).toHaveAttribute('data-highlight', 'true');
+		expect(replaceState).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(replaceState).mock.calls[0]?.[0]).toBe('/shell/story/story-1?entry=e2');
+	});
+
+	it('an entry link without from=telegram shows the highlight only', async () => {
+		renderStory(timeline({ entries: two() }), { query: '?entry=e2' });
+		await screen.findByRole('heading', { name: 'Iran talks' });
+		expect(entryEl('e2')).toHaveAttribute('data-highlight', 'true');
+		expect(banner()).not.toBeInTheDocument();
+		expect(badge()).not.toBeInTheDocument();
+	});
+
+	it('a Telegram link to a missing or removed entry shows no banner and no badge', async () => {
+		renderStory(timeline({ entries: two() }), { query: '?entry=gone&from=telegram' });
+		await screen.findByRole('heading', { name: 'Iran talks' });
+		expect(banner()).not.toBeInTheDocument();
+		expect(badge()).not.toBeInTheDocument();
+		cleanup();
+		active?.restore();
+		const removed = { id: 'e2', removed: true, text: 'Removed on 2026-11-26: duplicate' };
+		renderStory(timeline({ entries: [two()[0], removed as unknown as FixtureEntry] }), {
+			query: '?entry=e2&from=telegram',
+		});
+		await screen.findByRole('heading', { name: 'Iran talks' });
+		expect(banner()).not.toBeInTheDocument();
+		expect(badge()).not.toBeInTheDocument();
+	});
+
+	it('reads the separators between breadcrumb parts to screen readers', async () => {
+		renderStory(timeline({ categories: [{ id: 'me', name: 'Middle East' }], entries: two() }));
+		const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
+		expect(crumbs.querySelector('[aria-hidden="true"]')).toBeNull();
+	});
+
+	it('a signed-out Telegram link signs in back to the same story and entry', async () => {
+		setPage(STORY_ID, '?entry=e2&from=telegram');
+		install(({ url }) => (url === '/api/me' ? jsonResponse(401, signedOut) : jsonResponse(404, { ok: false })));
+		render(StoryPage);
+		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
+		expect(signIn).toHaveAttribute(
+			'href',
+			'/shell/sign-in?next=%2Fshell%2Fstory%2Fstory-1%3Fentry%3De2%26from%3Dtelegram',
+		);
 	});
 });

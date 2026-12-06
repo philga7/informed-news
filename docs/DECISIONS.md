@@ -2,6 +2,24 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-05 — Step 2 of the UI-first order: the story page as built (NEWS-301)
+
+**Decision:** The story page follows page 2 of the Round 2 mockup, with Phil's choices of 2026-12-03 as written in each ticket:
+
+- A Telegram link is `/shell/story/<storyId>?entry=<entryId>&from=telegram`. Only exactly one `from=telegram`, on a link whose entry is a live entry on that story, shows the "Opened from Telegram · jumped to the entry it was about" banner (no ping time) and the "From Telegram" badge. Dismiss hides the banner only; the badge and highlight stay for the visit, and `from=telegram` is dropped from the address with a history replace, so a reload shows no banner. The one-line morning message's link carries `&from=telegram` (built and required by `storyEntryLink.ts`), and `parseStoryEntryLink` allows it as the only other key. This extends [the NEWS-229 link](#2026-12-03--telegram-deep-link-and-the-one-line-morning-message-news-229); News Desk Bot switches in NEWS-332 (NEWS-301).
+- A signed-out story page links to `/shell/sign-in?next=<path and query>`. The sign-in page follows `next` only when it is a path on this site (one leading `/`, no backslash or control character, the same origin, not the sign-in page); anything else goes to `/shell`. The helper is `lib/shell/signInReturn.ts`, for any page to reuse (NEWS-301).
+- Breadcrumb: "← Home" is a link; "Stories" becomes a link by itself when NEWS-341 adds `/shell/stories` to the nav; category names stay plain text until the Stories page can filter by them. The status sits in a coloured box on one line with the marks and the facts; NOW is boxed. The title, hub line, facts, breadcrumb and banner wrap with `overflow-wrap: anywhere` (NEWS-301).
+- On a long page opened with `?entry=`, the +N clears once both the newest and the oldest new entry have been on screen and the reader has scrolled at least once. Opening the page or the jump alone never clears, first visits included. A page that cannot scroll keeps the five-second rule. The cleared line reads "✓ Caught up. The +N is cleared." everywhere (NEWS-300).
+- The facts line says "1 entry" for one (NEWS-309).
+- Timeline filters: when the last "show more" removes the footer, focus moves to the first newly shown entry; "No entries match." is in a persistent status region; one "Official" chip matches the two official labels or a tag whose slug or chip name is "official", which gets no chip of its own; with a chip on, "show more" loads until at least one more matching entry appears or none is left, and the footer counts matching entries (NEWS-326).
+- A seats panel may carry an optional `total`, at least the segments' sum and the threshold (else 422). With it the bar stands for the total and the mark is at `threshold / total`; without it, as before. No schema change: the total lives in the panel's JSON. The entries chart switches to weekly bars (Monday first) when the first and last entry days are more than 60 days apart, and monthly bars past 365 days, with its title and axis to match (NEWS-330).
+
+**Why:** Phil's UI-first order and the decisions written into NEWS-300, NEWS-301, NEWS-326 and NEWS-330 on 2026-12-03.
+
+**Supersedes:** In the [2026-12-03 NEWS-229 entry](#2026-12-03--telegram-deep-link-and-the-one-line-morning-message-news-229), "There is no other query" for the morning link: it now ends in `&from=telegram`. The 2026-11-29 rule that a chip's footer counts loaded entries. The "cleared when you scrolled past the new entries" wording.
+
+**What it rules out:** A ping time in the banner, a banner for a missing or removed entry, following a sign-in return address off the site, clearing on the open or the jump alone, and a second Official chip.
+
 ## 2026-12-04 — Step 1 of the UI-first order: the dashboard as built (NEWS-340)
 
 **Decision:** The dashboard follows the Round 2 mockup, with Phil's choices of 2026-12-03 as written in each ticket:

@@ -170,20 +170,32 @@ export function checkMorningData(kind: MorningKind, data: JsonObject | null): vo
   }
 }
 
-/** Seats: the proposal's segments, values, threshold and note. */
+/**
+ * Seats: the proposal's segments, values, threshold and note, and an optional
+ * total number of seats (NEWS-330). A total holds the segments and the threshold.
+ */
 function checkSeats(payload: JsonObject): void {
   const s = new Shape('seats payload');
-  s.only(payload, 'payload', ['segments', 'threshold', 'note']);
+  s.only(payload, 'payload', ['segments', 'threshold', 'total', 'note']);
   const segments = s.array(payload.segments, 'payload.segments', 1, 20);
+  let sum = 0;
   segments.forEach((raw, i) => {
     const path = `payload.segments[${i}]`;
     const segment = s.object(raw, path);
     s.only(segment, path, ['name', 'value']);
     s.text(segment.name, `${path}.name`);
-    s.number(segment.value, `${path}.value`, 0);
+    sum += s.number(segment.value, `${path}.value`, 0);
   });
   s.optionalNumber(payload.threshold, 'payload.threshold', 0);
+  s.optionalNumber(payload.total, 'payload.total', 0);
   s.optionalText(payload.note, 'payload.note');
+  const total = payload.total;
+  if (typeof total !== 'number') return;
+  if (total < sum) s.fail(`payload.total must be at least the segments' sum (${sum})`);
+  const threshold = payload.threshold;
+  if (typeof threshold === 'number' && total < threshold) {
+    s.fail(`payload.total must be at least the threshold (${threshold})`);
+  }
 }
 
 /** Check a story panel's payload for its kind. Kinds with no shape only have a size cap. */
