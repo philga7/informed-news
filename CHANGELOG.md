@@ -1,3 +1,9 @@
+## [0.72.0](https://github.com/philga7/informed-news/compare/v0.71.0...v0.72.0) (2026-12-06)
+
+### Features
+
+* **NEWS-312:** add My topics, topic follow and hide, topic pages and All topics ([#378](https://github.com/philga7/informed-news/issues/378)) ([c7289b6](https://github.com/philga7/informed-news/commit/c7289b695ac99ac793b131be73e44f13a16d852f))
+
 ## [0.71.0](https://github.com/philga7/informed-news/compare/v0.70.0...v0.71.0) (2026-12-06)
 
 ### Features
