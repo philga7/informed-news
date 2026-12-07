@@ -553,8 +553,8 @@ export async function readSources(
     outlet.storyIds.add(row.story_id);
     const group = row.group_label?.trim() ?? '';
     if (outlet.group === null && group !== '') outlet.group = group;
-    // A citation with neither a source row nor a link is its own article.
-    const key = `${row.story_id}\u0000${row.source_id ?? row.url?.trim() ?? `citation:${row.citation_id}`}`;
+    // A citation with neither a source row nor a non-blank link is its own article.
+    const key = `${row.story_id}\u0000${row.source_id ?? (row.url?.trim() || `citation:${row.citation_id}`)}`;
     if (!outlet.articleKeys.has(key)) {
       outlet.articleKeys.add(key);
       outlet.articles.push({
