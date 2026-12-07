@@ -70,14 +70,18 @@ QA has already passed on one image. `QA_READY_ID` is that image id from the QA R
 
 Env and data stay per environment. Live keeps `/opt/informed-news/.env` and volume `informed-news-data`. QA keeps `/opt/informed-news/qa.env` and volume `informed-news-qa-data`. Do not edit either env file here. Never delete `/opt/informed-news/.env`. Never remove `informed-news-data`. Do not run `docker compose down -v`. Do not run `docker volume rm`.
 
-Back up first. `cp -a` keeps owner and mode. Do not print the files. Do not delete the backups.
+Back up first. Each release keeps its own copy. If that copy is already there, leave it. `cp -a` keeps owner and mode. Do not print the files. Do not delete the backups.
 
 ```bash
-cp -a /opt/informed-news/.env /opt/informed-news/.env.bak
-cp -a /opt/informed-news/postgres.env /opt/informed-news/postgres.env.bak
+if [ ! -e /opt/informed-news/.env.bak-vX.Y.Z ]; then
+  cp -a /opt/informed-news/.env /opt/informed-news/.env.bak-vX.Y.Z
+fi
+if [ ! -e /opt/informed-news/postgres.env.bak-vX.Y.Z ]; then
+  cp -a /opt/informed-news/postgres.env /opt/informed-news/postgres.env.bak-vX.Y.Z
+fi
 ```
 
-Tag the image the live container is running as `informed-news:live-prev-vX.Y.Z`. Then read the QA READY id. Tag `informed-news:qa-vX.Y.Z` only after the running QA container's image is that id. A failed check does not leave that tag. Then tag that same id as `informed-news:live-vX.Y.Z` and `informed-news:local`. If those live tags are not that id, put `informed-news:local` back on `informed-news:live-prev-vX.Y.Z` and stop. Do not start the container. The running live container is still on the previous image.
+Read the QA READY id before tagging anything new. Tag `informed-news:qa-vX.Y.Z` only after the running QA container's image is that id. A failed check does not leave that tag. If live is already running that image, stop. If `informed-news:live-prev-vX.Y.Z` already exists, stop. Do not delete that tag and do not run this block again. A second run would point Rollback at whatever live is running now. If the container was recreated, run [Rollback](#rollback) instead. Otherwise tag the image the live container is running as `informed-news:live-prev-vX.Y.Z`, then tag that same QA id as `informed-news:live-vX.Y.Z` and `informed-news:local`. If those live tags are not that id, put `informed-news:local` back on `informed-news:live-prev-vX.Y.Z` and stop. Do not start the container. The running live container is still on the previous image.
 
 Paste the block below with its parentheses. It runs in a subshell, so a stop returns to this root shell. It does not close the shell, and it does not leave `set -e` on. If the live `up` fails, the block puts `informed-news:local` back on `informed-news:live-prev-vX.Y.Z` and tells you to run [Rollback](#rollback). The container may already have been recreated. Rollback starts it on the previous image.
 
@@ -86,13 +90,21 @@ Paste the block below with its parentheses. It runs in a subshell, so a stop ret
 set -euo pipefail
 : "${QA_READY_ID:?set QA_READY_ID to the image id from the QA READY note}"
 prev_id=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")
-docker tag "$prev_id" informed-news:live-prev-vX.Y.Z
-qa_running=$(docker inspect --format '{{.Image}}' "$(docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa ps -q app)")
 qa_id=$(docker image inspect --format '{{.Id}}' "$QA_READY_ID")
+qa_running=$(docker inspect --format '{{.Image}}' "$(docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa ps -q app)")
 if [ "$qa_running" != "$qa_id" ]; then
   echo "stop: running QA image id does not match the QA READY note" >&2
   exit 1
 fi
+if [ "$prev_id" = "$qa_id" ]; then
+  echo "stop: live is already running the tested QA image" >&2
+  exit 1
+fi
+if docker image inspect informed-news:live-prev-vX.Y.Z >/dev/null 2>&1; then
+  echo "stop: informed-news:live-prev-vX.Y.Z already exists" >&2
+  exit 1
+fi
+docker tag "$prev_id" informed-news:live-prev-vX.Y.Z
 docker tag "$qa_id" informed-news:qa-vX.Y.Z
 docker tag "$qa_id" informed-news:live-vX.Y.Z
 docker tag "$qa_id" informed-news:local

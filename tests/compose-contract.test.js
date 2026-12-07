@@ -698,7 +698,14 @@ describe('NEWS-358 live promotion retags the tested QA image', () => {
 		const live = runbookSection(runbook, '## Live promotion');
 		const fences = bashFences(live).join('\n');
 
-		assert.match(live, /cp -a \/opt\/informed-news\/\.env \/opt\/informed-news\/\.env\.bak/);
+		assert.match(
+			live,
+			/cp -a \/opt\/informed-news\/\.env \/opt\/informed-news\/\.env\.bak-vX\.Y\.Z/,
+		);
+		assert.match(
+			live,
+			/\[ ! -e \/opt\/informed-news\/\.env\.bak-vX\.Y\.Z \]/,
+		);
 		assert.match(live, /Never delete `\/opt\/informed-news\/\.env`/);
 		assert.match(live, /Never remove `informed-news-data`/);
 		assert.ok(
@@ -730,6 +737,14 @@ describe('NEWS-358 live promotion retags the tested QA image', () => {
 			'stop: running QA image id does not match the QA READY note',
 		);
 		assert.ok(qaInspectAt !== -1 && qaStopAt > qaInspectAt && qaTagAt > qaStopAt, 'tag qa-v only after the running QA image matches');
+		const prevTagAt = promote.indexOf('docker tag "$prev_id" informed-news:live-prev-vX.Y.Z');
+		const prevExistsAt = promote.indexOf('stop: informed-news:live-prev-vX.Y.Z already exists');
+		const alreadyLiveAt = promote.indexOf('stop: live is already running the tested QA image');
+		assert.ok(
+			prevTagAt !== -1 && prevExistsAt !== -1 && alreadyLiveAt !== -1 &&
+				prevExistsAt < prevTagAt && alreadyLiveAt < prevTagAt,
+			'do not move live-prev onto the image live is running now',
+		);
 		const upFailedAt = promote.indexOf('if ! docker compose up -d --no-build --pull never; then');
 		assert.ok(upFailedAt !== -1, 'a failed live up must be handled');
 		assert.match(
