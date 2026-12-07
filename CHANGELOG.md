@@ -1,3 +1,9 @@
+## [0.72.1](https://github.com/philga7/informed-news/compare/v0.72.0...v0.72.1) (2026-12-07)
+
+### Bug Fixes
+
+* **NEWS-349:** raise Add story modal text contrast to WCAG AA ([064a1da](https://github.com/philga7/informed-news/commit/064a1da6140453388a6d64f00c3787d0d211bb66)), closes [#379](https://github.com/philga7/informed-news/issues/379)
+
 ## [0.72.0](https://github.com/philga7/informed-news/compare/v0.71.0...v0.72.0) (2026-12-06)
 
 ### Features
