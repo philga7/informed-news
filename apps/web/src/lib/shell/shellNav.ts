@@ -5,8 +5,8 @@
 export type ShellPage = 'home' | 'stories' | 'topics' | 'sources';
 
 /**
- * Where the Stories page will live (NEWS-341). The story page breadcrumb links
- * "Stories" here only once an entry with this href is in SHELL_NAV (NEWS-301).
+ * Where the Stories page lives (NEWS-341). The story page breadcrumb links
+ * "Stories" here while an entry with this href is in SHELL_NAV (NEWS-301).
  */
 export const STORIES_HREF = '/shell/stories';
 

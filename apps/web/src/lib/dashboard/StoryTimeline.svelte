@@ -363,7 +363,6 @@
 	/** Dismiss hides the banner only. The badge and the highlight stay for the visit. */
 	let bannerDismissed = $state(false);
 	const showBanner = $derived(telegramEntryId !== null && !bannerDismissed);
-	/** Stories becomes a link once the Stories page is in the nav (NEWS-341). */
 	/** The breadcrumb links Stories, and each category to Stories with it chosen (NEWS-341). */
 	const storiesHref = SHELL_NAV.some((item) => item.href === STORIES_HREF) ? storiesPageHref : null;
 

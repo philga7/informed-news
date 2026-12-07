@@ -9,7 +9,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 - `GET /api/stories` (behind the session) returns every story the viewer may see, developing and quiet together, most recently updated first, with the hidden titles and the category counts. It shares the dashboard's story and category read, so the Stories pills and the dashboard's Developing chips always give the same counts. Hidden, removed and private stories follow the dashboard's rules.
 - `/shell/stories` filters in the browser: a category, a status (no ended status), and "Only with news" (stories with new entries). The filters never reorder the list. `?category=<id>` chooses a category when the page opens. An unknown id chooses none.
 - The rows are the dashboard's rows with two changes: a branch shows its own status, not "Branch", and a story read to its end says "nothing new". Follow, Hide, the "Hidden. Undo" line and the hidden foot are the dashboard's.
-- The nav is Home, Stories, Topics (Sources joins it with NEWS-342). The story page breadcrumb links Stories, and each category to Stories with that category chosen. This completes the NEWS-301 breadcrumb.
+- The nav is Home, Stories, Topics and Sources (Sources from NEWS-342). The story page breadcrumb links Stories, and each category to Stories with that category chosen. This completes the NEWS-301 breadcrumb.
 - The artboard's "New private story" button and "Mine" filter are step 5 (NEWS-343) and are not built here.
 
 **Why:** Phil's step 4 go (2026-12-06) and the Stories draft approved on 2026-12-03.
