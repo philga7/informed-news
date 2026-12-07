@@ -483,7 +483,7 @@ export type SourceOutlet = {
   articles: SourceArticle[];
 };
 
-const SOURCES_SQL = `SELECT btrim(c.label) AS outlet, c.url, c.source_id, src.title, src.note, src.group_label,
+const SOURCES_SQL = `SELECT c.id AS citation_id, btrim(c.label) AS outlet, c.url, c.source_id, src.title, src.note, src.group_label,
        e.occurred_at, e.occurred_precision, st.id AS story_id, st.title AS story_title
   FROM story_entry_sources c
   JOIN story_entries e ON e.id = c.entry_id
@@ -500,6 +500,7 @@ const SOURCES_SQL = `SELECT btrim(c.label) AS outlet, c.url, c.source_id, src.ti
  ORDER BY e.occurred_at DESC, e.id DESC, c.position, c.id`;
 
 type SourceSqlRow = {
+  citation_id: string;
   outlet: string;
   url: string | null;
   source_id: string | null;
@@ -552,7 +553,8 @@ export async function readSources(
     outlet.storyIds.add(row.story_id);
     const group = row.group_label?.trim() ?? '';
     if (outlet.group === null && group !== '') outlet.group = group;
-    const key = `${row.story_id}\u0000${row.source_id ?? row.url?.trim() ?? citedAt}`;
+    // A citation with neither a source row nor a link is its own article.
+    const key = `${row.story_id}\u0000${row.source_id ?? row.url?.trim() ?? `citation:${row.citation_id}`}`;
     if (!outlet.articleKeys.has(key)) {
       outlet.articleKeys.add(key);
       outlet.articles.push({
