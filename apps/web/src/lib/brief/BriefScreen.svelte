@@ -1458,6 +1458,7 @@
 		max-height: 90vh;
 		overflow: auto;
 		background: #fff;
+		color: #111827;
 		padding: 1rem;
 	}
 

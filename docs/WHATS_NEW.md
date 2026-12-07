@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-07
+
+The Add story box on All topics and topic pages is readable again. Its heading and labels were pale grey on white; they are now dark text.
+
 ## 2026-12-06
 
 Topics now have pages. **Topics** in the header opens All topics: the topic Brief, with a row of topic pills and your **My topics** list beside it. Each topic has its own page with its stories from the last two days, how many were shown and how many were filtered out. All the Brief's tools are still there: Add story, keyword filters, More, full stories, Like, Less like this and Mark as read. Editing your topics moved behind **Edit topics**.
