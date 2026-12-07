@@ -27,12 +27,12 @@ git clone https://github.com/philga7/informed-news.git /opt/informed-news
 From `/opt/informed-news`. Live `docker compose` commands run as root, because the live `.env` and `postgres.env` are not readable by `deploy`.
 
 ```bash
-docker compose up -d --build
+docker compose up -d --no-build --pull never
 docker compose logs
 docker compose down
 ```
 
-The image defaults to `informed-news:local`. CI uses `informed-news:ci`. The port is published on `127.0.0.1` only. The Compose service is named `app`.
+The image is `informed-news:local`, set by [Live promotion](#live-promotion). This command does not build and does not pull. CI uses `informed-news:ci`. The port is published on `127.0.0.1` only. The Compose service is named `app`.
 
 Live commands must not pass `-p` and must not set `COMPOSE_PROJECT_NAME`. Either one names a different volume, so the app looks empty even though `informed-news-data` is still there. Before a live `up`, `docker compose config` should show volume `informed-news-data`.
 
@@ -48,10 +48,121 @@ The script runs `git fetch --tags origin`, then checks the tag exists, there are
 
 If HEAD is on a commit of `main` that is past the latest release tag (for example a `docs:` or `chore:` merge, which semantic-release does not tag), the first move to that tag is not a fast-forward and the script refuses it. Wait for the next release, or do a one-time manual move that Phil approves.
 
-The script only moves the checkout. Switching the running server is a separate step that Phil approves. Do not run either from CI or from a pull request. Confirm CI on `main` is green for the change in a release before deploying it. After Phil approves the switch:
+The script only moves the checkout. Switching the running server is a separate step that Phil approves. Do not run either from CI or from a pull request. Confirm CI on `main` is green for the change in a release before deploying it. After Phil approves the switch, build and test that tag on QA with the command in [Project, volume, and port](#project-volume-and-port). That command is the first QA start and the build for each release. It builds `informed-news:qa` and does not retag the live image. Then follow [Promote, don't rebuild](#promote-dont-rebuild) and [Live promotion](#live-promotion). Do not build a live image.
+
+## Promote, don't rebuild
+
+Test one image. Promote that image by retagging it. Do not build a second image for production.
+
+1. Back up configuration first. Do not delete configuration or data. Each environment keeps its own configuration and its own data. Only the image is shared.
+2. Tag the image production is running now as `live-prev-<version>`, so rollback has that image.
+3. Tag the tested image as `live-<version>` and as the tag the production service is set to run.
+4. Record the tested image id and the production image id. If they are not the same id, stop. Do not start the new container.
+5. Start production from that tag. Do not build and do not pull.
+6. Record the id of the image the running production container is using. If it is not the tested image id, stop and roll back.
+7. Rollback tags `live-prev-<version>` back onto the tag the service runs, then starts again. Do not build and do not pull.
+
+## Live promotion
+
+Phil approves this. Do not run it from CI or from a pull request. From `/opt/informed-news`, in the same root shell as the other live commands. Do not export `COMPOSE_PROJECT_NAME`, `INFORMED_NEWS_IMAGE`, `INFORMED_NEWS_ENV_FILE`, `INFORMED_NEWS_DATA_VOLUME`, or `INFORMED_NEWS_PORT`. An exported QA value would point this step at the QA project, image, env file, or volume. Replace every `vX.Y.Z` with the release, without the leading `v` in the image tag (`v0.74.0` uses `0.74.0`).
+
+QA has already passed on one image. `QA_READY_ID` is that image id from the QA READY note. It is an image id, not a secret. The live service runs `informed-news:local`. This step points that tag, and `informed-news:live-vX.Y.Z`, at the tested image. It does not build and it does not pull. QA still builds `informed-news:qa` on its own project. A QA build still must not retag `informed-news:local`.
+
+Env and data stay per environment. Live keeps `/opt/informed-news/.env` and volume `informed-news-data`. QA keeps `/opt/informed-news/qa.env` and volume `informed-news-qa-data`. Do not edit either env file here. Never delete `/opt/informed-news/.env`. Never remove `informed-news-data`. Do not run `docker compose down -v`. Do not run `docker volume rm`.
+
+Back up first. Each release keeps its own copy. If that copy is already there, leave it. `cp -a` keeps owner and mode. Do not print the files. Do not delete the backups.
 
 ```bash
-docker compose up -d --build
+if [ ! -e /opt/informed-news/.env.bak-vX.Y.Z ]; then
+  cp -a /opt/informed-news/.env /opt/informed-news/.env.bak-vX.Y.Z
+fi
+if [ ! -e /opt/informed-news/postgres.env.bak-vX.Y.Z ]; then
+  cp -a /opt/informed-news/postgres.env /opt/informed-news/postgres.env.bak-vX.Y.Z
+fi
+```
+
+Read the QA READY id before tagging anything new. Tag `informed-news:qa-vX.Y.Z` only after the running QA container's image is that id. A failed check does not leave that tag. If live is already running that image, stop. If `informed-news:live-prev-vX.Y.Z` already exists, stop. Do not delete that tag and do not run this block again. A second run would point Rollback at whatever live is running now. If the container was recreated, run [Rollback](#rollback) instead. Otherwise tag the image the live container is running as `informed-news:live-prev-vX.Y.Z`, then tag that same QA id as `informed-news:live-vX.Y.Z` and `informed-news:local`. If those live tags are not that id, put `informed-news:local` back on `informed-news:live-prev-vX.Y.Z` and stop. Do not start the container. The running live container is still on the previous image.
+
+Paste the block below with its parentheses. It runs in a subshell, so a stop returns to this root shell. It does not close the shell, and it does not leave `set -e` on. If the live `up` fails, the block puts `informed-news:local` back on `informed-news:live-prev-vX.Y.Z` and tells you to run [Rollback](#rollback). The container may already have been recreated. Rollback starts it on the previous image.
+
+```bash
+(
+set -euo pipefail
+: "${QA_READY_ID:?set QA_READY_ID to the image id from the QA READY note}"
+prev_id=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")
+qa_id=$(docker image inspect --format '{{.Id}}' "$QA_READY_ID")
+qa_running=$(docker inspect --format '{{.Image}}' "$(docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa ps -q app)")
+if [ "$qa_running" != "$qa_id" ]; then
+  echo "stop: running QA image id does not match the QA READY note" >&2
+  exit 1
+fi
+if [ "$prev_id" = "$qa_id" ]; then
+  echo "stop: live is already running the tested QA image" >&2
+  exit 1
+fi
+if docker image inspect informed-news:live-prev-vX.Y.Z >/dev/null 2>&1; then
+  echo "stop: informed-news:live-prev-vX.Y.Z already exists" >&2
+  exit 1
+fi
+docker tag "$prev_id" informed-news:live-prev-vX.Y.Z
+docker tag "$qa_id" informed-news:qa-vX.Y.Z
+docker tag "$qa_id" informed-news:live-vX.Y.Z
+docker tag "$qa_id" informed-news:local
+live_id=$(docker image inspect --format '{{.Id}}' informed-news:live-vX.Y.Z)
+local_id=$(docker image inspect --format '{{.Id}}' informed-news:local)
+if [ "$qa_id" != "$live_id" ] || [ "$qa_id" != "$local_id" ]; then
+  docker tag informed-news:live-prev-vX.Y.Z informed-news:local
+  echo "stop: live image id does not match the tested QA image id" >&2
+  exit 1
+fi
+if ! docker compose up -d --no-build --pull never; then
+  docker tag informed-news:live-prev-vX.Y.Z informed-news:local
+  echo "stop: live up failed. informed-news:local is back on live-prev. Run Rollback." >&2
+  exit 1
+fi
+running_id=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")
+printf 'qa=%s\nlive=%s\n' "$qa_id" "$running_id"
+if [ "$running_id" != "$qa_id" ]; then
+  docker tag informed-news:live-prev-vX.Y.Z informed-news:local
+  if ! docker compose up -d --no-build --pull never; then
+    echo "stop: running live image id does not match the tested QA image id. Rollback up failed." >&2
+    exit 1
+  fi
+  echo "stop: running live image id does not match the tested QA image id" >&2
+  exit 1
+fi
+)
+```
+
+Record both ids from that print. They are the same id. Live commands must not pass `-p` and must not set `COMPOSE_PROJECT_NAME`. Before the `up`, `docker compose config` should show volume `informed-news-data` and image `informed-news:local`.
+
+The `up` recreates the app container on the retagged image. It does not create or delete `informed-news-data`. It does not change `/opt/informed-news/.env`.
+
+### Rollback
+
+Rollback uses the `informed-news:live-prev-vX.Y.Z` tag from the promotion above. It does not build and it does not pull. It does not delete `/opt/informed-news/.env` or remove `informed-news-data`. Paste the parentheses with the block. A stop returns to the root shell.
+
+```bash
+(
+set -euo pipefail
+docker tag informed-news:live-prev-vX.Y.Z informed-news:local
+prev_id=$(docker image inspect --format '{{.Id}}' informed-news:live-prev-vX.Y.Z)
+local_id=$(docker image inspect --format '{{.Id}}' informed-news:local)
+if [ "$prev_id" != "$local_id" ]; then
+  echo "stop: rollback image id does not match live-prev" >&2
+  exit 1
+fi
+if ! docker compose up -d --no-build --pull never; then
+  echo "stop: rollback up failed. informed-news:local is on live-prev." >&2
+  exit 1
+fi
+running_id=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")
+if [ "$running_id" != "$prev_id" ]; then
+  echo "stop: running live image id does not match live-prev" >&2
+  exit 1
+fi
+printf 'live=%s\n' "$running_id"
+)
 ```
 
 ## Health check
@@ -93,6 +204,8 @@ docker network create nanobot-mem0
 docker network create informed-news-db
 COMPOSE_PROFILES=informed-news-postgres INFORMED_NEWS_POSTGRES_ENV_FILE=./mvp/postgres.env INFORMED_NEWS_ENV_FILE=./mvp/.env docker compose up -d --build
 ```
+
+That `--build` is the laptop image only. The VPS live image is the promoted tag, not this build.
 
 ## Healthy Brief
 
@@ -168,12 +281,12 @@ INFORMED_NEWS_IMAGE=informed-news:qa \
 docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa up -d --build
 ```
 
-That `--build` command is the first start only. It builds `informed-news:qa`. A later recreate, including turning provider keys on or off for a capped window, uses the command in [Recreate without a build](#recreate-without-a-build). It does not build and it does not pull.
+That command is the first QA start and the build for each release. It builds `informed-news:qa` from the checkout. It does not retag `informed-news:local`. A recreate that only picks up `qa.env`, including turning provider keys on or off for a capped window, uses the command in [Recreate without a build](#recreate-without-a-build). That one does not build and it does not pull.
 
 - Project name: `informed-news-qa`. A second project does not mount `informed-news-data`. With no volume override, project `informed-news-qa` uses volume `informed-news-qa-data`. The prefix sets that name anyway.
 - That volume split, and the Postgres include path, need Compose to set `COMPOSE_PROJECT_NAME` from `-p` before it interpolates the file. Checked with Docker Compose v2.40.3. Before the first QA start, run `docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa config` and confirm the volume name is `informed-news-qa-data`. If it is still `informed-news-data`, stop. That Compose build would mount the live volume. Run `docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa config --services`. It must print only `app`. If `postgres` is listed, stop. The include path would have loaded the live Postgres file.
 - Host port: `127.0.0.1:3002`, forwarded to port 3001 inside the container. The live publish stays `127.0.0.1:3001`.
-- Same Dockerfile. Live and QA both use `compose.yaml`. Project `informed-news` includes `compose.postgres.informed-news.yaml`. Project `informed-news-qa` includes `compose.postgres.informed-news-qa.yaml`, which defines no Postgres service. There is no compose override file. The QA image tag is `informed-news:qa`. A QA build must not retag `informed-news:local`, which is what the live project uses. The running live container keeps its current image, and the next live `docker compose up` does not pick up a QA build.
+- Same Dockerfile. Live and QA both use `compose.yaml`. Project `informed-news` includes `compose.postgres.informed-news.yaml`. Project `informed-news-qa` includes `compose.postgres.informed-news-qa.yaml`, which defines no Postgres service. There is no compose override file. The QA image tag is `informed-news:qa`. A QA build must not retag `informed-news:local`, which is what the live project uses. The running live container keeps its current image, and the next live `docker compose up` does not pick up a QA build. [Live promotion](#live-promotion) is the only step that points `informed-news:local` at a QA image, and it retags. It does not build.
 
 Health check, on the VPS:
 
@@ -191,7 +304,7 @@ QA Bot refreshes from the shell header's Refresh button, not a raw POST. Sign in
 
 ### Recreate without a build
 
-A paid window recreates the QA container so it picks up `qa.env`. Do not pull an image and do not build. The `informed-news:qa` image from the first start stays. From `/opt/informed-news`, the same prefixes as the first start:
+A paid window recreates the QA container so it picks up `qa.env`. Do not pull an image and do not build. The `informed-news:qa` image from the latest QA build stays. From `/opt/informed-news`, the same prefixes as the release build:
 
 ```bash
 COMPOSE_PROJECT_NAME=informed-news-qa \
@@ -202,7 +315,7 @@ INFORMED_NEWS_IMAGE=informed-news:qa \
 docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa up -d
 ```
 
-There is no `--build` and no `--pull`. Do not use the first-start command for this. That command builds.
+There is no `--build` and no `--pull`. Do not use the release build command for this. That command builds.
 
 ### QA Postgres role
 

@@ -659,3 +659,130 @@ describe('NEWS-230 runbook postgres env', () => {
 		);
 	});
 });
+
+function runbookSection(runbook, heading) {
+	const start = runbook.indexOf(heading);
+	assert.ok(start !== -1, `missing ${heading}`);
+	const next = runbook.indexOf('\n## ', start + heading.length);
+	return next === -1 ? runbook.slice(start) : runbook.slice(start, next);
+}
+
+function bashFences(text) {
+	return [...text.matchAll(/```bash\n([\s\S]*?)```/g)].map((match) => match[1]);
+}
+
+describe('NEWS-358 live promotion retags the tested QA image', () => {
+	it('states the generic promote-don\'t-rebuild rule before the live steps', () => {
+		const runbook = readFileSync(join(root, 'docs/RUNBOOK.md'), 'utf8');
+		const generic = runbookSection(runbook, "## Promote, don't rebuild");
+		const liveAt = runbook.indexOf('## Live promotion');
+		assert.ok(liveAt !== -1, 'missing Live promotion');
+		assert.ok(
+			runbook.indexOf("## Promote, don't rebuild") < liveAt,
+			'generic rule comes before the live steps',
+		);
+		for (const phrase of [
+			'Do not build a second image',
+			'Only the image is shared',
+			'live-prev-<version>',
+			'If they are not the same id, stop',
+		]) {
+			assert.ok(generic.includes(phrase), `generic promotion rule missing: ${phrase}`);
+		}
+		assert.doesNotMatch(generic, /informed-news/);
+		assert.doesNotMatch(generic, /\/opt\//);
+	});
+
+	it('retags the tested QA image, requires matching ids, and does not build', () => {
+		const runbook = readFileSync(join(root, 'docs/RUNBOOK.md'), 'utf8');
+		const live = runbookSection(runbook, '## Live promotion');
+		const fences = bashFences(live).join('\n');
+
+		assert.match(
+			live,
+			/cp -a \/opt\/informed-news\/\.env \/opt\/informed-news\/\.env\.bak-vX\.Y\.Z/,
+		);
+		assert.match(
+			live,
+			/\[ ! -e \/opt\/informed-news\/\.env\.bak-vX\.Y\.Z \]/,
+		);
+		assert.match(live, /Never delete `\/opt\/informed-news\/\.env`/);
+		assert.match(live, /Never remove `informed-news-data`/);
+		assert.ok(
+			live.indexOf('cp -a /opt/informed-news/.env') < live.indexOf('docker tag'),
+			'back up before retagging',
+		);
+
+		assert.match(fences, /informed-news:qa-vX\.Y\.Z/);
+		assert.match(fences, /informed-news:live-vX\.Y\.Z/);
+		assert.match(fences, /informed-news:live-prev-vX\.Y\.Z/);
+		assert.match(fences, /informed-news:local/);
+		assert.match(fences, /stop: live image id does not match the tested QA image id/);
+		assert.match(fences, /docker compose up -d --no-build --pull never/);
+		assert.doesNotMatch(fences, /docker build/);
+		assert.doesNotMatch(fences, /--build/);
+
+		const mismatchAt = fences.indexOf(
+			'stop: live image id does not match the tested QA image id',
+		);
+		const upAt = fences.indexOf('docker compose up -d --no-build --pull never');
+		assert.ok(mismatchAt !== -1 && upAt !== -1 && mismatchAt < upAt, 'stop before starting live');
+
+		const promote = bashFences(live).find((fence) => fence.includes('QA_READY_ID'));
+		assert.ok(promote, 'promotion block missing');
+		assert.match(promote, /^\(\n[\s\S]*\n\)\n?$/, 'promotion block runs in a subshell');
+		const qaInspectAt = promote.indexOf("docker image inspect --format '{{.Id}}' \"$QA_READY_ID\"");
+		const qaTagAt = promote.indexOf('docker tag "$qa_id" informed-news:qa-vX.Y.Z');
+		const qaStopAt = promote.indexOf(
+			'stop: running QA image id does not match the QA READY note',
+		);
+		assert.ok(qaInspectAt !== -1 && qaStopAt > qaInspectAt && qaTagAt > qaStopAt, 'tag qa-v only after the running QA image matches');
+		const prevTagAt = promote.indexOf('docker tag "$prev_id" informed-news:live-prev-vX.Y.Z');
+		const prevExistsAt = promote.indexOf('stop: informed-news:live-prev-vX.Y.Z already exists');
+		const alreadyLiveAt = promote.indexOf('stop: live is already running the tested QA image');
+		assert.ok(
+			prevTagAt !== -1 && prevExistsAt !== -1 && alreadyLiveAt !== -1 &&
+				prevExistsAt < prevTagAt && alreadyLiveAt < prevTagAt,
+			'do not move live-prev onto the image live is running now',
+		);
+		const upFailedAt = promote.indexOf('if ! docker compose up -d --no-build --pull never; then');
+		assert.ok(upFailedAt !== -1, 'a failed live up must be handled');
+		assert.match(
+			promote.slice(upFailedAt),
+			/docker tag informed-news:live-prev-vX\.Y\.Z informed-news:local/,
+		);
+		assert.match(promote.slice(upFailedAt), /Run Rollback/);
+
+		const rollback = live.slice(live.indexOf('### Rollback'));
+		const rollbackFences = bashFences(rollback).join('\n');
+		assert.match(rollbackFences, /^\(\n/);
+		assert.match(rollbackFences, /docker tag informed-news:live-prev-vX\.Y\.Z informed-news:local/);
+		assert.match(rollbackFences, /docker compose up -d --no-build --pull never/);
+		assert.doesNotMatch(rollbackFences, /docker build/);
+		assert.doesNotMatch(rollbackFences, /--build/);
+	});
+
+	it('does not build on live start or update, and compose keeps the QA build', () => {
+		const runbook = readFileSync(join(root, 'docs/RUNBOOK.md'), 'utf8');
+		for (const heading of ['## Start, logs, stop', '## Update']) {
+			const block = runbookSection(runbook, heading);
+			assert.doesNotMatch(block, /--build/, `${heading} must not build`);
+			assert.doesNotMatch(block, /docker build/, `${heading} must not build`);
+		}
+		const update = runbookSection(runbook, '## Update');
+		assert.match(update, /Project, volume, and port/);
+		assert.match(update, /first QA start and the build for each release/);
+		const qa = runbookSection(runbook, '## QA instance');
+		assert.match(qa, /first QA start and the build for each release/);
+		assert.match(qa, /Do not use the release build command for this/);
+		assert.match(
+			bashFences(runbookSection(runbook, '## Start, logs, stop')).join('\n'),
+			/docker compose up -d --no-build --pull never/,
+		);
+
+		const compose = readFileSync(join(root, 'compose.yaml'), 'utf8');
+		assert.match(compose, /image: \$\{INFORMED_NEWS_IMAGE:-informed-news:local\}/);
+		assert.match(compose, /dockerfile: Dockerfile/);
+		assert.match(compose, /pull_policy: never/);
+	});
+});
