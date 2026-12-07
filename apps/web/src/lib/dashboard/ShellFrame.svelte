@@ -1,99 +1,18 @@
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
-	import {
-		parseBriefStatus,
-		postRefresh,
-		REFRESH_ERROR,
-		REFRESH_LOGIN,
-		REFRESH_POLL_MAX_MS,
-		REFRESH_POLL_MS,
-		settleRefresh,
-		type BriefStatus,
-	} from '$lib/brief/briefClient';
-	import ShellHeader from '$lib/shell/ShellHeader.svelte';
-	import { fetchHeaderUpdates } from '$lib/shell/headerClient';
-	import type { HeaderUpdates } from '$lib/shell/headerTimes';
+	import type { Snippet } from 'svelte';
+	import RefreshHeader from '$lib/shell/RefreshHeader.svelte';
 	import type { ShellPage } from '$lib/shell/shellNav';
 
 	/**
-	 * The shell page frame: dark page and the shared header (NEWS-340). Pages other than
-	 * Home and the story page read the header's status and times here. Signed out, the
-	 * header has only the name, links and date line.
+	 * The shell page frame: dark page and the shared header (NEWS-340). The header's status,
+	 * times and Refresh come from the shared refresh watch (NEWS-345). Signed out, the header
+	 * has only the name, links and date line.
 	 */
 	let { current = null, children }: { current?: ShellPage | null; children: Snippet } = $props();
-
-	let status = $state<BriefStatus | null>(null);
-	let updates = $state<HeaderUpdates | null>(null);
-	let refreshing = $state(false);
-	let message = $state<string | null>(null);
-	/** False after unmount, so a poll in flight stops. */
-	let alive = true;
-	let watching = false;
-
-	/** While a run is going, read the overview until it ends, then refresh the times. */
-	async function watchRunning(): Promise<void> {
-		if (watching) return;
-		watching = true;
-		try {
-			for (let waited = 0; alive && status?.running && waited < REFRESH_POLL_MAX_MS; waited += REFRESH_POLL_MS) {
-				await new Promise((resolve) => setTimeout(resolve, REFRESH_POLL_MS));
-				if (!alive) return;
-				status = (await loadStatus()) ?? status;
-			}
-			if (alive && status !== null && !status.running) updates = (await fetchHeaderUpdates()) ?? updates;
-		} finally {
-			watching = false;
-		}
-	}
-
-	async function loadStatus(): Promise<BriefStatus | null> {
-		try {
-			const response = await fetch('/api/brief/overview', { credentials: 'include', cache: 'no-store' });
-			if (!response.ok) return null;
-			const parsed = parseBriefStatus(await response.json());
-			return parsed?.signedIn ? parsed : null;
-		} catch {
-			return null;
-		}
-	}
-
-	async function refresh(): Promise<void> {
-		if (refreshing || status === null || !status.keysOn || status.running) return;
-		refreshing = true;
-		message = null;
-		const clickedAt = Date.now();
-		try {
-			const result = await postRefresh();
-			if (!result.ok && result.unauthenticated) message = REFRESH_LOGIN;
-			else if (!result.ok && (await settleRefresh(clickedAt)) === 'failed') message = REFRESH_ERROR;
-			status = (await loadStatus()) ?? status;
-			updates = (await fetchHeaderUpdates()) ?? updates;
-		} finally {
-			refreshing = false;
-		}
-		void watchRunning();
-	}
-
-	onMount(() => {
-		void (async () => {
-			status = await loadStatus();
-			if (status !== null) updates = await fetchHeaderUpdates();
-			void watchRunning();
-		})();
-		return () => {
-			alive = false;
-		};
-	});
 </script>
 
 <div class="dash">
-	<ShellHeader {current} {status} {updates} running={refreshing} onRefresh={refresh}>
-		{#if message === REFRESH_LOGIN}
-			<p role="alert"><a href="/shell/topics/edit">{REFRESH_LOGIN}</a></p>
-		{:else if message}
-			<p role="alert">{message}</p>
-		{/if}
-	</ShellHeader>
+	<RefreshHeader {current} />
 	{@render children()}
 </div>
 

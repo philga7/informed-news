@@ -475,8 +475,9 @@ describe('Story timeline page', () => {
 		expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
 
 		await expectOpenedAtOnly(mock);
-		// The shared header reads its own update times (NEWS-340); the page's reads are these.
-		expect(mock.calls.filter((call) => !call.url.includes('/read-marker') && call.url !== '/api/dashboard/updates')).toEqual([
+		// The shared header reads its own update times and the overview (NEWS-340, NEWS-345); the page's reads are these.
+		expect(mock.calls.filter((call) => call.url === '/api/brief/overview')).toHaveLength(1);
+		expect(mock.calls.filter((call) => !call.url.includes('/read-marker') && call.url !== '/api/dashboard/updates' && call.url !== '/api/brief/overview')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 			{
 				url: '/api/stories/story-1/timeline',
@@ -490,7 +491,6 @@ describe('Story timeline page', () => {
 				body: undefined,
 				credentials: 'include',
 			},
-			{ url: '/api/brief/overview', method: 'GET', body: undefined, credentials: 'include' },
 		]);
 	});
 
@@ -1033,7 +1033,8 @@ describe('Story timeline page', () => {
 		expect(screen.queryByRole('link', { name: 'Sign in to see the dashboard' })).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		expect(document.title).toBe('Informed News');
-		expect(mock.calls.filter((call) => call.url !== '/api/dashboard/updates').map((call) => call.url)).toEqual(['/api/me', '/api/stories/story-1/timeline']);
+		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
+		expect(mock.calls.filter((call) => call.url !== '/api/dashboard/updates' && call.url !== '/api/brief/overview').map((call) => call.url)).toEqual(['/api/me', '/api/stories/story-1/timeline']);
 	});
 
 	it('shows the signed-out line and does not load the timeline', async () => {
@@ -1053,7 +1054,8 @@ describe('Story timeline page', () => {
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
 		expect(document.title).toBe('Informed News');
-		expect(mock.calls.filter((call) => call.url !== '/api/dashboard/updates')).toEqual([
+		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
+		expect(mock.calls.filter((call) => call.url !== '/api/dashboard/updates' && call.url !== '/api/brief/overview')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 		]);
 	});

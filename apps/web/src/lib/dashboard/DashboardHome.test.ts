@@ -98,7 +98,8 @@ describe('DashboardHome', () => {
 		expect(screen.queryByRole('button', { name: 'Refreshing…' })).not.toBeInTheDocument();
 		expect(screen.queryByText('No fetch yet')).not.toBeInTheDocument();
 		expect(screen.queryByText(/Refreshing since/)).not.toBeInTheDocument();
-		expect(mock.calls).toEqual([
+		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
+		expect(mock.calls.filter((call) => call.url !== '/api/brief/overview')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 		]);
 	});
@@ -116,7 +117,8 @@ describe('DashboardHome', () => {
 		expect(signIn).toHaveAttribute('href', '/shell/sign-in');
 		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
-		expect(mock.calls.map((call) => call.url)).toEqual(['/api/me', '/api/dashboard']);
+// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
+		expect(mock.calls.map((call) => call.url).filter((url) => url !== '/api/brief/overview')).toEqual(['/api/me', '/api/dashboard']);
 		expect(mock.calls.every((call) => call.credentials === 'include')).toBe(true);
 	});
 
@@ -193,11 +195,12 @@ describe('DashboardHome', () => {
 		expect(screen.queryByText('Roundup headline')).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
-		expect(mock.calls).toEqual([
+		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
+		expect(mock.calls.filter((call) => call.url !== '/api/brief/overview')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 			{ url: '/api/dashboard', method: 'GET', body: undefined, credentials: 'include' },
-			{ url: '/api/brief/overview', method: 'GET', body: undefined, credentials: 'include' },
 		]);
+		expect(mock.calls.filter((call) => call.url === '/api/brief/overview')).toHaveLength(1);
 	});
 
 	it('says 1 tracker has news for a single story and no weather', async () => {
