@@ -721,8 +721,26 @@ describe('NEWS-358 live promotion retags the tested QA image', () => {
 		const upAt = fences.indexOf('docker compose up -d --no-build --pull never');
 		assert.ok(mismatchAt !== -1 && upAt !== -1 && mismatchAt < upAt, 'stop before starting live');
 
+		const promote = bashFences(live).find((fence) => fence.includes('QA_READY_ID'));
+		assert.ok(promote, 'promotion block missing');
+		assert.match(promote, /^\(\n[\s\S]*\n\)\n?$/, 'promotion block runs in a subshell');
+		const qaInspectAt = promote.indexOf("docker image inspect --format '{{.Id}}' \"$QA_READY_ID\"");
+		const qaTagAt = promote.indexOf('docker tag "$qa_id" informed-news:qa-vX.Y.Z');
+		const qaStopAt = promote.indexOf(
+			'stop: running QA image id does not match the QA READY note',
+		);
+		assert.ok(qaInspectAt !== -1 && qaStopAt > qaInspectAt && qaTagAt > qaStopAt, 'tag qa-v only after the running QA image matches');
+		const upFailedAt = promote.indexOf('if ! docker compose up -d --no-build --pull never; then');
+		assert.ok(upFailedAt !== -1, 'a failed live up must be handled');
+		assert.match(
+			promote.slice(upFailedAt),
+			/docker tag informed-news:live-prev-vX\.Y\.Z informed-news:local/,
+		);
+		assert.match(promote.slice(upFailedAt), /Run Rollback/);
+
 		const rollback = live.slice(live.indexOf('### Rollback'));
 		const rollbackFences = bashFences(rollback).join('\n');
+		assert.match(rollbackFences, /^\(\n/);
 		assert.match(rollbackFences, /docker tag informed-news:live-prev-vX\.Y\.Z informed-news:local/);
 		assert.match(rollbackFences, /docker compose up -d --no-build --pull never/);
 		assert.doesNotMatch(rollbackFences, /docker build/);

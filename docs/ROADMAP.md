@@ -253,7 +253,7 @@ Unscheduled: Watchers stay on [NEWS-84](https://informedcrew.atlassian.net/brows
 | 80e | [NEWS-231](https://informedcrew.atlassian.net/browse/NEWS-231) | QA compose cannot start Postgres; not current next |
 | 80f | [NEWS-232](https://informedcrew.atlassian.net/browse/NEWS-232) | `informed-news-db` is an external network neither project removes; not current next |
 | 80g | [NEWS-233](https://informedcrew.atlassian.net/browse/NEWS-233) | QA has its own Postgres role, locked to `informed_news_qa`; not current next |
-| 80h | [NEWS-358](https://informedcrew.atlassian.net/browse/NEWS-358) | Live runs the exact QA-tested image. Promotion retags that image and does not build. Not current next. Applying a promotion on the VPS waits for Phil's approval — **Done** in the repo ([docs/RUNBOOK.md](RUNBOOK.md)) |
+| 80h | [NEWS-358](https://informedcrew.atlassian.net/browse/NEWS-358) | Live runs the exact QA-tested image. Promotion retags that image and does not build. Not current next. The runbook change is in the repo ([docs/RUNBOOK.md](RUNBOOK.md)). The ticket stays open until the next promotion shows the same image id on QA and live. Applying it on the VPS waits for Phil's approval |
 | — | [NEWS-93](https://informedcrew.atlassian.net/browse/NEWS-93) | Always-on hosting decision — **Done**; hosting complete, runbook [docs/RUNBOOK.md](RUNBOOK.md) (see [Always-on hosting](#always-on-hosting-news-93)) |
 | Later | [NEWS-92](https://informedcrew.atlassian.net/browse/NEWS-92) | USAspending contract awards source for company Watch topics |
 | Later | [NEWS-163](https://informedcrew.atlassian.net/browse/NEWS-163) | Optional birdclaw → Brief handoff for tweet evidence (NEWS-123 follow-up; not an xcancel scrape) |

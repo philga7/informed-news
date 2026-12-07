@@ -8,7 +8,7 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-07
 
-**No user-visible change.**
+**No user-visible change** from this note. The pages of the app are unchanged.
 
 A story page now says "Refresh failed. Try again." when a refresh you start there fails, and "Log in on Topics to refresh" when you are signed out, the same as the dashboard. Every shell page shares one refresh in the header; nothing else about Refresh changed.
 

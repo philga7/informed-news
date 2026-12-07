@@ -77,20 +77,23 @@ cp -a /opt/informed-news/.env /opt/informed-news/.env.bak
 cp -a /opt/informed-news/postgres.env /opt/informed-news/postgres.env.bak
 ```
 
-Tag the image the live container is running as `informed-news:live-prev-vX.Y.Z`. Then tag the tested QA image as `informed-news:qa-vX.Y.Z`, `informed-news:live-vX.Y.Z`, and `informed-news:local`. If the running QA container is not that tested image, stop. If the live tags are not that same id, put `informed-news:local` back on `informed-news:live-prev-vX.Y.Z` and stop. Do not start the container. The running live container is still on the previous image.
+Tag the image the live container is running as `informed-news:live-prev-vX.Y.Z`. Then read the QA READY id. Tag `informed-news:qa-vX.Y.Z` only after the running QA container's image is that id. A failed check does not leave that tag. Then tag that same id as `informed-news:live-vX.Y.Z` and `informed-news:local`. If those live tags are not that id, put `informed-news:local` back on `informed-news:live-prev-vX.Y.Z` and stop. Do not start the container. The running live container is still on the previous image.
+
+Paste the block below with its parentheses. It runs in a subshell, so a stop returns to this root shell. It does not close the shell, and it does not leave `set -e` on. If the live `up` fails, the block puts `informed-news:local` back on `informed-news:live-prev-vX.Y.Z` and tells you to run [Rollback](#rollback). The container may already have been recreated. Rollback starts it on the previous image.
 
 ```bash
+(
 set -euo pipefail
 : "${QA_READY_ID:?set QA_READY_ID to the image id from the QA READY note}"
 prev_id=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")
 docker tag "$prev_id" informed-news:live-prev-vX.Y.Z
 qa_running=$(docker inspect --format '{{.Image}}' "$(docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa ps -q app)")
-docker tag "$QA_READY_ID" informed-news:qa-vX.Y.Z
-qa_id=$(docker image inspect --format '{{.Id}}' informed-news:qa-vX.Y.Z)
+qa_id=$(docker image inspect --format '{{.Id}}' "$QA_READY_ID")
 if [ "$qa_running" != "$qa_id" ]; then
   echo "stop: running QA image id does not match the QA READY note" >&2
   exit 1
 fi
+docker tag "$qa_id" informed-news:qa-vX.Y.Z
 docker tag "$qa_id" informed-news:live-vX.Y.Z
 docker tag "$qa_id" informed-news:local
 live_id=$(docker image inspect --format '{{.Id}}' informed-news:live-vX.Y.Z)
@@ -100,15 +103,23 @@ if [ "$qa_id" != "$live_id" ] || [ "$qa_id" != "$local_id" ]; then
   echo "stop: live image id does not match the tested QA image id" >&2
   exit 1
 fi
-docker compose up -d --no-build --pull never
+if ! docker compose up -d --no-build --pull never; then
+  docker tag informed-news:live-prev-vX.Y.Z informed-news:local
+  echo "stop: live up failed. informed-news:local is back on live-prev. Run Rollback." >&2
+  exit 1
+fi
 running_id=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")
 printf 'qa=%s\nlive=%s\n' "$qa_id" "$running_id"
 if [ "$running_id" != "$qa_id" ]; then
   docker tag informed-news:live-prev-vX.Y.Z informed-news:local
-  docker compose up -d --no-build --pull never
+  if ! docker compose up -d --no-build --pull never; then
+    echo "stop: running live image id does not match the tested QA image id. Rollback up failed." >&2
+    exit 1
+  fi
   echo "stop: running live image id does not match the tested QA image id" >&2
   exit 1
 fi
+)
 ```
 
 Record both ids from that print. They are the same id. Live commands must not pass `-p` and must not set `COMPOSE_PROJECT_NAME`. Before the `up`, `docker compose config` should show volume `informed-news-data` and image `informed-news:local`.
@@ -117,9 +128,10 @@ The `up` recreates the app container on the retagged image. It does not create o
 
 ### Rollback
 
-Rollback uses the `informed-news:live-prev-vX.Y.Z` tag from the promotion above. It does not build and it does not pull. It does not delete `/opt/informed-news/.env` or remove `informed-news-data`.
+Rollback uses the `informed-news:live-prev-vX.Y.Z` tag from the promotion above. It does not build and it does not pull. It does not delete `/opt/informed-news/.env` or remove `informed-news-data`. Paste the parentheses with the block. A stop returns to the root shell.
 
 ```bash
+(
 set -euo pipefail
 docker tag informed-news:live-prev-vX.Y.Z informed-news:local
 prev_id=$(docker image inspect --format '{{.Id}}' informed-news:live-prev-vX.Y.Z)
@@ -128,13 +140,17 @@ if [ "$prev_id" != "$local_id" ]; then
   echo "stop: rollback image id does not match live-prev" >&2
   exit 1
 fi
-docker compose up -d --no-build --pull never
+if ! docker compose up -d --no-build --pull never; then
+  echo "stop: rollback up failed. informed-news:local is on live-prev." >&2
+  exit 1
+fi
 running_id=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q app)")
 if [ "$running_id" != "$prev_id" ]; then
   echo "stop: running live image id does not match live-prev" >&2
   exit 1
 fi
 printf 'live=%s\n' "$running_id"
+)
 ```
 
 ## Health check
