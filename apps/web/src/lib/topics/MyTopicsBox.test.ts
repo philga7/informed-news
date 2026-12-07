@@ -83,4 +83,67 @@ describe('MyTopics', () => {
 		render(MyTopics, { props: { data: data({ summaries: [] }) } });
 		expect(screen.getByText('No topics yet.')).toBeTruthy();
 	});
+
+	describe('dashboard box (NEWS-350)', () => {
+		function many(n: number): TopicSummary[] {
+			return Array.from({ length: n }, (_, i) => summary(`t${i}`, { name: `Topic ${i}`, shown: i + 1, filteredOut: 2 }));
+		}
+
+		it('caps at 4 rows, followed first, with a link to All topics', () => {
+			const states = new Map<string, TopicState>([['t6', 'follow']]);
+			render(MyTopics, { props: { data: data({ summaries: many(8), states }) } });
+			const box = screen.getByTestId('my-topics');
+			expect(box.querySelectorAll('li.row')).toHaveLength(4);
+			const names = [...box.querySelectorAll('a.name')].map((a) => a.textContent);
+			expect(names).toEqual(['Topic 6', 'Topic 0', 'Topic 1', 'Topic 2']);
+			const all = within(box).getByRole('link', { name: /All topics/ });
+			expect(all.getAttribute('href')).toBe('/shell/topics');
+		});
+
+		it('has no All topics footer link when nothing is omitted', () => {
+			render(MyTopics, { props: { data: data() } });
+			expect(screen.queryByRole('link', { name: /All topics/ })).toBeNull();
+		});
+
+		it('the side variant keeps the full list', () => {
+			render(MyTopics, { props: { data: data({ summaries: many(8) }), variant: 'side' } });
+			expect(screen.getByTestId('my-topics').querySelectorAll('li.row')).toHaveLength(8);
+		});
+
+		it('puts counts on the name line with the shown number emphasized', () => {
+			render(MyTopics, { props: { data: data() } });
+			const row = screen.getByTestId('my-topics').querySelector('li.row') as HTMLElement;
+			const line = row.querySelector('.line') as HTMLElement;
+			expect(line.querySelector('a.name')?.textContent).toBe('Israel politics');
+			const counts = line.querySelector('.counts') as HTMLElement;
+			expect(counts.textContent?.replace(/\s+/g, ' ').trim()).toBe('6 shown · 41 filtered out');
+			expect(counts.querySelector('.shown-n.strong')?.textContent).toBe('6');
+		});
+
+		it('dims topics with 0 shown and does not emphasize the 0', () => {
+			render(MyTopics, { props: { data: data() } });
+			const rows = screen.getByTestId('my-topics').querySelectorAll('li.row');
+			expect(rows[0]?.classList.contains('quiet')).toBe(false);
+			const fed = rows[2] as HTMLElement;
+			expect(fed.classList.contains('quiet')).toBe(true);
+			expect(fed.querySelector('.shown-n')?.classList.contains('strong')).toBe(false);
+		});
+
+		it('is a rounded tinted panel, without flat row dividers', () => {
+			render(MyTopics, { props: { data: data() } });
+			const box = screen.getByTestId('my-topics');
+			expect(box.classList.contains('panel')).toBe(true);
+			expect(box.classList.contains('side')).toBe(false);
+			expect(box.querySelector('.list')?.classList.contains('divided')).toBe(false);
+		});
+
+		it('keeps why shown closed, Edit topics and the Following tag', () => {
+			const states = new Map<string, TopicState>([['iran', 'follow']]);
+			render(MyTopics, { props: { data: data({ states }) } });
+			const box = screen.getByTestId('my-topics');
+			expect([...box.querySelectorAll('details')].every((d) => !d.open)).toBe(true);
+			expect(within(box).getByRole('link', { name: 'Edit topics' })).toBeTruthy();
+			expect(within(box).getByText('Following')).toBeTruthy();
+		});
+	});
 });

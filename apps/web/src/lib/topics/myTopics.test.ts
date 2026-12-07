@@ -4,6 +4,7 @@ import {
 	hiddenLabel,
 	latestRedirectTarget,
 	loadMyTopics,
+	capMyTopics,
 	orderMyTopics,
 	parseTopicStates,
 	parseTopicSummaries,
@@ -58,6 +59,16 @@ describe('orderMyTopics', () => {
 		const { visible, hidden } = orderMyTopics(rows, states);
 		expect(visible.map((s) => s.topicId)).toEqual(['c', 'a', 'd']);
 		expect(hidden.map((s) => s.topicId)).toEqual(['b']);
+	});
+});
+
+describe('capMyTopics', () => {
+	it('keeps the first n and reports how many were left out', () => {
+		const rows = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => summary(id));
+		const capped = capMyTopics(rows, 4);
+		expect(capped.shown.map((s) => s.topicId)).toEqual(['a', 'b', 'c', 'd']);
+		expect(capped.omitted).toBe(2);
+		expect(capMyTopics(rows.slice(0, 3), 4)).toEqual({ shown: rows.slice(0, 3), omitted: 0 });
 	});
 });
 
