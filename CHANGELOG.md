@@ -1,3 +1,9 @@
+## [0.74.0](https://github.com/philga7/informed-news/compare/v0.73.0...v0.74.0) (2026-12-07)
+
+### Features
+
+* **NEWS-341, NEWS-342, NEWS-345, NEWS-346:** add the Stories and Sources pages and share the header refresh ([#384](https://github.com/philga7/informed-news/issues/384)) ([b49db91](https://github.com/philga7/informed-news/commit/b49db9109e917255141ebfac1e59914bea5dc135))
+
 ## [0.73.0](https://github.com/philga7/informed-news/compare/v0.72.1...v0.73.0) (2026-12-07)
 
 ### Features
