@@ -81,7 +81,8 @@ export type DashboardRead = {
 /**
  * The header's update times (NEWS-340), UTC ISO or null when there is nothing:
  * the newest unremoved entry on a story this viewer may see, the newest
- * unremoved CFP item, and the latest weather card's `alertsAt`.
+ * unremoved CFP item, and the latest weather card's `alertsAt`. An entry dated
+ * after now is left out of `storiesAt`, so it is never later than now (NEWS-346).
  */
 export type DashboardUpdates = {
   storiesAt: string | null;
@@ -94,6 +95,7 @@ const UPDATES_SQL = `SELECT
      FROM story_entries e
      JOIN stories s ON s.id = e.story_id
     WHERE e.removed_at IS NULL
+      AND e.occurred_at <= $3::timestamptz
       AND ($1::boolean OR (s.removed_at IS NULL
            AND (s.owner_user_id IS NULL OR s.owner_user_id = $2::text)))) AS stories_at,
   (SELECT MAX(roundup_at) FROM cfp_roundup_items WHERE removed_at IS NULL) AS cfp_at`;
@@ -109,10 +111,11 @@ export async function readDashboardUpdates(
   pool: Pool,
   viewer: DashboardViewer,
   weather?: MorningCard | null,
+  now: Date = new Date(),
 ): Promise<DashboardUpdates> {
   const times = await pool.query<{ stories_at: Date | string | null; cfp_at: Date | string | null }>(
     UPDATES_SQL,
-    [viewer.admin, viewer.userId],
+    [viewer.admin, viewer.userId, now.toISOString()],
   );
   const row = times.rows[0];
   let card = weather;
@@ -327,11 +330,15 @@ function weatherTracker(
   return null;
 }
 
-export async function readDashboard(
-  pool: Pool,
-  viewer: DashboardViewer,
-  now: Date = new Date(),
-): Promise<DashboardRead> {
+/**
+ * The stories this viewer may see, as the dashboard and the Stories page (NEWS-341) both
+ * draw them: developing and quiet rows, newest entry first, the hidden titles, and every
+ * category with how many shown stories it holds. One read, so the dashboard's chips and
+ * the Stories page's category pills always agree.
+ */
+export type StoryListRead = Pick<DashboardRead, 'developing' | 'quiet' | 'hidden' | 'categories'>;
+
+export async function readStoryList(pool: Pool, viewer: DashboardViewer): Promise<StoryListRead> {
   const stories = await pool.query<StorySqlRow>(STORY_SQL, [viewer.admin, viewer.userId]);
   const developing: DashboardStoryRow[] = [];
   const quiet: DashboardStoryRow[] = [];
@@ -388,6 +395,20 @@ export async function readDashboard(
   developing.sort(byLatestThenTitle);
   quiet.sort(byLatestThenTitle);
   hidden.sort(byTitleThenId);
+  return { developing, quiet, hidden, categories: counted };
+}
+
+/** One list for the Stories page: developing and quiet together, most recently updated first. */
+export function storiesNewestFirst(read: StoryListRead): DashboardStoryRow[] {
+  return [...read.developing, ...read.quiet].sort(byLatestThenTitle);
+}
+
+export async function readDashboard(
+  pool: Pool,
+  viewer: DashboardViewer,
+  now: Date = new Date(),
+): Promise<DashboardRead> {
+  const { developing, quiet, hidden, categories: counted } = await readStoryList(pool, viewer);
 
   const morningRows = await pool.query<MorningSqlRow>(MORNING_SQL);
   const morning: DashboardRead['morning'] = { bluf: null, weather: null, market: null, osint: null };
@@ -423,6 +444,135 @@ export async function readDashboard(
     breaking: await readBreaking(pool, viewer, now),
     cfp: await readCfp(pool, viewer.userId),
     morning,
-    updates: await readDashboardUpdates(pool, viewer, morning.weather),
+    updates: await readDashboardUpdates(pool, viewer, morning.weather, now),
   };
+}
+
+/**
+ * The Sources page (NEWS-342): which outlets the viewer's stories cite, and how often.
+ * A citation is a cited source on an unremoved entry of an unremoved story the viewer may
+ * see (shared, their own, or every story for the admin) and has not hidden. Removed items
+ * stay out for the admin too. The outlet is the citation's label, trimmed, as the story
+ * rail names it (the rail does not trim). Its group is the group of its most recent citation that has one: the
+ * group lives on each story's source row, so one outlet can carry different groups.
+ * `30d` counts entries from the last 30 days up to now; `all` has no lower bound. Neither
+ * counts an entry dated after now (as NEWS-346 rules for the header). No ratings.
+ */
+export type SourcesRange = '30d' | 'all';
+
+export type SourceArticle = {
+  title: string | null;
+  /** An http(s) link, or null. */
+  url: string | null;
+  storyId: string;
+  storyTitle: string;
+  /** The newest entry that cites it. */
+  citedAt: string;
+  citedPrecision: EntryPrecision;
+  note: string | null;
+};
+
+export type SourceOutlet = {
+  name: string;
+  group: string | null;
+  citations: number;
+  stories: number;
+  lastCitedAt: string;
+  lastCitedPrecision: EntryPrecision;
+  /** One per cited source in each story, newest first. */
+  articles: SourceArticle[];
+};
+
+const SOURCES_SQL = `SELECT c.id AS citation_id, btrim(c.label) AS outlet, c.url, c.source_id, src.title, src.note, src.group_label,
+       e.occurred_at, e.occurred_precision, st.id AS story_id, st.title AS story_title
+  FROM story_entry_sources c
+  JOIN story_entries e ON e.id = c.entry_id
+  JOIN stories st ON st.id = e.story_id
+  LEFT JOIN story_sources src ON src.id = c.source_id AND src.story_id = e.story_id
+  LEFT JOIN user_follows f ON f.story_id = st.id AND f.user_id = $2::text AND f.state = 'hide'
+ WHERE e.removed_at IS NULL
+   AND st.removed_at IS NULL
+   AND ($1::boolean OR st.owner_user_id IS NULL OR st.owner_user_id = $2::text)
+   AND f.story_id IS NULL
+   AND btrim(c.label) <> ''
+   AND ($3::timestamptz IS NULL OR e.occurred_at > $3::timestamptz)
+   AND e.occurred_at <= $4::timestamptz
+ ORDER BY e.occurred_at DESC, e.id DESC, c.position, c.id`;
+
+type SourceSqlRow = {
+  citation_id: string;
+  outlet: string;
+  url: string | null;
+  source_id: string | null;
+  title: string | null;
+  note: string | null;
+  group_label: string | null;
+  occurred_at: Date | string;
+  occurred_precision: string;
+  story_id: string;
+  story_title: string;
+};
+
+function httpLink(url: string | null): string | null {
+  if (url === null) return null;
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
+
+export async function readSources(
+  pool: Pool,
+  viewer: DashboardViewer,
+  range: SourcesRange,
+  now: Date = new Date(),
+): Promise<SourceOutlet[]> {
+  const since = range === '30d' ? new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString() : null;
+  const result = await pool.query<SourceSqlRow>(SOURCES_SQL, [viewer.admin, viewer.userId, since, now.toISOString()]);
+  type Acc = SourceOutlet & { storyIds: Set<string>; articleKeys: Set<string> };
+  const outlets = new Map<string, Acc>();
+  // Rows come newest first, so the first row of an outlet or an article is its latest.
+  for (const row of result.rows) {
+    const citedAt = iso(row.occurred_at);
+    if (citedAt === null) continue;
+    const precision = entryPrecision(row.occurred_precision);
+    let outlet = outlets.get(row.outlet);
+    if (!outlet) {
+      outlet = {
+        name: row.outlet,
+        group: null,
+        citations: 0,
+        stories: 0,
+        lastCitedAt: citedAt,
+        lastCitedPrecision: precision,
+        articles: [],
+        storyIds: new Set(),
+        articleKeys: new Set(),
+      };
+      outlets.set(row.outlet, outlet);
+    }
+    outlet.citations += 1;
+    outlet.storyIds.add(row.story_id);
+    const group = row.group_label?.trim() ?? '';
+    if (outlet.group === null && group !== '') outlet.group = group;
+    // A citation with neither a source row nor a non-blank link is its own article.
+    const key = `${row.story_id}\u0000${row.source_id ?? (row.url?.trim() || `citation:${row.citation_id}`)}`;
+    if (!outlet.articleKeys.has(key)) {
+      outlet.articleKeys.add(key);
+      outlet.articles.push({
+        title: row.title?.trim() || null,
+        url: httpLink(row.url),
+        storyId: row.story_id,
+        storyTitle: row.story_title,
+        citedAt,
+        citedPrecision: precision,
+        note: row.note?.trim() || null,
+      });
+    }
+  }
+  return [...outlets.values()]
+    .map(({ storyIds, articleKeys: _keys, ...outlet }) => ({ ...outlet, stories: storyIds.size }))
+    .sort((a, b) => {
+      if (a.citations !== b.citations) return b.citations - a.citations;
+      if (a.lastCitedAt !== b.lastCitedAt) return a.lastCitedAt < b.lastCitedAt ? 1 : -1;
+      return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+    });
 }

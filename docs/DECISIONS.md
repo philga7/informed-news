@@ -2,6 +2,42 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-07 — Step 4 of the UI-first order: the Stories page as built (NEWS-341)
+
+**Decision:** Built as NEWS-341 and the approved Stories artboard say:
+
+- `GET /api/stories` (behind the session) returns every story the viewer may see, developing and quiet together, most recently updated first, with the hidden titles and the category counts. It shares the dashboard's story and category read, so the Stories pills and the dashboard's Developing chips always give the same counts. Hidden, removed and private stories follow the dashboard's rules.
+- `/shell/stories` filters in the browser: a category, a status (no ended status), and "Only with news" (stories with new entries). The filters never reorder the list. `?category=<id>` chooses a category when the page opens. An unknown id chooses none.
+- The rows are the dashboard's rows with two changes: a branch shows its own status, not "Branch", and a story read to its end says "nothing new". Follow, Hide, the "Hidden. Undo" line and the hidden foot are the dashboard's.
+- The nav is Home, Stories, Topics and Sources (Sources from NEWS-342). The story page breadcrumb links Stories, and each category to Stories with that category chosen. This completes the NEWS-301 breadcrumb.
+- The artboard's "New private story" button and "Mine" filter are step 5 (NEWS-343) and are not built here.
+
+**Why:** Phil's step 4 go (2026-12-06) and the Stories draft approved on 2026-12-03.
+
+**What it rules out:** Text search, an ended status, and a Stories list in a different order from the dashboard's.
+
+## 2026-12-07 — Step 4 of the UI-first order: the Sources page as built (NEWS-342)
+
+**Decision:** Built as NEWS-342 and the approved Sources artboard say:
+
+- `GET /api/sources?range=30d|all` (behind the session; no range means `30d`, anything else is 400). A citation is a cited source on an unremoved entry of an unremoved story the viewer may see (shared, their own, or any story for the admin) and has not hidden. Removed items stay out for the admin too. `30d` counts entries from the last 30 days up to now; `all` has no lower bound. Neither counts an entry dated after now, as the NEWS-346 rule does for the header.
+- The outlet is the citation's label, trimmed. The story rail uses the label as stored, so a label with stray spaces is one outlet here and two on the rail. Each outlet has its number of citations, its number of stories, and the time of its newest citation. Outlets are listed most cited first, then most recently cited, then by name.
+- The group: `group_label` is stored on each story's source row, so one outlet can carry different groups in different stories. The row shows the group of its most recent citation that has one, as the ticket proposed; an outlet with none shows no group.
+- The opened row lists one line per cited source in each story (a source row, or a link when the citation has no row), newest first, with its title, link, story and stored note.
+- Sources joins the nav after Topics: Home, Stories, Topics, Sources.
+
+**Why:** Phil's step 4 go (2026-12-06) and the Sources draft approved on 2026-12-03. The group answer was left for this plan to confirm.
+
+**What it rules out:** Ratings or trust scores, blocking or editing outlets on this page, and counting a hidden story's citations.
+
+## 2026-12-07 — "Stories updated" is never after now (NEWS-346)
+
+**Decision:** The header's "Stories updated" (`updates.storiesAt` on `GET /api/dashboard` and `GET /api/dashboard/updates`) is the newest unremoved entry on a story the viewer may see whose `occurred_at` is at or before the server's now. Entries dated after now are left out, not clamped: when every visible entry is in the future, the part is null and the header leaves it out. The rule is in the shared read, so every shell page shows the same time. CFP, weather alerts and the next run are unchanged.
+
+**Why:** In the v0.69.1 QA walk an entry posted with a time a few minutes ahead made the header say "Stories updated 1:44 PM" at 1:39 PM ET. A clamp would show the current minute, which is not any entry's time.
+
+**What it rules out:** A header time later than now from a future-dated entry, and a "Stories updated" time that no entry has.
+
 ## 2026-12-06 — Step 3 of the UI-first order: My topics, topic follow and hide, topic pages (NEWS-312)
 
 **Decision:** Built as NEWS-312 and the approved draft (Jira comment 10509) say, with Phil's answers of 2026-12-06 (about 2:15 PM ET) where [NEWS-348](#2026-12-06--the-shell-dashboard-opens-at-the-site-root-and-the-brief-keeps-its-own-link-news-348) had changed the ground since 2026-12-03:

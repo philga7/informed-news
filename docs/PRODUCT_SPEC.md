@@ -32,9 +32,9 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 ## Dashboard
 
-The dashboard is at `/` and at `/shell`. Opening `/` stays on `/`. The dashboard follows the Round 2 mockup: dark, with boxed blocks. On a wide screen Developing stories sits beside Quiet and CFP beside My topics; below about 960px wide the blocks stack in the same order. The nav is Home and Topics; Stories and Sources join it when those pages exist.
+The dashboard is at `/` and at `/shell`. Opening `/` stays on `/`. The dashboard follows the Round 2 mockup: dark, with boxed blocks. On a wide screen Developing stories sits beside Quiet and CFP beside My topics; below about 960px wide the blocks stack in the same order. The nav is Home, Stories, Topics and Sources.
 
-Every shell page (dashboard, story page, Topics, Filtered, Sign in) has the same header: the name, the nav, and, when you are signed in, a status dot, the update times and Refresh, with today's date and time on the line below. The dot is green after a successful run, red after a failed one, and amber while one is running. The times read "Stories updated · CFP · weather alerts · next": the newest story entry you can see, the newest CFP item, the weather card's alerts time, and the next scheduled run, each in your local time with the short weekday when it is not today. A part with no value is left out.
+Every shell page (dashboard, story page, Stories, Topics, Sources, Filtered, Sign in) has the same header: the name, the nav, and, when you are signed in, a status dot, the update times and Refresh, with today's date and time on the line below. The dot is green after a successful run, red after a failed one, and amber while one is running. The times read "Stories updated · CFP · weather alerts · next": the newest story entry you can see that is not dated after now (an entry dated a few minutes ahead is left out until its time comes), the newest CFP item, the weather card's alerts time, and the next scheduled run, each in your local time with the short weekday when it is not today. A part with no value is left out.
 
 Signed in, you see how many trackers have news (each story with new entries, then CFP when it has new rows for your account, then Weather when it has news). Each tracker is a link: a story opens that story, CFP and Weather jump to their blocks. With an account, an "Only trackers with news" switch narrows Developing to stories with new entries (Quiet is unchanged); it starts off and is remembered in that browser, and when nothing matches Developing says "No developing stories have news". A sign-in with no account has no switch. Then come Breaking, Developing stories, Morning, CFP, and My topics. Breaking lists the last 24 hours of Breaking items, newest first, each with its time, headline, label chip and source, under the note "Telegram pings open the story at the new entry" (shown only when there are items). My topics is described under Topics. CFP shows the newest roundup items, newest first, each with its roundup time, topic, headline, source (a link when the item has an address) and status (working, unconfirmed or confirmed). Rows newer than your read place show a blue bar, and the CFP heading shows +N. A read-up-to line separates them from the rest. The block shows 10 rows, or more to include every new row and the first read row, and Show all opens the rest. A footer lists what is still being worked and what was dropped. Scrolling past the read-up-to line (or to the end of the page, or waiting 5 seconds on a page that cannot scroll) clears the +N for your account. Opening the page alone does not.
 
@@ -46,7 +46,7 @@ Morning has four boxed cards: BLUF, Weather, Market brief, and OSINT brief. The 
 
 A bot can remove a story, a Breaking item, a Morning card, or a CFP row, and give a reason. On the dashboard a removed CFP row is drawn as a removal line for everyone. The operator's account also sees the "Removed on <date>: <reason>" line, in the same muted style, directly above a removed story's row and a removed Breaking item; the hidden list and tracker links are not marked. A removed story is left out of Developing, Quiet, and the hidden foot for every account except the operator's. The operator's account still sees that story, with its title. A branch of a removed story stays in the list. A Breaking item that was removed, or that is about a removed story, is left out of Breaking for everyone except the operator's account, who still sees the original row. Morning shows the latest card of each kind that was not removed. When the newest card of a kind was removed, the earlier one shows. When every card of that kind was removed, the card says nothing yet. A removed CFP row shows in its old place as one line, "Removed on <date>: <reason>", for everyone, including the operator. It is not marked new and is not counted in the +N (the server leaves it out of the count). The rest of the dashboard draws as usual. A removed CFP footer is skipped. The previous unremoved day's footer shows, or none.
 
-Refresh in the header works as on the Brief, and the dot and a line for assistive tech say whether a run is going, or whether the last fetch succeeded or failed. If a refresh started from the dashboard fails or never starts, the header says "Refresh failed. Try again."; a later status load showing a successful run that ended after that failure clears it. If the refresh is refused because you are signed out, it says "Log in on Topics to refresh", the same as the Brief, and the line links to Topics.
+Refresh in the header works as on the Brief, and the dot and a line for assistive tech say whether a run is going, or whether the last fetch succeeded or failed. If a refresh started from any shell page fails or never starts, the header says "Refresh failed. Try again."; a later status load showing a successful run that ended after that failure clears it. Every shell page shares one refresh watch, so the dot, Refresh, the running line and these messages behave the same on each. If the refresh is refused because you are signed out, it says "Log in on Topics to refresh", the same as the Brief, and the line links to Topics.
 
 **Scenario:** Given trackers with news, when you open `/shell`, then the line counts stories, CFP and Weather, and each pill links to its story or block.
 
@@ -56,7 +56,7 @@ Refresh in the header works as on the Brief, and the dot and a line for assistiv
 
 **Scenario:** Given you are signed in with an account on `/shell`, when a Follow, Hide, or Unhide request fails, then the page says "Follow failed. Try again.", "Hide failed. Try again.", or "Unhide failed. Try again." (a failed Following uses the Follow line) under the control used, and the list stays as it was. If an older request for a story fails after a newer request for the same story, the older failure is not shown. A failure for a different story is always shown.
 
-**Scenario:** Given you press Refresh on `/shell`, when the refresh fails or never starts, then the header says "Refresh failed. Try again."; when the server refuses it because you are signed out, then it says "Log in on Topics to refresh" instead, as a link to Topics.
+**Scenario:** Given you press Refresh on any shell page, when the refresh fails or never starts, then the header says "Refresh failed. Try again."; when the server refuses it because you are signed out, then it says "Log in on Topics to refresh" instead, as a link to Topics.
 
 **Scenario:** Given you are signed out, when you open `/` or `/shell`, then it links to the sign-in page and does not list stories, and the address of `/` stays `/`.
 
@@ -90,11 +90,33 @@ Refresh in the header works as on the Brief, and the dot and a line for assistiv
 
 **Scenario:** Given a bot has removed a CFP footer, when anyone opens the dashboard, then that footer is skipped. The previous unremoved day's footer shows, or none.
 
+## Stories
+
+**Stories** in the header opens `/shell/stories`: every tracked story you can see, in one list with the most recently updated first. Quiet stories and branches are included. Topic stories from the Brief stay on the topic pages. Above the list, one box holds the filters: category pills with how many stories each holds (the same counts as the dashboard's chips), status pills (Any, Developing, Active, Stalled, Waiting) and **Only with news**. The filters narrow the list and never reorder it. There is no text search. The heading line says how many stories there are and how many have news.
+
+Each row is the dashboard's row: the status in a box, "+N new" when there is news, the title as a link to the story, the NOW summary, the latest entry time, and how far you have read ("read up to …"), or "nothing new" once you have read it all. A branch shows its own status, with "↳ part of <parent>" under its title. With an account, each row has Follow and Hide, and a hidden story moves to the foot ("N hidden · show"), where Unhide brings it back. Hidden and removed stories, and private stories, follow the dashboard's rules: a private story is listed only for its owner and the admin.
+
+The story page breadcrumb links **Stories** here, and each category name opens Stories with that category chosen (`/shell/stories?category=<id>`). Signed out, the page links to sign in and comes back to the same page.
+
+**Scenario:** Given stories in two categories, when you choose a category and then Stalled, then only stalled stories in that category are listed, still most recently updated first; when nothing matches, the page says "No stories match."
+
+**Scenario:** Given a story page in Elections, when you click Elections in its breadcrumb, then Stories opens with Elections chosen.
+
+## Sources
+
+**Sources** in the header opens `/shell/sources`: the outlets your stories cite, most cited first. It shows what was cited, not a rating: there are no trust scores, and blocking an outlet stays in Topics and "Less like this". Each row shows the outlet, its group (such as "Israeli outlets"), how many citations, how many stories, and when it was last cited (a weekday and time within the last week, otherwise the date). Opening a row lists the articles it was cited for, newest first, each with its story and any note stored with the source. **Last 30 days** is the default; **All time** counts everything.
+
+The counts cover the stories you can see and have not hidden; removed entries and stories are left out, and so are other people's private stories (the admin sees every private story, as everywhere). Entries dated after now are not counted. The outlet is the name each citation gives, as on a story's Sources box. When an outlet has different groups in different stories, the row shows the group of its most recent citation that has one.
+
+**Scenario:** Given an outlet cited three times across two of your stories in the last month and once before that, when you open Sources, then its row shows 3 citations and 2 stories; with All time, it says 4 citations.
+
+**Scenario:** Given a story you have hidden, when you open Sources, then its citations are not counted.
+
 ## Story page
 
-The story page is at `/shell/story/<id>`, opened from a title on the dashboard or from a direct link. It uses the same header as the dashboard (Home and Topics). Home is not marked current. Signed out, it links to the sign-in page and does not offer Follow or Hide; after signing in you come back to the same story, and to the same entry when the link named one. The sign-in page only follows a return address on this site; anything else goes to the dashboard.
+The story page is at `/shell/story/<id>`, opened from a title on the dashboard or from a direct link. It uses the same header as the dashboard (Home, Stories, Topics and Sources). Home is not marked current. Signed out, it links to the sign-in page and does not offer Follow or Hide; after signing in you come back to the same story, and to the same entry when the link named one. The sign-in page only follows a return address on this site; anything else goes to the dashboard.
 
-Under the header, a breadcrumb reads "← Home" (a link to the dashboard), then "Stories" and the story's categories, such as "Stories / Elections / Middle East". Stories and the categories are plain text for now. Below it, one line carries the status in a coloured box (Developing in amber, Active in red, the others grey), Branch, Private or Hidden when they apply, and the facts below, wrapping on a narrow screen. Then come the title and the NOW summary in its own box. Long unbroken text in the title, the hub line, the facts and the breadcrumb wraps instead of pushing the page sideways.
+Under the header, a breadcrumb reads "← Home" (a link to the dashboard), then "Stories" and the story's categories, such as "Stories / Elections / Middle East". Stories links to the Stories page, and each category opens Stories with that category chosen. Below it, one line carries the status in a coloured box (Developing in amber, Active in red, the others grey), Branch, Private or Hidden when they apply, and the facts below, wrapping on a narrow screen. Then come the title and the NOW summary in its own box. Long unbroken text in the title, the hub line, the facts and the breadcrumb wraps instead of pushing the page sideways.
 
 A link that names an entry and carries `from=telegram` (the form Telegram messages use) shows a blue box above the breadcrumb: "↗ Opened from Telegram · jumped to the entry it was about", with a Dismiss button, and that entry gets a "From Telegram" mark beside its NEW mark. Dismiss hides the box only; the mark and the highlight stay for the visit, and `from=telegram` is dropped from the address, so a reload shows no box. A link with `?entry=` but no `from=telegram` only highlights the entry. When the named entry is not on the story, or was removed, there is no box and no mark.
 
@@ -146,7 +168,7 @@ When a story was removed, anyone who is not the operator sees one line, "Removed
 
 **Scenario:** Given you are signed out and open that Telegram link, when you follow "Sign in" and sign in, then you land back on the same story at the same entry, with the box. Given a sign-in address whose return goes to another site, when you sign in, then you land on the dashboard.
 
-**Scenario:** Given a story in Elections and Middle East, when you open its story page, then the breadcrumb reads "← Home Stories / Elections / Middle East", and only "← Home" is a link.
+**Scenario:** Given a story in Elections and Middle East, when you open its story page, then the breadcrumb reads "← Home Stories / Elections / Middle East"; "← Home" links to the dashboard, Stories to the Stories page, and each category to Stories with it chosen.
 
 **Scenario:** Given you open a story page with `?entry=<id>` for a real entry, when the page loads, then that entry is highlighted. Given the id does not exist, or the entry value is blank or not an id, when the page loads, then it opens at the top with no error.
 
@@ -220,7 +242,7 @@ Signed out, All topics and topic pages stay readable. There is no Follow or Hide
 
 ### Edit topics
 
-Edit topics (`/shell/topics/edit`) is your list of what the Brief looks for and what it filters out. Changes save immediately. It uses the dashboard's dark look and header (Home and Topics links). Signed out, it shows the password field and a link to the sign-in page at `/shell/sign-in`. **← Back to All topics** returns to `/shell/topics`.
+Edit topics (`/shell/topics/edit`) is your list of what the Brief looks for and what it filters out. Changes save immediately. It uses the dashboard's dark look and header (Home, Stories, Topics and Sources links). Signed out, it shows the password field and a link to the sign-in page at `/shell/sign-in`. **← Back to All topics** returns to `/shell/topics`.
 
 - **Core** and **Watch** are desired topics. Core topics are not held to a significance bar. Watch topics keep a story only when it is judged a significant development.
 - **Undesired** topics describe what to filter out. They never get a Brief section.

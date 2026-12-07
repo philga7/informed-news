@@ -44,4 +44,9 @@ describe('return after sign-in (NEWS-301)', () => {
 			expect(safeReturnPath(next, ORIGIN), String(next)).toBeNull();
 		}
 	});
+
+	it('returns to the Stories and Sources pages with their query (NEWS-341, NEWS-342)', () => {
+		expect(signInHref('/shell/stories?category=el')).toBe(`/shell/sign-in?next=${encodeURIComponent('/shell/stories?category=el')}`);
+		expect(signInHref('/shell/sources')).toBe(`/shell/sign-in?next=${encodeURIComponent('/shell/sources')}`);
+	});
 });

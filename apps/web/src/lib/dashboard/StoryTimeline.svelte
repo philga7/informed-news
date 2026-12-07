@@ -307,6 +307,7 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { SHELL_NAV, STORIES_HREF } from '$lib/shell/shellNav';
+	import { storiesHref as storiesPageHref } from '$lib/stories/storyFilters';
 	import StoryRail from './StoryRail.svelte';
 	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
 	import { storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
@@ -362,8 +363,8 @@
 	/** Dismiss hides the banner only. The badge and the highlight stay for the visit. */
 	let bannerDismissed = $state(false);
 	const showBanner = $derived(telegramEntryId !== null && !bannerDismissed);
-	/** Stories becomes a link once the Stories page is in the nav (NEWS-341). */
-	const storiesHref = SHELL_NAV.find((item) => item.href === STORIES_HREF)?.href ?? null;
+	/** The breadcrumb links Stories, and each category to Stories with it chosen (NEWS-341). */
+	const storiesHref = SHELL_NAV.some((item) => item.href === STORIES_HREF) ? storiesPageHref : null;
 
 	// A new Telegram entry on the same page brings the banner back.
 	$effect(() => {
@@ -1001,7 +1002,7 @@
 <nav class="crumbs" aria-label="Breadcrumb">
 	<a class="home" href="/shell">{HOME}</a>
 	<span class="trail">
-		{#if storiesHref !== null}<a href={storiesHref}>Stories</a>{:else}Stories{/if}{#each timeline.categories as category (category.id)}<span class="sep">{' / '}</span>{category.name}{/each}
+		{#if storiesHref !== null}<a href={storiesHref(null)}>Stories</a>{:else}Stories{/if}{#each timeline.categories as category (category.id)}<span class="sep">{' / '}</span>{#if storiesHref !== null}<a href={storiesHref(category.id)}>{category.name}</a>{:else}{category.name}{/if}{/each}
 	</span>
 </nav>
 {#if storyMark !== null}

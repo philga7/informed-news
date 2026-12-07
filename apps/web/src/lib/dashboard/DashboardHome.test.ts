@@ -98,7 +98,8 @@ describe('DashboardHome', () => {
 		expect(screen.queryByRole('button', { name: 'Refreshing…' })).not.toBeInTheDocument();
 		expect(screen.queryByText('No fetch yet')).not.toBeInTheDocument();
 		expect(screen.queryByText(/Refreshing since/)).not.toBeInTheDocument();
-		expect(mock.calls).toEqual([
+		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
+		expect(mock.calls.filter((call) => call.url !== '/api/brief/overview')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 		]);
 	});
@@ -116,7 +117,11 @@ describe('DashboardHome', () => {
 		expect(signIn).toHaveAttribute('href', '/shell/sign-in');
 		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
-		expect(mock.calls.map((call) => call.url)).toEqual(['/api/me', '/api/dashboard']);
+		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
+		expect(mock.calls.map((call) => call.url).filter((url) => url !== '/api/brief/overview')).toEqual([
+			'/api/me',
+			'/api/dashboard',
+		]);
 		expect(mock.calls.every((call) => call.credentials === 'include')).toBe(true);
 	});
 
@@ -193,11 +198,12 @@ describe('DashboardHome', () => {
 		expect(screen.queryByText('Roundup headline')).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
-		expect(mock.calls).toEqual([
+		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
+		expect(mock.calls.filter((call) => call.url !== '/api/brief/overview')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 			{ url: '/api/dashboard', method: 'GET', body: undefined, credentials: 'include' },
-			{ url: '/api/brief/overview', method: 'GET', body: undefined, credentials: 'include' },
 		]);
+		expect(mock.calls.filter((call) => call.url === '/api/brief/overview')).toHaveLength(1);
 	});
 
 	it('says 1 tracker has news for a single story and no weather', async () => {
@@ -556,7 +562,7 @@ describe('DashboardHome', () => {
 		).toEqual([{ state: 'follow' }, { state: 'hide' }]);
 	});
 
-	it('shows Home and Topics in the first render and no Stories or Sources link', () => {
+	it('shows Home, Stories, Topics and Sources in the first render, in the mockup order (NEWS-341, NEWS-342)', () => {
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(401, signedOut);
 			return jsonResponse(404, { ok: false });
@@ -568,8 +574,9 @@ describe('DashboardHome', () => {
 		expect(screen.getByText('informed-news')).toBeVisible();
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
 		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/shell/topics');
-		expect(screen.queryByRole('link', { name: 'Stories' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('link', { name: 'Sources' })).not.toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Stories' })).toHaveAttribute('href', '/shell/stories');
+		const nav = screen.getByRole('navigation', { name: 'Main' });
+		expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Stories', 'Topics', 'Sources']);
 		expect(screen.queryByRole('link', { name: 'Brief' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
 		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();

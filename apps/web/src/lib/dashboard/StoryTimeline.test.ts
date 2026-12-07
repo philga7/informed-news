@@ -438,7 +438,8 @@ describe('Story timeline page', () => {
 		const facts = `Updated ${zonedClock(updated)} ${DOT} 2 entries since ${since}`;
 		expect(screen.getByText(facts)).toBeVisible();
 		expect(screen.getByText(facts).textContent).not.toContain('you last opened');
-		expect(screen.queryByText('Should Not Show Category')).not.toBeInTheDocument();
+		// The category shows only in the breadcrumb, as a link to Stories (NEWS-341).
+		expect(screen.getByText('Should Not Show Category').closest('nav')).toHaveAttribute('aria-label', 'Breadcrumb');
 
 		expect(screen.getByText('Developing')).toBeVisible();
 		expect(screen.queryByText('Branch')).not.toBeInTheDocument();
@@ -475,8 +476,9 @@ describe('Story timeline page', () => {
 		expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
 
 		await expectOpenedAtOnly(mock);
-		// The shared header reads its own update times (NEWS-340); the page's reads are these.
-		expect(mock.calls.filter((call) => !call.url.includes('/read-marker') && call.url !== '/api/dashboard/updates')).toEqual([
+		// The shared header reads its own update times and the overview (NEWS-340, NEWS-345); the page's reads are these.
+		expect(mock.calls.filter((call) => call.url === '/api/brief/overview')).toHaveLength(1);
+		expect(mock.calls.filter((call) => !call.url.includes('/read-marker') && call.url !== '/api/dashboard/updates' && call.url !== '/api/brief/overview')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 			{
 				url: '/api/stories/story-1/timeline',
@@ -490,7 +492,6 @@ describe('Story timeline page', () => {
 				body: undefined,
 				credentials: 'include',
 			},
-			{ url: '/api/brief/overview', method: 'GET', body: undefined, credentials: 'include' },
 		]);
 	});
 
@@ -1033,7 +1034,8 @@ describe('Story timeline page', () => {
 		expect(screen.queryByRole('link', { name: 'Sign in to see the dashboard' })).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		expect(document.title).toBe('Informed News');
-		expect(mock.calls.filter((call) => call.url !== '/api/dashboard/updates').map((call) => call.url)).toEqual(['/api/me', '/api/stories/story-1/timeline']);
+		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
+		expect(mock.calls.filter((call) => call.url !== '/api/dashboard/updates' && call.url !== '/api/brief/overview').map((call) => call.url)).toEqual(['/api/me', '/api/stories/story-1/timeline']);
 	});
 
 	it('shows the signed-out line and does not load the timeline', async () => {
@@ -1053,7 +1055,8 @@ describe('Story timeline page', () => {
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
 		expect(document.title).toBe('Informed News');
-		expect(mock.calls.filter((call) => call.url !== '/api/dashboard/updates')).toEqual([
+		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
+		expect(mock.calls.filter((call) => call.url !== '/api/dashboard/updates' && call.url !== '/api/brief/overview')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 		]);
 	});
@@ -2199,7 +2202,7 @@ describe('Story page header, breadcrumb and Telegram banner (NEWS-301)', () => {
 		vi.mocked(replaceState).mockClear();
 	});
 
-	it('draws the breadcrumb: Home as a link, then Stories and the categories as plain text', async () => {
+	it('draws the breadcrumb: Home, Stories and each category as links to the Stories page (NEWS-341)', async () => {
 		renderStory(
 			timeline({
 				categories: [
@@ -2211,7 +2214,10 @@ describe('Story page header, breadcrumb and Telegram banner (NEWS-301)', () => {
 		);
 		const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
 		expect(within(crumbs).getByRole('link', { name: HOME })).toHaveAttribute('href', '/shell');
-		expect(within(crumbs).getAllByRole('link')).toHaveLength(1);
+		expect(within(crumbs).getByRole('link', { name: 'Stories' })).toHaveAttribute('href', '/shell/stories');
+		expect(within(crumbs).getByRole('link', { name: 'Elections' })).toHaveAttribute('href', '/shell/stories?category=elections');
+		expect(within(crumbs).getByRole('link', { name: 'Middle East' })).toHaveAttribute('href', '/shell/stories?category=me');
+		expect(within(crumbs).getAllByRole('link')).toHaveLength(4);
 		expect(crumbs.textContent?.replace(/\s+/g, ' ').trim()).toBe(`${HOME} Stories / Elections / Middle East`);
 	});
 

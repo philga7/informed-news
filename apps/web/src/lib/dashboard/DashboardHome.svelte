@@ -1,15 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import {
-		parseBriefStatus,
-		postRefresh,
-		REFRESH_ERROR,
-		REFRESH_LOGIN,
-		REFRESH_POLL_MAX_MS,
-		REFRESH_POLL_MS,
-		settleRefresh,
-		type BriefStatus,
-	} from '$lib/brief/briefClient';
 	import DevelopingList, {
 		isDashboardCategory,
 		isDashboardStory,
@@ -21,7 +11,7 @@
 	import BreakingList, { isBreakingList, type BreakingItem } from './BreakingList.svelte';
 	import CfpList, { isCfpBlock, type CfpBlock } from './CfpList.svelte';
 	import MorningCards, { type MorningDeck } from './MorningCards.svelte';
-	import ShellHeader from '$lib/shell/ShellHeader.svelte';
+	import RefreshHeader from '$lib/shell/RefreshHeader.svelte';
 	import { isHeaderUpdates, type HeaderUpdates } from '$lib/shell/headerTimes';
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
 	import MyTopics from '$lib/topics/MyTopics.svelte';
@@ -57,7 +47,7 @@
 		| { kind: 'loading' }
 		| { kind: 'signed-out' }
 		| { kind: 'unavailable' }
-		| { kind: 'ready'; dashboard: DashboardOk; hasAccount: boolean; status: BriefStatus | null };
+		| { kind: 'ready'; dashboard: DashboardOk; hasAccount: boolean };
 
 	let view = $state<View>({ kind: 'loading' });
 	/** The My topics box (NEWS-312), read after the dashboard is ready. */
@@ -67,6 +57,22 @@
 
 	/** The last overview body read, for the My topics counts. */
 	let overviewBody: unknown = null;
+	/** Set by a load; the header's next finished overview read fills My topics (polls do not). */
+	let topicsPending = false;
+	let headerLoaded = false;
+	/** The header and its shared refresh watch (NEWS-345). */
+	let header = $state<{ reload: () => Promise<void> } | null>(null);
+
+	function onOverview(body: unknown): void {
+		overviewBody = body;
+	}
+
+	function onLoaded(): void {
+		headerLoaded = true;
+		if (!topicsPending) return;
+		topicsPending = false;
+		void loadTopics();
+	}
 
 	async function loadTopics(): Promise<void> {
 		myTopics = overviewBody === null ? null : await myTopicsFromOverview(overviewBody);
@@ -85,8 +91,6 @@
 			myTopicsError = TOPIC_STATE_ERROR;
 		}
 	}
-	let refreshing = $state(false);
-	let refreshMessage = $state<string | null>(null);
 	/** "Only trackers with news" (NEWS-340): off at first, then remembered in this browser. */
 	const ONLY_NEWS_KEY = 'informed-news:only-trackers-with-news';
 	let onlyWithNews = $state(false);
@@ -116,17 +120,10 @@
 		}
 	}
 
-	/**
-	 * The newest run the server had reported when "Refresh failed" was decided (NEWS-291).
-	 * Server times only: a later successful run must be newer than this to clear the message.
-	 * `undefined` means no failure is showing.
-	 */
-	let failedAfterRun: string | null | undefined = undefined;
 	/** A newer load drops an older one that is still in flight. */
 	let loadGeneration = 0;
-	/** False after unmount, so a poll in flight does not schedule another. */
-	let refreshWatchAlive = true;
-	let runningWatch: { timer: number | null; waited: number } | null = null;
+	/** False after unmount. */
+	let alive = true;
 
 	function isRecord(value: unknown): value is Record<string, unknown> {
 		return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -149,22 +146,6 @@
 	/** Same key, same block: item ids, newCount and readUpTo. */
 	function cfpKey(cfp: CfpBlock): string {
 		return JSON.stringify([cfp.items.map((entry) => [entry.id, 'removed' in entry]), cfp.newCount, cfp.readUpTo]);
-	}
-
-	/** Overview status only. The shell does not render the Brief's stories. */
-	async function loadStatus(): Promise<BriefStatus | null> {
-		try {
-			const response = await fetch('/api/brief/overview', {
-				credentials: 'include',
-				cache: 'no-store',
-			});
-			if (!response.ok) return null;
-			const body: unknown = await response.json();
-			overviewBody = body;
-			return parseBriefStatus(body);
-		} catch {
-			return null;
-		}
 	}
 
 	async function load(): Promise<void> {
@@ -191,142 +172,39 @@
 				view = { kind: 'unavailable' };
 				return;
 			}
-			const status = await loadStatus();
-			if (generation !== loadGeneration || !refreshWatchAlive) return;
-			view = { kind: 'ready', dashboard: body, hasAccount: account, status };
-			watchRunningFetch();
-			void loadTopics();
+			if (generation !== loadGeneration || !alive) return;
+			const wasReady = view.kind === 'ready';
+			view = { kind: 'ready', dashboard: body, hasAccount: account };
+			// A later load reads the overview again; My topics follows the read that lands.
+			if (wasReady) {
+				topicsPending = true;
+				void header?.reload();
+			} else if (headerLoaded) void loadTopics();
+			else topicsPending = true;
 		} catch {
-			if (generation !== loadGeneration || !refreshWatchAlive) return;
+			if (generation !== loadGeneration || !alive) return;
 			view = { kind: 'unavailable' };
 		}
 	}
-
-	function clearRunningWatch(): void {
-		if (!runningWatch) return;
-		if (runningWatch.timer !== null) window.clearTimeout(runningWatch.timer);
-		runningWatch = null;
-	}
-
-	/**
-	 * A load that found a fetch already running has no click to settle. Read the
-	 * overview until that run stops. Do not POST. At the poll cap, leave the
-	 * running line and do not invent a failure.
-	 */
-	function watchRunningFetch(): void {
-		if (!refreshWatchAlive || refreshing) return;
-		if (view.kind !== 'ready' || !view.status?.running) {
-			clearRunningWatch();
-			return;
-		}
-		if (runningWatch) return;
-		const watch: { timer: number | null; waited: number } = { timer: null, waited: 0 };
-		runningWatch = watch;
-		const schedule = (): void => {
-			watch.timer = window.setTimeout(() => {
-				watch.timer = null;
-				void readRunningFetch();
-			}, REFRESH_POLL_MS);
-		};
-		const readRunningFetch = async (): Promise<void> => {
-			if (!refreshWatchAlive || runningWatch !== watch) return;
-			watch.waited += REFRESH_POLL_MS;
-			const status = await loadStatus();
-			if (!refreshWatchAlive || runningWatch !== watch) return;
-			if (status && !status.running) {
-				runningWatch = null;
-				if (view.kind === 'ready') view = { ...view, status };
-				return;
-			}
-			if (!refreshWatchAlive || runningWatch !== watch) return;
-			if (watch.waited >= REFRESH_POLL_MAX_MS) {
-				runningWatch = null;
-				return;
-			}
-			schedule();
-		};
-		schedule();
-	}
-
-	async function refreshPipeline(): Promise<void> {
-		if (refreshing) return;
-		if (view.kind !== 'ready' || view.status === null || !view.status.keysOn || view.status.running) {
-			return;
-		}
-		refreshing = true;
-		refreshMessage = null;
-		failedAfterRun = undefined;
-		clearRunningWatch();
-		const generation = loadGeneration;
-		const clickedAt = Date.now();
-		try {
-			const result = await postRefresh();
-			if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
-			// A dropped POST can still be running on the server. Ask before calling it done.
-			if (!result.ok && !result.unauthenticated) {
-				const outcome = await settleRefresh(clickedAt);
-				if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
-				if (outcome === 'failed') {
-					refreshMessage = REFRESH_ERROR;
-					failedAfterRun = view.status?.lastFetchAt ?? null;
-				}
-			} else if (!result.ok) {
-				// Same wording as the Brief: an expired session is not fixed by retrying.
-				refreshMessage = REFRESH_LOGIN;
-			}
-			const status = await loadStatus();
-			if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
-			// A non-OK overview, bad JSON, or a network error is null. Keep the line we had.
-			if (status === null) return;
-			// The status read right after a failure is the newest run known at that failure.
-			if (refreshMessage === REFRESH_ERROR) failedAfterRun = status.lastFetchAt;
-			view = { ...view, status };
-		} catch {
-			// An unexpected throw leaves the line as it was.
-		} finally {
-			refreshing = false;
-			if (refreshWatchAlive) watchRunningFetch();
-		}
-	}
-
-	/** Any status load that reports a successful run ending after the failure clears it. */
-	$effect(() => {
-		if (view.kind !== 'ready' || view.status === null) return;
-		const { lastFetchOk, lastFetchAt } = view.status;
-		if (refreshMessage !== REFRESH_ERROR || failedAfterRun === undefined) return;
-		if (lastFetchOk !== true || lastFetchAt === null) return;
-		if (failedAfterRun === null || Date.parse(lastFetchAt) > Date.parse(failedAfterRun)) {
-			refreshMessage = null;
-			failedAfterRun = undefined;
-		}
-	});
 
 	onMount(() => {
 		onlyWithNews = readOnlyWithNews();
 		void load();
 		return () => {
-			refreshWatchAlive = false;
-			clearRunningWatch();
+			alive = false;
 		};
 	});
 </script>
 
 <div class="dash">
-	<ShellHeader
+	<RefreshHeader
+		bind:this={header}
 		current="home"
-		status={view.kind === 'ready' ? view.status : null}
+		active={view.kind === 'ready'}
 		updates={view.kind === 'ready' ? (view.dashboard.updates ?? null) : null}
-		running={refreshing}
-		onRefresh={refreshPipeline}
-	>
-		{#if refreshMessage}
-			{#if refreshMessage === REFRESH_LOGIN}
-				<p role="alert"><a href="/shell/topics/edit">{REFRESH_LOGIN}</a></p>
-			{:else}
-				<p role="alert">{refreshMessage}</p>
-			{/if}
-		{/if}
-	</ShellHeader>
+		{onOverview}
+		{onLoaded}
+	/>
 
 	{#if view.kind === 'signed-out'}
 		<p class="notice"><a href="/shell/sign-in">Sign in to see the dashboard</a></p>

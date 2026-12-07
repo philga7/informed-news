@@ -1,0 +1,136 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { page } from '$app/state';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import SourcesPage from './SourcesPage.svelte';
+import { articleDateLabel, lastCitedLabel } from './sources';
+
+vi.mock('$app/navigation', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$app/navigation')>()),
+	goto: vi.fn(async () => {}),
+	replaceState: vi.fn(),
+}));
+
+const RECENT = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
+function outlet(name: string, citations: number, partial: Record<string, unknown> = {}) {
+	return {
+		name,
+		group: null,
+		citations,
+		stories: 1,
+		lastCitedAt: RECENT,
+		lastCitedPrecision: 'time',
+		articles: [
+			{
+				title: `${name} article`,
+				url: 'https://example.com/a',
+				storyId: 's1',
+				storyTitle: 'Election story',
+				citedAt: RECENT,
+				citedPrecision: 'time',
+				note: null,
+			},
+		],
+		...partial,
+	};
+}
+
+function install(byRange: Record<string, unknown>, status = 200) {
+	return installBriefFetchMock(({ url }) => {
+		const match = /^\/api\/sources\?range=(30d|all)$/.exec(url);
+		if (match) return jsonResponse(status, byRange[match[1] ?? ''] ?? { ok: false });
+		return jsonResponse(404, { ok: false });
+	});
+}
+
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
+
+describe('Sources page (NEWS-342)', () => {
+	it('lists outlets most cited first with group, counts and last cited, opening to the articles', async () => {
+		page.url.href = 'http://localhost/shell/sources';
+		install({
+			'30d': {
+				ok: true,
+				range: '30d',
+				outlets: [
+					outlet('Times of Israel', 14, {
+						group: 'Israeli outlets',
+						stories: 3,
+						articles: [
+							{
+								title: 'Speaker vote set',
+								url: 'https://toi.example/speaker',
+								storyId: 'story/1',
+								storyTitle: 'Election story',
+								citedAt: RECENT,
+								citedPrecision: 'time',
+								note: 'Paywalled',
+							},
+						],
+					}),
+					outlet('Small outlet', 1),
+				],
+			},
+		});
+		render(SourcesPage);
+		const first = (await screen.findByText('Times of Israel')).closest('details');
+		if (!(first instanceof HTMLElement)) throw new Error('no outlet row');
+		const summary = first.querySelector('summary');
+		if (!(summary instanceof HTMLElement)) throw new Error('no summary');
+		expect(within(summary).getByText('Israeli outlets')).toBeVisible();
+		expect(within(summary).getByText('14 citations')).toBeVisible();
+		expect(within(summary).getByText('3 stories')).toBeVisible();
+		expect(within(summary).getByText(lastCitedLabel(RECENT, 'time'))).toBeVisible();
+		const rows = screen.getAllByRole('group').filter((el) => el.tagName === 'DETAILS');
+		expect(rows.map((row) => row.querySelector('.name')?.textContent)).toEqual(['Times of Israel', 'Small outlet']);
+		expect(screen.getByText('1 citation')).toBeInTheDocument();
+		expect(screen.getByText('1 story')).toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Sources' })).toHaveAttribute('aria-current', 'page');
+		expect(screen.getByText('What was cited, not a rating')).toBeVisible();
+
+		await fireEvent.click(summary);
+		const article = within(first).getByRole('link', { name: /Speaker vote set/ });
+		expect(article).toHaveAttribute('href', 'https://toi.example/speaker');
+		expect(within(first).getByRole('link', { name: 'Election story' })).toHaveAttribute('href', '/shell/story/story%2F1');
+		expect(within(first).getByText(/note: Paywalled/)).toBeInTheDocument();
+	});
+
+	it('switches between Last 30 days and All time', async () => {
+		page.url.href = 'http://localhost/shell/sources';
+		const mock = install({
+			'30d': { ok: true, range: '30d', outlets: [] },
+			all: { ok: true, range: 'all', outlets: [outlet('Old outlet', 4)] },
+		});
+		render(SourcesPage);
+		expect(await screen.findByText('Nothing cited in the last 30 days.')).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Last 30 days' })).toHaveAttribute('aria-pressed', 'true');
+		await fireEvent.click(screen.getByRole('button', { name: 'All time' }));
+		expect(await screen.findByText('Old outlet')).toBeVisible();
+		expect(screen.getByRole('button', { name: 'All time' })).toHaveAttribute('aria-pressed', 'true');
+		expect(mock.calls.map((call) => call.url).filter((url) => url.startsWith('/api/sources'))).toEqual(['/api/sources?range=30d', '/api/sources?range=all']);
+	});
+
+	it('signed out, links to sign in and back to this page', async () => {
+		page.url.href = 'http://localhost/shell/sources';
+		install({}, 401);
+		render(SourcesPage);
+		expect(await screen.findByRole('link', { name: 'Sign in to see your sources' })).toHaveAttribute(
+			'href',
+			`/shell/sign-in?next=${encodeURIComponent('/shell/sources')}`,
+		);
+	});
+});
+
+describe('Sources dates (NEWS-342)', () => {
+	it('shows a weekday and clock within the week, a month and day before, and a UTC date for a day entry', () => {
+		const now = new Date('2026-12-12T12:00:00.000Z');
+		expect(lastCitedLabel('2026-12-11T12:00:00.000Z', 'time', now)).toMatch(/^[A-Z][a-z]{2} \d{1,2}:\d{2}\s?[AP]M$/);
+		expect(lastCitedLabel('2026-11-08T12:00:00.000Z', 'time', now)).toBe('Nov 8');
+		expect(lastCitedLabel('2026-12-11T00:00:00.000Z', 'day', now)).toBe('Dec 11');
+		expect(articleDateLabel('2026-11-12T00:00:00.000Z', 'day')).toBe('Thu Nov 12');
+	});
+});

@@ -101,6 +101,12 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
     assert.equal(topicPage.status, 200);
     const edit = await fetch(`${baseUrl}/shell/topics/edit`, { redirect: 'manual' });
     assert.equal(edit.status, 200);
+    // NEWS-341, NEWS-342: the Stories and Sources pages draw in the browser, so assert the shell.
+    for (const pathname of ['/shell/stories', '/shell/sources']) {
+      const page = await fetch(`${baseUrl}${pathname}`, { redirect: 'manual' });
+      assert.equal(page.status, 200, pathname);
+      assert.ok((await page.text()).includes('/shell/_app/'), `expected the shell at ${pathname}`);
+    }
 
     const shell = await fetch(`${baseUrl}/shell`);
     assert.equal(shell.status, 200);
@@ -116,6 +122,17 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
     assert.ok(
       shellLinks.some((link) => link.href === '/shell/topics' && link.text === 'Topics'),
       'expected a Topics link to /shell/topics',
+    );
+    // The mockup's nav order (NEWS-341, NEWS-342).
+    const nav = shellLinks.filter((link) => ['Home', 'Stories', 'Topics', 'Sources'].includes(link.text));
+    assert.deepEqual(
+      nav.map((link) => [link.text, link.href]),
+      [
+        ['Home', '/shell'],
+        ['Stories', '/shell/stories'],
+        ['Topics', '/shell/topics'],
+        ['Sources', '/shell/sources'],
+      ],
     );
     assert.equal(
       shellLinks.some((link) => link.text === 'Brief'),

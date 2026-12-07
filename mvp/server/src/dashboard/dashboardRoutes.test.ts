@@ -1163,3 +1163,35 @@ test('GET /api/dashboard/updates: 401 signed out, the same updates signed in (NE
     updates: { storiesAt: '2026-12-01T20:00:00.000Z', cfpAt: null, alertsAt: null },
   });
 });
+
+test('updates: an entry after now does not make Stories updated later than now (NEWS-346)', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Live hub');
+  const past = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const ahead = new Date(Date.now() + 6 * 60 * 1000).toISOString();
+  await entry(pool, story.id, past);
+  await entry(pool, story.id, ahead);
+  const read = await readDashboard(pool, { userId: null, admin: false });
+  assert.equal(read.updates.storiesAt, past);
+  assert.ok(read.updates.storiesAt !== null && Date.parse(read.updates.storiesAt) <= Date.now());
+  // The admin's read follows the same rule.
+  const asAdmin = await readDashboard(pool, { userId: null, admin: true });
+  assert.equal(asAdmin.updates.storiesAt, past);
+
+  // Home and GET /api/dashboard/updates still agree.
+  const base = await serve(t, { ingest: ingest(pool) });
+  const cookie = await login(base, { password: 'pw' });
+  const res = await fetch(`${base}/api/dashboard/updates`, { headers: { cookie } });
+  const body = (await res.json()) as { updates: { storiesAt: string | null } };
+  assert.equal(body.updates.storiesAt, past);
+  const dash = await fetch(`${base}/api/dashboard`, { headers: { cookie } });
+  assert.equal(((await dash.json()) as { updates: { storiesAt: string | null } }).updates.storiesAt, past);
+});
+
+test('updates: only future entries leave Stories updated empty (NEWS-346)', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Live hub');
+  await entry(pool, story.id, new Date(Date.now() + 10 * 60 * 1000).toISOString());
+  const read = await readDashboard(pool, { userId: null, admin: false });
+  assert.equal(read.updates.storiesAt, null);
+});

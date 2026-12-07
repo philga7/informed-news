@@ -2,17 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import {
-		parseBriefStatus,
-		postRefresh,
-		REFRESH_POLL_MAX_MS,
-		REFRESH_POLL_MS,
-		settleRefresh,
-		type BriefStatus,
-	} from '$lib/brief/briefClient';
-	import ShellHeader from '$lib/shell/ShellHeader.svelte';
-	import { fetchHeaderUpdates } from '$lib/shell/headerClient';
-	import type { HeaderUpdates } from '$lib/shell/headerTimes';
+	import RefreshHeader from '$lib/shell/RefreshHeader.svelte';
 	import StoryTimeline, { isTimeline, type Timeline } from '$lib/dashboard/StoryTimeline.svelte';
 	import { isRemovedStory } from '$lib/dashboard/removal';
 	import { entryHighlightId, fromTelegramLink } from '$lib/dashboard/storyEntryLink';
@@ -30,15 +20,17 @@
 		| { kind: 'unavailable' }
 		| { kind: 'missing' }
 		| { kind: 'removed'; text: string }
-		| { kind: 'ready'; timeline: Timeline; status: BriefStatus | null; rail: StoryRail | null };
+		| { kind: 'ready'; timeline: Timeline; rail: StoryRail | null };
 
 	let view = $state<View>({ kind: 'loading' });
-	let refreshing = $state(false);
 	/** A newer load drops an older one that is still in flight. */
 	let loadGeneration = 0;
-	/** False after unmount, so a poll in flight does not schedule another. */
+	/** False after unmount. */
 	let refreshWatchAlive = true;
-	let runningWatch: { timer: number | null; waited: number } | null = null;
+	/** The header and its shared refresh watch (NEWS-345). */
+	let header = $state<{ reload: () => Promise<void> } | null>(null);
+	/** True once a story has been shown, so a later story reads the overview again. */
+	let shownOnce = false;
 
 	const storyId = $derived(typeof page.params.id === 'string' ? page.params.id : '');
 	const highlightId = $derived(entryHighlightId(page.url.href, storyId));
@@ -77,22 +69,8 @@
 		}
 	}
 
-	async function loadStatus(): Promise<BriefStatus | null> {
-		try {
-			const response = await fetch('/api/brief/overview', {
-				credentials: 'include',
-				cache: 'no-store',
-			});
-			if (!response.ok) return null;
-			return parseBriefStatus(await response.json());
-		} catch {
-			return null;
-		}
-	}
-
 	async function load(id: string): Promise<void> {
 		const generation = ++loadGeneration;
-		clearRunningWatch();
 		view = { kind: 'loading' };
 		fromTelegram = untrack(() => fromTelegramLink(page.url.href, id));
 		try {
@@ -131,87 +109,12 @@
 				view = { kind: 'removed', text: rail };
 				return;
 			}
-			const status = await loadStatus();
-			if (generation !== loadGeneration || !refreshWatchAlive) return;
-			view = { kind: 'ready', timeline: body, status, rail };
-			watchRunningFetch();
+			view = { kind: 'ready', timeline: body, rail };
+			if (shownOnce) void header?.reload();
+			shownOnce = true;
 		} catch {
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
 			view = { kind: 'unavailable' };
-		}
-	}
-
-	function clearRunningWatch(): void {
-		if (!runningWatch) return;
-		if (runningWatch.timer !== null) window.clearTimeout(runningWatch.timer);
-		runningWatch = null;
-	}
-
-	/**
-	 * A load that found a fetch already running has no click to settle. Read the
-	 * overview until that run stops. Do not POST. At the poll cap, leave the
-	 * running line and do not invent a failure.
-	 */
-	function watchRunningFetch(): void {
-		if (!refreshWatchAlive || refreshing) return;
-		if (view.kind !== 'ready' || !view.status?.running) {
-			clearRunningWatch();
-			return;
-		}
-		if (runningWatch) return;
-		const watch: { timer: number | null; waited: number } = { timer: null, waited: 0 };
-		runningWatch = watch;
-		const schedule = (): void => {
-			watch.timer = window.setTimeout(() => {
-				watch.timer = null;
-				void readRunningFetch();
-			}, REFRESH_POLL_MS);
-		};
-		const readRunningFetch = async (): Promise<void> => {
-			if (!refreshWatchAlive || runningWatch !== watch) return;
-			watch.waited += REFRESH_POLL_MS;
-			const status = await loadStatus();
-			if (!refreshWatchAlive || runningWatch !== watch) return;
-			if (status && !status.running) {
-				runningWatch = null;
-				if (view.kind === 'ready') view = { ...view, status };
-				return;
-			}
-			if (!refreshWatchAlive || runningWatch !== watch) return;
-			if (watch.waited >= REFRESH_POLL_MAX_MS) {
-				runningWatch = null;
-				return;
-			}
-			schedule();
-		};
-		schedule();
-	}
-
-	async function refreshPipeline(): Promise<void> {
-		if (refreshing) return;
-		if (view.kind !== 'ready' || view.status === null || !view.status.keysOn || view.status.running) {
-			return;
-		}
-		refreshing = true;
-		clearRunningWatch();
-		const generation = loadGeneration;
-		const clickedAt = Date.now();
-		try {
-			const result = await postRefresh();
-			if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
-			if (!result.ok && !result.unauthenticated) {
-				await settleRefresh(clickedAt);
-				if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
-			}
-			const status = await loadStatus();
-			if (!refreshWatchAlive || generation !== loadGeneration || view.kind !== 'ready') return;
-			if (status === null) return;
-			view = { ...view, status };
-		} catch {
-			// An unexpected throw leaves the line as it was.
-		} finally {
-			refreshing = false;
-			if (refreshWatchAlive) watchRunningFetch();
 		}
 	}
 
@@ -231,17 +134,8 @@
 		});
 	});
 
-	/** The header's update times (NEWS-340). */
-	let updates = $state<HeaderUpdates | null>(null);
-
-	onMount(() => {
-		void fetchHeaderUpdates().then((value) => {
-			updates = value;
-		});
-		return () => {
-			refreshWatchAlive = false;
-			clearRunningWatch();
-		};
+	onMount(() => () => {
+		refreshWatchAlive = false;
 	});
 </script>
 
@@ -250,12 +144,7 @@
 </svelte:head>
 
 <div class="dash">
-	<ShellHeader
-		status={view.kind === 'ready' ? view.status : null}
-		{updates}
-		running={refreshing}
-		onRefresh={refreshPipeline}
-	/>
+	<RefreshHeader bind:this={header} active={view.kind === 'ready'} />
 
 	{#if view.kind === 'signed-out'}
 		<p class="notice"><a href={signIn}>Sign in to see the dashboard</a></p>

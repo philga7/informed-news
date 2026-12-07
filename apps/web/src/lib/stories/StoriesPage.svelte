@@ -1,0 +1,270 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { onMount, untrack } from 'svelte';
+	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
+	import DevelopingList, {
+		isDashboardCategory,
+		isDashboardStory,
+		isHiddenStory,
+		type DashboardCategory,
+		type DashboardStory,
+		type HiddenStory,
+		type StoryStatus,
+	} from '$lib/dashboard/DevelopingList.svelte';
+	import { signInHref } from '$lib/shell/signInReturn';
+	import { categoryFromSearch, filterStories, STATUS_FILTERS, withNewsCount } from './storyFilters';
+
+	/**
+	 * The Stories page at /shell/stories (NEWS-341): every tracked story the reader can see,
+	 * quiet stories and branches included, most recently updated first. One box of filters
+	 * (category, status, "Only with news") above one list. Rows are the dashboard's, with
+	 * Follow and Hide, and the hidden foot with Unhide. `?category=<id>` chooses a category.
+	 */
+
+	type StoriesOk = {
+		ok: true;
+		stories: DashboardStory[];
+		hidden: HiddenStory[];
+		categories: DashboardCategory[];
+	};
+
+	type View =
+		| { kind: 'loading' }
+		| { kind: 'signed-out' }
+		| { kind: 'unavailable' }
+		| { kind: 'ready'; data: StoriesOk; hasAccount: boolean };
+
+	let view = $state<View>({ kind: 'loading' });
+	let categoryId = $state<string | null>(null);
+	let status = $state<StoryStatus | null>(null);
+	let onlyWithNews = $state(false);
+	/** The address's query last applied, so a link to `?category=` chooses it even on this page. */
+	let appliedSearch: string | null = null;
+	let loadGeneration = 0;
+	let alive = true;
+
+	const signIn = $derived(signInHref(`${page.url.pathname}${page.url.search}`));
+
+	function isRecord(value: unknown): value is Record<string, unknown> {
+		return typeof value === 'object' && value !== null && !Array.isArray(value);
+	}
+
+	function isStories(value: unknown): value is StoriesOk {
+		return (
+			isRecord(value) &&
+			value.ok === true &&
+			Array.isArray(value.stories) &&
+			value.stories.every(isDashboardStory) &&
+			Array.isArray(value.hidden) &&
+			value.hidden.every(isHiddenStory) &&
+			Array.isArray(value.categories) &&
+			value.categories.every(isDashboardCategory)
+		);
+	}
+
+	async function load(): Promise<void> {
+		const generation = ++loadGeneration;
+		try {
+			const me = await fetch('/api/me', { credentials: 'include', cache: 'no-store' });
+			if (generation !== loadGeneration || !alive) return;
+			if (me.status === 401) {
+				view = { kind: 'signed-out' };
+				return;
+			}
+			const meBody: unknown = await me.json().catch(() => null);
+			const hasAccount = isRecord(meBody) && isRecord(meBody.user);
+			const res = await fetch('/api/stories', { credentials: 'include', cache: 'no-store' });
+			if (generation !== loadGeneration || !alive) return;
+			if (res.status === 401) {
+				view = { kind: 'signed-out' };
+				return;
+			}
+			const body: unknown = await res.json().catch(() => null);
+			if (generation !== loadGeneration || !alive) return;
+			if (!res.ok || !isStories(body)) {
+				view = { kind: 'unavailable' };
+				return;
+			}
+			if (categoryId !== null && !body.categories.some((category) => category.id === categoryId)) {
+				categoryId = null;
+			}
+			view = { kind: 'ready', data: body, hasAccount };
+		} catch {
+			if (generation !== loadGeneration || !alive) return;
+			view = { kind: 'unavailable' };
+		}
+	}
+
+	/**
+	 * `?category=<id>` chooses a category when the page opens and whenever the address
+	 * changes on this page (the header's Stories link, Back and Forward). Choosing a pill
+	 * does not change the address.
+	 */
+	$effect(() => {
+		const search = page.url.search;
+		if (view.kind !== 'ready' || search === appliedSearch) return;
+		appliedSearch = search;
+		const categories = untrack(() => (view.kind === 'ready' ? view.data.categories : []));
+		categoryId = categoryFromSearch(search, categories);
+	});
+
+	const shown = $derived(
+		view.kind === 'ready' ? filterStories(view.data.stories, { categoryId, status, onlyWithNews }) : [],
+	);
+
+	onMount(() => {
+		void load();
+		return () => {
+			alive = false;
+		};
+	});
+</script>
+
+<svelte:head>
+	<title>Stories · Informed News</title>
+</svelte:head>
+
+<ShellFrame current="stories">
+	<div class="head">
+		<h1 class="page">Stories</h1>
+		{#if view.kind === 'ready'}
+			{@const total = view.data.stories.length}
+			<p class="summary">
+				{total} {total === 1 ? 'story' : 'stories'} · <span class="news">{withNewsCount(view.data.stories)} with news</span>
+			</p>
+		{/if}
+	</div>
+
+	{#if view.kind === 'signed-out'}
+		<p class="note"><a href={signIn}>Sign in to see the stories</a></p>
+	{:else if view.kind === 'unavailable'}
+		<p class="note">data unavailable</p>
+	{:else if view.kind === 'ready'}
+		<div class="box filters">
+			<div class="filter-row" role="group" aria-label="Category">
+				<span class="filter-label" aria-hidden="true">CATEGORY</span>
+				<button type="button" aria-pressed={categoryId === null ? 'true' : 'false'} onclick={() => (categoryId = null)}>
+					All {view.data.stories.length}
+				</button>
+				{#each view.data.categories as category (category.id)}
+					<button
+						type="button"
+						aria-pressed={categoryId === category.id ? 'true' : 'false'}
+						onclick={() => (categoryId = category.id)}
+					>
+						{category.name} {category.count}
+					</button>
+				{/each}
+			</div>
+			<div class="filter-row" role="group" aria-label="Status">
+				<span class="filter-label" aria-hidden="true">STATUS</span>
+				<button type="button" aria-pressed={status === null ? 'true' : 'false'} onclick={() => (status = null)}>Any</button>
+				{#each STATUS_FILTERS as option (option.status)}
+					<button
+						type="button"
+						aria-pressed={status === option.status ? 'true' : 'false'}
+						onclick={() => (status = option.status)}
+					>
+						{option.label}
+					</button>
+				{/each}
+			</div>
+			<label class="only-news"><input type="checkbox" bind:checked={onlyWithNews} /> Only with news</label>
+		</div>
+
+		<div class="box list">
+			<h2 class="page-h2">All stories · most recently updated first</h2>
+			<DevelopingList
+				developing={shown}
+				quiet={[]}
+				categories={view.data.categories}
+				hidden={view.data.hidden}
+				hasAccount={view.hasAccount}
+				onReload={() => void load()}
+				part="developing"
+				variant="stories"
+				emptyText={view.data.stories.length === 0 ? 'nothing yet' : 'No stories match.'}
+			/>
+		</div>
+	{/if}
+</ShellFrame>
+
+<style>
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.4rem 1.1rem;
+		margin: 0 0 0.9rem;
+	}
+
+	.summary {
+		margin: 0;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: #a6a6ad;
+	}
+
+	.news {
+		color: #8fb3ff;
+	}
+
+	.box {
+		box-sizing: border-box;
+		max-width: 100%;
+		background: #111113;
+		border: 1px solid #242428;
+		border-radius: 10px;
+		padding: 0.9rem 1rem;
+		margin: 0 0 0.9rem;
+		min-width: 0;
+	}
+
+	.filter-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+		padding-bottom: 0.6rem;
+	}
+
+	.filter-label {
+		width: 4.5rem;
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		color: #8b8b92;
+	}
+
+	.filter-row button {
+		font: inherit;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		min-height: 2rem;
+		padding: 0 0.75rem;
+		border-radius: 999px;
+		border: 1px solid #2e2e33;
+		background: transparent;
+		color: #a6a6ad;
+		cursor: pointer;
+	}
+
+	.filter-row button[aria-pressed='true'] {
+		border-color: #8fb3ff;
+		background: #151b2b;
+		color: #ededed;
+	}
+
+	.only-news {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2rem;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: #a6a6ad;
+	}
+
+	.list :global(article) {
+		overflow-wrap: anywhere;
+	}
+</style>

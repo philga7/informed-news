@@ -1,0 +1,65 @@
+<script lang="ts">
+	import { onMount, untrack, type Snippet } from 'svelte';
+	import { REFRESH_LOGIN } from '$lib/brief/briefClient';
+	import ShellHeader from './ShellHeader.svelte';
+	import type { HeaderUpdates } from './headerTimes';
+	import { createRefreshWatch, type RefreshWatchState } from './refreshWatch';
+	import type { ShellPage } from './shellNav';
+
+	/**
+	 * The shell header with its refresh watch (NEWS-345). Every shell page uses this one
+	 * instead of its own copy of the refresh flow. The watch reads the overview on mount;
+	 * the status, times, Refresh and messages show only while `active` is true (Home and the
+	 * story page once their own read is ready, the framed pages at once). A page that reads
+	 * the header times itself passes `updates`; otherwise the watch reads them. `reload()`
+	 * reads the overview again (Home and the story page call it after a later load).
+	 */
+	interface Props {
+		current?: ShellPage | null;
+		active?: boolean;
+		updates?: HeaderUpdates | null;
+		onOverview?: (body: unknown) => void;
+		onLoaded?: () => void;
+		children?: Snippet;
+	}
+
+	let { current = null, active = true, updates, onOverview, onLoaded, children }: Props = $props();
+
+	let view = $state<RefreshWatchState>({ status: null, updates: null, refreshing: false, message: null });
+	const watch = createRefreshWatch({
+		onChange: (next) => {
+			view = next;
+		},
+		onOverview: (body) => onOverview?.(body),
+		onLoaded: () => onLoaded?.(),
+		// Whether the page supplies the times is fixed for the page's life.
+		readUpdatesOnLoad: untrack(() => updates) === undefined,
+	});
+	export function reload(): Promise<void> {
+		return watch.load();
+	}
+
+	$effect(() => {
+		if (updates !== undefined) watch.setUpdates(updates);
+	});
+
+	onMount(() => {
+		void watch.load();
+		return () => watch.stop();
+	});
+</script>
+
+<ShellHeader
+	{current}
+	status={active ? view.status : null}
+	updates={view.updates}
+	running={view.refreshing}
+	onRefresh={() => void watch.refresh()}
+>
+	{#if active && view.message === REFRESH_LOGIN}
+		<p role="alert"><a href="/shell/topics/edit">{REFRESH_LOGIN}</a></p>
+	{:else if active && view.message}
+		<p role="alert">{view.message}</p>
+	{/if}
+	{@render children?.()}
+</ShellHeader>

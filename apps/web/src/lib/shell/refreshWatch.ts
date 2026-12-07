@@ -1,0 +1,215 @@
+import {
+	parseBriefStatus,
+	postRefresh,
+	REFRESH_ERROR,
+	REFRESH_LOGIN,
+	REFRESH_POLL_MAX_MS,
+	REFRESH_POLL_MS,
+	settleRefresh,
+	type BriefStatus,
+} from '$lib/brief/briefClient';
+import { fetchHeaderUpdates } from './headerClient';
+import type { HeaderUpdates } from './headerTimes';
+
+/**
+ * The shell header's refresh watch (NEWS-345), shared by every shell page: the overview
+ * read, the Refresh POST and its settle, the watch on a running refresh, and the failure
+ * and login lines. "Refresh failed. Try again." clears only after a successful run that
+ * the server reports ending after the newest run it knew at the failure (NEWS-291: server
+ * times only, never the browser clock). A signed-out overview has no status, so the header
+ * leaves out the dot, times and Refresh.
+ */
+export type RefreshWatchState = {
+	status: BriefStatus | null;
+	updates: HeaderUpdates | null;
+	/** True from the click until the POST and its settle are done. */
+	refreshing: boolean;
+	/** `REFRESH_ERROR`, `REFRESH_LOGIN`, or null. */
+	message: string | null;
+};
+
+export type RefreshWatchOptions = {
+	onChange: (state: RefreshWatchState) => void;
+	/** Every overview body read, for a page that uses more of it (Home's My topics). */
+	onOverview?: (body: unknown) => void;
+	/** After each `load()` has set the status, read or not. */
+	onLoaded?: () => void;
+	/** False when the page supplies the header times itself (Home reads them with the dashboard). */
+	readUpdatesOnLoad?: boolean;
+};
+
+export type RefreshWatch = {
+	readonly state: RefreshWatchState;
+	/** Read the overview (and, first time, the times); watch a run that is going. */
+	load: () => Promise<void>;
+	refresh: () => Promise<void>;
+	setUpdates: (updates: HeaderUpdates | null) => void;
+	/** Stop polling; nothing changes after this. */
+	stop: () => void;
+};
+
+export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
+	let state: RefreshWatchState = { status: null, updates: null, refreshing: false, message: null };
+	let alive = true;
+	let loadedUpdates = options.readUpdatesOnLoad === false;
+	/**
+	 * The newest run the server had reported when "Refresh failed" was decided.
+	 * `undefined` means no failure is showing.
+	 */
+	let failedAfterRun: string | null | undefined = undefined;
+	let watch: { timer: ReturnType<typeof setTimeout> | null; waited: number } | null = null;
+
+	function set(patch: Partial<RefreshWatchState>): void {
+		if (!alive) return;
+		state = { ...state, ...patch };
+		options.onChange(state);
+	}
+
+	/** Any status read that reports a newer successful run clears the failure. */
+	function setStatus(status: BriefStatus | null): void {
+		const patch: Partial<RefreshWatchState> = { status };
+		if (state.message === REFRESH_ERROR && failedAfterRun !== undefined && status !== null) {
+			const { lastFetchOk, lastFetchAt } = status;
+			if (
+				lastFetchOk === true &&
+				lastFetchAt !== null &&
+				(failedAfterRun === null || Date.parse(lastFetchAt) > Date.parse(failedAfterRun))
+			) {
+				patch.message = null;
+				failedAfterRun = undefined;
+			}
+		}
+		set(patch);
+	}
+
+	/** Null when the overview cannot be read or the reader is signed out. */
+	async function readStatus(): Promise<{ read: boolean; status: BriefStatus | null }> {
+		try {
+			const response = await fetch('/api/brief/overview', { credentials: 'include', cache: 'no-store' });
+			if (!response.ok) return { read: false, status: null };
+			const body: unknown = await response.json();
+			if (alive) options.onOverview?.(body);
+			const parsed = parseBriefStatus(body);
+			return { read: parsed !== null, status: parsed?.signedIn ? parsed : null };
+		} catch {
+			return { read: false, status: null };
+		}
+	}
+
+	async function readUpdates(): Promise<void> {
+		const updates = await fetchHeaderUpdates();
+		if (updates !== null) set({ updates });
+	}
+
+	function clearWatch(): void {
+		if (watch?.timer != null) clearTimeout(watch.timer);
+		watch = null;
+	}
+
+	/**
+	 * A run going with no click to settle: read the overview until it stops, then read the
+	 * times again. Never POST. At the poll cap, leave the running line; do not invent a failure.
+	 */
+	function watchRunning(): void {
+		if (!alive || state.refreshing) return;
+		if (!state.status?.running) {
+			clearWatch();
+			return;
+		}
+		if (watch) return;
+		const mine: { timer: ReturnType<typeof setTimeout> | null; waited: number } = { timer: null, waited: 0 };
+		watch = mine;
+		const schedule = (): void => {
+			mine.timer = setTimeout(() => {
+				mine.timer = null;
+				void poll();
+			}, REFRESH_POLL_MS);
+		};
+		const poll = async (): Promise<void> => {
+			if (!alive || watch !== mine) return;
+			mine.waited += REFRESH_POLL_MS;
+			const { status } = await readStatus();
+			if (!alive || watch !== mine) return;
+			if (status && !status.running) {
+				watch = null;
+				setStatus(status);
+				await readUpdates();
+				return;
+			}
+			if (mine.waited >= REFRESH_POLL_MAX_MS) {
+				watch = null;
+				return;
+			}
+			schedule();
+		};
+		schedule();
+	}
+
+	async function load(): Promise<void> {
+		const { read, status } = await readStatus();
+		if (!alive) return;
+		// An unreadable overview keeps the line we had; a signed-out one has no status.
+		if (read || state.status === null) setStatus(status);
+		options.onLoaded?.();
+		if (!loadedUpdates && state.status !== null) {
+			loadedUpdates = true;
+			await readUpdates();
+		}
+		watchRunning();
+	}
+
+	async function refresh(): Promise<void> {
+		if (!alive || state.refreshing) return;
+		const status = state.status;
+		if (status === null || !status.keysOn || status.running) return;
+		failedAfterRun = undefined;
+		set({ refreshing: true, message: null });
+		clearWatch();
+		const clickedAt = Date.now();
+		try {
+			const result = await postRefresh();
+			if (!alive) return;
+			if (!result.ok && result.unauthenticated) {
+				// Same wording as the Brief: an expired session is not fixed by retrying.
+				set({ message: REFRESH_LOGIN });
+			} else if (!result.ok) {
+				// A dropped POST can still be running on the server. Ask before calling it done.
+				const outcome = await settleRefresh(clickedAt);
+				if (!alive) return;
+				if (outcome === 'failed') {
+					failedAfterRun = state.status?.lastFetchAt ?? null;
+					set({ message: REFRESH_ERROR });
+				}
+			}
+			const next = await readStatus();
+			if (!alive) return;
+			// A failed read keeps the line we had.
+			if (next.status !== null) {
+				// The status read right after a failure is the newest run known at that failure.
+				if (state.message === REFRESH_ERROR) failedAfterRun = next.status.lastFetchAt;
+				setStatus(next.status);
+				await readUpdates();
+			}
+		} catch {
+			// An unexpected throw leaves the line as it was.
+		} finally {
+			set({ refreshing: false });
+			watchRunning();
+		}
+	}
+
+	return {
+		get state() {
+			return state;
+		},
+		load,
+		refresh,
+		setUpdates(updates) {
+			set({ updates });
+		},
+		stop() {
+			alive = false;
+			clearWatch();
+		},
+	};
+}
