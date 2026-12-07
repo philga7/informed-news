@@ -559,7 +559,7 @@ describe('DashboardHome', () => {
 		).toEqual([{ state: 'follow' }, { state: 'hide' }]);
 	});
 
-	it('shows Home and Topics in the first render and no Stories or Sources link', () => {
+	it('shows Home, Stories and Topics in the first render, in the mockup order (NEWS-341)', () => {
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(401, signedOut);
 			return jsonResponse(404, { ok: false });
@@ -571,8 +571,9 @@ describe('DashboardHome', () => {
 		expect(screen.getByText('informed-news')).toBeVisible();
 		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
 		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/shell/topics');
-		expect(screen.queryByRole('link', { name: 'Stories' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('link', { name: 'Sources' })).not.toBeInTheDocument();
+		expect(screen.getByRole('link', { name: 'Stories' })).toHaveAttribute('href', '/shell/stories');
+		const nav = screen.getByRole('navigation', { name: 'Main' });
+		expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Stories', 'Topics']);
 		expect(screen.queryByRole('link', { name: 'Brief' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
 		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();

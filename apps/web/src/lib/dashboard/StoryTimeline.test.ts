@@ -438,7 +438,8 @@ describe('Story timeline page', () => {
 		const facts = `Updated ${zonedClock(updated)} ${DOT} 2 entries since ${since}`;
 		expect(screen.getByText(facts)).toBeVisible();
 		expect(screen.getByText(facts).textContent).not.toContain('you last opened');
-		expect(screen.queryByText('Should Not Show Category')).not.toBeInTheDocument();
+		// The category shows only in the breadcrumb, as a link to Stories (NEWS-341).
+		expect(screen.getByText('Should Not Show Category').closest('nav')).toHaveAttribute('aria-label', 'Breadcrumb');
 
 		expect(screen.getByText('Developing')).toBeVisible();
 		expect(screen.queryByText('Branch')).not.toBeInTheDocument();
@@ -2201,7 +2202,7 @@ describe('Story page header, breadcrumb and Telegram banner (NEWS-301)', () => {
 		vi.mocked(replaceState).mockClear();
 	});
 
-	it('draws the breadcrumb: Home as a link, then Stories and the categories as plain text', async () => {
+	it('draws the breadcrumb: Home, Stories and each category as links to the Stories page (NEWS-341)', async () => {
 		renderStory(
 			timeline({
 				categories: [
@@ -2213,7 +2214,10 @@ describe('Story page header, breadcrumb and Telegram banner (NEWS-301)', () => {
 		);
 		const crumbs = await screen.findByRole('navigation', { name: 'Breadcrumb' });
 		expect(within(crumbs).getByRole('link', { name: HOME })).toHaveAttribute('href', '/shell');
-		expect(within(crumbs).getAllByRole('link')).toHaveLength(1);
+		expect(within(crumbs).getByRole('link', { name: 'Stories' })).toHaveAttribute('href', '/shell/stories');
+		expect(within(crumbs).getByRole('link', { name: 'Elections' })).toHaveAttribute('href', '/shell/stories?category=elections');
+		expect(within(crumbs).getByRole('link', { name: 'Middle East' })).toHaveAttribute('href', '/shell/stories?category=me');
+		expect(within(crumbs).getAllByRole('link')).toHaveLength(4);
 		expect(crumbs.textContent?.replace(/\s+/g, ' ').trim()).toBe(`${HOME} Stories / Elections / Middle East`);
 	});
 

@@ -330,11 +330,15 @@ function weatherTracker(
   return null;
 }
 
-export async function readDashboard(
-  pool: Pool,
-  viewer: DashboardViewer,
-  now: Date = new Date(),
-): Promise<DashboardRead> {
+/**
+ * The stories this viewer may see, as the dashboard and the Stories page (NEWS-341) both
+ * draw them: developing and quiet rows, newest entry first, the hidden titles, and every
+ * category with how many shown stories it holds. One read, so the dashboard's chips and
+ * the Stories page's category pills always agree.
+ */
+export type StoryListRead = Pick<DashboardRead, 'developing' | 'quiet' | 'hidden' | 'categories'>;
+
+export async function readStoryList(pool: Pool, viewer: DashboardViewer): Promise<StoryListRead> {
   const stories = await pool.query<StorySqlRow>(STORY_SQL, [viewer.admin, viewer.userId]);
   const developing: DashboardStoryRow[] = [];
   const quiet: DashboardStoryRow[] = [];
@@ -391,6 +395,20 @@ export async function readDashboard(
   developing.sort(byLatestThenTitle);
   quiet.sort(byLatestThenTitle);
   hidden.sort(byTitleThenId);
+  return { developing, quiet, hidden, categories: counted };
+}
+
+/** One list for the Stories page: developing and quiet together, most recently updated first. */
+export function storiesNewestFirst(read: StoryListRead): DashboardStoryRow[] {
+  return [...read.developing, ...read.quiet].sort(byLatestThenTitle);
+}
+
+export async function readDashboard(
+  pool: Pool,
+  viewer: DashboardViewer,
+  now: Date = new Date(),
+): Promise<DashboardRead> {
+  const { developing, quiet, hidden, categories: counted } = await readStoryList(pool, viewer);
 
   const morningRows = await pool.query<MorningSqlRow>(MORNING_SQL);
   const morning: DashboardRead['morning'] = { bluf: null, weather: null, market: null, osint: null };

@@ -7,6 +7,7 @@ Informed News product surfaces vs reserved future layers. **Do not ship empty Fi
 | Path | Surface | Notes |
 |------|---------|--------|
 | `/` | **Dashboard** (home) | The shell dashboard, the same page as `/shell`, signed in and signed out. The address stays `/`. Its My topics box lists the reader's topics with counts ([NEWS-312](https://informedcrew.atlassian.net/browse/NEWS-312)). |
+| `/shell/stories` | **Stories** | Every tracked story you can see in one list, most recently updated first, quiet stories and branches included, with category and status pills and "Only with news". Follow and Hide on each row and the hidden foot. `?category=<id>` chooses a category; the story page breadcrumb links here. Reads `GET /api/stories` ([NEWS-341](https://informedcrew.atlassian.net/browse/NEWS-341)). |
 | `/shell/topics` | **All topics** (topic Brief) | The topic Brief ([NEWS-88](https://informedcrew.atlassian.net/browse/NEWS-88), [NEWS-89](https://informedcrew.atlassian.net/browse/NEWS-89), [BRIEF.md](BRIEF.md)) inside the shell frame, with topic pills and the My topics side column ([NEWS-312](https://informedcrew.atlassian.net/browse/NEWS-312)). One section per desired topic the reader has not hidden; Follow and Hide topic beside each heading. Keeps the Brief's tools: Add story, Settings and keyword filters, Approved / Filtered / All, More, full stories, Like, Less like this, Remove, Mark as read. Signed out it stays readable, with a sign-in link that returns to the page. Shown and filtered-out counts come from `topics` on `GET /api/brief/overview` (last 48 hours). Sources are CFP + curated RSS and topic search, triaged against your topics. |
 | `/shell/topics/<topicId>` | **Topic page** | One topic's Brief section, its level and counts, Follow and Hide topic, the pills, and My topics. `?story=<articleId>` opens that story. Unknown id: "Topic not found". A hidden topic still opens, marked Hidden ([NEWS-312](https://informedcrew.atlassian.net/browse/NEWS-312)). |
 | `/brief`, `/latest`, `/latest/<category>` | Old Brief addresses | `307` to `/shell/topics` ([NEWS-312](https://informedcrew.atlassian.net/browse/NEWS-312)). |
@@ -46,7 +47,8 @@ Express answers `/api/*`, `/health`, and `/healthz` itself. The shell owns `/`, 
 | `/` | **Dashboard** | Same page as `/shell`. Signed out, it links to sign in. Signed in, it shows the dashboard blocks. The address stays `/`. |
 | `/brief` | Redirect | `307` to `/shell/topics` (NEWS-312). |
 | `/latest` and `/latest/…` | Redirect | `/latest` and `/latest/<category>`: `307` to `/shell/topics`. `/latest/<category>/<index>`: the browser reads the Brief and goes to that story's topic page, or to `/shell/topics` (NEWS-312). |
-| `/shell` | Dashboard | Same page as `/`. Home and Topics. Developing stories, Morning cards, and the refresh line. |
+| `/shell` | Dashboard | Same page as `/`. Home, Stories and Topics. Developing stories, Morning cards, and the refresh line. |
+| `/shell/stories` | Stories | See the Shipped table. |
 | `/shell/topics` | All topics | See the Shipped table. |
 | `/shell/topics/<topicId>` | Topic page | See the Shipped table. `edit` is the editing page, not a topic id. |
 | `/shell/topics/edit` | Edit topics | See the Shipped table. |

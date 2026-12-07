@@ -32,9 +32,9 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 ## Dashboard
 
-The dashboard is at `/` and at `/shell`. Opening `/` stays on `/`. The dashboard follows the Round 2 mockup: dark, with boxed blocks. On a wide screen Developing stories sits beside Quiet and CFP beside My topics; below about 960px wide the blocks stack in the same order. The nav is Home and Topics; Stories and Sources join it when those pages exist.
+The dashboard is at `/` and at `/shell`. Opening `/` stays on `/`. The dashboard follows the Round 2 mockup: dark, with boxed blocks. On a wide screen Developing stories sits beside Quiet and CFP beside My topics; below about 960px wide the blocks stack in the same order. The nav is Home, Stories and Topics; Sources joins it when that page exists.
 
-Every shell page (dashboard, story page, Topics, Filtered, Sign in) has the same header: the name, the nav, and, when you are signed in, a status dot, the update times and Refresh, with today's date and time on the line below. The dot is green after a successful run, red after a failed one, and amber while one is running. The times read "Stories updated · CFP · weather alerts · next": the newest story entry you can see that is not dated after now (an entry dated a few minutes ahead is left out until its time comes), the newest CFP item, the weather card's alerts time, and the next scheduled run, each in your local time with the short weekday when it is not today. A part with no value is left out.
+Every shell page (dashboard, story page, Stories, Topics, Filtered, Sign in) has the same header: the name, the nav, and, when you are signed in, a status dot, the update times and Refresh, with today's date and time on the line below. The dot is green after a successful run, red after a failed one, and amber while one is running. The times read "Stories updated · CFP · weather alerts · next": the newest story entry you can see that is not dated after now (an entry dated a few minutes ahead is left out until its time comes), the newest CFP item, the weather card's alerts time, and the next scheduled run, each in your local time with the short weekday when it is not today. A part with no value is left out.
 
 Signed in, you see how many trackers have news (each story with new entries, then CFP when it has new rows for your account, then Weather when it has news). Each tracker is a link: a story opens that story, CFP and Weather jump to their blocks. With an account, an "Only trackers with news" switch narrows Developing to stories with new entries (Quiet is unchanged); it starts off and is remembered in that browser, and when nothing matches Developing says "No developing stories have news". A sign-in with no account has no switch. Then come Breaking, Developing stories, Morning, CFP, and My topics. Breaking lists the last 24 hours of Breaking items, newest first, each with its time, headline, label chip and source, under the note "Telegram pings open the story at the new entry" (shown only when there are items). My topics is described under Topics. CFP shows the newest roundup items, newest first, each with its roundup time, topic, headline, source (a link when the item has an address) and status (working, unconfirmed or confirmed). Rows newer than your read place show a blue bar, and the CFP heading shows +N. A read-up-to line separates them from the rest. The block shows 10 rows, or more to include every new row and the first read row, and Show all opens the rest. A footer lists what is still being worked and what was dropped. Scrolling past the read-up-to line (or to the end of the page, or waiting 5 seconds on a page that cannot scroll) clears the +N for your account. Opening the page alone does not.
 
@@ -89,6 +89,18 @@ Refresh in the header works as on the Brief, and the dot and a line for assistiv
 **Scenario:** Given a bot has removed a CFP row, when anyone opens the dashboard, including the operator, then that row is one line, "Removed on <date>: <reason>", in its old place, the other rows and blocks show as usual, and the removal line is neither marked new nor counted in the +N.
 
 **Scenario:** Given a bot has removed a CFP footer, when anyone opens the dashboard, then that footer is skipped. The previous unremoved day's footer shows, or none.
+
+## Stories
+
+**Stories** in the header opens `/shell/stories`: every tracked story you can see, in one list with the most recently updated first. Quiet stories and branches are included. Topic stories from the Brief stay on the topic pages. Above the list, one box holds the filters: category pills with how many stories each holds (the same counts as the dashboard's chips), status pills (Any, Developing, Active, Stalled, Waiting) and **Only with news**. The filters narrow the list and never reorder it. There is no text search. The heading line says how many stories there are and how many have news.
+
+Each row is the dashboard's row: the status in a box, "+N new" when there is news, the title as a link to the story, the NOW summary, the latest entry time, and how far you have read ("read up to …"), or "nothing new" once you have read it all. A branch shows its own status, with "↳ part of <parent>" under its title. With an account, each row has Follow and Hide, and a hidden story moves to the foot ("N hidden · show"), where Unhide brings it back. Hidden and removed stories, and private stories, follow the dashboard's rules: a private story is listed only for its owner and the admin.
+
+The story page breadcrumb links **Stories** here, and each category name opens Stories with that category chosen (`/shell/stories?category=<id>`). Signed out, the page links to sign in and comes back to the same page.
+
+**Scenario:** Given stories in two categories, when you choose a category and then Stalled, then only stalled stories in that category are listed, still most recently updated first; when nothing matches, the page says "No stories match."
+
+**Scenario:** Given a story page in Elections, when you click Elections in its breadcrumb, then Stories opens with Elections chosen.
 
 ## Story page
 

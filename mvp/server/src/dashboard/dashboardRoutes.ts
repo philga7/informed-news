@@ -3,7 +3,13 @@ import type { Pool } from 'pg';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { mayAddressStory } from './storyAccess.js';
 import { readNewestCfpRoundupTime } from '../store/postgres/cfpRead.js';
-import { readDashboard, readDashboardUpdates, type DashboardViewer } from '../store/postgres/dashboardRead.js';
+import {
+  readDashboard,
+  readDashboardUpdates,
+  readStoryList,
+  storiesNewestFirst,
+  type DashboardViewer,
+} from '../store/postgres/dashboardRead.js';
 import { isStoryRemoved, readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
 import { markOpened, markRead, markReadAndOpened, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
@@ -14,6 +20,8 @@ import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/s
 /**
  * Dashboard routes (NEWS-225). Mounted on /api after the session guard.
  * GET /api/dashboard reads the home shell.
+ * GET /api/stories reads the Stories page (NEWS-341): every story this viewer may see,
+ * most recently updated first, with the hidden titles and the category counts.
  * GET /api/stories/:id/timeline reads the story timeline.
  * GET /api/stories/:id/rail reads the story page's right rail (NEWS-281):
  * seat panels, next dates, source counts, and related stories. It writes nothing.
@@ -152,6 +160,29 @@ export function createDashboardRouter(deps: {
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
       console.error(`Dashboard read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+    }
+  }
+
+  router.get('/stories', (req, res) => {
+    void respondStories(req, res);
+  });
+
+  async function respondStories(req: Request, res: Response): Promise<void> {
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    try {
+      await config.ready();
+      const read = await readStoryList(config.pool, viewerFrom(req, res, deps.operatorEmail));
+      if (!res.headersSent) {
+        res.json({ ok: true, stories: storiesNewestFirst(read), hidden: read.hidden, categories: read.categories });
+      }
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Stories read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
       if (!res.headersSent) res.status(503).json(UNAVAILABLE);
     }
   }

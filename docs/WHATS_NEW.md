@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-07
 
+There is a **Stories** page. **Stories** in the header lists every tracked story you can see, quiet ones and branches included, with the most recently updated first. Filter it by category, by status (Developing, Active, Stalled, Waiting) or to the ones with news. Each row has Follow and Hide, as on the dashboard. In a story's breadcrumb, Stories and each category now link there.
+
 "Stories updated" in the header no longer shows a time later than now. An entry posted with a time a few minutes ahead used to move it forward; that entry now counts once its time has come.
 
 The Add story box on All topics and topic pages is readable again. Its heading and labels were pale grey on white; they are now dark text.

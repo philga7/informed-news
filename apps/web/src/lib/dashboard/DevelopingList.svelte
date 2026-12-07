@@ -189,6 +189,14 @@
 		 */
 		actionSeq?: number;
 		onAction?: () => number;
+		/**
+		 * `stories` is the Stories page (NEWS-341): the page draws its own filters, so there
+		 * are no category chips here; a branch shows its own status; a read story with
+		 * nothing newer says "nothing new". The page passes every row as `developing`.
+		 */
+		variant?: 'home' | 'stories';
+		/** What an empty list says. */
+		emptyText?: string;
 	}
 
 	let {
@@ -202,6 +210,8 @@
 		onlyWithNews = false,
 		actionSeq = 0,
 		onAction,
+		variant = 'home',
+		emptyText = 'nothing yet',
 	}: Props = $props();
 
 	let ownSeq = 0;
@@ -257,6 +267,7 @@
 	);
 	/** The switch left nothing although there are developing stories. */
 	const noNews = $derived(
+		variant === 'home' &&
 		drawsDeveloping &&
 			onlyWithNews &&
 			developing.some(
@@ -397,7 +408,7 @@
 		{/if}
 		{#if !inQuiet}
 			<p class="kicker">
-				{#if row.role === 'branch'}
+				{#if row.role === 'branch' && variant === 'home'}
 					<span class="badge" data-status="branch">Branch</span>
 					<span class="sr-only">{statusWord(row.status)}</span>
 				{:else}
@@ -441,7 +452,9 @@
 				{:else if line?.kind === 'day'}
 					<p class="meta clock">{line.label}</p>
 				{/if}
-				{#if row.readUpTo !== null}
+				{#if variant === 'stories' && row.readUpTo !== null && row.newCount === 0}
+					<p class="meta read">nothing new</p>
+				{:else if row.readUpTo !== null}
 					<p class="meta read">{readUpToLine(row.readUpTo)}</p>
 				{/if}
 			{/if}
@@ -485,9 +498,9 @@
 	<p role="alert" class="failure">{failure.message}</p>
 {/if}
 {#if empty}
-	<p class="nothing">nothing yet</p>
+	<p class="nothing">{emptyText}</p>
 {:else}
-	{#if drawsDeveloping}
+	{#if drawsDeveloping && variant === 'home'}
 	<div class="chips" role="group" aria-label="Categories">
 		<button
 			type="button"

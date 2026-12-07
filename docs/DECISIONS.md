@@ -2,6 +2,20 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-07 — Step 4 of the UI-first order: the Stories page as built (NEWS-341)
+
+**Decision:** Built as NEWS-341 and the approved Stories artboard say:
+
+- `GET /api/stories` (behind the session) returns every story the viewer may see, developing and quiet together, most recently updated first, with the hidden titles and the category counts. It shares the dashboard's story and category read, so the Stories pills and the dashboard's Developing chips always give the same counts. Hidden, removed and private stories follow the dashboard's rules.
+- `/shell/stories` filters in the browser: a category, a status (no ended status), and "Only with news" (stories with new entries). The filters never reorder the list. `?category=<id>` chooses a category when the page opens. An unknown id chooses none.
+- The rows are the dashboard's rows with two changes: a branch shows its own status, not "Branch", and a story read to its end says "nothing new". Follow, Hide, the "Hidden. Undo" line and the hidden foot are the dashboard's.
+- The nav is Home, Stories, Topics (Sources joins it with NEWS-342). The story page breadcrumb links Stories, and each category to Stories with that category chosen. This completes the NEWS-301 breadcrumb.
+- The artboard's "New private story" button and "Mine" filter are step 5 (NEWS-343) and are not built here.
+
+**Why:** Phil's step 4 go (2026-12-06) and the Stories draft approved on 2026-12-03.
+
+**What it rules out:** Text search, an ended status, and a Stories list in a different order from the dashboard's.
+
 ## 2026-12-07 — "Stories updated" is never after now (NEWS-346)
 
 **Decision:** The header's "Stories updated" (`updates.storiesAt` on `GET /api/dashboard` and `GET /api/dashboard/updates`) is the newest unremoved entry on a story the viewer may see whose `occurred_at` is at or before the server's now. Entries dated after now are left out, not clamped: when every visible entry is in the future, the part is null and the header leaves it out. The rule is in the shared read, so every shell page shows the same time. CFP, weather alerts and the next run are unchanged.
