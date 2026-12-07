@@ -89,6 +89,14 @@ export function orderMyTopics(
 	return { visible: [...followed, ...rest], hidden };
 }
 
+/** The dashboard box's row cap (the Round 2 mockup shows four). */
+export const DASHBOARD_TOPIC_CAP = 4;
+
+/** The first `cap` topics of an ordered list (followed come first) and how many were left out. */
+export function capMyTopics<T>(ordered: readonly T[], cap: number = DASHBOARD_TOPIC_CAP): { shown: T[]; omitted: number } {
+	return { shown: ordered.slice(0, cap), omitted: Math.max(0, ordered.length - cap) };
+}
+
 export function countsLabel(summary: Pick<TopicSummary, 'shown' | 'filteredOut'>): string {
 	return `${summary.shown} shown · ${summary.filteredOut} filtered out`;
 }

@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-07
+
+The My topics box on the dashboard now matches the mockup: a rounded card that lists four topics, the ones you follow first, with an **All topics** link when more are left. Each topic shows "N shown · M filtered out" on the same line as its name, with the shown number brighter, and a topic with nothing shown is dimmed. "why shown" is still closed until you open it.
+
 ## 2026-12-06
 
 Topics now have pages. **Topics** in the header opens All topics: the topic Brief, with a row of topic pills and your **My topics** list beside it. Each topic has its own page with its stories from the last two days, how many were shown and how many were filtered out. All the Brief's tools are still there: Add story, keyword filters, More, full stories, Like, Less like this and Mark as read. Editing your topics moved behind **Edit topics**.

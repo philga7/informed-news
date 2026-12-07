@@ -983,12 +983,12 @@ describe('DashboardHome refresh status', () => {
 		render(DashboardHome);
 		const link = await screen.findByRole('link', { name: 'Israel politics' });
 		expect(link).toHaveAttribute('href', '/shell/topics/israel');
-		expect(screen.getByText('6 shown · 41 filtered out')).toBeVisible();
+		expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === '6 shown · 41 filtered out')).toBeVisible();
 		expect(screen.getByRole('link', { name: 'My topics' })).toHaveAttribute('href', '/shell/topics');
 		expect(screen.queryByRole('link', { name: 'Fed & rates' })).not.toBeInTheDocument();
 		await fireEvent.click(screen.getByRole('button', { name: 'Show' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Unhide Fed & rates' }));
-		expect(await screen.findByText('0 shown · 12 filtered out')).toBeVisible();
+		expect(await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === '0 shown · 12 filtered out')).toBeVisible();
 		expect(writes).toEqual([{ url: '/api/topics/fed/follow-state', method: 'DELETE' }]);
 	});
 
