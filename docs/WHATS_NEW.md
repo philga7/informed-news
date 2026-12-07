@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-07
 
+"Stories updated" in the header no longer shows a time later than now. An entry posted with a time a few minutes ahead used to move it forward; that entry now counts once its time has come.
+
 The Add story box on All topics and topic pages is readable again. Its heading and labels were pale grey on white; they are now dark text.
 
 The My topics box on the dashboard now matches the mockup: a rounded card that lists four topics, the ones you follow first, with an **All topics** link when more are left. Each topic shows "N shown · M filtered out" on the same line as its name, with the shown number brighter, and a topic with nothing shown is dimmed. "why shown" is still closed until you open it.

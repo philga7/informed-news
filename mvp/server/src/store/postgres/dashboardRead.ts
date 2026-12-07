@@ -81,7 +81,8 @@ export type DashboardRead = {
 /**
  * The header's update times (NEWS-340), UTC ISO or null when there is nothing:
  * the newest unremoved entry on a story this viewer may see, the newest
- * unremoved CFP item, and the latest weather card's `alertsAt`.
+ * unremoved CFP item, and the latest weather card's `alertsAt`. An entry dated
+ * after now is left out of `storiesAt`, so it is never later than now (NEWS-346).
  */
 export type DashboardUpdates = {
   storiesAt: string | null;
@@ -94,6 +95,7 @@ const UPDATES_SQL = `SELECT
      FROM story_entries e
      JOIN stories s ON s.id = e.story_id
     WHERE e.removed_at IS NULL
+      AND e.occurred_at <= $3::timestamptz
       AND ($1::boolean OR (s.removed_at IS NULL
            AND (s.owner_user_id IS NULL OR s.owner_user_id = $2::text)))) AS stories_at,
   (SELECT MAX(roundup_at) FROM cfp_roundup_items WHERE removed_at IS NULL) AS cfp_at`;
@@ -109,10 +111,11 @@ export async function readDashboardUpdates(
   pool: Pool,
   viewer: DashboardViewer,
   weather?: MorningCard | null,
+  now: Date = new Date(),
 ): Promise<DashboardUpdates> {
   const times = await pool.query<{ stories_at: Date | string | null; cfp_at: Date | string | null }>(
     UPDATES_SQL,
-    [viewer.admin, viewer.userId],
+    [viewer.admin, viewer.userId, now.toISOString()],
   );
   const row = times.rows[0];
   let card = weather;
@@ -423,6 +426,6 @@ export async function readDashboard(
     breaking: await readBreaking(pool, viewer, now),
     cfp: await readCfp(pool, viewer.userId),
     morning,
-    updates: await readDashboardUpdates(pool, viewer, morning.weather),
+    updates: await readDashboardUpdates(pool, viewer, morning.weather, now),
   };
 }
