@@ -66,20 +66,6 @@ export function citationsFromCfp(
   return citations;
 }
 
-/**
- * Dual citations for a legacy xcancel-ingested tweet (NEWS-123: ingest retired).
- * Kept so old store rows and tests that build the same shape stay consistent.
- */
-export function citationsFromXcancel(
-  xcancelUrl: string,
-  xPermalink: string,
-): ArticleCitation[] {
-  return [
-    { label: 'xcancel', url: xcancelUrl },
-    { label: 'X', url: xPermalink },
-  ];
-}
-
 /** Single citation for a curated RSS item: feed source name + article URL. */
 export function citationsFromRss(
   sourceName: string,
