@@ -43,11 +43,12 @@ Same spirit as SDD: do **not** push to a shared branch, open a PR, or merge to `
 
 ## Atlassian defaults
 
-- MCP: `user-Atlassian-MCP-Server` (or project Atlassian MCP)
+- MCP: `atlassian-v2` (`https://mcp.atlassian.com/v2/mcp`; project entry in `.cursor/mcp.json`)
 - Site: `https://informedcrew.atlassian.net`
 - **cloudId:** `ebcd227d-1f6d-4a54-a6d7-cfe70e377a50` — pass on every call
 - Project: **NEWS** only
-- Common transitions (team-managed): **In Progress** `id=21`, **Done** `id=41` — if a transition fails, call `getTransitionsForJiraIssue` and use the matching id
+- Common transitions (team-managed): **In Progress** `transitionId: "21"`, **Done** `transitionId: "41"`. `transitionJiraIssue` takes `transitionId` or `transitionName`. If a transition fails, call `listJiraIssueTransitions` and use the matching id.
+- Reads (`searchJiraIssuesUsingJql`, `getJiraIssue`) return a compact view by default. Pass explicit `fields` or `view: "evidence"` when you need descriptions, labels, or comments. Rich text is markdown or html, not ADF.
 
 ## Loop
 
@@ -67,8 +68,8 @@ gate ticket ready
 ### 1. Start work on a NEWS story
 
 0. If the user did not name a key, pick from [docs/ROADMAP.md](../../../docs/ROADMAP.md) (not from open To Do alone).
-1. Fetch the issue (`searchJiraIssuesUsingJql` / `getJiraIssue`) — confirm summary, acceptance, parent epic.
-2. Transition to **In Progress** (`transitionJiraIssue` with transition id `21`, or looked-up equivalent).
+1. Fetch the issue (`searchJiraIssuesUsingJql` / `getJiraIssue`) — confirm summary, acceptance, parent epic. The default view is compact, so pass explicit `fields` or `view: "evidence"` for the description, labels, or comments. Rich text is markdown or html, not ADF.
+2. Transition to **In Progress** (`transitionJiraIssue` with `transitionId: "21"`, or `transitionName`, or the id from `listJiraIssueTransitions`).
 3. Sync `main`, create `feat/news-<N>-…` (never implement on `main` without explicit consent).
 4. **Approach** — before building, choose per ticket and state `ticket → approach → one-line reason`:
    - Use `/tdd` when the ticket touches one module or seam, adds no new public interfaces or dependencies, and fits in about 3 tasks or fewer.
@@ -155,7 +156,7 @@ The repository ruleset rejects any update to `main` without a passing **MVP buil
 
 ### 4. Close the Jira item
 
-1. Transition the story to **Done** (`id=41` or looked-up).
+1. Transition the story to **Done** (`transitionJiraIssue` with `transitionId: "41"`, or the id from `listJiraIssueTransitions`).
 2. The SDD plan file (`.cursor/plans/news-….plan.md`) should already be gone: delete it as the last commit on the feat branch before the PR merges. If one slipped onto `main`, remove it in a small `chore(NEWS-N)` PR.
 3. If the user asks to close a **parent epic**: verify children are Done (JQL), then Done the epic.
 

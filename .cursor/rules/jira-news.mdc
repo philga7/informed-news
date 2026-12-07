@@ -7,9 +7,10 @@ alwaysApply: true
 
 Use **NEWS** only (unless the user names another project). Prefer JQL `project = NEWS`.
 
-- **MCP**: `Atlassian-MCP-Server` / project Atlassian MCP
+- **MCP**: `atlassian-v2` (`https://mcp.atlassian.com/v2/mcp`)
 - **Site**: https://informedcrew.atlassian.net
 - **cloudId**: `ebcd227d-1f6d-4a54-a6d7-cfe70e377a50` (pass on every call)
 - **Project**: NEWS (id `10035`)
+- **Reads**: `searchJiraIssuesUsingJql` and `getJiraIssue` return a compact view by default. Pass explicit `fields` or `view: "evidence"` when you need descriptions, labels, or comments. Rich text is markdown or html, not ADF.
 - Issue types (team-managed): Epic `10051`, Story `10053`, Task `10052`, Feature `10054`, Bug `10055`, Subtask `10050`
 - Do not use HARN, KIND, TASK, or SCRUM for Informed News work
