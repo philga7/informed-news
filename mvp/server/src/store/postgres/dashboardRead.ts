@@ -447,3 +447,130 @@ export async function readDashboard(
     updates: await readDashboardUpdates(pool, viewer, morning.weather, now),
   };
 }
+
+/**
+ * The Sources page (NEWS-342): which outlets the viewer's stories cite, and how often.
+ * A citation is a cited source on an unremoved entry of an unremoved story the viewer may
+ * see (shared, their own, or every story for the admin) and has not hidden. Removed items
+ * stay out for the admin too. The outlet is the citation's label, trimmed, as the story
+ * rail names it (the rail does not trim). Its group is the group of its most recent citation that has one: the
+ * group lives on each story's source row, so one outlet can carry different groups.
+ * `30d` counts entries from the last 30 days up to now; `all` has no lower bound. Neither
+ * counts an entry dated after now (as NEWS-346 rules for the header). No ratings.
+ */
+export type SourcesRange = '30d' | 'all';
+
+export type SourceArticle = {
+  title: string | null;
+  /** An http(s) link, or null. */
+  url: string | null;
+  storyId: string;
+  storyTitle: string;
+  /** The newest entry that cites it. */
+  citedAt: string;
+  citedPrecision: EntryPrecision;
+  note: string | null;
+};
+
+export type SourceOutlet = {
+  name: string;
+  group: string | null;
+  citations: number;
+  stories: number;
+  lastCitedAt: string;
+  lastCitedPrecision: EntryPrecision;
+  /** One per cited source in each story, newest first. */
+  articles: SourceArticle[];
+};
+
+const SOURCES_SQL = `SELECT btrim(c.label) AS outlet, c.url, c.source_id, src.title, src.note, src.group_label,
+       e.occurred_at, e.occurred_precision, st.id AS story_id, st.title AS story_title
+  FROM story_entry_sources c
+  JOIN story_entries e ON e.id = c.entry_id
+  JOIN stories st ON st.id = e.story_id
+  LEFT JOIN story_sources src ON src.id = c.source_id AND src.story_id = e.story_id
+  LEFT JOIN user_follows f ON f.story_id = st.id AND f.user_id = $2::text AND f.state = 'hide'
+ WHERE e.removed_at IS NULL
+   AND st.removed_at IS NULL
+   AND ($1::boolean OR st.owner_user_id IS NULL OR st.owner_user_id = $2::text)
+   AND f.story_id IS NULL
+   AND btrim(c.label) <> ''
+   AND ($3::timestamptz IS NULL OR e.occurred_at > $3::timestamptz)
+   AND e.occurred_at <= $4::timestamptz
+ ORDER BY e.occurred_at DESC, e.id DESC, c.position, c.id`;
+
+type SourceSqlRow = {
+  outlet: string;
+  url: string | null;
+  source_id: string | null;
+  title: string | null;
+  note: string | null;
+  group_label: string | null;
+  occurred_at: Date | string;
+  occurred_precision: string;
+  story_id: string;
+  story_title: string;
+};
+
+function httpLink(url: string | null): string | null {
+  if (url === null) return null;
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
+
+export async function readSources(
+  pool: Pool,
+  viewer: DashboardViewer,
+  range: SourcesRange,
+  now: Date = new Date(),
+): Promise<SourceOutlet[]> {
+  const since = range === '30d' ? new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString() : null;
+  const result = await pool.query<SourceSqlRow>(SOURCES_SQL, [viewer.admin, viewer.userId, since, now.toISOString()]);
+  type Acc = SourceOutlet & { storyIds: Set<string>; articleKeys: Set<string> };
+  const outlets = new Map<string, Acc>();
+  // Rows come newest first, so the first row of an outlet or an article is its latest.
+  for (const row of result.rows) {
+    const citedAt = iso(row.occurred_at);
+    if (citedAt === null) continue;
+    const precision = entryPrecision(row.occurred_precision);
+    let outlet = outlets.get(row.outlet);
+    if (!outlet) {
+      outlet = {
+        name: row.outlet,
+        group: null,
+        citations: 0,
+        stories: 0,
+        lastCitedAt: citedAt,
+        lastCitedPrecision: precision,
+        articles: [],
+        storyIds: new Set(),
+        articleKeys: new Set(),
+      };
+      outlets.set(row.outlet, outlet);
+    }
+    outlet.citations += 1;
+    outlet.storyIds.add(row.story_id);
+    const group = row.group_label?.trim() ?? '';
+    if (outlet.group === null && group !== '') outlet.group = group;
+    const key = `${row.story_id}\u0000${row.source_id ?? row.url?.trim() ?? citedAt}`;
+    if (!outlet.articleKeys.has(key)) {
+      outlet.articleKeys.add(key);
+      outlet.articles.push({
+        title: row.title?.trim() || null,
+        url: httpLink(row.url),
+        storyId: row.story_id,
+        storyTitle: row.story_title,
+        citedAt,
+        citedPrecision: precision,
+        note: row.note?.trim() || null,
+      });
+    }
+  }
+  return [...outlets.values()]
+    .map(({ storyIds, articleKeys: _keys, ...outlet }) => ({ ...outlet, stories: storyIds.size }))
+    .sort((a, b) => {
+      if (a.citations !== b.citations) return b.citations - a.citations;
+      if (a.lastCitedAt !== b.lastCitedAt) return a.lastCitedAt < b.lastCitedAt ? 1 : -1;
+      return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+    });
+}

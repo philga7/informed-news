@@ -6,6 +6,7 @@ import { readNewestCfpRoundupTime } from '../store/postgres/cfpRead.js';
 import {
   readDashboard,
   readDashboardUpdates,
+  readSources,
   readStoryList,
   storiesNewestFirst,
   type DashboardViewer,
@@ -22,6 +23,8 @@ import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/s
  * GET /api/dashboard reads the home shell.
  * GET /api/stories reads the Stories page (NEWS-341): every story this viewer may see,
  * most recently updated first, with the hidden titles and the category counts.
+ * GET /api/sources?range=30d|all reads the Sources page (NEWS-342): cited outlets with
+ * their counts and articles. A missing range is 30d; any other value is 400.
  * GET /api/stories/:id/timeline reads the story timeline.
  * GET /api/stories/:id/rail reads the story page's right rail (NEWS-281):
  * seat panels, next dates, source counts, and related stories. It writes nothing.
@@ -35,6 +38,7 @@ import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/s
 const UNAVAILABLE = { ok: false, error: 'data unavailable' } as const;
 const NEEDS_ACCOUNT = { ok: false, error: 'needs an account' } as const;
 const STORY_NOT_FOUND = { ok: false, error: 'Story not found' } as const;
+const BAD_RANGE = { ok: false, error: 'range must be 30d or all' } as const;
 const BAD_STATE = { ok: false, error: 'state must be follow or hide' } as const;
 const BAD_MARKER_TIME = { ok: false, error: 'readUpTo or openedAt must be a time' } as const;
 const READ_AFTER_NEWEST = { ok: false, error: 'readUpTo is after the newest entry' } as const;
@@ -183,6 +187,33 @@ export function createDashboardRouter(deps: {
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
       console.error(`Stories read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+    }
+  }
+
+  router.get('/sources', (req, res) => {
+    void respondSources(req, res);
+  });
+
+  async function respondSources(req: Request, res: Response): Promise<void> {
+    const raw = req.query.range;
+    const range = raw === undefined ? '30d' : raw === '30d' || raw === 'all' ? raw : null;
+    if (range === null) {
+      res.status(400).json(BAD_RANGE);
+      return;
+    }
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    try {
+      await config.ready();
+      const outlets = await readSources(config.pool, viewerFrom(req, res, deps.operatorEmail), range);
+      if (!res.headersSent) res.json({ ok: true, range, outlets });
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Sources read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
       if (!res.headersSent) res.status(503).json(UNAVAILABLE);
     }
   }

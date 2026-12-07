@@ -32,9 +32,9 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 ## Dashboard
 
-The dashboard is at `/` and at `/shell`. Opening `/` stays on `/`. The dashboard follows the Round 2 mockup: dark, with boxed blocks. On a wide screen Developing stories sits beside Quiet and CFP beside My topics; below about 960px wide the blocks stack in the same order. The nav is Home, Stories and Topics; Sources joins it when that page exists.
+The dashboard is at `/` and at `/shell`. Opening `/` stays on `/`. The dashboard follows the Round 2 mockup: dark, with boxed blocks. On a wide screen Developing stories sits beside Quiet and CFP beside My topics; below about 960px wide the blocks stack in the same order. The nav is Home, Stories, Topics and Sources.
 
-Every shell page (dashboard, story page, Stories, Topics, Filtered, Sign in) has the same header: the name, the nav, and, when you are signed in, a status dot, the update times and Refresh, with today's date and time on the line below. The dot is green after a successful run, red after a failed one, and amber while one is running. The times read "Stories updated · CFP · weather alerts · next": the newest story entry you can see that is not dated after now (an entry dated a few minutes ahead is left out until its time comes), the newest CFP item, the weather card's alerts time, and the next scheduled run, each in your local time with the short weekday when it is not today. A part with no value is left out.
+Every shell page (dashboard, story page, Stories, Topics, Sources, Filtered, Sign in) has the same header: the name, the nav, and, when you are signed in, a status dot, the update times and Refresh, with today's date and time on the line below. The dot is green after a successful run, red after a failed one, and amber while one is running. The times read "Stories updated · CFP · weather alerts · next": the newest story entry you can see that is not dated after now (an entry dated a few minutes ahead is left out until its time comes), the newest CFP item, the weather card's alerts time, and the next scheduled run, each in your local time with the short weekday when it is not today. A part with no value is left out.
 
 Signed in, you see how many trackers have news (each story with new entries, then CFP when it has new rows for your account, then Weather when it has news). Each tracker is a link: a story opens that story, CFP and Weather jump to their blocks. With an account, an "Only trackers with news" switch narrows Developing to stories with new entries (Quiet is unchanged); it starts off and is remembered in that browser, and when nothing matches Developing says "No developing stories have news". A sign-in with no account has no switch. Then come Breaking, Developing stories, Morning, CFP, and My topics. Breaking lists the last 24 hours of Breaking items, newest first, each with its time, headline, label chip and source, under the note "Telegram pings open the story at the new entry" (shown only when there are items). My topics is described under Topics. CFP shows the newest roundup items, newest first, each with its roundup time, topic, headline, source (a link when the item has an address) and status (working, unconfirmed or confirmed). Rows newer than your read place show a blue bar, and the CFP heading shows +N. A read-up-to line separates them from the rest. The block shows 10 rows, or more to include every new row and the first read row, and Show all opens the rest. A footer lists what is still being worked and what was dropped. Scrolling past the read-up-to line (or to the end of the page, or waiting 5 seconds on a page that cannot scroll) clears the +N for your account. Opening the page alone does not.
 
@@ -101,6 +101,16 @@ The story page breadcrumb links **Stories** here, and each category name opens S
 **Scenario:** Given stories in two categories, when you choose a category and then Stalled, then only stalled stories in that category are listed, still most recently updated first; when nothing matches, the page says "No stories match."
 
 **Scenario:** Given a story page in Elections, when you click Elections in its breadcrumb, then Stories opens with Elections chosen.
+
+## Sources
+
+**Sources** in the header opens `/shell/sources`: the outlets your stories cite, most cited first. It shows what was cited, not a rating: there are no trust scores, and blocking an outlet stays in Topics and "Less like this". Each row shows the outlet, its group (such as "Israeli outlets"), how many citations, how many stories, and when it was last cited (a weekday and time within the last week, otherwise the date). Opening a row lists the articles it was cited for, newest first, each with its story and any note stored with the source. **Last 30 days** is the default; **All time** counts everything.
+
+The counts cover the stories you can see and have not hidden; removed entries and stories are left out, and so are other people's private stories (the admin sees every private story, as everywhere). Entries dated after now are not counted. The outlet is the name each citation gives, as on a story's Sources box. When an outlet has different groups in different stories, the row shows the group of its most recent citation that has one.
+
+**Scenario:** Given an outlet cited three times across two of your stories in the last month and once before that, when you open Sources, then its row says "3 citations · 2 stories"; with All time, it says 4 citations.
+
+**Scenario:** Given a story you have hidden, when you open Sources, then its citations are not counted.
 
 ## Story page
 

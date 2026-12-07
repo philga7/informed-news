@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-07
 
+There is a **Sources** page. **Sources** in the header lists the outlets your stories cite, most cited first, with each outlet's group, how many citations and stories, and when it was last cited. Open a row to see the articles and the stories that cite them. It covers the last 30 days, or **All time**. It shows what was cited, not a rating.
+
 There is a **Stories** page. **Stories** in the header lists every tracked story you can see, quiet ones and branches included, with the most recently updated first. Filter it by category, by status (Developing, Active, Stalled, Waiting) or to the ones with news. Each row has Follow and Hide, as on the dashboard. In a story's breadcrumb, Stories and each category now link there.
 
 "Stories updated" in the header no longer shows a time later than now. An entry posted with a time a few minutes ahead used to move it forward; that entry now counts once its time has come.

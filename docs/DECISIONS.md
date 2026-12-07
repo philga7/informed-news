@@ -16,6 +16,20 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 **What it rules out:** Text search, an ended status, and a Stories list in a different order from the dashboard's.
 
+## 2026-12-07 — Step 4 of the UI-first order: the Sources page as built (NEWS-342)
+
+**Decision:** Built as NEWS-342 and the approved Sources artboard say:
+
+- `GET /api/sources?range=30d|all` (behind the session; no range means `30d`, anything else is 400). A citation is a cited source on an unremoved entry of an unremoved story the viewer may see (shared, their own, or any story for the admin) and has not hidden. Removed items stay out for the admin too. `30d` counts entries from the last 30 days up to now; `all` has no lower bound. Neither counts an entry dated after now, as the NEWS-346 rule does for the header.
+- The outlet is the citation's label, trimmed. The story rail uses the label as stored, so a label with stray spaces is one outlet here and two on the rail. Each outlet has its number of citations, its number of stories, and the time of its newest citation. Outlets are listed most cited first, then most recently cited, then by name.
+- The group: `group_label` is stored on each story's source row, so one outlet can carry different groups in different stories. The row shows the group of its most recent citation that has one, as the ticket proposed; an outlet with none shows no group.
+- The opened row lists one line per cited source in each story (a source row, or a link when the citation has no row), newest first, with its title, link, story and stored note.
+- Sources joins the nav after Topics: Home, Stories, Topics, Sources.
+
+**Why:** Phil's step 4 go (2026-12-06) and the Sources draft approved on 2026-12-03. The group answer was left for this plan to confirm.
+
+**What it rules out:** Ratings or trust scores, blocking or editing outlets on this page, and counting a hidden story's citations.
+
 ## 2026-12-07 — "Stories updated" is never after now (NEWS-346)
 
 **Decision:** The header's "Stories updated" (`updates.storiesAt` on `GET /api/dashboard` and `GET /api/dashboard/updates`) is the newest unremoved entry on a story the viewer may see whose `occurred_at` is at or before the server's now. Entries dated after now are left out, not clamped: when every visible entry is in the future, the part is null and the header leaves it out. The rule is in the shared read, so every shell page shows the same time. CFP, weather alerts and the next run are unchanged.

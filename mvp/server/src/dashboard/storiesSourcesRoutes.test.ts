@@ -214,3 +214,133 @@ test('GET /api/stories: hidden, removed and private stories follow the dashboard
   const bare = (await getJson(base, '/api/stories', await login(base, { password: 'pw' }))).body;
   assert.deepEqual(titles(bare), ['Followed', 'Hidden by reader', 'Shared']);
 });
+
+async function source(
+  pool: Pool,
+  storyId: string,
+  outlet: string,
+  extras: { title?: string; url?: string; groupLabel?: string; note?: string } = {},
+) {
+  return createStorySource(pool, TEST_WRITER, { storyId, outlet, ...extras });
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * DAY).toISOString();
+}
+
+test('GET /api/sources: 401 signed out, 400 for an unknown range (NEWS-342)', async (t) => {
+  const pool = await scratch(t);
+  const base = await serve(t, { ingest: ingest(pool) });
+  assert.equal((await getJson(base, '/api/sources')).status, 401);
+  const cookie = await login(base, { password: 'pw' });
+  assert.equal((await getJson(base, '/api/sources?range=week', cookie)).status, 400);
+});
+
+test('GET /api/sources: counts, order, group, both ranges and the opened row (NEWS-342)', async (t) => {
+  const pool = await scratch(t);
+  const one = await story(pool, 'Election story');
+  const two = await story(pool, 'War story');
+  const toiOne = await source(pool, one.id, 'Times of Israel', {
+    title: 'Speaker vote set',
+    url: 'https://toi.example/speaker',
+    groupLabel: 'Israeli outlets',
+    note: 'Paywalled',
+  });
+  const toiTwo = await source(pool, two.id, 'Times of Israel', {
+    title: 'Strike readiness',
+    url: 'https://toi.example/strike',
+    groupLabel: 'International',
+  });
+  // Times of Israel: three citations in two stories within 30 days, plus an old one.
+  await entry(pool, one.id, daysAgo(40), [{ sourceId: toiOne.id }]);
+  await entry(pool, one.id, daysAgo(3), [{ sourceId: toiOne.id }]);
+  await entry(pool, one.id, daysAgo(2), [{ sourceId: toiOne.id }]);
+  await entry(pool, two.id, daysAgo(1), [{ sourceId: toiTwo.id }, { url: 'https://reuters.example/a', label: 'Reuters' }]);
+  // Reuters: one citation in 30 days, three more long ago.
+  await entry(pool, two.id, daysAgo(50), [{ url: 'https://reuters.example/b', label: 'Reuters' }]);
+  await entry(pool, two.id, daysAgo(60), [{ url: 'https://reuters.example/c', label: 'Reuters' }]);
+  await entry(pool, two.id, daysAgo(70), [{ url: 'https://reuters.example/d', label: ' Reuters ' }]);
+
+  const base = await serve(t, { ingest: ingest(pool) });
+  const cookie = await login(base, { password: 'pw' });
+
+  const month = (await getJson(base, '/api/sources', cookie)).body;
+  assert.equal(month.ok, true);
+  assert.equal(month.range, '30d');
+  assert.deepEqual(
+    month.outlets.map((o: any) => [o.name, o.group, o.citations, o.stories]),
+    [
+      ['Times of Israel', 'International', 3, 2],
+      ['Reuters', null, 1, 1],
+    ],
+  );
+  const toi = month.outlets[0];
+  assert.equal(Date.parse(toi.lastCitedAt) > Date.now() - 1.5 * DAY, true);
+  // The opened row: one line per article in each story, newest first, with its note.
+  assert.deepEqual(
+    toi.articles.map((a: any) => [a.title, a.url, a.storyId, a.storyTitle, a.note]),
+    [
+      ['Strike readiness', 'https://toi.example/strike', two.id, 'War story', null],
+      ['Speaker vote set', 'https://toi.example/speaker', one.id, 'Election story', 'Paywalled'],
+    ],
+  );
+
+  const all = (await getJson(base, '/api/sources?range=all', cookie)).body;
+  assert.equal(all.range, 'all');
+  assert.deepEqual(
+    all.outlets.map((o: any) => [o.name, o.citations, o.stories]),
+    [
+      ['Reuters', 4, 1],
+      ['Times of Israel', 4, 2],
+    ],
+  );
+  assert.equal(all.outlets[0].articles.length, 4);
+});
+
+test('GET /api/sources: leaves out removed items, hidden stories and other users\' private stories (NEWS-342)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const owner = await user(pool, 'owner');
+  const admin = await user(pool, 'admin');
+  const shared = await story(pool, 'Shared');
+  await entry(pool, shared.id, daysAgo(1), [{ url: 'https://a.example/1', label: 'Outlet A' }]);
+  const gone = await entry(pool, shared.id, daysAgo(2), [{ url: 'https://a.example/2', label: 'Outlet A' }]);
+  await softRemove(pool, TEST_WRITER, 'entry', gone.id, 'wrong entry');
+  const removedStory = await story(pool, 'Removed');
+  await entry(pool, removedStory.id, daysAgo(1), [{ url: 'https://b.example/1', label: 'Outlet B' }]);
+  await softRemove(pool, TEST_WRITER, 'story', removedStory.id, 'wrong story');
+  const personal = await story(pool, 'Owner only', { ownerUserId: owner.id });
+  await entry(pool, personal.id, daysAgo(1), [{ url: 'https://c.example/1', label: 'Outlet C' }]);
+  const hiddenStory = await story(pool, 'Hidden by reader');
+  await entry(pool, hiddenStory.id, daysAgo(1), [{ url: 'https://d.example/1', label: 'Outlet D' }]);
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: hiddenStory.id }, 'hide');
+
+  const base = await serve(t, {
+    ingest: ingest(pool),
+    accounts: createAccounts(pool, {}),
+    operatorEmail: admin.email,
+  });
+  const names = async (email: string) =>
+    (await getJson(base, '/api/sources', await login(base, { email, password: 'secret' }))).body.outlets
+      .map((o: any) => `${o.name} ${o.citations}`)
+      .sort();
+  assert.deepEqual(await names(reader.email), ['Outlet A 1']);
+  assert.deepEqual(await names(owner.email), ['Outlet A 1', 'Outlet C 1', 'Outlet D 1']);
+  // The admin sees private stories, but removed items stay out for everyone.
+  assert.deepEqual(await names(admin.email), ['Outlet A 1', 'Outlet C 1', 'Outlet D 1']);
+});
+
+test('GET /api/sources: a non-http link becomes no link, and a future-dated entry is not counted (NEWS-342)', async (t) => {
+  const pool = await scratch(t);
+  const one = await story(pool, 'Story');
+  await entry(pool, one.id, daysAgo(1), [{ url: 'javascript:alert(1)', label: 'Odd outlet' }]);
+  await entry(pool, one.id, new Date(Date.now() + 10 * 60 * 1000).toISOString(), [{ url: 'https://x.example/1', label: 'Future outlet' }]);
+  const base = await serve(t, { ingest: ingest(pool) });
+  const cookie = await login(base, { password: 'pw' });
+  for (const range of ['30d', 'all']) {
+    const body = (await getJson(base, `/api/sources?range=${range}`, cookie)).body;
+    assert.deepEqual(body.outlets.map((o: any) => o.name), ['Odd outlet'], range);
+    assert.equal(body.outlets[0].articles[0].url, null);
+  }
+});
