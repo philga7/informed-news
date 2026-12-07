@@ -15,8 +15,8 @@
       "url": "https://cipher.informedcrew.com/http",
       "timeout": 120000
     },
-    "Atlassian-MCP-Server": {
-      "url": "https://mcp.atlassian.com/v1/mcp/authv2"
+    "atlassian-v2": {
+      "url": "https://mcp.atlassian.com/v2/mcp"
     },
     "jev": {
       "type": "stdio",
