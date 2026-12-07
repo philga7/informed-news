@@ -117,8 +117,11 @@ describe('DashboardHome', () => {
 		expect(signIn).toHaveAttribute('href', '/shell/sign-in');
 		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
-// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
-		expect(mock.calls.map((call) => call.url).filter((url) => url !== '/api/brief/overview')).toEqual(['/api/me', '/api/dashboard']);
+		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
+		expect(mock.calls.map((call) => call.url).filter((url) => url !== '/api/brief/overview')).toEqual([
+			'/api/me',
+			'/api/dashboard',
+		]);
 		expect(mock.calls.every((call) => call.credentials === 'include')).toBe(true);
 	});
 
