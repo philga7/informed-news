@@ -48,7 +48,7 @@ The script runs `git fetch --tags origin`, then checks the tag exists, there are
 
 If HEAD is on a commit of `main` that is past the latest release tag (for example a `docs:` or `chore:` merge, which semantic-release does not tag), the first move to that tag is not a fast-forward and the script refuses it. Wait for the next release, or do a one-time manual move that Phil approves.
 
-The script only moves the checkout. Switching the running server is a separate step that Phil approves. Do not run either from CI or from a pull request. Confirm CI on `main` is green for the change in a release before deploying it. After Phil approves the switch, build and test that tag on the QA project, then follow [Promote, don't rebuild](#promote-dont-rebuild) and [Live promotion](#live-promotion). Do not build a live image.
+The script only moves the checkout. Switching the running server is a separate step that Phil approves. Do not run either from CI or from a pull request. Confirm CI on `main` is green for the change in a release before deploying it. After Phil approves the switch, build and test that tag on QA with the command in [Project, volume, and port](#project-volume-and-port). That command is the first QA start and the build for each release. It builds `informed-news:qa` and does not retag the live image. Then follow [Promote, don't rebuild](#promote-dont-rebuild) and [Live promotion](#live-promotion). Do not build a live image.
 
 ## Promote, don't rebuild
 
@@ -269,7 +269,7 @@ INFORMED_NEWS_IMAGE=informed-news:qa \
 docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa up -d --build
 ```
 
-That `--build` command is the first start only. It builds `informed-news:qa`. A later recreate, including turning provider keys on or off for a capped window, uses the command in [Recreate without a build](#recreate-without-a-build). It does not build and it does not pull.
+That command is the first QA start and the build for each release. It builds `informed-news:qa` from the checkout. It does not retag `informed-news:local`. A recreate that only picks up `qa.env`, including turning provider keys on or off for a capped window, uses the command in [Recreate without a build](#recreate-without-a-build). That one does not build and it does not pull.
 
 - Project name: `informed-news-qa`. A second project does not mount `informed-news-data`. With no volume override, project `informed-news-qa` uses volume `informed-news-qa-data`. The prefix sets that name anyway.
 - That volume split, and the Postgres include path, need Compose to set `COMPOSE_PROJECT_NAME` from `-p` before it interpolates the file. Checked with Docker Compose v2.40.3. Before the first QA start, run `docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa config` and confirm the volume name is `informed-news-qa-data`. If it is still `informed-news-data`, stop. That Compose build would mount the live volume. Run `docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa config --services`. It must print only `app`. If `postgres` is listed, stop. The include path would have loaded the live Postgres file.
@@ -292,7 +292,7 @@ QA Bot refreshes from the shell header's Refresh button, not a raw POST. Sign in
 
 ### Recreate without a build
 
-A paid window recreates the QA container so it picks up `qa.env`. Do not pull an image and do not build. The `informed-news:qa` image from the first start stays. From `/opt/informed-news`, the same prefixes as the first start:
+A paid window recreates the QA container so it picks up `qa.env`. Do not pull an image and do not build. The `informed-news:qa` image from the latest QA build stays. From `/opt/informed-news`, the same prefixes as the release build:
 
 ```bash
 COMPOSE_PROJECT_NAME=informed-news-qa \
@@ -303,7 +303,7 @@ INFORMED_NEWS_IMAGE=informed-news:qa \
 docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa up -d
 ```
 
-There is no `--build` and no `--pull`. Do not use the first-start command for this. That command builds.
+There is no `--build` and no `--pull`. Do not use the release build command for this. That command builds.
 
 ### QA Postgres role
 

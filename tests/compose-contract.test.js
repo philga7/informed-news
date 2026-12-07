@@ -754,6 +754,12 @@ describe('NEWS-358 live promotion retags the tested QA image', () => {
 			assert.doesNotMatch(block, /--build/, `${heading} must not build`);
 			assert.doesNotMatch(block, /docker build/, `${heading} must not build`);
 		}
+		const update = runbookSection(runbook, '## Update');
+		assert.match(update, /Project, volume, and port/);
+		assert.match(update, /first QA start and the build for each release/);
+		const qa = runbookSection(runbook, '## QA instance');
+		assert.match(qa, /first QA start and the build for each release/);
+		assert.match(qa, /Do not use the release build command for this/);
 		assert.match(
 			bashFences(runbookSection(runbook, '## Start, logs, stop')).join('\n'),
 			/docker compose up -d --no-build --pull never/,
