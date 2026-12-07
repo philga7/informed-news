@@ -108,15 +108,15 @@ The story page breadcrumb links **Stories** here, and each category name opens S
 
 The counts cover the stories you can see and have not hidden; removed entries and stories are left out, and so are other people's private stories (the admin sees every private story, as everywhere). Entries dated after now are not counted. The outlet is the name each citation gives, as on a story's Sources box. When an outlet has different groups in different stories, the row shows the group of its most recent citation that has one.
 
-**Scenario:** Given an outlet cited three times across two of your stories in the last month and once before that, when you open Sources, then its row says "3 citations · 2 stories"; with All time, it says 4 citations.
+**Scenario:** Given an outlet cited three times across two of your stories in the last month and once before that, when you open Sources, then its row shows 3 citations and 2 stories; with All time, it says 4 citations.
 
 **Scenario:** Given a story you have hidden, when you open Sources, then its citations are not counted.
 
 ## Story page
 
-The story page is at `/shell/story/<id>`, opened from a title on the dashboard or from a direct link. It uses the same header as the dashboard (Home and Topics). Home is not marked current. Signed out, it links to the sign-in page and does not offer Follow or Hide; after signing in you come back to the same story, and to the same entry when the link named one. The sign-in page only follows a return address on this site; anything else goes to the dashboard.
+The story page is at `/shell/story/<id>`, opened from a title on the dashboard or from a direct link. It uses the same header as the dashboard (Home, Stories, Topics and Sources). Home is not marked current. Signed out, it links to the sign-in page and does not offer Follow or Hide; after signing in you come back to the same story, and to the same entry when the link named one. The sign-in page only follows a return address on this site; anything else goes to the dashboard.
 
-Under the header, a breadcrumb reads "← Home" (a link to the dashboard), then "Stories" and the story's categories, such as "Stories / Elections / Middle East". Stories and the categories are plain text for now. Below it, one line carries the status in a coloured box (Developing in amber, Active in red, the others grey), Branch, Private or Hidden when they apply, and the facts below, wrapping on a narrow screen. Then come the title and the NOW summary in its own box. Long unbroken text in the title, the hub line, the facts and the breadcrumb wraps instead of pushing the page sideways.
+Under the header, a breadcrumb reads "← Home" (a link to the dashboard), then "Stories" and the story's categories, such as "Stories / Elections / Middle East". Stories links to the Stories page, and each category opens Stories with that category chosen. Below it, one line carries the status in a coloured box (Developing in amber, Active in red, the others grey), Branch, Private or Hidden when they apply, and the facts below, wrapping on a narrow screen. Then come the title and the NOW summary in its own box. Long unbroken text in the title, the hub line, the facts and the breadcrumb wraps instead of pushing the page sideways.
 
 A link that names an entry and carries `from=telegram` (the form Telegram messages use) shows a blue box above the breadcrumb: "↗ Opened from Telegram · jumped to the entry it was about", with a Dismiss button, and that entry gets a "From Telegram" mark beside its NEW mark. Dismiss hides the box only; the mark and the highlight stay for the visit, and `from=telegram` is dropped from the address, so a reload shows no box. A link with `?entry=` but no `from=telegram` only highlights the entry. When the named entry is not on the story, or was removed, there is no box and no mark.
 
@@ -168,7 +168,7 @@ When a story was removed, anyone who is not the operator sees one line, "Removed
 
 **Scenario:** Given you are signed out and open that Telegram link, when you follow "Sign in" and sign in, then you land back on the same story at the same entry, with the box. Given a sign-in address whose return goes to another site, when you sign in, then you land on the dashboard.
 
-**Scenario:** Given a story in Elections and Middle East, when you open its story page, then the breadcrumb reads "← Home Stories / Elections / Middle East", and only "← Home" is a link.
+**Scenario:** Given a story in Elections and Middle East, when you open its story page, then the breadcrumb reads "← Home Stories / Elections / Middle East"; "← Home" links to the dashboard, Stories to the Stories page, and each category to Stories with it chosen.
 
 **Scenario:** Given you open a story page with `?entry=<id>` for a real entry, when the page loads, then that entry is highlighted. Given the id does not exist, or the entry value is blank or not an id, when the page loads, then it opens at the top with no error.
 
@@ -242,7 +242,7 @@ Signed out, All topics and topic pages stay readable. There is no Follow or Hide
 
 ### Edit topics
 
-Edit topics (`/shell/topics/edit`) is your list of what the Brief looks for and what it filters out. Changes save immediately. It uses the dashboard's dark look and header (Home and Topics links). Signed out, it shows the password field and a link to the sign-in page at `/shell/sign-in`. **← Back to All topics** returns to `/shell/topics`.
+Edit topics (`/shell/topics/edit`) is your list of what the Brief looks for and what it filters out. Changes save immediately. It uses the dashboard's dark look and header (Home, Stories, Topics and Sources links). Signed out, it shows the password field and a link to the sign-in page at `/shell/sign-in`. **← Back to All topics** returns to `/shell/topics`.
 
 - **Core** and **Watch** are desired topics. Core topics are not held to a significance bar. Watch topics keep a story only when it is judged a significant development.
 - **Undesired** topics describe what to filter out. They never get a Brief section.
