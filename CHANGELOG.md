@@ -1,3 +1,9 @@
+## [0.73.0](https://github.com/philga7/informed-news/compare/v0.72.1...v0.73.0) (2026-12-07)
+
+### Features
+
+* **NEWS-350:** match the dashboard My topics box to the mockup ([de4cb99](https://github.com/philga7/informed-news/commit/de4cb9995934b472ffc4c906b8fd476f803855f7)), closes [#17171B](https://github.com/philga7/informed-news/issues/17171B) [#232328](https://github.com/philga7/informed-news/issues/232328) [#111114](https://github.com/philga7/informed-news/issues/111114) [#380](https://github.com/philga7/informed-news/issues/380)
+
 ## [0.72.1](https://github.com/philga7/informed-news/compare/v0.72.0...v0.72.1) (2026-12-07)
 
 ### Bug Fixes
