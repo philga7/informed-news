@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { REFRESH_ERROR, REFRESH_LOGIN, REFRESH_POLL_MS } from '$lib/brief/briefClient';
+import { REFRESH_ERROR, REFRESH_LOGIN, REFRESH_POLL_MAX_MS, REFRESH_POLL_MS } from '$lib/brief/briefClient';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import { createRefreshWatch, type RefreshWatchState } from './refreshWatch';
 
@@ -134,6 +134,90 @@ describe('createRefreshWatch (NEWS-345)', () => {
 		const watch = createRefreshWatch({ onChange: () => {}, onOverview: (value) => bodies.push(value) });
 		await watch.load();
 		expect(bodies).toEqual([body]);
+		watch.stop();
+	});
+});
+
+describe('createRefreshWatch hardening (NEWS-353)', () => {
+	it('ignores an older overview read that arrives after a newer one', async () => {
+		let releaseFirst: (response: Response) => void = () => {};
+		let reads = 0;
+		const older = overview({ running: true, last: { ok: false, completedAt: '2026-12-06T20:00:00.000Z' } });
+		const newer = overview({ running: false, last: { ok: true, completedAt: '2026-12-06T22:00:00.000Z' } });
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/brief/overview') {
+				reads += 1;
+				if (reads === 1) return new Promise<Response>((resolve) => (releaseFirst = resolve));
+				return jsonResponse(200, newer);
+			}
+			if (url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: UPDATES });
+			return jsonResponse(404, { ok: false });
+		});
+		restore = mock.restore;
+		const bodies: unknown[] = [];
+		const seen: RefreshWatchState[] = [];
+		const watch = createRefreshWatch({ onChange: (state) => seen.push(state), onOverview: (body) => bodies.push(body) });
+		const first = watch.load();
+		await vi.waitFor(() => expect(reads).toBe(1));
+		await watch.load();
+		expect(watch.state.status?.running).toBe(false);
+		const changes = seen.length;
+		releaseFirst(jsonResponse(200, older));
+		await first;
+		expect(watch.state.status?.running).toBe(false);
+		expect(watch.state.status?.lastFetchOk).toBe(true);
+		expect(watch.state.message).toBeNull();
+		expect(seen.length).toBe(changes);
+		expect(bodies).toEqual([newer]);
+		watch.stop();
+	});
+
+	it('stop() clears the poll timer, so nothing more is read or reported', async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		let reads = 0;
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/brief/overview') {
+				reads += 1;
+				return jsonResponse(200, overview({ running: true }));
+			}
+			if (url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: UPDATES });
+			return jsonResponse(404, { ok: false });
+		});
+		restore = mock.restore;
+		const seen: RefreshWatchState[] = [];
+		const watch = createRefreshWatch({ onChange: (state) => seen.push(state) });
+		await watch.load();
+		expect(reads).toBe(1);
+		const changes = seen.length;
+		watch.stop();
+		expect(vi.getTimerCount()).toBe(0);
+		await vi.advanceTimersByTimeAsync(REFRESH_POLL_MS * 5);
+		expect(reads).toBe(1);
+		expect(seen.length).toBe(changes);
+	});
+
+	it('stops polling at the poll limit and leaves the running line, with no failure', async () => {
+		vi.useFakeTimers();
+		let reads = 0;
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/brief/overview') {
+				reads += 1;
+				return jsonResponse(200, overview({ running: true }));
+			}
+			if (url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: UPDATES });
+			return jsonResponse(404, { ok: false });
+		});
+		restore = mock.restore;
+		const { watch, last } = track();
+		await watch.load();
+		await vi.advanceTimersByTimeAsync(REFRESH_POLL_MAX_MS);
+		const atLimit = reads;
+		expect(atLimit).toBe(1 + REFRESH_POLL_MAX_MS / REFRESH_POLL_MS);
+		await vi.advanceTimersByTimeAsync(REFRESH_POLL_MS * 10);
+		expect(reads).toBe(atLimit);
+		expect(vi.getTimerCount()).toBe(0);
+		expect(last().status?.running).toBe(true);
+		expect(last().message).toBeNull();
 		watch.stop();
 	});
 });
