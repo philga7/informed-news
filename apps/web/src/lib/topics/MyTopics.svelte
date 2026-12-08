@@ -316,4 +316,14 @@
 	.hidden-list {
 		margin-top: 0.5rem;
 	}
+
+	/* NEWS-344: standalone links are 44px targets on a phone. */
+	@media (max-width: 39.99rem) {
+		a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
+		}
+	}
 </style>

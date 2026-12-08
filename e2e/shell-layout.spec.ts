@@ -188,14 +188,15 @@ for (const width of [375, 390]) {
 				expect(b.height, `${label} tap height`).toBeGreaterThanOrEqual(44);
 				expect(b.y).toBeGreaterThan((await box(name)).y);
 			}
-			const times = header.locator('details.times-fold');
-			const summary = times.locator('summary');
-			await expect(summary).toContainText('Updated');
-			expect((await box(summary)).height).toBeGreaterThanOrEqual(44);
-			expect((await box(summary)).height).toBeLessThan(64);
-			await expect(times.getByText(/weather alerts/)).toBeHidden();
-			await summary.click();
-			await expect(times.getByText(/weather alerts/)).toBeVisible();
+			const fold = header.locator('[data-times-fold]');
+			await expect(fold).toContainText('Updated');
+			await expect(fold).toHaveAttribute('aria-expanded', 'false');
+			expect((await box(fold)).height).toBeGreaterThanOrEqual(44);
+			expect((await box(fold)).height).toBeLessThan(64);
+			await expect(header.getByText(/weather alerts/)).toBeHidden();
+			await fold.click();
+			await expect(fold).toHaveAttribute('aria-expanded', 'true');
+			await expect(header.getByText(/weather alerts/)).toBeVisible();
 			await expect(header.getByRole('button', { name: /menu/i })).toHaveCount(0);
 			await noSidewaysScroll(page);
 		});

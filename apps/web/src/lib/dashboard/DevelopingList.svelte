@@ -404,7 +404,7 @@
 	{@const line = entryLine(row, Date.now())}
 	{@const mark = operatorRemovalText(row)}
 	{@const inQuiet = quiet.some((item) => item.id === row.id)}
-	<article aria-labelledby={rowDomId(row.id)} class:compact={inQuiet}>
+	<article aria-labelledby={rowDomId(row.id)} class:compact={inQuiet} data-story-row>
 		{#if mark !== null}
 			<p class="removal-mark">{mark}</p>
 		{/if}
@@ -503,7 +503,7 @@
 	<p class="nothing">{emptyText}</p>
 {:else}
 	{#if drawsDeveloping && variant === 'home'}
-	<div class="chips" role="group" aria-label="Categories">
+	<div class="chips" role="group" aria-label="Categories" data-swipe="pills">
 		<button
 			type="button"
 			aria-pressed={selectedCategoryId === null ? 'true' : 'false'}
@@ -668,6 +668,13 @@
 	.part a {
 		color: inherit;
 		text-decoration: none;
+	}
+
+	/* A long unbroken word wraps instead of widening the page (NEWS-315). */
+	.title,
+	.part,
+	.now {
+		overflow-wrap: anywhere;
 	}
 
 	.title a:hover,
@@ -841,24 +848,82 @@
 	}
 
 	/* One column below 640px; the phone layout itself is NEWS-344. */
+	/* NEWS-344 (PhoneHome, PhoneStories): status, +N and time on top, then the headline and
+	   summary at full width, then the rest. The pills swipe in their own strip, and every
+	   button is at least 44px tall. */
 	@media (max-width: 39.99rem) {
-		article {
-			grid-template-columns: minmax(0, 1fr);
-			row-gap: 0.4rem;
+		article:not(.compact) {
+			grid-template-columns: minmax(0, 1fr) auto;
+			row-gap: 0.35rem;
+			align-items: center;
+		}
+
+		article:not(.compact) .side {
+			display: contents;
+		}
+
+		.removal-mark {
+			order: -1;
 		}
 
 		.kicker {
+			order: 0;
 			flex-direction: row;
 			align-items: center;
+		}
+
+		article:not(.compact) .clock {
+			order: 1;
+			grid-column: 2;
+			text-align: right;
+		}
+
+		article:not(.compact) .main {
+			order: 2;
+			grid-column: 1 / -1;
+		}
+
+		article:not(.compact) .side > :not(.clock) {
+			order: 3;
+			grid-column: 1 / -1;
+			text-align: left;
+		}
+
+		article:not(.compact) .failure {
+			order: 4;
 		}
 
 		.badge {
 			width: auto;
 		}
 
-		.side {
-			align-items: flex-start;
-			text-align: left;
+		.chips {
+			flex-wrap: nowrap;
+			gap: 0.5rem;
+			overflow-x: auto;
+			padding-bottom: 0.25rem;
+			scrollbar-width: thin;
+		}
+
+		.chips button {
+			flex: none;
+			min-height: 44px;
+			padding: 0 0.9rem;
+			white-space: nowrap;
+		}
+
+		.actions {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+			margin-top: 0;
+		}
+
+		.actions button,
+		.foot button,
+		li button {
+			min-height: 44px;
+			padding: 0 0.25rem;
 		}
 	}
 </style>

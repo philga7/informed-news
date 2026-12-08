@@ -551,6 +551,7 @@
 
 	p {
 		margin: 0.2rem 0;
+		overflow-wrap: anywhere;
 	}
 
 	.table-wrap {
@@ -593,15 +594,32 @@
 	/* Two columns before the weather table would have to scroll inside a four-column card. */
 	@media (max-width: 72rem) {
 		.row {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		}
 	}
 
 	/* Must stay after the 72rem block: both match below 44rem and the later rule wins. */
 	@media (max-width: 43.99rem) {
 		.row {
-			grid-template-columns: 1fr;
-			row-gap: 1rem;
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: 0.75rem;
+		}
+	}
+
+	/* NEWS-344 (Dec 8): under 360px a tighter card and table, so the four-day table fits
+	   its card at 320px. Nothing changes at 375px and up. */
+	@media (max-width: 22.49rem) {
+		section {
+			padding: 0.75rem 0.6rem 0.8rem;
+		}
+
+		table {
+			font-size: 0.72rem;
+		}
+
+		th,
+		td {
+			padding-right: 0.2rem;
 		}
 	}
 </style>

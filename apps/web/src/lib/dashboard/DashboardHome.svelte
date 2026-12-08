@@ -267,10 +267,8 @@
 				/>
 			</section>
 			<section class="area morning">
-				<div class="box-head start">
-					<h2>Morning</h2>
-					<p class="hint">· 6–8 AM</p>
-				</div>
+				<!-- No hours: the cards carry their own times, which are right in any zone (NEWS-344, Dec 8). -->
+				<h2>Morning</h2>
 				<MorningCards
 					morning={view.dashboard.morning}
 					hasAccount={view.hasAccount}
@@ -379,10 +377,6 @@
 		gap: 0.25rem 1rem;
 	}
 
-	.box-head.start {
-		justify-content: flex-start;
-		gap: 0.25rem 0.5rem;
-	}
 
 	.hint {
 		margin: 0 0 0.7rem;
@@ -411,7 +405,7 @@
 		color: #ededed;
 	}
 
-	/* One column, in the same order, until the two-column layout fits (the phone pass is NEWS-344). */
+	/* One column until the two-column layout fits, in the phone order with Quiet last (NEWS-344, Dec 3). */
 	@media (max-width: 60rem) {
 		.grid {
 			grid-template-columns: minmax(0, 1fr);
@@ -419,20 +413,48 @@
 				'trackers'
 				'breaking'
 				'developing'
-				'quiet'
 				'morning'
 				'cfp'
-				'topics';
+				'topics'
+				'quiet';
 		}
 	}
 
 	@media (max-width: 39.99rem) {
 		.dash {
-			padding: 1rem 0.9rem 2.5rem;
+			padding: 0.5rem 0.75rem 1.75rem;
+		}
+
+		.grid {
+			gap: 0.75rem;
+		}
+
+		/* Every button on the page is a 44px target on a phone (NEWS-344). */
+		.grid :global(button) {
+			min-height: 44px;
 		}
 
 		.box {
 			padding: 0.85rem 0.8rem 0.9rem;
+		}
+	}
+
+	/* NEWS-344: on a phone, standalone links and fold rows are 44px targets too. Links inside
+	   running text keep their size. */
+	@media (max-width: 39.99rem) {
+		.dash :global(:is(nav, .crumbs, .note, .notice, .back) a),
+		.dash :global(li > a:first-child) {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
+		}
+
+		/* A list item still, so its disclosure triangle stays. */
+		.dash :global(summary) {
+			min-height: 44px;
+			box-sizing: border-box;
+			padding-block: 0.7rem;
 		}
 	}
 </style>

@@ -149,7 +149,7 @@
 		<p class="note">data unavailable</p>
 	{:else if view.kind === 'ready'}
 		<div class="box filters">
-			<div class="filter-row" role="group" aria-label="Category">
+			<div class="filter-row" role="group" aria-label="Category" data-swipe="pills">
 				<span class="filter-label" aria-hidden="true">CATEGORY</span>
 				<button type="button" aria-pressed={categoryId === null ? 'true' : 'false'} onclick={() => (categoryId = null)}>
 					All {view.data.stories.length}
@@ -164,7 +164,7 @@
 					</button>
 				{/each}
 			</div>
-			<div class="filter-row" role="group" aria-label="Status">
+			<div class="filter-row" role="group" aria-label="Status" data-swipe="pills">
 				<span class="filter-label" aria-hidden="true">STATUS</span>
 				<button type="button" aria-pressed={status === null ? 'true' : 'false'} onclick={() => (status = null)}>Any</button>
 				{#each STATUS_FILTERS as option (option.status)}
@@ -299,5 +299,46 @@
 
 	.list :global(article) {
 		overflow-wrap: anywhere;
+	}
+
+	/* NEWS-344 (PhoneStories): each pill row swipes in its own strip, and every control is
+	   at least 44px tall. */
+	@media (max-width: 39.99rem) {
+		.head {
+			display: grid;
+			gap: 0.3rem;
+		}
+
+		.new-story {
+			margin-left: 0;
+			justify-content: center;
+			min-height: 44px;
+		}
+
+		.box {
+			padding: 0.8rem;
+		}
+
+		.filter-row {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			padding-bottom: 0.4rem;
+			scrollbar-width: thin;
+		}
+
+		.filter-label {
+			display: none;
+		}
+
+		.filter-row button {
+			flex: none;
+			min-height: 44px;
+			padding: 0 0.9rem;
+			white-space: nowrap;
+		}
+
+		.only-news {
+			min-height: 44px;
+		}
 	}
 </style>

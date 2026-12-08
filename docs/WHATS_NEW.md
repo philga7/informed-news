@@ -8,6 +8,18 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-08
 
+The app fits a phone. On a narrow screen every page stays one column and never scrolls sideways: the header has the name and Refresh, then the four links, then one short "Updated" line you can tap for the other times. Pill rows scroll sideways on their own, story rows put the status, +N and time on top, a story's side panels fold under the timeline, Sources rows are two lines, and the writing screen folds its optional fields under **More**. Buttons and links are big enough to tap. A very long word no longer pushes the dashboard wider than the screen, on any screen.
+
+On the dashboard, Quiet now comes last when the page is one column, and the Morning heading no longer shows "6–8 AM".
+
+Weather leaves the trackers line once you have scrolled past the Weather card, as CFP does. Jumping to the card alone does not clear it, and a newer forecast brings it back.
+
+A story page no longer lists an entry dated a few minutes ahead, or counts it as new, until its time comes.
+
+Sources shows the year on dates from an earlier year, such as "Nov 8, 2025".
+
+Signed out, the Brief on All topics and topic pages no longer shows **Mark as read** or **Mark all as read**.
+
 You can write your own private stories. **New private story** on the Stories page starts one: a title, a status, and optionally a summary and categories. Its writing screen lets you add entries (a date, a label and a headline; details, what changed, tags and source links if you want), fix an entry with **Correct** (a new entry that says what it corrects), and take one down with **Remove** and a reason. **Edit details** changes the title, status, summary and categories, and **Remove story** takes the whole story down with a reason. Only you and the admin can see these stories. **Mine** on Stories lists just yours, and your story's page has a **Write** link back to the writing screen. Leaving with unsaved typing asks first. Writing needs a sign-in with your email; signing in with the site password alone can read but not write.
 
 A story page now shows when an entry corrects an earlier one, and when a later entry corrects it.

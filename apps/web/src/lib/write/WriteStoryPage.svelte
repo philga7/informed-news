@@ -536,4 +536,28 @@
 	.empty {
 		margin: 0;
 	}
+
+	/* NEWS-344 (PhoneWrite): the label and time on top, then the headline at full width. */
+	@media (max-width: 39.99rem) {
+		.entry:not(.removed) {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: center;
+		}
+
+		.entry:not(.removed) .chip-col {
+			width: auto;
+			grid-row: 1;
+		}
+
+		.entry:not(.removed) .when {
+			grid-row: 1;
+			grid-column: 2;
+			text-align: right;
+		}
+
+		.entry:not(.removed) .main {
+			grid-column: 1 / -1;
+		}
+	}
 </style>

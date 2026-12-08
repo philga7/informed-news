@@ -118,4 +118,23 @@
 			padding: 1rem 0.9rem 2.5rem;
 		}
 	}
+
+	/* NEWS-344: on a phone, standalone links and fold rows are 44px targets too. Links inside
+	   running text keep their size. */
+	@media (max-width: 39.99rem) {
+		.dash :global(:is(nav, .crumbs, .note, .notice, .back) a),
+		.dash :global(li > a:first-child) {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
+		}
+
+		/* A list item still, so its disclosure triangle stays. */
+		.dash :global(summary) {
+			min-height: 44px;
+			box-sizing: border-box;
+			padding-block: 0.7rem;
+		}
+	}
 </style>

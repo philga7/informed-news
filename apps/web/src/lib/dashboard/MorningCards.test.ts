@@ -403,11 +403,13 @@ describe('MorningCards', () => {
 
 		it('stacks the cards below 44rem and keeps two columns up to 72rem (NEWS-327)', () => {
 			// At 640px two columns are too narrow for the weather table, so one column starts below 44rem.
-			expect(styles).toMatch(/@media \(max-width: 43\.99rem\) \{[^@]*grid-template-columns: 1fr;/);
-			expect(styles).toMatch(/@media \(max-width: 72rem\) \{[^@]*grid-template-columns: 1fr 1fr;/);
+			expect(styles).toMatch(/@media \(max-width: 43\.99rem\) \{[^@]*grid-template-columns: minmax\(0, 1fr\);/);
+			expect(styles).toMatch(/@media \(max-width: 72rem\) \{[^@]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
 			// Both blocks match below 640px, so the one-column block must come last to win.
 			expect(styles.indexOf('max-width: 43.99rem')).toBeGreaterThan(styles.indexOf('max-width: 72rem'));
-			expect(styles).toMatch(/@media \(max-width: 43\.99rem\)\s*\{[^@]*row-gap:\s*1rem;/);
+			expect(styles).toMatch(/@media \(max-width: 43\.99rem\)\s*\{[^@]*row-gap:\s*0\.75rem;/);
+			// NEWS-344: a long word wraps instead of widening its card.
+			expect(styles).toMatch(/p \{[^}]*overflow-wrap: anywhere;/);
 		});
 	});
 });

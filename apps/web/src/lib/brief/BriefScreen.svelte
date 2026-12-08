@@ -1490,4 +1490,14 @@
 		white-space: nowrap;
 		border: 0;
 	}
+
+	/* NEWS-344: standalone links are 44px targets on a phone. */
+	@media (max-width: 39.99rem) {
+		:global(a[href="/shell/filtered"]) {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
+		}
+	}
 </style>

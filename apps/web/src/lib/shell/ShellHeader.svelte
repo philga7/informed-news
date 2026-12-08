@@ -57,12 +57,26 @@
 					? 'failed'
 					: 'none',
 	);
+	/**
+	 * NEWS-344: on a phone the times fold to one short line that opens for the rest
+	 * (PhoneHome). "Updated <stories> · next <run>"; the line opens to CFP, weather
+	 * alerts and the date. Wide screens show everything and no toggle.
+	 */
+	let timesOpen = $state(false);
+	const SHORT_LABELS: Record<string, string> = { 'Stories updated': 'Updated', next: 'next' };
+	const shortLine = $derived(
+		parts
+			.filter((part) => part.label in SHORT_LABELS)
+			.map((part) => `${SHORT_LABELS[part.label]} ${part.text}`)
+			.join(' · ') || 'Update times',
+	);
+
 	const dotLabel = $derived(
 		{ running: 'Refreshing', ok: 'Last run succeeded', failed: 'Last run failed', none: 'No run yet' }[dot],
 	);
 </script>
 
-<header class="shell-header">
+<header class="shell-header" data-times-open={timesOpen ? 'true' : 'false'}>
 	<div class="top">
 		<!-- Bare on purpose: CI's container check looks for exactly <h1>Informed News</h1>. -->
 		<h1>Informed News</h1>
@@ -75,11 +89,26 @@
 		{#if status}
 			<div class="status">
 				<span class="dot" data-state={dot} title={dotLabel} aria-hidden="true"></span>
+				<button
+					type="button"
+					class="times-toggle"
+					data-times-fold
+					aria-expanded={timesOpen ? 'true' : 'false'}
+					aria-controls="shell-header-times"
+					onclick={() => (timesOpen = !timesOpen)}
+				>
+					<span class="dot" data-state={dot} aria-hidden="true"></span>
+					<span>{shortLine}</span>
+					<span class="caret" aria-hidden="true">{timesOpen ? '▴' : '▾'}</span>
+				</button>
 				{#if parts.length > 0}
-					<p class="times">
+					<p class="times" id="shell-header-times">
 						{#each parts as part, index (part.label)}
-							{#if index > 0}<span class="sep" aria-hidden="true">{' · '}</span>{/if}
-							<span>{part.label}{' '}<time datetime={part.iso}>{part.text}</time></span>
+							<span class="part" data-short={part.label in SHORT_LABELS ? 'true' : undefined}
+								>{#if index > 0}<span class="sep" aria-hidden="true">{' · '}</span>{/if}{part.label}{' '}<time
+									datetime={part.iso}>{part.text}</time
+								></span
+							>
 						{/each}
 					</p>
 				{/if}
@@ -113,9 +142,17 @@
 		gap: 0.5rem 1.4rem;
 	}
 
+	.top,
+	.fetch {
+		position: relative;
+	}
+
+	/* Anchored at the top left of its box, so the hidden text never widens the page (NEWS-315). */
 	.top > :global(h1),
 	.fetch :global(p) {
 		position: absolute;
+		top: 0;
+		left: 0;
 		width: 1px;
 		height: 1px;
 		padding: 0;
@@ -227,5 +264,129 @@
 
 	.shell-header :global([role='alert'] a) {
 		color: #ededed;
+	}
+
+	.times-toggle {
+		display: none;
+	}
+
+	/* NEWS-344 phone header (PhoneHome): name and Refresh, then the four links, then the
+	   update times as one short line that opens. No menu button. */
+	@media (max-width: 39.99rem) {
+		.shell-header {
+			padding-bottom: 0.3rem;
+		}
+
+		.top {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-areas:
+				'brand fetch'
+				'nav nav'
+				'toggle toggle'
+				'times times';
+			align-items: center;
+			gap: 0;
+		}
+
+		.brand {
+			grid-area: brand;
+			font-size: 0.8rem;
+		}
+
+		nav {
+			grid-area: nav;
+			gap: 0.25rem 1rem;
+			flex-wrap: wrap;
+			margin-right: 0;
+		}
+
+		nav a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			padding-right: 0.4rem;
+			font-size: 0.9rem;
+		}
+
+		.status {
+			display: contents;
+		}
+
+		.status > .dot {
+			display: none;
+		}
+
+		.fetch {
+			grid-area: fetch;
+			justify-self: end;
+		}
+
+		.fetch :global(button) {
+			min-height: 44px;
+			padding: 0 0.9rem;
+			border-radius: 8px;
+		}
+
+		.times-toggle {
+			grid-area: toggle;
+			display: flex;
+			align-items: center;
+			gap: 0.4rem;
+			min-height: 44px;
+			min-width: 0;
+			padding: 0;
+			font: inherit;
+			font-family: var(--font-mono);
+			font-size: 0.72rem;
+			color: #a1a1aa;
+			background: transparent;
+			border: 0;
+			text-align: left;
+			cursor: pointer;
+		}
+
+		.times-toggle > span:nth-child(2) {
+			min-width: 0;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+
+		.times {
+			grid-area: times;
+			display: none;
+			font-size: 0.72rem;
+		}
+
+		.times .part[data-short] {
+			display: none;
+		}
+
+		/* The first part shown carries no separator. */
+		.times .part:not([data-short]) ~ .part:not([data-short]) .sep {
+			display: inline;
+		}
+
+		.times .part:not([data-short]) .sep {
+			display: none;
+		}
+
+		.date {
+			display: none;
+			margin: 0 0 0.4rem;
+		}
+
+		[data-times-open='true'] .times {
+			display: block;
+		}
+
+		[data-times-open='true'] .date {
+			display: block;
+		}
+
+		.shell-header:not(:has(.times-toggle)) .date {
+			display: block;
+		}
 	}
 </style>
