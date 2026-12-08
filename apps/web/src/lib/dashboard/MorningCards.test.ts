@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cleanup, render, screen, within } from '@testing-library/svelte';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MorningCards from './MorningCards.svelte';
 
@@ -409,5 +409,130 @@ describe('MorningCards', () => {
 			expect(styles.indexOf('max-width: 43.99rem')).toBeGreaterThan(styles.indexOf('max-width: 72rem'));
 			expect(styles).toMatch(/@media \(max-width: 43\.99rem\)\s*\{[^@]*row-gap:\s*1rem;/);
 		});
+	});
+});
+
+describe('MorningCards clearing the Weather +1 (NEWS-347)', () => {
+	const card = () => item({ id: 'w-1', body: 'Weather', postedAt: '2026-11-26T11:32:00.000Z' });
+
+	function stubFetch(ok = true) {
+		const fn = vi.fn(async () => new Response('{}', { status: ok ? 200 : 500 }));
+		vi.stubGlobal('fetch', fn);
+		return fn;
+	}
+
+	function renderWeather(opts: { hasAccount?: boolean; weatherNew?: boolean; onWeatherCleared?: () => void } = {}) {
+		return render(MorningCards, {
+			props: {
+				morning: { bluf: null, weather: card(), market: null, osint: null },
+				hasAccount: opts.hasAccount ?? true,
+				weatherNew: opts.weatherNew ?? true,
+				onWeatherCleared: opts.onWeatherCleared ?? (() => {}),
+			},
+		});
+	}
+
+	function layout(span: number, scrollTop: () => number, bottom: () => number) {
+		const root = document.documentElement;
+		Object.defineProperty(root, 'scrollHeight', { configurable: true, get: () => span + 800 });
+		Object.defineProperty(root, 'clientHeight', { configurable: true, get: () => 800 });
+		Object.defineProperty(root, 'scrollTop', { configurable: true, get: scrollTop });
+		const weather = document.getElementById('morning-weather');
+		if (!weather) throw new Error('no weather card');
+		weather.getBoundingClientRect = () => ({ bottom: bottom() }) as DOMRect;
+	}
+
+	beforeEach(() => {
+		vi.useRealTimers();
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		const root = document.documentElement as unknown as Record<string, unknown>;
+		delete root.scrollHeight;
+		delete root.clientHeight;
+		delete root.scrollTop;
+		vi.unstubAllGlobals();
+	});
+
+	it('sends nothing on load or on a scroll with no user gesture (the Weather pill jump)', async () => {
+		const fetchMock = stubFetch();
+		let top = 0;
+		renderWeather();
+		layout(5000, () => top, () => 300 - top);
+		await fireEvent.scroll(window);
+		top = 400;
+		await fireEvent.scroll(window);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(6000);
+		});
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('writes the card time once the reader scrolls past the card, then reports it cleared', async () => {
+		const fetchMock = stubFetch();
+		const cleared = vi.fn();
+		let top = 0;
+		renderWeather({ onWeatherCleared: cleared });
+		layout(5000, () => top, () => 300 - top);
+		await fireEvent.scroll(window);
+		await fireEvent.wheel(window);
+		top = 400;
+		await fireEvent.scroll(window);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(0);
+		});
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+		expect(url).toBe('/api/weather/read-marker');
+		expect(init.method).toBe('PUT');
+		expect(JSON.parse(init.body as string)).toEqual({ readUpTo: '2026-11-26T11:32:00.000Z' });
+		expect(cleared).toHaveBeenCalledTimes(1);
+	});
+
+	it('clears after 5 seconds on a page that cannot scroll', async () => {
+		const fetchMock = stubFetch();
+		const root = document.documentElement;
+		Object.defineProperty(root, 'scrollHeight', { configurable: true, get: () => 800 });
+		Object.defineProperty(root, 'clientHeight', { configurable: true, get: () => 800 });
+		renderWeather();
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(4900);
+		});
+		expect(fetchMock).not.toHaveBeenCalled();
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(200);
+		});
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('sends nothing with no account, or when Weather has nothing new', async () => {
+		const fetchMock = stubFetch();
+		const root = document.documentElement;
+		Object.defineProperty(root, 'scrollHeight', { configurable: true, get: () => 800 });
+		Object.defineProperty(root, 'clientHeight', { configurable: true, get: () => 800 });
+		renderWeather({ hasAccount: false });
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(6000);
+		});
+		cleanup();
+		renderWeather({ weatherNew: false });
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(6000);
+		});
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('a failed write does not report cleared', async () => {
+		stubFetch(false);
+		const cleared = vi.fn();
+		const root = document.documentElement;
+		Object.defineProperty(root, 'scrollHeight', { configurable: true, get: () => 800 });
+		Object.defineProperty(root, 'clientHeight', { configurable: true, get: () => 800 });
+		renderWeather({ onWeatherCleared: cleared });
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(5100);
+		});
+		expect(cleared).not.toHaveBeenCalled();
 	});
 });

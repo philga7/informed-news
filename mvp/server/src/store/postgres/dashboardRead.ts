@@ -324,6 +324,17 @@ async function weatherReadUpTo(pool: Pool, userId: string): Promise<string | und
   return iso(row.read_up_to) ?? undefined;
 }
 
+/**
+ * The latest unremoved weather card's `postedAt`, or null when there is none. The weather
+ * read-marker route refuses a read place after it (NEWS-347), as the CFP route does.
+ */
+export async function readLatestWeatherPostedAt(pool: Pool): Promise<string | null> {
+  const result = await pool.query<{ newest: Date | string | null }>(
+    `SELECT MAX(posted_at) AS newest FROM morning_items WHERE removed_at IS NULL AND kind = 'weather'`,
+  );
+  return iso(result.rows[0]?.newest ?? null);
+}
+
 function weatherTracker(
   item: MorningCard | null,
   readUpTo: string | undefined,

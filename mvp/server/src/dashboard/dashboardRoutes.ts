@@ -11,6 +11,7 @@ import {
   readStoryList,
   storiesNewestFirst,
   type DashboardViewer,
+  readLatestWeatherPostedAt,
 } from '../store/postgres/dashboardRead.js';
 import { isStoryRemoved, readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
@@ -32,6 +33,7 @@ import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/s
  * PUT and DELETE /api/stories/:id/follow-state set or clear follow and hide.
  * PUT /api/stories/:id/read-marker records how far the reader has got.
  * PUT /api/cfp/read-marker does the same for the CFP block (NEWS-227).
+ * PUT /api/weather/read-marker does the same for the Weather card (NEWS-347).
  * A missing database, a rejected ready(), or a failed query is 503 with no
  * SQL in the body.
  */
@@ -45,6 +47,7 @@ const BAD_MARKER_TIME = { ok: false, error: 'readUpTo or openedAt must be a time
 const READ_AFTER_NEWEST = { ok: false, error: 'readUpTo is after the newest entry' } as const;
 const BAD_CFP_TIME = { ok: false, error: 'readUpTo must be a time' } as const;
 const READ_AFTER_NEWEST_ROUNDUP = { ok: false, error: 'readUpTo is after the newest roundup' } as const;
+const READ_AFTER_LATEST_WEATHER = { ok: false, error: 'readUpTo is after the latest weather card' } as const;
 const OPENED_TOO_AHEAD = { ok: false, error: 'openedAt is too far ahead' } as const;
 
 const OPENED_AHEAD_MS = 5 * 60 * 1000;
@@ -441,6 +444,44 @@ export function createDashboardRouter(deps: {
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
       console.error(`CFP read marker failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+    }
+  }
+
+  router.put('/weather/read-marker', (req, res) => {
+    void writeWeatherReadMarker(req, res);
+  });
+
+  /** NEWS-347: the Weather card's read place, under the CFP rules. */
+  async function writeWeatherReadMarker(req: Request, res: Response): Promise<void> {
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    try {
+      await config.ready();
+      const userId = viewerFrom(req, res, deps.operatorEmail).userId;
+      if (userId === null) {
+        res.status(403).json(NEEDS_ACCOUNT);
+        return;
+      }
+      const raw = typeof req.body === 'object' && req.body !== null ? (req.body as { readUpTo?: unknown }).readUpTo : undefined;
+      const readUpTo = typeof raw === 'string' ? parseMarkerInstant(raw, 'readUpTo') : null;
+      if (readUpTo === null) {
+        res.status(400).json(BAD_CFP_TIME);
+        return;
+      }
+      const latest = await readLatestWeatherPostedAt(config.pool);
+      if (latest === null || readUpTo > latest) {
+        res.status(400).json(READ_AFTER_LATEST_WEATHER);
+        return;
+      }
+      const record = await markRead(config.pool, userId, { kind: 'weather' }, readUpTo);
+      if (!res.headersSent) res.json(markerJson(record));
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Weather read marker failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
       if (!res.headersSent) res.status(503).json(UNAVAILABLE);
     }
   }

@@ -418,6 +418,45 @@ describe('DashboardHome', () => {
 		});
 	});
 
+	describe('Weather +1 (NEWS-347)', () => {
+		const card = { id: 'w-1', postedAt: '2026-12-02T11:32:00.000Z', body: 'Weather', link: null, data: null };
+
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it('drops Weather from the trackers line once the card has been read, and writes the weather place', async () => {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+			const mock = install(({ url, method }) => {
+				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+				if (url === '/api/dashboard') {
+					return jsonResponse(200, {
+						...emptyDashboard,
+						trackers: { stories: [], weather: { newCount: 1 } },
+						morning: { ...emptyDashboard.morning, weather: card },
+					});
+				}
+				if (url === '/api/weather/read-marker' && method === 'PUT') return jsonResponse(200, { ok: true });
+				return jsonResponse(404, { ok: false });
+			});
+			render(DashboardHome);
+			await vi.waitFor(() => expect(screen.getByRole('link', { name: 'Weather +1' })).toBeVisible());
+			// Loading the page alone writes nothing.
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(mock.calls.filter((call) => call.url === '/api/weather/read-marker')).toHaveLength(0);
+			expect(screen.getByRole('link', { name: 'Weather +1' })).toBeVisible();
+			// jsdom pages cannot scroll, so the short-page timer counts as reading the card.
+			await vi.advanceTimersByTimeAsync(4100);
+			await vi.waitFor(() =>
+				expect(mock.calls.filter((call) => call.url === '/api/weather/read-marker')).toHaveLength(1),
+			);
+			expect(mock.calls.find((call) => call.url === '/api/weather/read-marker')?.body).toEqual({
+				readUpTo: card.postedAt,
+			});
+			await vi.waitFor(() => expect(screen.queryByRole('link', { name: 'Weather +1' })).toBeNull());
+		});
+	});
+
 	it('shows data unavailable when breaking has a bad shape', async () => {
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);

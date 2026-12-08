@@ -96,6 +96,8 @@
 	let onlyWithNews = $state(false);
 	/** The CFP data whose +N the block has cleared; a reload with new CFP data starts afresh. */
 	let cfpClearedKey = $state<string | null>(null);
+	/** NEWS-347: the weather card (id and time) whose +1 this page has cleared. */
+	let weatherClearedKey = $state<string | null>(null);
 	/** One action rule across the Developing and Quiet boxes. */
 	let actionSeq = $state(0);
 	function nextAction(): number {
@@ -144,6 +146,11 @@
 	}
 
 	/** Same key, same block: item ids, newCount and readUpTo. */
+	function weatherKey(dashboard: { morning: { weather: { id: string; postedAt: string } | null } }): string | null {
+		const card = dashboard.morning.weather;
+		return card === null ? null : `${card.id}@${card.postedAt}`;
+	}
+
 	function cfpKey(cfp: CfpBlock): string {
 		return JSON.stringify([cfp.items.map((entry) => [entry.id, 'removed' in entry]), cfp.newCount, cfp.readUpTo]);
 	}
@@ -215,7 +222,9 @@
 		<div class="grid">
 			<div class="area trackers">
 				<TrackersLine
-					trackers={view.dashboard.trackers}
+					trackers={weatherClearedKey !== null && weatherClearedKey === weatherKey(view.dashboard)
+						? { ...view.dashboard.trackers, weather: null }
+						: view.dashboard.trackers}
 					cfpNew={view.hasAccount && cfpClearedKey !== cfpKey(view.dashboard.cfp) ? view.dashboard.cfp.newCount : 0}
 					showSwitch={view.hasAccount}
 					onlyWithNews={view.hasAccount && onlyWithNews}
@@ -262,7 +271,14 @@
 					<h2>Morning</h2>
 					<p class="hint">· 6–8 AM</p>
 				</div>
-				<MorningCards morning={view.dashboard.morning} />
+				<MorningCards
+					morning={view.dashboard.morning}
+					hasAccount={view.hasAccount}
+					weatherNew={view.dashboard.trackers.weather !== null && weatherClearedKey !== weatherKey(view.dashboard)}
+					onWeatherCleared={() => {
+						if (view.kind === 'ready') weatherClearedKey = weatherKey(view.dashboard);
+					}}
+				/>
 			</section>
 			<!-- CfpList draws its own box. -->
 			<section class="area cfp" id="cfp">

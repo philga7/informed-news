@@ -2,6 +2,14 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-08 — The Weather +1 clears like CFP (NEWS-347)
+
+**Decision:** Phil chose this on Dec 8, 2026, about 3:45 PM ET (NEWS-344 comment 10557). `PUT /api/weather/read-marker` (behind the session) takes `{ readUpTo }`, the Weather card's `postedAt`, and keeps the reader's weather place forward-only, as `PUT /api/cfp/read-marker` does. A body with no valid time is 400, a time after the latest unremoved weather card (or with no card) is 400, a sign-in with no account is 403, and no database is 503. With an account and Weather on the trackers line, the dashboard writes it under the CFP rule: the reader's own scroll carries the bottom of the Weather card past the top of the screen, or reaches the end of the page, or the page cannot scroll and 5 seconds pass. Loading the page, or the Weather pill's jump to the card, writes nothing. After a successful write Weather leaves the trackers line. A newer card brings it back (the [2026-11-26 rule](#2026-11-26--dashboard-home-who-sees-what-and-the-refresh-line-news-225) is unchanged).
+
+**Why:** In the v0.69.1 QA walk the Weather pill jumped to the card and the +1 stayed, because nothing wrote the weather place.
+
+**What it rules out:** Clearing Weather on a jump or a page load, and a read place later than the latest card.
+
 ## 2026-12-08 — Step 5 of the UI-first order: writing a private story (NEWS-343)
 
 **Decision:** Built as NEWS-343, its Dec 3 decisions, the approved NewStory and YourStory artboards, and the scope Phil confirmed on Dec 8, 2026, about 10:40 AM ET:
