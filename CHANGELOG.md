@@ -1,3 +1,9 @@
+## [0.76.0](https://github.com/philga7/informed-news/compare/v0.75.0...v0.76.0) (2026-12-08)
+
+### Features
+
+* **NEWS-344, NEWS-315, NEWS-347, NEWS-353, NEWS-355, NEWS-221:** fit the shell pages to phones ([#388](https://github.com/philga7/informed-news/issues/388)) ([1c45c1e](https://github.com/philga7/informed-news/commit/1c45c1ee6c1c9832c0a99453cea77393327a4143))
+
 ## [0.75.0](https://github.com/philga7/informed-news/compare/v0.74.0...v0.75.0) (2026-12-08)
 
 ### Features
