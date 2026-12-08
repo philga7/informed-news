@@ -1,3 +1,9 @@
+## [0.75.0](https://github.com/philga7/informed-news/compare/v0.74.0...v0.75.0) (2026-12-08)
+
+### Features
+
+* **NEWS-343, NEWS-321, NEWS-352, NEWS-324:** write private stories in the site ([#387](https://github.com/philga7/informed-news/issues/387)) ([b21c343](https://github.com/philga7/informed-news/commit/b21c343a3cef775745ad1198e083ed27361b0996))
+
 ## [0.74.0](https://github.com/philga7/informed-news/compare/v0.73.0...v0.74.0) (2026-12-07)
 
 ### Features
