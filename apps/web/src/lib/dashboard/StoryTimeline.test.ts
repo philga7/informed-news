@@ -616,6 +616,28 @@ describe('Story timeline page', () => {
 		expect(screen.getByText('Private')).toBeVisible();
 	});
 
+	it('shows Write for the owner who may write, and the correction lines on both entries (NEWS-343)', async () => {
+		renderStory(
+			timeline({
+				private: true,
+				writable: true,
+				entries: [
+					{ ...entry({ id: 'fix', headline: 'Fixed' }), corrects: 'old' },
+					{ ...entry({ id: 'old', occurredAt: '2026-11-26T10:00:00.000Z', headline: 'Original' }), correctedBy: 'fix' },
+				],
+			} as unknown as Partial<FixtureTimeline>),
+		);
+		expect(await screen.findByRole('link', { name: 'Write' })).toHaveAttribute('href', `/shell/story/${STORY_ID}/write`);
+		expect(screen.getByText('Corrects: Original')).toBeVisible();
+		expect(screen.getByText('Corrected by a later entry')).toBeVisible();
+	});
+
+	it('shows no Write link when the session may not write (NEWS-343)', async () => {
+		renderStory(timeline({ private: true, writable: false } as Partial<FixtureTimeline>));
+		expect(await screen.findByRole('heading', { name: 'Iran talks' })).toBeVisible();
+		expect(screen.queryByRole('link', { name: 'Write' })).not.toBeInTheDocument();
+	});
+
 	it('shows a no-account story without Follow, Hide, NEW, a divider, or Caught up', async () => {
 		const mock = renderStory(
 			timeline({

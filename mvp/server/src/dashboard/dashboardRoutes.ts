@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { mayAddressStory } from './storyAccess.js';
+import { mayWriteStory } from './privateStoryRoutes.js';
 import { readNewestCfpRoundupTime } from '../store/postgres/cfpRead.js';
 import {
   readDashboard,
@@ -260,7 +261,10 @@ export function createDashboardRouter(deps: {
         res.status(404).json(STORY_NOT_FOUND);
         return;
       }
-      if (!res.headersSent) res.json({ ok: true, ...timeline });
+      // A live story says whether this session may write it (NEWS-343); a removal stub does not.
+      const writable =
+        'removed' in timeline ? {} : { writable: await mayWriteStory(config.pool, storyIdOf(req), req) };
+      if (!res.headersSent) res.json({ ok: true, ...timeline, ...writable });
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
       console.error(`Story timeline read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);

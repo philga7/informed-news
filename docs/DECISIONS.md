@@ -2,6 +2,53 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-08 — Step 5 of the UI-first order: writing a private story (NEWS-343)
+
+**Decision:** Built as NEWS-343, its Dec 3 decisions, the approved NewStory and YourStory artboards, and the scope Phil confirmed on Dec 8, 2026, about 10:40 AM ET:
+
+- **Routes, behind the session, on the same store as ingest.** The site makes every id.
+  - `POST /api/my-stories` creates a private hub.
+  - `GET` and `PUT /api/my-stories/<id>` read and edit its title, status, summary and categories. The list sent is the whole list, so a category can be taken off.
+  - `POST /api/my-stories/<id>/entries` adds an entry, or a correction with `corrects`. Entries use the ingest field rules and the [future-time rule](#2026-12-08--one-rule-for-times-after-now-news-343-news-352-news-324).
+  - `POST /api/my-stories/<id>/entries/<entryId>/remove` and `POST /api/my-stories/<id>/remove` are soft removes with a reason, under the NEWS-265 rules.
+  - There is no route that edits an entry.
+- **Who writes.** The signed-in user is the story's owner, creator and writer (`owner_user_id`, `created_by_user_id`, `written_by_user_id`).
+  - Only that user writes it here, and only stories they created in the site. A private story an agent created for them stays the agent's, and the route answers 403.
+  - A sign-in with no account gets 403. So does the password-only sign-in, even when it resolves to the operator's account. Only a session made by an email sign-in carries the `emailSignIn` flag, so a session from before this change fails closed until the next email sign-in. `/api/me` says `passwordOnly: true` for any other signed-in session. Writing needs an email sign-in.
+  - The admin can see another user's private story and gets 403 when changing it. Any other user, and a shared story, get 404.
+  - A removed story refuses writes with 422.
+  - Agents already cannot post, correct, remove or read back a story a user created (NEWS-263, NEWS-265).
+- **Reads.** Rows gain `mine` (the viewer owns the private story) for Stories' **Mine**. The timeline read gains `writable` for the story page's **Write** link. Private stories stay 404 or absent for everyone but the owner and the admin on the dashboard, `/api/stories`, `/api/sources`, the timeline, the rail and the ingest read-back.
+- **Screens.**
+  - `/shell/stories/new` is the NewStory artboard. **New private story** is in the Stories heading line.
+  - `/shell/story/<id>/write` is the YourStory artboard. Its timeline list is its own, with Correct and Remove on each entry. Remove asks for a reason on that row, and Remove story asks for one at the top.
+  - The story page shows the correction lines on both entries.
+  - Leaving with unsaved typing asks first. There are no drafts, and no dialog.
+
+This supersedes one sentence in [2026-12-03 — Corrections and soft removes](#2026-12-03--corrections-and-soft-removes-news-265): "There is no user-session remove or correct route." There now is one, for the owner's own private story only. That entry stays as written.
+
+**Why:** Phil's step 5 go (Dec 8) and the drafts approved on Dec 3. The password-only answer follows the Dec 3 rule that the password-only sign-in cannot write.
+
+**What it rules out:**
+- Editing an entry.
+- Branches.
+- Making a private story public.
+- Writing a shared story, or another user's, in the site.
+- A hard delete.
+- Saved drafts.
+- Panels, next dates, charts or related links in the form.
+
+## 2026-12-08 — One rule for times after now (NEWS-343, NEWS-352, NEWS-324)
+
+**Decision:** Phil chose this on Dec 8, 2026, about 10:40 AM ET. "Now" is the server's clock.
+
+- **Writes refuse the future.** A new entry or Breaking item whose `occurredAt` is more than 2 minutes after now is refused with 422, from agent ingest and from the site's entry form (NEWS-343). A day-only entry is refused when its date is after the server's UTC date plus one day, since a reader's local today can be a day ahead of UTC. A stored item posted again unchanged is not refused. `occurredUntil`, CFP, Morning and story fields are not checked. [INGEST.md](INGEST.md#times) says so.
+- **Reads leave the future out, and do not clamp it** (the NEWS-346 rule). "Stories updated", the Home and Stories rows' time and order (NEWS-352), Breaking (NEWS-324) and Sources count only what is at or before now. An item inside the 2 minutes shows once its time comes. A story whose only entries are ahead reads as a story with no entries. The story timeline still lists every entry.
+
+**Why:** A future time from a fast clock or a typed date showed as "just now" or put a story first (NEWS-352), or kept a Breaking item off the dashboard with nothing saying why (NEWS-324). Refusing at the door tells the sender. Reading strictly keeps NEWS-346's rule that no time shown is later than now.
+
+**What it rules out:** A tolerance on reads, clamping a future time to now, and changing stored rows.
+
 ## 2026-12-07 — Live runs the exact QA-tested image (NEWS-358)
 
 **Decision:** Live runs the exact image QA tested. Promotion is a retag, not a rebuild (Dec 7, 2026, Phil). Tag the image live is running as `informed-news:live-prev-vX.Y.Z` first, and stop if that tag already exists or live is already running the tested image. A second run must not move the rollback tag. The env backup for that release is `.env.bak-vX.Y.Z` and is left in place if it already exists. Then tag the tested QA image (`informed-news:qa-vX.Y.Z`, the id from the QA READY note) as `informed-news:live-vX.Y.Z` and as `informed-news:local`, the tag the live service runs. Record both image ids. If they differ, stop and do not start the new container. There is no `docker build` and no `docker compose up --build` on the live project. Rollback tags `informed-news:live-prev-vX.Y.Z` back to `informed-news:local` and starts with `--no-build --pull never`. The promotion and rollback blocks run in a subshell, so a stop returns to the root shell. `informed-news:qa-vX.Y.Z` is tagged only after the running QA container's image id matches the QA READY note. If the live `up` fails, `informed-news:local` is put back on `informed-news:live-prev-vX.Y.Z`. Back up `/opt/informed-news/.env` first. Never delete that file. Never remove `informed-news-data`. Env and data stay per environment. Only the image is shared. QA still builds `informed-news:qa` with `--build`. A QA build still must not retag `informed-news:local` (item 4 of the [2026-11-11 isolated QA instance entry](#2026-11-11--isolated-qa-instance-news-216) is unchanged). The app service keeps `build:` for that QA build and `image:` for the tag it runs. `pull_policy: never` so a live `up` uses the local tag and does not pull another image. The steps are in [RUNBOOK.md](RUNBOOK.md). Applying a promotion on the VPS waits for Phil's approval. This change does not SSH and does not edit the server env file.

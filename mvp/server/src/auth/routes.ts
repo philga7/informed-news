@@ -30,11 +30,17 @@ function errorMessage(err: unknown): string {
  * `operatorPending` marks a password-only session made while the operator
  * account could not be looked up. The guard looks it up again on later
  * requests and turns the session into the operator's, or signs it out.
+ * `emailSignIn` marks a session made with an email and password. Only such a
+ * session writes a private story (NEWS-343): the password-only sign-in reads but
+ * does not write, even when it resolved to the operator's account. A session
+ * made before this flag existed has none, so it fails closed until the next
+ * email sign-in.
  */
 function startSession(
   req: Request,
   signedIn: SignedIn | null,
   operatorPending = false,
+  emailSignIn = false,
 ): boolean {
   if (!req.session) return false;
   req.session.authenticated = true;
@@ -47,6 +53,9 @@ function startSession(
   }
   if (operatorPending) req.session.operatorPending = true;
   else delete req.session.operatorPending;
+  if (emailSignIn) req.session.emailSignIn = true;
+  else delete req.session.emailSignIn;
+  delete req.session.passwordOnly;
   return true;
 }
 
@@ -82,7 +91,7 @@ export function createAuthRouter(accounts?: Accounts): Router {
         res.status(401).json({ ok: false, error: INVALID_ACCOUNT });
         return;
       }
-      if (!startSession(req, signedIn)) {
+      if (!startSession(req, signedIn, false, true)) {
         res.status(500).json({ ok: false, error: 'Session unavailable' });
         return;
       }
@@ -155,7 +164,8 @@ export function createAuthRouter(accounts?: Accounts): Router {
       res.status(503).json({ ok: false, error: 'Accounts are unavailable' });
       return;
     }
-    res.json({ ok: true, user: checked.user });
+    // A password-only sign-in reads but does not write a private story (NEWS-343).
+    res.json(req.session?.emailSignIn === true ? { ok: true, user: checked.user } : { ok: true, user: checked.user, passwordOnly: true });
   });
 
   return router;

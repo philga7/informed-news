@@ -1,3 +1,4 @@
+import { refuseFutureTime } from './futureTime.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { Pool, PoolClient } from 'pg';
 import {
@@ -104,6 +105,13 @@ export type StoryPost = Omit<StoryInput, 'hubId'> & {
   dates?: Array<Nested<StoryDateInput>>;
   panels?: Array<Nested<StoryPanelInput>>;
   links?: Array<{ toStoryId: string; note: string }>;
+  /**
+   * The site's Edit details (NEWS-343): `categoryIds` is the whole list, and a category
+   * left out is taken off the story. An agent post only adds categories.
+   */
+  replaceCategories?: boolean;
+  /** The site's Edit details (NEWS-343): a removed story is refused, checked under the row lock. */
+  refuseRemoved?: boolean;
 };
 
 export type EntryPost = StoryEntryInput & {
@@ -344,6 +352,7 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
       const before = existing.rows[0];
       // Another agent's private story: the id is taken, and nothing else is said about it.
       if (before && privateToAnother(before, writer)) throw conflict(`story id ${id} is taken`);
+      if (before && post.refuseRemoved === true) refuseIfRemoved(before, id);
       if (before && (before.role !== record.role || before.hub_id !== record.hubId)) {
         throw conflict("a story's role and hub cannot change");
       }
@@ -406,6 +415,13 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
           `INSERT INTO story_categories (story_id, category_id, written_by_agent_id, written_by_user_id)
            VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
           [id, categoryId, ...by],
+        );
+      }
+      if (post.replaceCategories === true) {
+        writes += await changed(
+          client,
+          'DELETE FROM story_categories WHERE story_id = $1 AND NOT (category_id = ANY($2::text[]))',
+          [id, categoryIds],
         );
       }
       for (const link of links) {
@@ -561,7 +577,12 @@ async function entryTagSlugs(db: Queryable, entryId: string): Promise<string[]> 
   return result.rows.map((row) => row.slug);
 }
 
-export async function putEntry(pool: Pool, writer: Writer, post: EntryPost): Promise<PutResult> {
+export async function putEntry(
+  pool: Pool,
+  writer: Writer,
+  post: EntryPost,
+  now: Date = new Date(),
+): Promise<PutResult> {
   const id = asId(post.id, 'id');
   const draft = prepareEntry({ ...post, id });
   const tags = (post.tags ?? []).map((tag) => prepareStoryTag({ ...tag, storyId: draft.storyId }));
@@ -579,6 +600,7 @@ export async function putEntry(pool: Pool, writer: Writer, post: EntryPost): Pro
     },
     (stored) => sameEntry(draft, slugs, stored, storedSlugs),
     async (client) => {
+      refuseFutureTime(draft.occurredAt, draft.precision, now);
       refuseIfRemoved(guarded, draft.storyId);
       if (draft.corrects !== null) {
         await assertCanCorrect(client, id, draft.storyId, draft.corrects, writer);
@@ -646,6 +668,7 @@ export async function putBreakingItem(
   pool: Pool,
   writer: Writer,
   post: BreakingItemInput & { id: string },
+  now: Date = new Date(),
 ): Promise<PutResult> {
   const record = prepareBreakingItem({ ...post, id: asId(post.id, 'id') });
   const storyId = record.storyId;
@@ -656,6 +679,7 @@ export async function putBreakingItem(
     (db) => readBreakingItem(db, record.id),
     (stored) => isDeepStrictEqual(stored, record),
     async (client) => {
+      refuseFutureTime(record.occurredAt, 'time', now);
       if (storyId !== null) refuseIfRemoved(guarded, storyId);
       await insertBreakingItem(client, record, writer);
       if (storyId !== null) await recheckStoryVisible(client, storyId, writer);

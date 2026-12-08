@@ -28,6 +28,10 @@
 		changes: string[];
 		citations: TimelineCitation[];
 		tags: TimelineTag[];
+		/** The entry this one corrects, or null (NEWS-265). */
+		corrects?: string | null;
+		/** The live entry that corrects this one, or null. */
+		correctedBy?: string | null;
 	};
 
 	export type Timeline = {
@@ -52,7 +56,29 @@
 		earlierSummary: string | null;
 		/** Newest first. A removed entry is a stub in its old place. */
 		entries: (TimelineEntry | RemovedStub)[];
+		/** True when this session may write this private story (NEWS-343): the owner, signed in by email. */
+		writable?: boolean;
 	};
+
+	/**
+	 * The correction lines under an entry (NEWS-343): what it corrects, and that a later
+	 * entry corrects it. Entries are never rewritten, so both stay on the record.
+	 */
+	export function correctionLines(
+		entry: Pick<TimelineEntry, 'corrects' | 'correctedBy'>,
+		entries: readonly (TimelineEntry | RemovedStub)[],
+	): string[] {
+		const lines: string[] = [];
+		if (typeof entry.corrects === 'string' && entry.corrects !== '') {
+			const target = entries.find((item) => item.id === entry.corrects);
+			const headline = target !== undefined && !isRemovedStub(target) ? target.headline : null;
+			lines.push(headline === null ? 'Corrects an earlier entry' : `Corrects: ${headline}`);
+		}
+		if (typeof entry.correctedBy === 'string' && entry.correctedBy !== '') {
+			lines.push('Corrected by a later entry');
+		}
+		return lines;
+	}
 
 	const DOT = '\u00B7';
 	const CAUGHT_UP = '\u2713 Caught up.';
@@ -334,9 +360,9 @@
 		readUpToAfterPass,
 		readUpToOnEntryVisit,
 		readUpToOnUserScroll,
-		swipeTravelled,
 		type MarkerWrite,
 	} from './timelineClear';
+	import { SCROLL_KEYS, trackUserScroll } from './userScroll';
 
 	interface Props {
 		timeline: Timeline;
@@ -471,21 +497,6 @@
 		if (el instanceof HTMLElement) el.focus();
 	}
 
-	/** How long a wheel, touch, key, or pointer drag still owns the scroll events that follow it. */
-	const GESTURE_HOLD_MS = 700;
-
-	const SCROLL_KEYS = new Set([
-		'ArrowDown',
-		'ArrowUp',
-		'ArrowLeft',
-		'ArrowRight',
-		'PageDown',
-		'PageUp',
-		'Home',
-		'End',
-		' ',
-	]);
-
 	function escapeAttr(value: string): string {
 		if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(value);
 		return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -495,17 +506,9 @@
 		if (!timeline.hasAccount) return;
 
 		let alive = true;
-		let gesture = false;
-		let gestureTimer: number | null = null;
 		let bottomBefore = 0;
 		let frame = 0;
 		let settleFrame = 0;
-		let pointerDown = false;
-		let downAt: { x: number; y: number } | null = null;
-		/** The pointer went down on a chip, the switch or the footer. Its jitter is not a gesture. */
-		let pressedControl = false;
-		/** The gesture in hold is a pointer drag, not a wheel, swipe or key. */
-		let pointerDrag = false;
 		let lastWriteAt: number | null = null;
 		let writeTimer: number | null = null;
 		let fitTimer: number | null = null;
@@ -671,13 +674,13 @@
 				sawNewest,
 				sawOldest,
 				// A drag counts when it moved the page, such as the scrollbar; a tap's jitter does not.
-				userScrolled: !pointerDrag || Math.abs(scrollRoot().scrollTop - settledTop) >= 1,
+				userScrolled: !user.pointerDrag || Math.abs(scrollRoot().scrollTop - settledTop) >= 1,
 			});
 			if (time !== null) enqueue({ readUpTo: time });
 		};
 
 		const evaluate = (): void => {
-			if (!alive || !gesture || !everyNewShown) return;
+			if (!alive || !user.gesture || !everyNewShown) return;
 			if (highlightId !== null) {
 				evaluateEntryVisit();
 				return;
@@ -694,27 +697,18 @@
 				viewportTop: 0,
 				scrollRoom: scrollRoom(),
 				userScroll: true,
-				pointerDrag,
+				pointerDrag: user.pointerDrag,
 				scrollSpan: scrollSpan(),
 			});
 			bottomBefore = bottomAfter;
 			if (time !== null) enqueue({ readUpTo: time });
 		};
 
-		const holdGesture = (): void => {
-			gesture = true;
-			if (gestureTimer !== null) window.clearTimeout(gestureTimer);
-			gestureTimer = window.setTimeout(() => {
-				gestureTimer = null;
-				gesture = false;
-			}, GESTURE_HOLD_MS);
-		};
-
 		const scheduleEvaluate = (): void => {
 			if (frame !== 0) return;
 			frame = window.requestAnimationFrame(() => {
 				frame = 0;
-				if (!alive || !gesture) return;
+				if (!alive || !user.gesture) return;
 				if (programmaticScroll > 0) {
 					captureBottom();
 					return;
@@ -725,76 +719,26 @@
 			});
 		};
 
-		const noteUserScroll = (): void => {
-			pointerDrag = false;
-			holdGesture();
-			scheduleEvaluate();
-		};
-
-		const onKey = (event: KeyboardEvent): void => {
-			if (!SCROLL_KEYS.has(event.key)) return;
-			const target = event.target;
-			if (target instanceof Element) {
-				if (target.closest('input, textarea, select')) return;
-				// Space presses a focused control; the other keys still scroll the page.
-				if (event.key === ' ' && target.closest('button, a')) return;
-			}
-			noteUserScroll();
-		};
-
-		// A small movement is a tap with jitter or a drag, not a scroll. On a page that
-		// cannot scroll it must not clear early. A long page behaves as before.
-		const noteSmallMove = (): void => {
-			holdGesture();
-			pointerDrag = true;
-			scheduleEvaluate();
-		};
-
-		const onPointerDown = (event: PointerEvent): void => {
-			pointerDown = true;
-			pressedControl = event.target instanceof Element && event.target.closest('[data-tl-control]') !== null;
-			downAt = Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
-				? { x: event.clientX, y: event.clientY }
-				: null;
-		};
-
-		const onTouchMove = (event: TouchEvent): void => {
-			const point = event.touches?.[0];
-			if (!point || swipeTravelled(downAt, point.clientX, point.clientY)) {
-				noteUserScroll();
-				return;
-			}
-			if (!pressedControl) noteSmallMove();
-		};
-
-		const onPointerMove = (event: PointerEvent): void => {
-			if (!pointerDown) return;
-			if (event.movementX === 0 && event.movementY === 0) return;
-			// A touch pointer move is a swipe once it is 16px from pointerdown, even with no touchmove.
-			if (event.pointerType === 'touch' && swipeTravelled(downAt, event.clientX, event.clientY)) {
-				noteUserScroll();
-				return;
-			}
-			if (!pressedControl) noteSmallMove();
-		};
-
-		const onPointerUp = (): void => {
-			pointerDown = false;
-			pressedControl = false;
-			downAt = null;
-		};
+		// Wheel, keys, swipes and drags (NEWS-321). A press on a chip, the switch or the
+		// footer is a control: its jitter is not a gesture.
+		const user = trackUserScroll({
+			keys: SCROLL_KEYS,
+			keyIgnore: 'fields',
+			controlSelector: '[data-tl-control]',
+			onInput: scheduleEvaluate,
+		});
 
 		const onWindowScroll = (): void => {
 			if (programmaticScroll > 0) {
 				captureBottom();
 				return;
 			}
-			if (!gesture) {
+			if (!user.gesture) {
 				captureBottom();
 				return;
 			}
 			evaluate();
-			holdGesture();
+			user.hold();
 		};
 
 		const onPageHide = (): void => {
@@ -847,7 +791,7 @@
 		};
 		settleFrame = window.requestAnimationFrame(() => {
 			settleFrame = 0;
-			if (!alive || gesture) return;
+			if (!alive || user.gesture) return;
 			captureBottom();
 			armFit();
 		});
@@ -856,9 +800,7 @@
 		// redraw may cause as ours. Then the timer runs only if every new entry shows on a
 		// page that cannot scroll.
 		afterListChange = () => {
-			gesture = false;
-			if (gestureTimer !== null) window.clearTimeout(gestureTimer);
-			gestureTimer = null;
+			user.drop();
 			programmaticScroll += 1;
 			void tick().then(() => {
 				window.requestAnimationFrame(() => {
@@ -871,13 +813,6 @@
 			});
 		};
 
-		window.addEventListener('wheel', noteUserScroll, { passive: true });
-		window.addEventListener('touchmove', onTouchMove, { passive: true });
-		window.addEventListener('keydown', onKey);
-		window.addEventListener('pointerdown', onPointerDown);
-		window.addEventListener('pointermove', onPointerMove);
-		window.addEventListener('pointerup', onPointerUp);
-		window.addEventListener('pointercancel', onPointerUp);
 		window.addEventListener('scroll', onWindowScroll, { passive: true });
 		window.addEventListener('pagehide', onPageHide);
 
@@ -885,21 +820,13 @@
 			alive = false;
 			afterProgrammaticScroll = null;
 			afterListChange = null;
-			if (gestureTimer !== null) window.clearTimeout(gestureTimer);
-			gestureTimer = null;
+			user.stop();
 			if (frame !== 0) window.cancelAnimationFrame(frame);
 			if (settleFrame !== 0) window.cancelAnimationFrame(settleFrame);
 			if (fitTimer !== null) window.clearTimeout(fitTimer);
 			fitTimer = null;
 			// Home is an in-app link, so pagehide does not run. Flush the queued clear.
 			flushPending();
-			window.removeEventListener('wheel', noteUserScroll);
-			window.removeEventListener('touchmove', onTouchMove);
-			window.removeEventListener('keydown', onKey);
-			window.removeEventListener('pointerdown', onPointerDown);
-			window.removeEventListener('pointermove', onPointerMove);
-			window.removeEventListener('pointerup', onPointerUp);
-			window.removeEventListener('pointercancel', onPointerUp);
 			window.removeEventListener('scroll', onWindowScroll);
 			window.removeEventListener('pagehide', onPageHide);
 		};
@@ -1043,6 +970,10 @@
 		<button type="button" onclick={onFollow}>{follow === 'follow' ? 'Following' : 'Follow'}</button>
 		<span> {DOT} </span>
 		<button type="button" onclick={onHide}>Hide</button>
+		{#if timeline.writable === true}
+			<span> {DOT} </span>
+			<a class="write-link" href={`/shell/story/${encodeURIComponent(timeline.id)}/write`} data-write-link>Write</a>
+		{/if}
 	</p>
 {:else if timeline.hasAccount}
 	<p class="actions">
@@ -1141,6 +1072,9 @@
 					{/each}
 				</p>
 				<p class="headline">{item.headline}</p>
+				{#each correctionLines(item, timeline.entries) as line (line)}
+					<p class="correction" data-correction>{line}</p>
+				{/each}
 				{#if hasBody(item.body)}
 					<p class="body">{item.body}</p>
 				{:else if item.changes.length > 0}
@@ -1672,6 +1606,19 @@
 
 	.tag {
 		color: var(--tl-muted);
+	}
+
+	.correction {
+		margin: 0.25rem 0 0;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: #8fb3ff;
+		overflow-wrap: anywhere;
+	}
+
+	.write-link {
+		font-family: var(--font-mono);
+		color: #8fb3ff;
 	}
 
 	.headline {

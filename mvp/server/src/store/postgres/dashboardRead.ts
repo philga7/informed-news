@@ -34,7 +34,7 @@ export type DashboardStoryRow = {
   role: StoryRole;
   status: StoryStatus;
   nowSummary: string | null;
-  /** ISO time of the latest entry, or null when the story has none. */
+  /** ISO time of the latest entry at or before now, or null when it has none (NEWS-352). */
   latestEntryAt: string | null;
   latestEntryPrecision: EntryPrecision | null;
   newCount: number;
@@ -49,6 +49,8 @@ export type DashboardStoryRow = {
   hubId: string | null;
   /** True when the story has an owner. */
   private: boolean;
+  /** True when the viewer owns this private story: the Stories page's "Mine" (NEWS-343). */
+  mine: boolean;
   /** False only when a non-admin's hub is removed: show the title without a link. */
   hubLink?: false;
   /** Set only when the story is removed. Live rows omit it. */
@@ -179,13 +181,13 @@ const STORY_SQL = `WITH visible AS (
 latest AS (
   SELECT DISTINCT ON (story_id) story_id, occurred_at, occurred_precision
   FROM story_entries
-  WHERE removed_at IS NULL
+  WHERE removed_at IS NULL AND occurred_at <= $3::timestamptz
   ORDER BY story_id, occurred_at DESC, id DESC
 ),
 entry_counts AS (
   SELECT story_id, COUNT(*)::int AS total
   FROM story_entries
-  WHERE removed_at IS NULL
+  WHERE removed_at IS NULL AND occurred_at <= $3::timestamptz
   GROUP BY story_id
 ),
 markers AS (
@@ -198,6 +200,7 @@ newer AS (
   FROM story_entries e
   JOIN markers m ON m.story_id = e.story_id
   WHERE m.read_up_to IS NOT NULL AND e.occurred_at > m.read_up_to AND e.removed_at IS NULL
+    AND e.occurred_at <= $3::timestamptz
   GROUP BY e.story_id
 )
 SELECT
@@ -263,7 +266,7 @@ function byTitleThenId(a: { title: string; id: string }, b: { title: string; id:
   return 0;
 }
 
-function storyFrom(row: StorySqlRow, followed: boolean, admin: boolean): DashboardStoryRow {
+function storyFrom(row: StorySqlRow, followed: boolean, viewer: DashboardViewer): DashboardStoryRow {
   const precision =
     row.latest_entry_precision === null ? null : entryPrecision(row.latest_entry_precision);
   const story: DashboardStoryRow = {
@@ -281,8 +284,9 @@ function storyFrom(row: StorySqlRow, followed: boolean, admin: boolean): Dashboa
     hubTitle: row.hub_title,
     hubId: row.hub_id,
     private: row.owner_user_id !== null,
+    mine: row.owner_user_id !== null && row.owner_user_id === viewer.userId,
   };
-  if (row.hub_removed === true && !admin) story.hubLink = false;
+  if (row.hub_removed === true && !viewer.admin) story.hubLink = false;
   const removed = removalNote(row.removed_at, row.removed_reason);
   if (removed !== undefined) story.removed = removed;
   return story;
@@ -334,12 +338,18 @@ function weatherTracker(
  * The stories this viewer may see, as the dashboard and the Stories page (NEWS-341) both
  * draw them: developing and quiet rows, newest entry first, the hidden titles, and every
  * category with how many shown stories it holds. One read, so the dashboard's chips and
- * the Stories page's category pills always agree.
+ * the Stories page's category pills always agree. A row's time and order come from its
+ * newest unremoved entry at or before `now`, and its "+N new" counts only those; a later
+ * entry is left out, not clamped (NEWS-352, the NEWS-346 rule).
  */
 export type StoryListRead = Pick<DashboardRead, 'developing' | 'quiet' | 'hidden' | 'categories'>;
 
-export async function readStoryList(pool: Pool, viewer: DashboardViewer): Promise<StoryListRead> {
-  const stories = await pool.query<StorySqlRow>(STORY_SQL, [viewer.admin, viewer.userId]);
+export async function readStoryList(
+  pool: Pool,
+  viewer: DashboardViewer,
+  now: Date = new Date(),
+): Promise<StoryListRead> {
+  const stories = await pool.query<StorySqlRow>(STORY_SQL, [viewer.admin, viewer.userId, now.toISOString()]);
   const developing: DashboardStoryRow[] = [];
   const quiet: DashboardStoryRow[] = [];
   const hidden: DashboardRead['hidden'] = [];
@@ -356,7 +366,7 @@ export async function readStoryList(pool: Pool, viewer: DashboardViewer): Promis
       }
       case 'follow':
       case null: {
-        const item = storyFrom(row, state === 'follow', viewer.admin);
+        const item = storyFrom(row, state === 'follow', viewer);
         if (row.has_marker && item.newCount === 0) quiet.push(item);
         else developing.push(item);
         break;
@@ -408,7 +418,7 @@ export async function readDashboard(
   viewer: DashboardViewer,
   now: Date = new Date(),
 ): Promise<DashboardRead> {
-  const { developing, quiet, hidden, categories: counted } = await readStoryList(pool, viewer);
+  const { developing, quiet, hidden, categories: counted } = await readStoryList(pool, viewer, now);
 
   const morningRows = await pool.query<MorningSqlRow>(MORNING_SQL);
   const morning: DashboardRead['morning'] = { bluf: null, weather: null, market: null, osint: null };

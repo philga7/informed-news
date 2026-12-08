@@ -78,8 +78,8 @@
 		markerPutInit,
 		nextWriteDelayMs,
 		readUpToOnUserScroll,
-		swipeTravelled,
 	} from './timelineClear';
+	import { SCROLL_KEYS_VERTICAL, trackUserScroll } from './userScroll';
 	import {
 		cfpFooterDayPrefix,
 		cfpFooterText,
@@ -98,18 +98,6 @@
 		/** Told when the +N clears, so the trackers line can drop CFP (NEWS-340). */
 		onCleared?: () => void;
 	} = $props();
-
-	/** How long a wheel, touch, key or drag still owns the scroll events that follow it. */
-	const GESTURE_HOLD_MS = 700;
-	const SCROLL_KEYS = new Set([
-		'ArrowDown',
-		'ArrowUp',
-		'PageDown',
-		'PageUp',
-		'Home',
-		'End',
-		' ',
-	]);
 
 	let expanded = $state(false);
 	/** Set by a successful write. The marks and the line stay; +N and its note go. */
@@ -161,11 +149,6 @@
 		const newest = (): string | null => entries[0]?.occurredAt ?? null;
 
 		let alive = true;
-		let gesture = false;
-		let gestureTimer: number | null = null;
-		let pointerDown = false;
-		let pointerDrag = false;
-		let downAt: { x: number; y: number } | null = null;
 		let bottomBefore = 0;
 		let lastWriteAt: number | null = null;
 		let writeTimer: number | null = null;
@@ -258,7 +241,7 @@
 		};
 
 		const evaluate = (): void => {
-			if (!alive || !gesture || done) return;
+			if (!alive || !user.gesture || done) return;
 			const bottomAfter = edgeBottom();
 			if (bottomAfter === null) return;
 			const time = readUpToOnUserScroll({
@@ -271,74 +254,20 @@
 				viewportTop: 0,
 				scrollRoom: scrollRoom(),
 				userScroll: true,
-				pointerDrag,
+				pointerDrag: user.pointerDrag,
 				scrollSpan: scrollSpan(),
 			});
 			bottomBefore = bottomAfter;
 			if (time !== null) enqueue(time);
 		};
 
-		const holdGesture = (): void => {
-			gesture = true;
-			if (gestureTimer !== null) window.clearTimeout(gestureTimer);
-			gestureTimer = window.setTimeout(() => {
-				gestureTimer = null;
-				gesture = false;
-			}, GESTURE_HOLD_MS);
-		};
-
-		const noteUserScroll = (): void => {
-			pointerDrag = false;
-			holdGesture();
-		};
-
-		const onKey = (event: KeyboardEvent): void => {
-			if (!SCROLL_KEYS.has(event.key)) return;
-			const target = event.target;
-			if (target instanceof Element && target.closest('button, a, input, textarea, select')) return;
-			noteUserScroll();
-		};
-
-		const onPointerDown = (event: PointerEvent): void => {
-			pointerDown = true;
-			downAt =
-				Number.isFinite(event.clientX) && Number.isFinite(event.clientY)
-					? { x: event.clientX, y: event.clientY }
-					: null;
-		};
-
-		const onTouchMove = (event: TouchEvent): void => {
-			const point = event.touches?.[0];
-			if (!point || swipeTravelled(downAt, point.clientX, point.clientY)) {
-				noteUserScroll();
-				return;
-			}
-			pointerDrag = true;
-			holdGesture();
-		};
-
-		const onPointerMove = (event: PointerEvent): void => {
-			if (!pointerDown || (event.movementX === 0 && event.movementY === 0)) return;
-			if (event.pointerType === 'touch' && swipeTravelled(downAt, event.clientX, event.clientY)) {
-				noteUserScroll();
-				return;
-			}
-			pointerDrag = true;
-			holdGesture();
-		};
-
-		const onPointerUp = (): void => {
-			pointerDown = false;
-			downAt = null;
-		};
-
 		const onWindowScroll = (): void => {
-			if (!gesture) {
+			if (!user.gesture) {
 				captureBottom();
 				return;
 			}
 			evaluate();
-			holdGesture();
+			user.hold();
 		};
 
 		const onPageHide = (): void => {
@@ -354,13 +283,7 @@
 			}, FIT_OPEN_MS);
 		}
 
-		window.addEventListener('wheel', noteUserScroll, { passive: true });
-		window.addEventListener('touchmove', onTouchMove, { passive: true });
-		window.addEventListener('keydown', onKey);
-		window.addEventListener('pointerdown', onPointerDown);
-		window.addEventListener('pointermove', onPointerMove);
-		window.addEventListener('pointerup', onPointerUp);
-		window.addEventListener('pointercancel', onPointerUp);
+		const user = trackUserScroll({ keys: SCROLL_KEYS_VERTICAL, keyIgnore: 'controls' });
 		window.addEventListener('scroll', onWindowScroll, { passive: true });
 		window.addEventListener('pagehide', onPageHide);
 
@@ -368,15 +291,8 @@
 			// An in-app link does not fire pagehide. Send a queued clear now.
 			flushPending();
 			alive = false;
-			if (gestureTimer !== null) window.clearTimeout(gestureTimer);
+			user.stop();
 			if (fitTimer !== null) window.clearTimeout(fitTimer);
-			window.removeEventListener('wheel', noteUserScroll);
-			window.removeEventListener('touchmove', onTouchMove);
-			window.removeEventListener('keydown', onKey);
-			window.removeEventListener('pointerdown', onPointerDown);
-			window.removeEventListener('pointermove', onPointerMove);
-			window.removeEventListener('pointerup', onPointerUp);
-			window.removeEventListener('pointercancel', onPointerUp);
 			window.removeEventListener('scroll', onWindowScroll);
 			window.removeEventListener('pagehide', onPageHide);
 		};

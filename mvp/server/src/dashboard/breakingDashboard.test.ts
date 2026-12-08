@@ -354,3 +354,13 @@ test('an admin sees a removed Breaking item and an item on a removed story', asy
     item('live', ago(3 * HOUR), 'Live headline', kept.id),
   ]);
 });
+
+test('an item dated just after the read shows once its time comes, with the window, private and hide rules unchanged (NEWS-324)', async (t) => {
+  const pool = await scratch(t);
+  const ahead = new Date(NOW.getTime() + 90_000).toISOString();
+  await brk(pool, 'ahead', ahead);
+  await brk(pool, 'past', ago(HOUR));
+  assert.deepEqual((await readBreaking(pool, viewer, NOW)).map((i) => i.id), ['past']);
+  const later = new Date(NOW.getTime() + 90_000);
+  assert.deepEqual((await readBreaking(pool, viewer, later)).map((i) => i.id), ['ahead', 'past']);
+});

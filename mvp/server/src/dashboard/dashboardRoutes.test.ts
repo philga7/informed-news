@@ -6,7 +6,7 @@ import type { Pool } from 'pg';
 import { createAccounts, hashPassword } from '../auth/accounts.js';
 import { createApp, type CreateAppDeps } from '../app.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
-import { readDashboard } from '../store/postgres/dashboardRead.js';
+import { readDashboard, readStoryList, storiesNewestFirst } from '../store/postgres/dashboardRead.js';
 import {
   createCfpRoundupItem,
   createMorningItem,
@@ -200,6 +200,7 @@ function bare(story: StoryRecord, over: Record<string, unknown> = {}) {
     hubTitle: null,
     hubId: null,
     private: story.ownerUserId !== null,
+    mine: false,
     ...over,
   };
 }
@@ -283,7 +284,7 @@ test('shared stories, the owner, the admin, and a session with no user id', asyn
   assert.equal(asOwner.status, 200);
   assert.deepEqual(asOwner.body, {
     ...EMPTY,
-    developing: [bare(mine), bare(shared)],
+    developing: [bare(mine, { mine: true }), bare(shared)],
   });
 
   const adminCookie = await login(base, { email: admin.email, password: 'secret' });
@@ -825,7 +826,7 @@ test("another user's private story and an unknown id are 404; the admin can hide
   assert.equal(ownerClear.status, 204);
   assert.equal(ownerClear.text, '');
   const ownerAfter = await getDashboard(base, ownerCookie);
-  assert.deepEqual(ownerAfter.body, { ...EMPTY, developing: [bare(story)] });
+  assert.deepEqual(ownerAfter.body, { ...EMPTY, developing: [bare(story, { mine: true })] });
 
   const adminHide = await followState(base, 'PUT', story.id, adminCookie, { state: 'hide' });
   assert.equal(adminHide.status, 200);
@@ -1194,4 +1195,45 @@ test('updates: only future entries leave Stories updated empty (NEWS-346)', asyn
   await entry(pool, story.id, new Date(Date.now() + 10 * 60 * 1000).toISOString());
   const read = await readDashboard(pool, { userId: null, admin: false });
   assert.equal(read.updates.storiesAt, null);
+});
+
+test('rows: a future-dated newest entry does not set the row time or sort it first (NEWS-352)', async (t) => {
+  const pool = await scratch(t);
+  const now = new Date('2026-12-08T15:00:00.000Z');
+  const ahead = await hub(pool, 'Ahead hub');
+  const recent = await hub(pool, 'Recent hub');
+  await entry(pool, ahead.id, '2026-12-08T12:00:00.000Z');
+  await entry(pool, ahead.id, '2026-12-08T15:05:00.000Z');
+  await entry(pool, recent.id, '2026-12-08T14:00:00.000Z');
+  const read = await readDashboard(pool, { userId: null, admin: false }, now);
+  assert.deepEqual(
+    read.developing.map((row) => [row.title, row.latestEntryAt]),
+    [
+      ['Recent hub', '2026-12-08T14:00:00.000Z'],
+      ['Ahead hub', '2026-12-08T12:00:00.000Z'],
+    ],
+  );
+  // The Stories page shares the read, so it agrees.
+  const list = storiesNewestFirst(await readStoryList(pool, { userId: null, admin: false }, now));
+  assert.deepEqual(list.map((row) => [row.title, row.latestEntryAt]), [
+    ['Recent hub', '2026-12-08T14:00:00.000Z'],
+    ['Ahead hub', '2026-12-08T12:00:00.000Z'],
+  ]);
+  // Once its time comes, the entry counts like any other.
+  const later = await readDashboard(pool, { userId: null, admin: false }, new Date('2026-12-08T15:06:00.000Z'));
+  assert.equal(later.developing[0]?.title, 'Ahead hub');
+  assert.equal(later.developing[0]?.latestEntryAt, '2026-12-08T15:05:00.000Z');
+});
+
+test('rows: a story whose only entries are in the future reads like one with none (NEWS-352)', async (t) => {
+  const pool = await scratch(t);
+  const now = new Date('2026-12-08T15:00:00.000Z');
+  const only = await hub(pool, 'Only future');
+  await entry(pool, only.id, '2026-12-08T16:00:00.000Z');
+  const read = await readDashboard(pool, { userId: null, admin: false }, now);
+  const row = read.developing.find((r) => r.id === only.id);
+  assert.equal(row?.latestEntryAt, null);
+  assert.equal(row?.latestEntryPrecision, null);
+  // Its "+N new" counts only entries that have come: none yet.
+  assert.equal(row?.newCount, 0);
 });

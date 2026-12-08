@@ -181,9 +181,11 @@ test('the MVP password signs in as the operator account when OPERATOR_EMAIL name
   const resp = await post(base, { password: 'pw' });
   assert.equal(resp.status, 200);
   assert.deepEqual(await resp.json(), { ok: true, user: PHIL });
+  // It reads as the operator, and does not write a private story (NEWS-343).
   assert.deepEqual(await (await get(base, '/api/me', cookieOf(resp))).json(), {
     ok: true,
     user: PHIL,
+    passwordOnly: true,
   });
 
   state.active = false;
@@ -212,6 +214,7 @@ test('a session made while the operator lookup failed becomes the operator once 
   assert.deepEqual(await (await get(healthy, '/api/me', operatorCookie)).json(), {
     ok: true,
     user: PHIL,
+    passwordOnly: true,
   });
 
   const disabled = fakeAccounts({ operator: true });

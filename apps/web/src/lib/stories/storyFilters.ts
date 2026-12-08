@@ -2,7 +2,8 @@ import type { DashboardCategory, DashboardStory, StoryStatus } from '$lib/dashbo
 import { STORIES_HREF } from '$lib/shell/shellNav';
 
 /**
- * The Stories page filters (NEWS-341): category pills, status pills and "Only with news".
+ * The Stories page filters (NEWS-341): category pills, status pills and "Only with news",
+ * and "Mine" for the reader's own private stories (NEWS-343).
  * They narrow the server's list (most recently updated first) in the browser and never
  * reorder it. There is no ended status and no text search.
  */
@@ -10,6 +11,8 @@ export type StoryFilters = {
 	categoryId: string | null;
 	status: StoryStatus | null;
 	onlyWithNews: boolean;
+	/** Only the reader's own private stories (NEWS-343). Missing means off. */
+	mine?: boolean;
 };
 
 export const STATUS_FILTERS: readonly { status: StoryStatus; label: string }[] = [
@@ -24,7 +27,8 @@ export function filterStories(rows: readonly DashboardStory[], filters: StoryFil
 		(row) =>
 			(filters.categoryId === null || row.categories.some((category) => category.id === filters.categoryId)) &&
 			(filters.status === null || row.status === filters.status) &&
-			(!filters.onlyWithNews || row.newCount > 0),
+			(!filters.onlyWithNews || row.newCount > 0) &&
+			(filters.mine !== true || row.mine === true),
 	);
 }
 

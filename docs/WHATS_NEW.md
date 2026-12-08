@@ -6,6 +6,14 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-08
+
+You can write your own private stories. **New private story** on the Stories page starts one: a title, a status, and optionally a summary and categories. Its writing screen lets you add entries (a date, a label and a headline; details, what changed, tags and source links if you want), fix an entry with **Correct** (a new entry that says what it corrects), and take one down with **Remove** and a reason. **Edit details** changes the title, status, summary and categories, and **Remove story** takes the whole story down with a reason. Only you and the admin can see these stories. **Mine** on Stories lists just yours, and your story's page has a **Write** link back to the writing screen. Leaving with unsaved typing asks first. Writing needs a sign-in with your email; signing in with the site password alone can read but not write.
+
+A story page now shows when an entry corrects an earlier one, and when a later entry corrects it.
+
+An entry dated a few minutes ahead no longer shows as "just now" or moves its story to the top of Home and Stories. It counts once its time has come. An entry or Breaking item sent more than 2 minutes ahead of the site's clock is now turned away, so the sender is told instead of it staying hidden.
+
 ## 2026-12-07
 
 **No user-visible change.**
