@@ -25,6 +25,8 @@
 		hubTitle: string | null;
 		hubId: string | null;
 		private: boolean;
+		/** True when the viewer owns this private story: the Stories page's "Mine" (NEWS-343). */
+		mine?: boolean;
 		/** False when a reader's hub is removed: the hub name shows without a link (NEWS-337). */
 		hubLink?: false;
 	};

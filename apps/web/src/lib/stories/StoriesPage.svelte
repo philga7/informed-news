@@ -13,6 +13,10 @@
 	} from '$lib/dashboard/DevelopingList.svelte';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import { categoryFromSearch, filterStories, STATUS_FILTERS, withNewsCount } from './storyFilters';
+	import { canWrite } from '$lib/write/writeLoad';
+
+	/** The new private story page (NEWS-343). */
+	const NEW_STORY_HREF = '/shell/stories/new';
 
 	/**
 	 * The Stories page at /shell/stories (NEWS-341): every tracked story the reader can see,
@@ -32,12 +36,13 @@
 		| { kind: 'loading' }
 		| { kind: 'signed-out' }
 		| { kind: 'unavailable' }
-		| { kind: 'ready'; data: StoriesOk; hasAccount: boolean };
+		| { kind: 'ready'; data: StoriesOk; hasAccount: boolean; writer: boolean };
 
 	let view = $state<View>({ kind: 'loading' });
 	let categoryId = $state<string | null>(null);
 	let status = $state<StoryStatus | null>(null);
 	let onlyWithNews = $state(false);
+	let mine = $state(false);
 	/** The address's query last applied, so a link to `?category=` chooses it even on this page. */
 	let appliedSearch: string | null = null;
 	let loadGeneration = 0;
@@ -88,7 +93,7 @@
 			if (categoryId !== null && !body.categories.some((category) => category.id === categoryId)) {
 				categoryId = null;
 			}
-			view = { kind: 'ready', data: body, hasAccount };
+			view = { kind: 'ready', data: body, hasAccount, writer: canWrite(meBody) };
 		} catch {
 			if (generation !== loadGeneration || !alive) return;
 			view = { kind: 'unavailable' };
@@ -109,7 +114,7 @@
 	});
 
 	const shown = $derived(
-		view.kind === 'ready' ? filterStories(view.data.stories, { categoryId, status, onlyWithNews }) : [],
+		view.kind === 'ready' ? filterStories(view.data.stories, { categoryId, status, onlyWithNews, mine }) : [],
 	);
 
 	onMount(() => {
@@ -132,6 +137,9 @@
 			<p class="summary">
 				{total} {total === 1 ? 'story' : 'stories'} · <span class="news">{withNewsCount(view.data.stories)} with news</span>
 			</p>
+			{#if view.writer}
+				<a class="new-story" href={NEW_STORY_HREF} data-new-story>New private story</a>
+			{/if}
 		{/if}
 	</div>
 
@@ -169,7 +177,12 @@
 					</button>
 				{/each}
 			</div>
-			<label class="only-news"><input type="checkbox" bind:checked={onlyWithNews} /> Only with news</label>
+			<div class="checks">
+				<label class="only-news"><input type="checkbox" bind:checked={onlyWithNews} /> Only with news</label>
+				{#if view.hasAccount}
+					<label class="only-news"><input type="checkbox" bind:checked={mine} data-mine /> Mine</label>
+				{/if}
+			</div>
 		</div>
 
 		<div class="box list">
@@ -252,6 +265,26 @@
 		border-color: #8fb3ff;
 		background: #151b2b;
 		color: #ededed;
+	}
+
+	.new-story {
+		margin-left: auto;
+		display: inline-flex;
+		align-items: center;
+		min-height: 2rem;
+		padding: 0 0.75rem;
+		border-radius: 7px;
+		border: 1px solid #8fb3ff;
+		color: #8fb3ff;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		text-decoration: none;
+	}
+
+	.checks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
 	}
 
 	.only-news {

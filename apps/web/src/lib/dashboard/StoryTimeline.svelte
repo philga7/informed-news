@@ -28,6 +28,10 @@
 		changes: string[];
 		citations: TimelineCitation[];
 		tags: TimelineTag[];
+		/** The entry this one corrects, or null (NEWS-265). */
+		corrects?: string | null;
+		/** The live entry that corrects this one, or null. */
+		correctedBy?: string | null;
 	};
 
 	export type Timeline = {
@@ -52,7 +56,29 @@
 		earlierSummary: string | null;
 		/** Newest first. A removed entry is a stub in its old place. */
 		entries: (TimelineEntry | RemovedStub)[];
+		/** True when this session may write this private story (NEWS-343): the owner, signed in by email. */
+		writable?: boolean;
 	};
+
+	/**
+	 * The correction lines under an entry (NEWS-343): what it corrects, and that a later
+	 * entry corrects it. Entries are never rewritten, so both stay on the record.
+	 */
+	export function correctionLines(
+		entry: Pick<TimelineEntry, 'corrects' | 'correctedBy'>,
+		entries: readonly (TimelineEntry | RemovedStub)[],
+	): string[] {
+		const lines: string[] = [];
+		if (typeof entry.corrects === 'string' && entry.corrects !== '') {
+			const target = entries.find((item) => item.id === entry.corrects);
+			const headline = target !== undefined && !isRemovedStub(target) ? target.headline : null;
+			lines.push(headline === null ? 'Corrects an earlier entry' : `Corrects: ${headline}`);
+		}
+		if (typeof entry.correctedBy === 'string' && entry.correctedBy !== '') {
+			lines.push('Corrected by a later entry');
+		}
+		return lines;
+	}
 
 	const DOT = '\u00B7';
 	const CAUGHT_UP = '\u2713 Caught up.';
@@ -944,6 +970,10 @@
 		<button type="button" onclick={onFollow}>{follow === 'follow' ? 'Following' : 'Follow'}</button>
 		<span> {DOT} </span>
 		<button type="button" onclick={onHide}>Hide</button>
+		{#if timeline.writable === true}
+			<span> {DOT} </span>
+			<a class="write-link" href={`/shell/story/${encodeURIComponent(timeline.id)}/write`} data-write-link>Write</a>
+		{/if}
 	</p>
 {:else if timeline.hasAccount}
 	<p class="actions">
@@ -1042,6 +1072,9 @@
 					{/each}
 				</p>
 				<p class="headline">{item.headline}</p>
+				{#each correctionLines(item, timeline.entries) as line (line)}
+					<p class="correction" data-correction>{line}</p>
+				{/each}
 				{#if hasBody(item.body)}
 					<p class="body">{item.body}</p>
 				{:else if item.changes.length > 0}
@@ -1573,6 +1606,19 @@
 
 	.tag {
 		color: var(--tl-muted);
+	}
+
+	.correction {
+		margin: 0.25rem 0 0;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: #8fb3ff;
+		overflow-wrap: anywhere;
+	}
+
+	.write-link {
+		font-family: var(--font-mono);
+		color: #8fb3ff;
 	}
 
 	.headline {

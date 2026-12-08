@@ -49,6 +49,8 @@ export type DashboardStoryRow = {
   hubId: string | null;
   /** True when the story has an owner. */
   private: boolean;
+  /** True when the viewer owns this private story: the Stories page's "Mine" (NEWS-343). */
+  mine: boolean;
   /** False only when a non-admin's hub is removed: show the title without a link. */
   hubLink?: false;
   /** Set only when the story is removed. Live rows omit it. */
@@ -264,7 +266,7 @@ function byTitleThenId(a: { title: string; id: string }, b: { title: string; id:
   return 0;
 }
 
-function storyFrom(row: StorySqlRow, followed: boolean, admin: boolean): DashboardStoryRow {
+function storyFrom(row: StorySqlRow, followed: boolean, viewer: DashboardViewer): DashboardStoryRow {
   const precision =
     row.latest_entry_precision === null ? null : entryPrecision(row.latest_entry_precision);
   const story: DashboardStoryRow = {
@@ -282,8 +284,9 @@ function storyFrom(row: StorySqlRow, followed: boolean, admin: boolean): Dashboa
     hubTitle: row.hub_title,
     hubId: row.hub_id,
     private: row.owner_user_id !== null,
+    mine: row.owner_user_id !== null && row.owner_user_id === viewer.userId,
   };
-  if (row.hub_removed === true && !admin) story.hubLink = false;
+  if (row.hub_removed === true && !viewer.admin) story.hubLink = false;
   const removed = removalNote(row.removed_at, row.removed_reason);
   if (removed !== undefined) story.removed = removed;
   return story;
@@ -363,7 +366,7 @@ export async function readStoryList(
       }
       case 'follow':
       case null: {
-        const item = storyFrom(row, state === 'follow', viewer.admin);
+        const item = storyFrom(row, state === 'follow', viewer);
         if (row.has_marker && item.newCount === 0) quiet.push(item);
         else developing.push(item);
         break;

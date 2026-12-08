@@ -102,6 +102,24 @@ The story page breadcrumb links **Stories** here, and each category name opens S
 
 **Scenario:** Given a story page in Elections, when you click Elections in its breadcrumb, then Stories opens with Elections chosen.
 
+## Private stories you write
+
+Anyone signed in with an account and an email can write a private story. Only its writer and the admin can see it; it cannot be made public. The sign-in with the site password alone (no email), and a sign-in with no account, can read but not write.
+
+**New private story** sits in the Stories heading line. It opens `/shell/stories/new`: title and status are required, a current summary and categories are optional. **Create story** opens the story's writing screen, `/shell/story/<id>/write`. **Mine** on Stories, next to "Only with news", lists only your own private stories (the admin sees other people's private stories in the list, but they are not Mine).
+
+The writing screen shows the title, a PRIVATE mark, **Edit details** (the same form, filled in) and **Remove story**, the NOW summary, **Add an entry** above the timeline, and the timeline, newest first. An entry needs a date, a label and a headline. The date and time start at now in your zone; leave the time empty for a day-only entry. Details, "what changed" (one bullet per line), tags (comma separated) and source links (**Add another source**; an empty outlet name uses the link's site) are optional. A time more than 2 minutes ahead, or a date after today, is refused.
+
+Entries are never rewritten. **Correct** fills the form from that entry and says "Correcting: <headline>"; saving adds a new entry, and both show the link between them ("Corrects: …", "Corrected by a later entry"), here and on the story page. An entry is corrected once, and a correction is not itself corrected. **Remove** asks for a reason on that row; the entry becomes "Removed on <date>: <reason>". **Remove story** also asks for a reason. The story then leaves every list, and its page shows that line to everyone but the admin. Permanent deletion is not in the site.
+
+Reading a private story uses the normal story page, which has **Write** next to Follow and Hide for its writer. Leaving with unsaved typing asks first. Nothing is kept as a draft. A private story a bot wrote for you is read-only here. The admin sees other people's private stories everywhere but cannot change them.
+
+**Scenario:** Given you are signed in with your email, when you choose New private story, type a title and choose Create story, then the writing screen opens, and the story is in Stories under Mine, marked Private.
+
+**Scenario:** Given an entry on your private story, when you choose Correct, change the headline and add it, then the timeline shows the new entry with "Corrects: <old headline>" and the old one with "Corrected by a later entry".
+
+**Scenario:** Given another user's private story, when you open its address, then it is not found; the admin sees it but its writing screen says only the owner can change it.
+
 ## Sources
 
 **Sources** in the header opens `/shell/sources`: the outlets your stories cite, most cited first. It shows what was cited, not a rating: there are no trust scores, and blocking an outlet stays in Topics and "Less like this". Each row shows the outlet, its group (such as "Israeli outlets"), how many citations, how many stories, and when it was last cited (a weekday and time within the last week, otherwise the date). Opening a row lists the articles it was cited for, newest first, each with its story and any note stored with the source. **Last 30 days** is the default; **All time** counts everything.

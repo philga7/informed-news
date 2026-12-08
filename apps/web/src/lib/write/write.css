@@ -1,0 +1,113 @@
+/* The private story screens (NEWS-343). Scoped under .write-page; the shell's .field rules apply too. */
+.write-page .box {
+	box-sizing: border-box;
+	max-width: 100%;
+	background: #111113;
+	border: 1px solid #242428;
+	border-radius: 10px;
+	padding: 0.9rem 1rem;
+	margin: 0 0 0.9rem;
+	min-width: 0;
+}
+
+.write-page .box-head {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0.5rem;
+	margin: 0 0 0.6rem;
+	font-family: var(--font-mono);
+	font-size: 0.7rem;
+	letter-spacing: 0.08em;
+	color: #8b8b92;
+}
+
+.write-page .write-field {
+	margin: 0 0 0.75rem;
+}
+
+.write-page .write-field > span {
+	display: block;
+	font-family: var(--font-mono);
+	font-size: 0.7rem;
+	letter-spacing: 0.06em;
+	color: #8b8b92;
+}
+
+.write-page .write-field input,
+.write-page .write-field select,
+.write-page .write-field textarea {
+	min-height: 2.4rem;
+	padding: 0.5rem 0.65rem;
+	border-radius: 7px;
+	border: 1px solid #34343a;
+	background: #0a0a0b;
+	color: #ededed;
+	font-family: var(--font-sans);
+	font-size: 0.875rem;
+	color-scheme: dark;
+}
+
+.write-page .write-field.narrow {
+	max-width: 20rem;
+}
+
+.write-page .btn {
+	font: inherit;
+	font-family: var(--font-mono);
+	font-size: 0.75rem;
+	min-height: 2rem;
+	padding: 0 0.75rem;
+	border-radius: 7px;
+	border: 1px solid #34343a;
+	background: transparent;
+	color: #ededed;
+	cursor: pointer;
+}
+
+.write-page .btn.primary {
+	border-color: #8fb3ff;
+	color: #8fb3ff;
+}
+
+.write-page .btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.write-page .write-error {
+	margin: 0.25rem 0 0.5rem;
+	color: #f28b82;
+	font-size: 0.875rem;
+}
+
+.write-page .private-chip {
+	font-family: var(--font-mono);
+	font-size: 0.7rem;
+	letter-spacing: 0.04em;
+	padding: 0.2rem 0.45rem;
+	border: 1px solid #2b3d66;
+	border-radius: 5px;
+	color: #8fb3ff;
+}
+
+.write-page .private-note {
+	font-family: var(--font-mono);
+	font-size: 0.75rem;
+	color: #8b8b92;
+}
+
+.write-page .title-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6rem 1.1rem;
+	margin: 1rem 0 0.9rem;
+}
+
+.write-page .title-line h1 {
+	margin: 0;
+	font-size: 1.45rem;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}

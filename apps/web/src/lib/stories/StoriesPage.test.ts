@@ -155,3 +155,37 @@ describe('Stories page (NEWS-341)', () => {
 		expect(screen.queryByRole('button', { name: 'Follow Story a' })).not.toBeInTheDocument();
 	});
 });
+
+describe('Stories page: writing private stories (NEWS-343)', () => {
+	const MINE = {
+		...STORIES,
+		stories: [story('a', { private: true, mine: true }), story('b'), story('c', { private: true, mine: false })],
+	};
+
+	it('an email sign-in gets "New private story" in the heading line, and "Mine" narrows to its own private stories', async () => {
+		at('/shell/stories');
+		install(MINE);
+		render(StoriesPage);
+		const link = await screen.findByRole('link', { name: 'New private story' });
+		expect(link).toHaveAttribute('href', '/shell/stories/new');
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Mine' }));
+		expect(titles()).toEqual(['Story a']);
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Mine' }));
+		expect(titles()).toEqual(['Story a', 'Story b', 'Story c']);
+	});
+
+	it('the password-only sign-in and a sign-in with no account get no button; no account gets no Mine', async () => {
+		at('/shell/stories');
+		install(MINE, { status: 200, body: { ok: true, user: { id: 'op' }, passwordOnly: true } });
+		render(StoriesPage);
+		expect(await screen.findByText('Story a')).toBeVisible();
+		expect(screen.queryByRole('link', { name: 'New private story' })).toBeNull();
+		expect(screen.getByRole('checkbox', { name: 'Mine' })).toBeVisible();
+		cleanup();
+		install(MINE, { status: 200, body: { ok: true, user: null } });
+		render(StoriesPage);
+		expect(await screen.findByText('Story a')).toBeVisible();
+		expect(screen.queryByRole('link', { name: 'New private story' })).toBeNull();
+		expect(screen.queryByRole('checkbox', { name: 'Mine' })).toBeNull();
+	});
+});

@@ -1,0 +1,164 @@
+<script lang="ts">
+	import { LABEL_OPTIONS, type EntryForm } from './writeForm';
+
+	/**
+	 * Add an entry (NEWS-343, YourStory artboard). Date, label and headline are required;
+	 * time may be empty (a day-only entry). The optional fields sit in one block, which
+	 * the phone layout (NEWS-344) can fold as PhoneWrite draws. Correct reuses this form,
+	 * filled from the old entry, and says which entry it corrects.
+	 */
+	let {
+		form = $bindable(),
+		correcting = null,
+		busy = false,
+		error = null,
+		onSubmit,
+		onCancel = null,
+	}: {
+		form: EntryForm;
+		/** The headline of the entry being corrected, or null for a new entry. */
+		correcting?: string | null;
+		busy?: boolean;
+		error?: string | null;
+		onSubmit: () => void;
+		onCancel?: (() => void) | null;
+	} = $props();
+
+	function addSource(): void {
+		form.sources = [...form.sources, { url: '', label: '' }];
+	}
+
+	function submit(event: SubmitEvent): void {
+		event.preventDefault();
+		if (busy) return;
+		onSubmit();
+	}
+</script>
+
+<form class="box write-form entry-form" class:correcting={correcting !== null} onsubmit={submit} data-entry-form>
+	<p class="box-head">
+		<span>{correcting === null ? 'ADD AN ENTRY' : 'CORRECT AN ENTRY'}</span>
+		<span class="hint">Date and time start at now</span>
+	</p>
+	{#if correcting !== null}
+		<p class="correcting-line" data-correcting>Correcting: {correcting}</p>
+	{/if}
+	<div class="row">
+		<label class="field write-field date">
+			<span>DATE · REQUIRED</span>
+			<input type="date" bind:value={form.date} required />
+		</label>
+		<label class="field write-field time">
+			<span>TIME</span>
+			<input type="time" bind:value={form.time} />
+			<small>Leave empty for day only</small>
+		</label>
+		<label class="field write-field label">
+			<span>LABEL · REQUIRED</span>
+			<select bind:value={form.label}>
+				{#each LABEL_OPTIONS as option (option.value)}
+					<option value={option.value}>{option.label}</option>
+				{/each}
+			</select>
+		</label>
+	</div>
+	<label class="field write-field">
+		<span>HEADLINE · REQUIRED</span>
+		<input type="text" bind:value={form.headline} placeholder="What happened, in one line" maxlength="200" />
+	</label>
+	<label class="field write-field">
+		<span>DETAILS</span>
+		<textarea rows="3" bind:value={form.body} placeholder="Optional"></textarea>
+	</label>
+	<div class="more" data-entry-more>
+		<div class="row">
+			<label class="field write-field wide">
+				<span>WHAT CHANGED</span>
+				<textarea rows="2" bind:value={form.changes} placeholder="One short bullet per line"></textarea>
+			</label>
+			<label class="field write-field">
+				<span>TAGS</span>
+				<input type="text" bind:value={form.tags} placeholder="comma separated" />
+			</label>
+		</div>
+		{#each form.sources as source, i (i)}
+			<div class="row">
+				<label class="field write-field wide">
+					<span>SOURCE LINK</span>
+					<input type="url" bind:value={source.url} placeholder="https://" />
+				</label>
+				<label class="field write-field">
+					<span>OUTLET OR LABEL</span>
+					<input type="text" bind:value={source.label} />
+				</label>
+			</div>
+		{/each}
+	</div>
+	{#if error !== null}
+		<p class="write-error" role="alert">{error}</p>
+	{/if}
+	<div class="buttons">
+		<button type="button" class="btn" onclick={addSource}>Add another source</button>
+		<button type="submit" class="btn primary" disabled={busy}>
+			{correcting === null ? 'Add entry' : 'Add correction'}
+		</button>
+		{#if onCancel !== null}
+			<button type="button" class="btn" onclick={onCancel}>Cancel</button>
+		{/if}
+	</div>
+</form>
+
+<style>
+	.entry-form {
+		max-width: 960px;
+	}
+
+	.entry-form.correcting {
+		border-left: 2px solid #8fb3ff;
+	}
+
+	.hint {
+		letter-spacing: 0;
+	}
+
+	.correcting-line {
+		margin: 0 0 0.5rem;
+		font-size: 0.875rem;
+		color: #8fb3ff;
+		overflow-wrap: anywhere;
+	}
+
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 0.75rem;
+	}
+
+	.row > .write-field {
+		flex: 1 1 13rem;
+		min-width: 0;
+	}
+
+	.row > .wide {
+		flex: 1 1 20rem;
+	}
+
+	.row > .time {
+		flex: 1 1 8rem;
+	}
+
+	small {
+		display: block;
+		margin-top: 0.25rem;
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		color: #8b8b92;
+	}
+
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin-top: 0.5rem;
+	}
+</style>

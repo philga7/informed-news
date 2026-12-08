@@ -2,6 +2,42 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-08 — Step 5 of the UI-first order: writing a private story (NEWS-343)
+
+**Decision:** Built as NEWS-343, its Dec 3 decisions, the approved NewStory and YourStory artboards, and the scope Phil confirmed on Dec 8, 2026, about 10:40 AM ET:
+
+- **Routes, behind the session, on the same store as ingest.** The site makes every id.
+  - `POST /api/my-stories` creates a private hub.
+  - `GET` and `PUT /api/my-stories/<id>` read and edit its title, status, summary and categories. The list sent is the whole list, so a category can be taken off.
+  - `POST /api/my-stories/<id>/entries` adds an entry, or a correction with `corrects`. Entries use the ingest field rules and the [future-time rule](#2026-12-08--one-rule-for-times-after-now-news-343-news-352-news-324).
+  - `POST /api/my-stories/<id>/entries/<entryId>/remove` and `POST /api/my-stories/<id>/remove` are soft removes with a reason, under the NEWS-265 rules.
+  - There is no route that edits an entry.
+- **Who writes.** The signed-in user is the story's owner, creator and writer (`owner_user_id`, `created_by_user_id`, `written_by_user_id`).
+  - Only that user writes it here, and only stories they created in the site. A private story an agent created for them stays the agent's, and the route answers 403.
+  - A sign-in with no account gets 403. So does the password-only sign-in, even when it resolves to the operator's account. Only a session made by an email sign-in carries the `emailSignIn` flag, so a session from before this change fails closed until the next email sign-in. `/api/me` says `passwordOnly: true` for any other signed-in session. Writing needs an email sign-in.
+  - The admin can see another user's private story and gets 403 when changing it. Any other user, and a shared story, get 404.
+  - A removed story refuses writes with 422.
+  - Agents already cannot post, correct, remove or read back a story a user created (NEWS-263, NEWS-265).
+- **Reads.** Rows gain `mine` (the viewer owns the private story) for Stories' **Mine**. The timeline read gains `writable` for the story page's **Write** link. Private stories stay 404 or absent for everyone but the owner and the admin on the dashboard, `/api/stories`, `/api/sources`, the timeline, the rail and the ingest read-back.
+- **Screens.**
+  - `/shell/stories/new` is the NewStory artboard. **New private story** is in the Stories heading line.
+  - `/shell/story/<id>/write` is the YourStory artboard. Its timeline list is its own, with Correct and Remove on each entry. Remove asks for a reason on that row, and Remove story asks for one at the top.
+  - The story page shows the correction lines on both entries.
+  - Leaving with unsaved typing asks first. There are no drafts, and no dialog.
+
+This supersedes one sentence in [2026-12-03 — Corrections and soft removes](#2026-12-03--corrections-and-soft-removes-news-265): "There is no user-session remove or correct route." There now is one, for the owner's own private story only. That entry stays as written.
+
+**Why:** Phil's step 5 go (Dec 8) and the drafts approved on Dec 3. The password-only answer follows the Dec 3 rule that the password-only sign-in cannot write.
+
+**What it rules out:**
+- Editing an entry.
+- Branches.
+- Making a private story public.
+- Writing a shared story, or another user's, in the site.
+- A hard delete.
+- Saved drafts.
+- Panels, next dates, charts or related links in the form.
+
 ## 2026-12-08 — One rule for times after now (NEWS-343, NEWS-352, NEWS-324)
 
 **Decision:** Phil chose this on Dec 8, 2026, about 10:40 AM ET. "Now" is the server's clock.

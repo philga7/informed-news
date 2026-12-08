@@ -69,3 +69,16 @@ describe('Stories filters (NEWS-341)', () => {
 		expect(storiesHref(null)).toBe('/shell/stories');
 	});
 });
+
+describe('Stories filters: Mine (NEWS-343)', () => {
+	it('keeps only the rows marked mine, and composes with the other filters', () => {
+		const rows = [
+			{ ...row('a'), private: true, mine: true, newCount: 1 },
+			{ ...row('b'), private: true, mine: false },
+			{ ...row('c'), mine: true },
+		];
+		expect(filterStories(rows, { categoryId: null, status: null, onlyWithNews: false, mine: true }).map((r) => r.id)).toEqual(['a', 'c']);
+		expect(filterStories(rows, { categoryId: null, status: null, onlyWithNews: true, mine: true }).map((r) => r.id)).toEqual(['a']);
+		expect(filterStories(rows, { categoryId: null, status: null, onlyWithNews: false }).length).toBe(3);
+	});
+});

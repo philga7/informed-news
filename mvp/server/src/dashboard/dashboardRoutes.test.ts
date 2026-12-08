@@ -200,6 +200,7 @@ function bare(story: StoryRecord, over: Record<string, unknown> = {}) {
     hubTitle: null,
     hubId: null,
     private: story.ownerUserId !== null,
+    mine: false,
     ...over,
   };
 }
@@ -283,7 +284,7 @@ test('shared stories, the owner, the admin, and a session with no user id', asyn
   assert.equal(asOwner.status, 200);
   assert.deepEqual(asOwner.body, {
     ...EMPTY,
-    developing: [bare(mine), bare(shared)],
+    developing: [bare(mine, { mine: true }), bare(shared)],
   });
 
   const adminCookie = await login(base, { email: admin.email, password: 'secret' });
@@ -825,7 +826,7 @@ test("another user's private story and an unknown id are 404; the admin can hide
   assert.equal(ownerClear.status, 204);
   assert.equal(ownerClear.text, '');
   const ownerAfter = await getDashboard(base, ownerCookie);
-  assert.deepEqual(ownerAfter.body, { ...EMPTY, developing: [bare(story)] });
+  assert.deepEqual(ownerAfter.body, { ...EMPTY, developing: [bare(story, { mine: true })] });
 
   const adminHide = await followState(base, 'PUT', story.id, adminCookie, { state: 'hide' });
   assert.equal(adminHide.status, 200);
