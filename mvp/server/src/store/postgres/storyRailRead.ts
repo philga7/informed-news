@@ -163,7 +163,7 @@ function orderOutlets(outlets: Map<string, OutletAcc>): StoryRailOutlet[] {
   return [...withId, ...without].map(({ name, count, url }) => ({ name, count, url }));
 }
 
-async function listSourceGroups(pool: Pool, storyId: string, admin: boolean): Promise<StoryRailSourceGroup[]> {
+async function listSourceGroups(pool: Pool, storyId: string, admin: boolean, now: Date): Promise<StoryRailSourceGroup[]> {
   const result = await pool.query<CitationRow>(
     `SELECT c.label, c.url, s.id AS source_id, s.group_label
      FROM story_entry_sources c
@@ -171,8 +171,9 @@ async function listSourceGroups(pool: Pool, storyId: string, admin: boolean): Pr
      LEFT JOIN story_sources s ON s.id = c.source_id AND s.story_id = e.story_id
      WHERE e.story_id = $1
        AND ($2::boolean OR e.removed_at IS NULL)
+       AND e.occurred_at <= $3
      ORDER BY e.occurred_at DESC, e.id DESC, c.position, c.id`,
-    [storyId, admin],
+    [storyId, admin, now.toISOString()],
   );
 
   const named = new Map<string, GroupAcc>();
@@ -275,7 +276,7 @@ export async function readStoryRail(
   return {
     seats: await listSeats(pool, storyId),
     dates: await listUpcomingDates(pool, storyId, today),
-    sources: { groups: await listSourceGroups(pool, storyId, viewer.admin), note: story.sourcesNote },
+    sources: { groups: await listSourceGroups(pool, storyId, viewer.admin, options.now ?? new Date()), note: story.sourcesNote },
     related: await listRelated(pool, storyId, viewer),
     ...(detail === undefined ? {} : { removed: detail }),
   };

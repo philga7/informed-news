@@ -104,12 +104,16 @@ export async function listStoryTimelineEntries(
   db: Pick<Pool, 'query'>,
   storyId: string,
   admin: boolean,
+  now: Date = new Date(),
 ): Promise<StoryTimelineSlot[]> {
+  // An entry dated after now stays out until its time comes, as it does from the rows,
+  // the header, Breaking and Sources (NEWS-344; DECISIONS 2026-12-08).
   const rows = await db.query<TimelineEntryRow>(
     `SELECT id, occurred_at, occurred_until, occurred_precision, headline, label, body, changes,
             corrects, removed_at, removed_reason
-     FROM story_entries WHERE story_id = $1 ORDER BY occurred_at DESC, id DESC`,
-    [storyId],
+     FROM story_entries WHERE story_id = $1 AND occurred_at <= $2
+     ORDER BY occurred_at DESC, id DESC`,
+    [storyId, now.toISOString()],
   );
   if (rows.rows.length === 0) return [];
   const ids = rows.rows.map((row) => row.id);
@@ -183,6 +187,7 @@ export async function readStoryTimeline(
   pool: Pool,
   storyId: string,
   viewer: DashboardViewer,
+  options: { now?: Date } = {},
 ): Promise<StoryTimeline | RemovedStoryStub | null> {
   const story = await readStory(pool, storyId);
   if (!story || !mayAddressStory(story.ownerUserId, viewer)) return null;
@@ -217,7 +222,7 @@ export async function readStoryTimeline(
     }
   }
 
-  const entries = await listStoryTimelineEntries(pool, storyId, viewer.admin);
+  const entries = await listStoryTimelineEntries(pool, storyId, viewer.admin, options.now ?? new Date());
 
   const account = hasAccount(viewer);
   let follow: 'follow' | 'hide' | null = null;
