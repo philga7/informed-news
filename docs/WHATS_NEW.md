@@ -14,7 +14,7 @@ On the dashboard, Quiet now comes last when the page is one column, and the Morn
 
 Weather leaves the trackers line once you have scrolled past the Weather card, as CFP does. Jumping to the card alone does not clear it, and a newer forecast brings it back.
 
-A story page no longer lists an entry dated a few minutes ahead, or counts it as new, until its time comes.
+A story page no longer lists an entry dated ahead, or counts it as new, until its time comes. A day-only entry counts from the start of its date in UTC, so one for today can wait a few hours in zones ahead of UTC.
 
 Sources shows the year on dates from an earlier year, such as "Nov 8, 2025".
 

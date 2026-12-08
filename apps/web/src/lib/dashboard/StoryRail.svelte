@@ -95,7 +95,7 @@
 			{@const marker = markerAt(panel)}
 			<section class="card" aria-labelledby="rail-seats-{panelIndex}">
 				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><h3 id="rail-seats-{panelIndex}">{panel.title}</h3></summary>
+					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-seats-{panelIndex}">{panel.title}</span></summary>
 				<div class="seat-bar" role="img" aria-label={seatLabel(panel)}>
 					<div class="seat-fill">
 						{#each panel.segments as segment, index (segment.name + String(index))}
@@ -133,7 +133,7 @@
 		{#if dates.length > 0}
 			<section class="card" aria-labelledby="rail-dates">
 				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><h3 id="rail-dates">NEXT DATES</h3></summary>
+					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-dates">NEXT DATES</span></summary>
 				<ul class="dates">
 					{#each dates as date, index (`${date.startsOn}-${date.label}-${index}`)}
 						<li>
@@ -149,7 +149,7 @@
 		{#if buckets.length > 0 && chartEnds !== null}
 			<section class="card" aria-labelledby="rail-chart">
 				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><h3 id="rail-chart">ENTRIES PER {unitWord.toUpperCase()}</h3></summary>
+					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-chart">ENTRIES PER {unitWord.toUpperCase()}</span></summary>
 				<div
 					class="chart"
 					role="img"
@@ -180,7 +180,7 @@
 		{#if sourceGroups.length > 0}
 			<section class="card" aria-labelledby="rail-sources">
 				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><h3 id="rail-sources">SOURCES - CITED IN THESE ENTRIES</h3></summary>
+					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-sources">SOURCES - CITED IN THESE ENTRIES</span></summary>
 				{#each sourceGroups as group, index (`${group.label ?? 'ungrouped'}-${index}`)}
 					{#if group.label !== null}
 						<p class="group">{group.label}</p>
@@ -205,7 +205,7 @@
 		{#if related.length > 0}
 			<section class="card" aria-labelledby="rail-related">
 				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><h3 id="rail-related">RELATED STORIES</h3></summary>
+					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-related">RELATED STORIES</span></summary>
 				<ul class="related">
 					{#each related as row (row.id)}
 						<li>
@@ -242,7 +242,7 @@
 		min-width: 0;
 	}
 
-	h3,
+	.h3,
 	.group,
 	.when {
 		font-family: var(--font-mono);
@@ -251,7 +251,8 @@
 		text-transform: uppercase;
 	}
 
-	h3 {
+	.h3 {
+		display: block;
 		margin: 0 0 0.55rem;
 		color: var(--tl-muted);
 		font-size: 0.72rem;
@@ -431,7 +432,7 @@
 		cursor: pointer;
 	}
 
-	.fold:not([open]) > summary h3 {
+	.fold:not([open]) > summary .h3 {
 		margin: 0;
 	}
 
@@ -451,7 +452,7 @@
 			cursor: pointer;
 		}
 
-		.fold > summary h3 {
+		.fold > summary .h3 {
 			margin: 0;
 		}
 
