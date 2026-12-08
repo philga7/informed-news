@@ -220,4 +220,30 @@ describe('createRefreshWatch hardening (NEWS-353)', () => {
 		expect(last().message).toBeNull();
 		watch.stop();
 	});
+
+	it('still reports a dropped load as finished, so the page does not wait on it', async () => {
+		let releaseFirst: (response: Response) => void = () => {};
+		let reads = 0;
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/brief/overview') {
+				reads += 1;
+				if (reads === 1) return new Promise<Response>((resolve) => (releaseFirst = resolve));
+				return jsonResponse(200, overview({}));
+			}
+			if (url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: UPDATES });
+			return jsonResponse(404, { ok: false });
+		});
+		restore = mock.restore;
+		let loaded = 0;
+		const watch = createRefreshWatch({ onChange: () => {}, onLoaded: () => (loaded += 1) });
+		const first = watch.load();
+		await vi.waitFor(() => expect(reads).toBe(1));
+		await watch.load();
+		expect(loaded).toBe(1);
+		releaseFirst(jsonResponse(200, overview({ running: true })));
+		await first;
+		expect(loaded).toBe(2);
+		expect(watch.state.status?.running).toBe(false);
+		watch.stop();
+	});
 });

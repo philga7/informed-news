@@ -157,7 +157,13 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 
 	async function load(): Promise<void> {
 		const { read, status, stale } = await readStatus();
-		if (!alive || stale) return;
+		if (!alive) return;
+		if (stale) {
+			// A newer read has already set the status and handed its overview to the page.
+			// The page still learns this load has finished (Home reads My topics on it).
+			options.onLoaded?.();
+			return;
+		}
 		// An unreadable overview keeps the line we had; a signed-out one has no status.
 		if (read || state.status === null) setStatus(status);
 		options.onLoaded?.();
