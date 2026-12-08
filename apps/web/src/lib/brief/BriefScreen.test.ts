@@ -1259,6 +1259,12 @@ describe('BriefScreen status banner and Refresh control', () => {
 		await tick();
 		expect(screen.queryByRole('button', { name: 'Mark all as read' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: /^Mark as (un)?read$/ })).not.toBeInTheDocument();
+		// j selects the story; m must not mark it read or write a seen mark.
+		await fireEvent.keyDown(window, { key: 'j' });
+		await fireEvent.keyDown(window, { key: 'm' });
+		await tick();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(mock.seenBodies).toEqual([]);
 		mock.restore();
 	});
 
