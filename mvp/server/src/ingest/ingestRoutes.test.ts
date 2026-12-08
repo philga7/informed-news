@@ -1163,3 +1163,50 @@ test('a new branch of, or link to, a removed story is 422 over the route (NEWS-3
     assert.deepEqual(await res.json(), { kind: 'story', id: item.id, error, reason: 'invalid' });
   }
 });
+
+test('a time more than 2 minutes after now is refused for an entry and a Breaking item; inside that it is stored (NEWS-324)', async (t) => {
+  const post = await serve(t, config());
+  const item = story();
+  await post('/api/ingest', { json: item });
+  const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+  const entry = (occurredAt: string, precision = 'time') => ({
+    kind: 'entry',
+    id: uid('entry'),
+    storyId: item.id,
+    occurredAt,
+    precision,
+    headline: 'Ahead of the clock',
+    label: 'reported',
+    sources: [],
+  });
+  const ping = (occurredAt: string) => ({
+    kind: 'breaking',
+    id: uid('b'),
+    occurredAt,
+    headline: 'Ping ahead',
+    label: 'reported',
+  });
+  for (const json of [entry(at(5 * 60 * 1000)), ping(at(5 * 60 * 1000))]) {
+    const res = await post('/api/ingest', { json });
+    const body = (await res.json()) as { error: string };
+    assert.equal(res.status, 422, body.error);
+    assert.match(body.error, /occurredAt is more than 2 minutes after the server's time/);
+  }
+  // A clock a little fast is accepted.
+  assert.equal((await post('/api/ingest', { json: entry(at(60 * 1000)) })).status, 201);
+  assert.equal((await post('/api/ingest', { json: ping(at(60 * 1000)) })).status, 201);
+  // A day entry: the server's UTC day plus one is allowed (a reader's local today), two is not.
+  const utcDay = (plus: number) => {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() + plus);
+    return d.toISOString().slice(0, 10);
+  };
+  assert.equal((await post('/api/ingest', { json: entry(utcDay(1), 'day') })).status, 201);
+  const far = await post('/api/ingest', { json: entry(utcDay(2), 'day') });
+  assert.equal(far.status, 422);
+  assert.match(((await far.json()) as { error: string }).error, /occurredAt is after today/);
+  // A stored item re-posted unchanged is never refused, whatever the clock says now.
+  const stored = entry(at(30 * 1000));
+  assert.equal((await post('/api/ingest', { json: stored })).status, 201);
+  assert.equal((await post('/api/ingest', { json: stored })).status, 200);
+});

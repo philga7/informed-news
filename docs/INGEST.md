@@ -96,6 +96,8 @@ A story that same agent created has the same object on `createdBy`. A later edit
 
 A time must carry its zone. Accepted: `2026-11-23T18:45:00-05:00`, `2026-11-23T18:45:00-0500`, `2026-11-23 23:45:00Z`, `2026-11-23t23:45z`. Seconds and fractions are optional. A time with no zone is refused. Times are stored in UTC. A calendar date is `YYYY-MM-DD`.
 
+A new `entry` or `breaking` item whose `occurredAt` is more than 2 minutes after the site's clock is refused with **422** (`occurredAt is more than 2 minutes after the server's time`). A day-only entry is refused when its date is after the site's UTC date plus one day (**422** `occurredAt is after today`), because a reader's local today can be a day ahead of UTC. Check the sending computer's clock if you see this. A time inside the 2 minutes is stored, and every read leaves it out until that time comes. A stored item posted again unchanged is never refused. `occurredUntil`, CFP, Morning and story fields are not checked ([DECISIONS.md](DECISIONS.md#2026-12-08--one-rule-for-times-after-now-news-343-news-352-news-324)).
+
 ## Labels and fixed values
 
 Values are sent in the lowercase form the database stores. The definitions are in [DECISIONS.md](DECISIONS.md) (2026-11-16, "Status labels are a fixed list"). Which label each value on Grok Bot's pages maps to, for every Status, Strength, Tag and confidence value, is in [DECISIONS.md](DECISIONS.md#2026-11-25--label-mapping-for-every-page-value-and-the-morning-export-answers-news-269) (2026-11-25, NEWS-269), which supersedes part of the 2026-11-16 mapping table.

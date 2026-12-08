@@ -1,3 +1,4 @@
+import { refuseFutureTime } from './futureTime.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { Pool, PoolClient } from 'pg';
 import {
@@ -561,7 +562,12 @@ async function entryTagSlugs(db: Queryable, entryId: string): Promise<string[]> 
   return result.rows.map((row) => row.slug);
 }
 
-export async function putEntry(pool: Pool, writer: Writer, post: EntryPost): Promise<PutResult> {
+export async function putEntry(
+  pool: Pool,
+  writer: Writer,
+  post: EntryPost,
+  now: Date = new Date(),
+): Promise<PutResult> {
   const id = asId(post.id, 'id');
   const draft = prepareEntry({ ...post, id });
   const tags = (post.tags ?? []).map((tag) => prepareStoryTag({ ...tag, storyId: draft.storyId }));
@@ -579,6 +585,7 @@ export async function putEntry(pool: Pool, writer: Writer, post: EntryPost): Pro
     },
     (stored) => sameEntry(draft, slugs, stored, storedSlugs),
     async (client) => {
+      refuseFutureTime(draft.occurredAt, draft.precision, now);
       refuseIfRemoved(guarded, draft.storyId);
       if (draft.corrects !== null) {
         await assertCanCorrect(client, id, draft.storyId, draft.corrects, writer);
@@ -646,6 +653,7 @@ export async function putBreakingItem(
   pool: Pool,
   writer: Writer,
   post: BreakingItemInput & { id: string },
+  now: Date = new Date(),
 ): Promise<PutResult> {
   const record = prepareBreakingItem({ ...post, id: asId(post.id, 'id') });
   const storyId = record.storyId;
@@ -656,6 +664,7 @@ export async function putBreakingItem(
     (db) => readBreakingItem(db, record.id),
     (stored) => isDeepStrictEqual(stored, record),
     async (client) => {
+      refuseFutureTime(record.occurredAt, 'time', now);
       if (storyId !== null) refuseIfRemoved(guarded, storyId);
       await insertBreakingItem(client, record, writer);
       if (storyId !== null) await recheckStoryVisible(client, storyId, writer);
