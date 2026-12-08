@@ -130,6 +130,19 @@
 		display: none;
 	}
 
+	/* Closed on any width (a phone turned to landscape), the row stays to open it again. */
+	.more-fold:not([open]) > summary {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: #8b8b92;
+		cursor: pointer;
+	}
+
 	@media (max-width: 39.99rem) {
 		.more-fold > summary {
 			display: flex;

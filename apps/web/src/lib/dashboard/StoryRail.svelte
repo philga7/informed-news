@@ -23,6 +23,13 @@
 		folded = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 39.99rem)').matches;
 	});
 
+	/** Wide screens keep the rail open: a click on an open heading does nothing there. */
+	function keepOpenWhenWide(event: MouseEvent): void {
+		const fold = (event.currentTarget as HTMLElement).parentElement;
+		const phone = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 39.99rem)').matches;
+		if (!phone && fold instanceof HTMLDetailsElement && fold.open) event.preventDefault();
+	}
+
 	let { rail, entries, now = new Date() }: { rail: StoryRail | null; entries: RailEntry[]; now?: Date } =
 		$props();
 
@@ -88,7 +95,7 @@
 			{@const marker = markerAt(panel)}
 			<section class="card" aria-labelledby="rail-seats-{panelIndex}">
 				<details class="fold" open={!folded}>
-					<summary><h3 id="rail-seats-{panelIndex}">{panel.title}</h3></summary>
+					<summary onclick={keepOpenWhenWide}><h3 id="rail-seats-{panelIndex}">{panel.title}</h3></summary>
 				<div class="seat-bar" role="img" aria-label={seatLabel(panel)}>
 					<div class="seat-fill">
 						{#each panel.segments as segment, index (segment.name + String(index))}
@@ -126,7 +133,7 @@
 		{#if dates.length > 0}
 			<section class="card" aria-labelledby="rail-dates">
 				<details class="fold" open={!folded}>
-					<summary><h3 id="rail-dates">NEXT DATES</h3></summary>
+					<summary onclick={keepOpenWhenWide}><h3 id="rail-dates">NEXT DATES</h3></summary>
 				<ul class="dates">
 					{#each dates as date, index (`${date.startsOn}-${date.label}-${index}`)}
 						<li>
@@ -142,7 +149,7 @@
 		{#if buckets.length > 0 && chartEnds !== null}
 			<section class="card" aria-labelledby="rail-chart">
 				<details class="fold" open={!folded}>
-					<summary><h3 id="rail-chart">ENTRIES PER {unitWord.toUpperCase()}</h3></summary>
+					<summary onclick={keepOpenWhenWide}><h3 id="rail-chart">ENTRIES PER {unitWord.toUpperCase()}</h3></summary>
 				<div
 					class="chart"
 					role="img"
@@ -173,7 +180,7 @@
 		{#if sourceGroups.length > 0}
 			<section class="card" aria-labelledby="rail-sources">
 				<details class="fold" open={!folded}>
-					<summary><h3 id="rail-sources">SOURCES - CITED IN THESE ENTRIES</h3></summary>
+					<summary onclick={keepOpenWhenWide}><h3 id="rail-sources">SOURCES - CITED IN THESE ENTRIES</h3></summary>
 				{#each sourceGroups as group, index (`${group.label ?? 'ungrouped'}-${index}`)}
 					{#if group.label !== null}
 						<p class="group">{group.label}</p>
@@ -198,7 +205,7 @@
 		{#if related.length > 0}
 			<section class="card" aria-labelledby="rail-related">
 				<details class="fold" open={!folded}>
-					<summary><h3 id="rail-related">RELATED STORIES</h3></summary>
+					<summary onclick={keepOpenWhenWide}><h3 id="rail-related">RELATED STORIES</h3></summary>
 				<ul class="related">
 					{#each related as row (row.id)}
 						<li>
@@ -414,6 +421,24 @@
 
 	.fold > summary::-webkit-details-marker {
 		display: none;
+	}
+
+	/* Closed on any width (a phone turned to landscape), the row shows it opens. */
+	.fold:not([open]) > summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		cursor: pointer;
+	}
+
+	.fold:not([open]) > summary h3 {
+		margin: 0;
+	}
+
+	.fold:not([open]) > summary::after {
+		content: '▾';
+		color: var(--tl-muted);
+		font-size: 0.75rem;
 	}
 
 	/* NEWS-344 (PhoneStory): each section is a 44px row that opens when tapped. */

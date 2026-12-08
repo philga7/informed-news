@@ -1493,7 +1493,7 @@
 
 	/* NEWS-344: standalone links are 44px targets on a phone. */
 	@media (max-width: 39.99rem) {
-		:global(a[href="/shell/filtered"]) {
+		[data-testid="brief-filtered-link"] {
 			display: inline-flex;
 			align-items: center;
 			min-height: 44px;

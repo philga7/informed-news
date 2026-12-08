@@ -8,6 +8,7 @@ import {
 	isStoryFormDirty,
 	localNow,
 	storyPayload,
+	entryDatedAhead,
 } from './writeForm';
 
 const NOW = new Date(2026, 11, 8, 10, 26, 30); // local Dec 8, 2026, 10:26:30
@@ -147,5 +148,21 @@ describe('storyPayload', () => {
 			nowSummary: null,
 			categoryIds: ['a'],
 		});
+	});
+});
+
+describe('entryDatedAhead (NEWS-344)', () => {
+	const now = new Date('2026-12-08T23:00:00.000Z');
+	const form = (date: string, time: string) => ({ ...emptyEntryForm(now), date, time });
+
+	it('is true only for a moment stored after now', () => {
+		const at = new Date(now.getTime() + 60_000);
+		const pad = (n: number) => String(n).padStart(2, '0');
+		const localDate = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+		const localTime = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+		expect(entryDatedAhead(form(localDate, localTime), now)).toBe(true);
+		// A day-only entry is stored at 00:00 UTC of its date.
+		expect(entryDatedAhead(form('2026-12-09', ''), now)).toBe(true);
+		expect(entryDatedAhead(form('2026-12-08', ''), now)).toBe(false);
 	});
 });
