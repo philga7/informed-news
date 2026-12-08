@@ -96,6 +96,8 @@
 	let onlyWithNews = $state(false);
 	/** The CFP data whose +N the block has cleared; a reload with new CFP data starts afresh. */
 	let cfpClearedKey = $state<string | null>(null);
+	/** NEWS-347: the weather card (id and time) whose +1 this page has cleared. */
+	let weatherClearedKey = $state<string | null>(null);
 	/** One action rule across the Developing and Quiet boxes. */
 	let actionSeq = $state(0);
 	function nextAction(): number {
@@ -144,6 +146,11 @@
 	}
 
 	/** Same key, same block: item ids, newCount and readUpTo. */
+	function weatherKey(dashboard: { morning: { weather: { id: string; postedAt: string } | null } }): string | null {
+		const card = dashboard.morning.weather;
+		return card === null ? null : `${card.id}@${card.postedAt}`;
+	}
+
 	function cfpKey(cfp: CfpBlock): string {
 		return JSON.stringify([cfp.items.map((entry) => [entry.id, 'removed' in entry]), cfp.newCount, cfp.readUpTo]);
 	}
@@ -215,7 +222,9 @@
 		<div class="grid">
 			<div class="area trackers">
 				<TrackersLine
-					trackers={view.dashboard.trackers}
+					trackers={weatherClearedKey !== null && weatherClearedKey === weatherKey(view.dashboard)
+						? { ...view.dashboard.trackers, weather: null }
+						: view.dashboard.trackers}
 					cfpNew={view.hasAccount && cfpClearedKey !== cfpKey(view.dashboard.cfp) ? view.dashboard.cfp.newCount : 0}
 					showSwitch={view.hasAccount}
 					onlyWithNews={view.hasAccount && onlyWithNews}
@@ -258,11 +267,16 @@
 				/>
 			</section>
 			<section class="area morning">
-				<div class="box-head start">
-					<h2>Morning</h2>
-					<p class="hint">· 6–8 AM</p>
-				</div>
-				<MorningCards morning={view.dashboard.morning} />
+				<!-- No hours: the cards carry their own times, which are right in any zone (NEWS-344, Dec 8). -->
+				<h2>Morning</h2>
+				<MorningCards
+					morning={view.dashboard.morning}
+					hasAccount={view.hasAccount}
+					weatherNew={view.dashboard.trackers.weather !== null && weatherClearedKey !== weatherKey(view.dashboard)}
+					onWeatherCleared={() => {
+						if (view.kind === 'ready') weatherClearedKey = weatherKey(view.dashboard);
+					}}
+				/>
 			</section>
 			<!-- CfpList draws its own box. -->
 			<section class="area cfp" id="cfp">
@@ -363,10 +377,6 @@
 		gap: 0.25rem 1rem;
 	}
 
-	.box-head.start {
-		justify-content: flex-start;
-		gap: 0.25rem 0.5rem;
-	}
 
 	.hint {
 		margin: 0 0 0.7rem;
@@ -395,7 +405,7 @@
 		color: #ededed;
 	}
 
-	/* One column, in the same order, until the two-column layout fits (the phone pass is NEWS-344). */
+	/* One column until the two-column layout fits, in the phone order with Quiet last (NEWS-344, Dec 3). */
 	@media (max-width: 60rem) {
 		.grid {
 			grid-template-columns: minmax(0, 1fr);
@@ -403,20 +413,48 @@
 				'trackers'
 				'breaking'
 				'developing'
-				'quiet'
 				'morning'
 				'cfp'
-				'topics';
+				'topics'
+				'quiet';
 		}
 	}
 
 	@media (max-width: 39.99rem) {
 		.dash {
-			padding: 1rem 0.9rem 2.5rem;
+			padding: 0.5rem 0.75rem 1.75rem;
+		}
+
+		.grid {
+			gap: 0.75rem;
+		}
+
+		/* Every button on the page is a 44px target on a phone (NEWS-344). */
+		.grid :global(button) {
+			min-height: 44px;
 		}
 
 		.box {
 			padding: 0.85rem 0.8rem 0.9rem;
+		}
+	}
+
+	/* NEWS-344: on a phone, standalone links and fold rows are 44px targets too. Links inside
+	   running text keep their size. */
+	@media (max-width: 39.99rem) {
+		.dash :global(:is(nav, .crumbs, .note, .notice, .back) a),
+		.dash :global(li > a:first-child) {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
+		}
+
+		/* A list item still, so its disclosure triangle stays. */
+		.dash :global(summary) {
+			min-height: 44px;
+			box-sizing: border-box;
+			padding-block: 0.7rem;
 		}
 	}
 </style>

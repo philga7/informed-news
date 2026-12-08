@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { LABEL_OPTIONS, type EntryForm } from './writeForm';
 
 	/**
@@ -23,6 +24,15 @@
 		onSubmit: () => void;
 		onCancel?: (() => void) | null;
 	} = $props();
+
+	/**
+	 * NEWS-344 (PhoneWrite): on a phone the optional fields fold under "More". Wide screens
+	 * show them open, and a correction opens them so its filled-in values are in view.
+	 */
+	let folded = $state(false);
+	onMount(() => {
+		folded = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 39.99rem)').matches;
+	});
 
 	function addSource(): void {
 		form.sources = [...form.sources, { url: '', label: '' }];
@@ -70,6 +80,8 @@
 		<span>DETAILS</span>
 		<textarea rows="3" bind:value={form.body} placeholder="Optional"></textarea>
 	</label>
+	<details class="more-fold" open={!folded || correcting !== null}>
+		<summary>More: what changed, tags, sources</summary>
 	<div class="more" data-entry-more>
 		<div class="row">
 			<label class="field write-field wide">
@@ -94,6 +106,7 @@
 			</div>
 		{/each}
 	</div>
+	</details>
 	{#if error !== null}
 		<p class="write-error" role="alert">{error}</p>
 	{/if}
@@ -111,6 +124,46 @@
 <style>
 	.entry-form {
 		max-width: 960px;
+	}
+
+	.more-fold > summary {
+		display: none;
+	}
+
+	/* Closed on any width (a phone turned to landscape), the row stays to open it again. */
+	.more-fold:not([open]) > summary {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: #8b8b92;
+		cursor: pointer;
+	}
+
+	@media (max-width: 39.99rem) {
+		.more-fold > summary {
+			display: flex;
+			align-items: center;
+			min-height: 44px;
+			font-family: var(--font-mono);
+			font-size: 0.7rem;
+			letter-spacing: 0.06em;
+			text-transform: uppercase;
+			color: #8b8b92;
+			cursor: pointer;
+		}
+
+		.more-fold > summary::after {
+			content: ' ▾';
+			margin-left: 0.35rem;
+		}
+
+		.more-fold[open] > summary::after {
+			content: ' ▴';
+		}
 	}
 
 	.entry-form.correcting {

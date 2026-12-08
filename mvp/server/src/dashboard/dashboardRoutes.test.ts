@@ -1237,3 +1237,81 @@ test('rows: a story whose only entries are in the future reads like one with non
   // Its "+N new" counts only entries that have come: none yet.
   assert.equal(row?.newCount, 0);
 });
+
+// NEWS-347: the weather read place, written the way the CFP one is.
+async function putWeatherMarker(
+  base: string,
+  cookie: string,
+  body: unknown,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (cookie) headers.cookie = cookie;
+  const resp = await fetch(`${base}/api/weather/read-marker`, { method: 'PUT', headers, body: JSON.stringify(body) });
+  return { status: resp.status, body: (await resp.json()) as Record<string, unknown> };
+}
+
+function weatherCard(pool: Pool, id: string, postedAt: string) {
+  return createMorningItem(pool, TEST_WRITER, { id, kind: 'weather', body: id, link: null, postedAt });
+}
+
+test('PUT /api/weather/read-marker clears the Weather +1, forward-only; a newer card brings it back (NEWS-347)', async (t) => {
+  const pool = await scratch(t);
+  const one = await user(pool, 'one');
+  const two = await user(pool, 'two');
+  await weatherCard(pool, 'w-1', '2026-11-20T11:32:00Z');
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const oneCookie = await login(base, { email: one.email, password: 'secret' });
+  const twoCookie = await login(base, { email: two.email, password: 'secret' });
+  const weatherOf = async (cookie: string) =>
+    ((await getDashboard(base, cookie)).body as { trackers: { weather: unknown } }).trackers.weather;
+
+  assert.deepEqual(await weatherOf(oneCookie), { newCount: 1 });
+  const put = await putWeatherMarker(base, oneCookie, { readUpTo: '2026-11-20T11:32:00.000Z' });
+  assert.equal(put.status, 200);
+  assert.deepEqual(put.body, { ok: true, readUpTo: '2026-11-20T11:32:00.000Z', lastOpenedAt: null });
+  assert.equal(await weatherOf(oneCookie), null);
+  assert.deepEqual(await weatherOf(twoCookie), { newCount: 1 });
+
+  const back = await putWeatherMarker(base, oneCookie, { readUpTo: '2026-11-19T00:00:00.000Z' });
+  assert.equal(back.status, 200);
+  assert.equal(back.body.readUpTo, '2026-11-20T11:32:00.000Z');
+
+  await weatherCard(pool, 'w-2', '2026-11-21T11:32:00Z');
+  assert.deepEqual(await weatherOf(oneCookie), { newCount: 1 });
+});
+
+test('PUT /api/weather/read-marker: 403, 400s, and no change on refusal (NEWS-347)', async (t) => {
+  const pool = await scratch(t);
+  const one = await user(pool, 'one');
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const noAccount = await login(base, { password: 'pw' });
+  const cookie = await login(base, { email: one.email, password: 'secret' });
+  const after = { ok: false, error: 'readUpTo is after the latest weather card' };
+
+  const denied = await putWeatherMarker(base, noAccount, { readUpTo: '2026-11-20T11:32:00Z' });
+  assert.equal(denied.status, 403);
+  assert.deepEqual(denied.body, { ok: false, error: 'needs an account' });
+
+  const none = await putWeatherMarker(base, cookie, { readUpTo: '2026-11-20T11:32:00Z' });
+  assert.equal(none.status, 400);
+  assert.deepEqual(none.body, after);
+
+  await weatherCard(pool, 'w-1', '2026-11-20T11:32:00Z');
+  for (const body of [{}, { readUpTo: 5 }, { readUpTo: 'not a time' }, { openedAt: '2026-11-20T11:32:00Z' }]) {
+    const resp = await putWeatherMarker(base, cookie, body);
+    assert.equal(resp.status, 400);
+    assert.deepEqual(resp.body, { ok: false, error: 'readUpTo must be a time' });
+  }
+  const later = await putWeatherMarker(base, cookie, { readUpTo: '2026-11-20T11:33:00Z' });
+  assert.equal(later.status, 400);
+  assert.deepEqual(later.body, after);
+  const rows = await pool.query(`SELECT 1 FROM read_markers WHERE user_id = $1 AND tracker_kind = 'weather'`, [one.id]);
+  assert.equal(rows.rowCount, 0);
+});
+
+test('PUT /api/weather/read-marker: 503 with no database (NEWS-347)', async (t) => {
+  const none = await serve(t, { ingest: ingest(null) });
+  const cookie = await login(none, { password: 'pw' });
+  const put = await putWeatherMarker(none, cookie, { readUpTo: '2026-11-20T11:32:00Z' });
+  assert.equal(put.status, 503);
+});

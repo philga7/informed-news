@@ -610,3 +610,23 @@ test('readStoryRail defaults now to the current time', async (t) => {
     ['Far future'],
   );
 });
+
+test('sources: citations on an entry dated after now are not counted until its time (NEWS-344)', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Ahead');
+  await createStorySource(pool, TEST_WRITER, { id: 'src-a', storyId: story.id, outlet: 'Ynet', groupLabel: null, note: null });
+  const entry = (occurredAt: string) =>
+    createStoryEntry(pool, TEST_WRITER, {
+      storyId: story.id,
+      occurredAt,
+      precision: 'time',
+      headline: occurredAt,
+      label: 'reported',
+      sources: [{ sourceId: 'src-a' }],
+    });
+  await entry(new Date(NOW.getTime() - 60_000).toISOString());
+  await entry(new Date(NOW.getTime() + 60_000).toISOString());
+  const result = await rail(pool, story.id);
+  assert.ok(result && result.removed !== true);
+  assert.deepEqual(result.sources.groups, [{ label: null, outlets: [{ name: 'Ynet', count: 1, url: null }] }]);
+});

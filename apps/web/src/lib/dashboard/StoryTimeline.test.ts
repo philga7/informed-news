@@ -2317,3 +2317,20 @@ describe('Story page header, breadcrumb and Telegram banner (NEWS-301)', () => {
 		);
 	});
 });
+
+describe('Story page Refresh (NEWS-353)', () => {
+	it('shows Refresh failed when a refresh started on the story page fails', async () => {
+		const data = timeline();
+		setPage(data.id);
+		install(({ url, method }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === `/api/stories/${encodeURIComponent(data.id)}/timeline`) return jsonResponse(200, { ok: true, ...data });
+			if (url === '/api/brief/overview') return jsonResponse(200, overviewReady);
+			if (url === '/api/fetch' && method === 'POST') return jsonResponse(502, { ok: false });
+			return jsonResponse(404, { ok: false });
+		});
+		render(StoryPage);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
+		expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
+	});
+});

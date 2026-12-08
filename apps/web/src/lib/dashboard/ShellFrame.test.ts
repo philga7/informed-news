@@ -45,3 +45,33 @@ describe('ShellFrame header (NEWS-340)', () => {
 		}
 	});
 });
+
+describe('ShellFrame header on a phone (NEWS-344)', () => {
+	it('has one short "Updated … · next …" line that opens the other times', async () => {
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/brief/overview') return jsonResponse(200, { ...overview(false), refresh: { ...overview(false).refresh, nextAt: '2026-12-05T14:00:00.000Z' } });
+			if (url === '/api/dashboard/updates') {
+				return jsonResponse(200, {
+					ok: true,
+					updates: { storiesAt: '2026-12-04T15:00:00.000Z', cfpAt: '2026-12-04T15:02:00.000Z', alertsAt: null },
+				});
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		try {
+			render(ShellFrame, { props: { children } });
+			const fold = await screen.findByRole('button', { name: /^Updated / });
+			expect(fold).toHaveAttribute('aria-expanded', 'false');
+			expect(fold).toHaveAttribute('aria-controls', 'shell-header-times');
+			expect(fold.textContent).toMatch(/Updated .+ · next .+/);
+			expect(fold.textContent).not.toMatch(/CFP/);
+			fold.click();
+			await vi.waitFor(() => expect(fold).toHaveAttribute('aria-expanded', 'true'));
+			expect(document.getElementById('shell-header-times')?.textContent).toMatch(/CFP/);
+			// One Refresh, whatever the width: the phone layout moves it, it does not copy it.
+			expect(screen.getAllByRole('button', { name: 'Refresh' })).toHaveLength(1);
+		} finally {
+			mock.restore();
+		}
+	});
+});

@@ -314,13 +314,108 @@
 </script>
 
 <script lang="ts">
+	import { FIT_OPEN_MS, fitTimerArmed, markerPutInit, readUpToOnUserScroll } from './timelineClear';
+	import { SCROLL_KEYS_VERTICAL, trackUserScroll } from './userScroll';
+
 	interface Props {
 		morning: MorningDeck;
+		/** Signed in with an account: only then is a read place written. */
+		hasAccount?: boolean;
+		/** The trackers line shows Weather +1 for this card. */
+		weatherNew?: boolean;
+		/** The weather read place was written (NEWS-347). */
+		onWeatherCleared?: () => void;
 	}
 
-	let { morning }: Props = $props();
+	let { morning, hasAccount = false, weatherNew = false, onWeatherCleared = () => {} }: Props = $props();
 
 	const views = $derived(viewsFor(morning, new Date()));
+
+	/**
+	 * NEWS-347: the Weather +1 clears under the CFP rule. A scroll the reader makes that
+	 * carries the card's bottom past the top of the screen, or reaching the end of the page,
+	 * or five seconds on a page that cannot scroll, writes the card's `postedAt`. Loading
+	 * the page or the Weather pill's jump writes nothing.
+	 */
+	$effect(() => {
+		const card = morning.weather;
+		if (!hasAccount || !weatherNew || card === null) return;
+		const entries = [{ id: card.id, occurredAt: card.postedAt }];
+		let alive = true;
+		let done = false;
+		let inFlight = false;
+		let fitTimer: number | null = null;
+		let bottomBefore = Number.NaN;
+
+		const scrollSpan = (): number => {
+			const root = document.documentElement;
+			return root.scrollHeight - root.clientHeight;
+		};
+		const scrollRoom = (): number => scrollSpan() - document.documentElement.scrollTop;
+		const edgeBottom = (): number | null => {
+			const el = document.getElementById('morning-weather');
+			return el instanceof HTMLElement ? el.getBoundingClientRect().bottom : null;
+		};
+
+		const send = async (keepalive = false): Promise<void> => {
+			if (done || inFlight) return;
+			inFlight = true;
+			let ok = false;
+			try {
+				const response = await fetch('/api/weather/read-marker', markerPutInit({ readUpTo: card.postedAt }, keepalive));
+				ok = response.ok;
+			} catch {
+				ok = false;
+			}
+			inFlight = false;
+			if (!alive || !ok) return;
+			done = true;
+			onWeatherCleared();
+		};
+
+		const onWindowScroll = (): void => {
+			const bottomAfter = edgeBottom();
+			if (bottomAfter === null) return;
+			if (!user.gesture || done) {
+				bottomBefore = bottomAfter;
+				return;
+			}
+			const time = readUpToOnUserScroll({
+				hasAccount,
+				entryQuery: false,
+				entries,
+				readUpTo: null,
+				bottomBefore: Number.isNaN(bottomBefore) ? bottomAfter : bottomBefore,
+				bottomAfter,
+				viewportTop: 0,
+				scrollRoom: scrollRoom(),
+				userScroll: true,
+				pointerDrag: user.pointerDrag,
+				scrollSpan: scrollSpan(),
+			});
+			bottomBefore = bottomAfter;
+			user.hold();
+			if (time !== null) void send();
+		};
+
+		bottomBefore = edgeBottom() ?? Number.NaN;
+		if (fitTimerArmed({ hasAccount, entries, readUpTo: null, scrollSpan: scrollSpan() })) {
+			fitTimer = window.setTimeout(() => {
+				fitTimer = null;
+				// The page may have grown since it opened (My topics loads later): check again.
+				if (fitTimerArmed({ hasAccount, entries, readUpTo: null, scrollSpan: scrollSpan() })) void send();
+			}, FIT_OPEN_MS);
+		}
+		const user = trackUserScroll({ keys: SCROLL_KEYS_VERTICAL, keyIgnore: 'controls' });
+		window.addEventListener('scroll', onWindowScroll, { passive: true });
+
+		return () => {
+			alive = false;
+			user.stop();
+			if (fitTimer !== null) window.clearTimeout(fitTimer);
+			window.removeEventListener('scroll', onWindowScroll);
+		};
+	});
 </script>
 
 <div class="row">
@@ -456,6 +551,7 @@
 
 	p {
 		margin: 0.2rem 0;
+		overflow-wrap: anywhere;
 	}
 
 	.table-wrap {
@@ -498,15 +594,32 @@
 	/* Two columns before the weather table would have to scroll inside a four-column card. */
 	@media (max-width: 72rem) {
 		.row {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		}
 	}
 
 	/* Must stay after the 72rem block: both match below 44rem and the later rule wins. */
 	@media (max-width: 43.99rem) {
 		.row {
-			grid-template-columns: 1fr;
-			row-gap: 1rem;
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: 0.75rem;
+		}
+	}
+
+	/* NEWS-344 (Dec 8): under 360px a tighter card and table, so the four-day table fits
+	   its card at 320px. Nothing changes at 375px and up. */
+	@media (max-width: 22.49rem) {
+		section {
+			padding: 0.75rem 0.6rem 0.8rem;
+		}
+
+		table {
+			font-size: 0.72rem;
+		}
+
+		th,
+		td {
+			padding-right: 0.2rem;
 		}
 	}
 </style>

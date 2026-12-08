@@ -1005,7 +1005,7 @@
 		{/if}
 	</div>
 	{#if timeline.entries.length > 0}
-		<div class="filters" role="group" aria-label="Filter entries" data-tl-control>
+		<div class="filters" role="group" aria-label="Filter entries" data-tl-control data-swipe="pills">
 			{#each chips as option (option.key)}
 				<button type="button" aria-pressed={chipKey === option.key ? 'true' : 'false'} onclick={() => choose(option.key)}>
 					{option.label}
@@ -1714,15 +1714,49 @@
 			padding: 0.75rem 0.6rem;
 		}
 
-		.new-only,
+		/* NEWS-344 (PhoneStory): the chips swipe in their own strip; controls are 44px tall. */
+		.filters {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			padding-bottom: 0.25rem;
+			scrollbar-width: thin;
+		}
+
 		.filters button {
-			min-height: 2rem;
+			flex: none;
+			white-space: nowrap;
+		}
+
+		.new-only,
+		.filters button,
+		.actions button,
+		.crumbs .home,
+		.telegram button,
+		.more button {
+			min-height: 44px;
+		}
+
+		.actions button,
+		.crumbs .home {
+			display: inline-flex;
+			align-items: center;
+			box-sizing: border-box;
 		}
 
 		.when time {
 			flex-direction: row;
 			flex-wrap: wrap;
 			column-gap: 0.6rem;
+		}
+	}
+
+	/* NEWS-344: standalone links are 44px targets on a phone. */
+	@media (max-width: 39.99rem) {
+		.crumbs a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
 		}
 	}
 </style>

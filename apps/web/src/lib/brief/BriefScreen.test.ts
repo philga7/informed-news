@@ -1249,6 +1249,37 @@ describe('BriefScreen status banner and Refresh control', () => {
 		mock.restore();
 	});
 
+	it('has no Mark as read, Mark all as read or m key when signed out (NEWS-221)', async () => {
+		const mock = install({
+			stories: [story({ informed_summary_status: 'ok' })],
+			brief: overview({ sections: GRID_SECTION, quiet: [], signedIn: false }),
+		});
+		render(BriefScreen);
+		await screen.findByTestId('brief-status');
+		await tick();
+		expect(screen.queryByRole('button', { name: 'Mark all as read' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /^Mark as (un)?read$/ })).not.toBeInTheDocument();
+		// j selects the story; m must not mark it read or write a seen mark.
+		await fireEvent.keyDown(window, { key: 'j' });
+		await fireEvent.keyDown(window, { key: 'm' });
+		await tick();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(mock.seenBodies).toEqual([]);
+		mock.restore();
+	});
+
+	it('keeps Mark as read and Mark all as read when signed in (NEWS-221)', async () => {
+		const mock = install({
+			stories: [story({ informed_summary_status: 'ok' })],
+			brief: overview({ sections: GRID_SECTION, quiet: [] }),
+		});
+		render(BriefScreen);
+		await screen.findByTestId('brief-status');
+		expect(await screen.findByRole('button', { name: 'Mark all as read' })).toBeVisible();
+		expect(screen.getAllByRole('button', { name: 'Mark as read' }).length).toBeGreaterThan(0);
+		mock.restore();
+	});
+
 	it('disables Refresh when keys are off and does not POST', async () => {
 		const mock = install({
 			stories: [story({ informed_summary_status: 'ok' })],

@@ -134,3 +134,20 @@ describe('Sources dates (NEWS-342)', () => {
 		expect(articleDateLabel('2026-11-12T00:00:00.000Z', 'day')).toBe('Thu Nov 12');
 	});
 });
+
+describe('Sources dates outside the current year (NEWS-355)', () => {
+	const now = new Date('2026-06-15T12:00:00.000Z');
+
+	it('an article date in a past year shows the year; one in the current year does not', () => {
+		expect(articleDateLabel('2025-11-08T12:00:00.000Z', 'time', now)).toBe('Sat Nov 8, 2025');
+		expect(articleDateLabel('2026-03-04T12:00:00.000Z', 'time', now)).toBe('Wed Mar 4');
+		expect(articleDateLabel('2025-07-01T00:00:00.000Z', 'day', now)).toBe('Tue Jul 1, 2025');
+		expect(articleDateLabel('2026-02-02T00:00:00.000Z', 'day', now)).toBe('Mon Feb 2');
+	});
+
+	it('a last-cited date in a past year shows the year too', () => {
+		expect(lastCitedLabel('2025-11-08T12:00:00.000Z', 'time', now)).toBe('Nov 8, 2025');
+		expect(lastCitedLabel('2025-07-01T00:00:00.000Z', 'day', now)).toBe('Jul 1, 2025');
+		expect(lastCitedLabel('2026-03-04T12:00:00.000Z', 'time', now)).toBe('Mar 4');
+	});
+});

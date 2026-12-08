@@ -58,6 +58,9 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 	 */
 	let failedAfterRun: string | null | undefined = undefined;
 	let watch: { timer: ReturnType<typeof setTimeout> | null; waited: number } | null = null;
+	/** Overview reads started, and the newest one applied: an older read that lands later is dropped (NEWS-353). */
+	let readsStarted = 0;
+	let newestApplied = 0;
 
 	function set(patch: Partial<RefreshWatchState>): void {
 		if (!alive) return;
@@ -82,17 +85,24 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 		set(patch);
 	}
 
-	/** Null when the overview cannot be read or the reader is signed out. */
-	async function readStatus(): Promise<{ read: boolean; status: BriefStatus | null }> {
+	/**
+	 * Null when the overview cannot be read or the reader is signed out. `stale` when a
+	 * newer read has already been applied: the caller changes nothing (NEWS-353).
+	 */
+	async function readStatus(): Promise<{ read: boolean; status: BriefStatus | null; stale?: true }> {
+		const mine = ++readsStarted;
 		try {
 			const response = await fetch('/api/brief/overview', { credentials: 'include', cache: 'no-store' });
+			if (mine < newestApplied) return { read: false, status: null, stale: true };
 			if (!response.ok) return { read: false, status: null };
 			const body: unknown = await response.json();
+			if (mine < newestApplied) return { read: false, status: null, stale: true };
+			newestApplied = mine;
 			if (alive) options.onOverview?.(body);
 			const parsed = parseBriefStatus(body);
 			return { read: parsed !== null, status: parsed?.signedIn ? parsed : null };
 		} catch {
-			return { read: false, status: null };
+			return mine < newestApplied ? { read: false, status: null, stale: true } : { read: false, status: null };
 		}
 	}
 
@@ -146,8 +156,14 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 	}
 
 	async function load(): Promise<void> {
-		const { read, status } = await readStatus();
+		const { read, status, stale } = await readStatus();
 		if (!alive) return;
+		if (stale) {
+			// A newer read has already set the status and handed its overview to the page.
+			// The page still learns this load has finished (Home reads My topics on it).
+			options.onLoaded?.();
+			return;
+		}
 		// An unreadable overview keeps the line we had; a signed-out one has no status.
 		if (read || state.status === null) setStatus(status);
 		options.onLoaded?.();

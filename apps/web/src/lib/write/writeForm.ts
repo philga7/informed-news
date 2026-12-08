@@ -133,6 +133,17 @@ function moment(form: EntryForm): { occurredAt: string; precision: 'time' | 'day
 	return { occurredAt: new Date(`${form.date}T${form.time}`).toISOString(), precision: 'time' };
 }
 
+/**
+ * NEWS-344: true when the entry typed is stored after `now`, so the timeline leaves it out
+ * until its time comes. A day-only entry is stored at 00:00 UTC of its date, so a reader
+ * ahead of UTC can save "today" and still be ahead of the server for some hours.
+ */
+export function entryDatedAhead(form: EntryForm, now: Date): boolean {
+	const { occurredAt, precision } = moment(form);
+	const at = Date.parse(precision === 'day' ? `${occurredAt}T00:00:00.000Z` : occurredAt);
+	return Number.isFinite(at) && at > now.getTime();
+}
+
 export function entryPayload(form: EntryForm) {
 	const body = form.body.trim();
 	return {

@@ -84,27 +84,37 @@ export function countWord(count: number, one: string, many: string): string {
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
+ * The ", 2025" suffix when a date is not in the reader's current year (NEWS-355). A day-only
+ * entry's year is its UTC year, as its date is; "now" is always the reader's local year.
+ */
+function yearSuffix(at: Date, precision: CitedPrecision, now: Date): string {
+	const year = precision === 'day' ? at.getUTCFullYear() : at.getFullYear();
+	return year === now.getFullYear() ? '' : `, ${year}`;
+}
+
+/**
  * When an outlet was last cited, in the reader's zone: "Thu 9:00 PM" within the last week,
- * otherwise "Nov 8". A day-only entry shows its UTC date and no clock.
+ * otherwise "Nov 8", with the year when it is not this year ("Nov 8, 2025"). A day-only
+ * entry shows its UTC date and no clock.
  */
 export function lastCitedLabel(iso: string, precision: CitedPrecision, now: Date = new Date()): string {
 	const at = new Date(iso);
 	if (precision === 'day') {
-		return at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+		return at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) + yearSuffix(at, precision, now);
 	}
 	if (now.getTime() - at.getTime() < WEEK_MS) {
 		const weekday = at.toLocaleDateString('en-US', { weekday: 'short' });
 		const clock = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 		return `${weekday} ${clock}`;
 	}
-	return at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+	return at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + yearSuffix(at, precision, now);
 }
 
-/** An article's date: "Thu Nov 12" (UTC for a day-only entry). */
-export function articleDateLabel(iso: string, precision: CitedPrecision): string {
+/** An article's date: "Thu Nov 12", or "Sat Nov 8, 2025" outside this year (UTC for a day-only entry). */
+export function articleDateLabel(iso: string, precision: CitedPrecision, now: Date = new Date()): string {
 	const zone = precision === 'day' ? { timeZone: 'UTC' } : {};
 	const at = new Date(iso);
 	const weekday = at.toLocaleDateString('en-US', { weekday: 'short', ...zone });
 	const day = at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...zone });
-	return `${weekday} ${day}`;
+	return `${weekday} ${day}${yearSuffix(at, precision, now)}`;
 }

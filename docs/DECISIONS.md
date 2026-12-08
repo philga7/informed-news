@@ -2,6 +2,32 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-08 — Step 6 of the UI-first order: the phone layout (NEWS-344)
+
+**Decision:** Built as NEWS-344, its Dec 3 decisions and the approved PhoneHome, PhoneStory, PhoneTopic, PhoneStories, PhoneSources and PhoneWrite artboards, with Phil's answers of Dec 8, 2026, about 3:45 PM ET (NEWS-344 comment 10557). The phone layout applies below 640px; designed at 390px and checked at 375px. Wider screens are unchanged except where noted.
+
+- **Header, every page.** The name and Refresh share the first line, the four links the second, and the update times fold to one short line ("Updated <time> · next <time>") that opens to CFP, weather alerts and the date. No menu button.
+- **Dashboard.** Trackers, Breaking, Developing, Morning, CFP, My topics, then Quiet. This order also holds in the one-column layout up to 960px. The trackers line, the category pills and every other pill row swipe sideways in their own strip; the page never does. A story row puts its status, "+N new" and time on one line, then the headline and NOW line at full width, then the rest.
+- **Story page.** The rail sits under the timeline, each section folded until tapped. The filter chips swipe.
+- **Topic pages and All topics.** My topics sits below the stories (as it already did under 960px); the topic pills swipe.
+- **Sources.** Two even lines per row: the outlet and its group, then citations, stories and the last date.
+- **Writing screens.** The optional entry fields fold under "More: what changed, tags, sources"; a correction opens them.
+- **Tap targets.** Buttons, pills, fold rows and standalone links are at least 44px tall. Links inside running text keep their size.
+- **Morning.** The heading drops "6–8 AM": the cards carry their own times, right in any zone. Under 360px the cards and weather table are tighter, so the four-day table fits its card at 320px.
+- **Long words.** A long unbroken word in a story title, NOW line or Morning card wraps instead of widening the page, at every width. The header's hidden fetch text no longer sits past the right edge.
+
+**Why:** Phil's step 6 go (Dec 8) and the phone drafts approved on Dec 3.
+
+**What it rules out:** A menu button, a separate phone site, and sideways page scrolling.
+
+## 2026-12-08 — The Weather +1 clears like CFP (NEWS-347)
+
+**Decision:** Phil chose this on Dec 8, 2026, about 3:45 PM ET (NEWS-344 comment 10557). `PUT /api/weather/read-marker` (behind the session) takes `{ readUpTo }`, the Weather card's `postedAt`, and keeps the reader's weather place forward-only, as `PUT /api/cfp/read-marker` does. A body with no valid time is 400, a time after the latest unremoved weather card (or with no card) is 400, a sign-in with no account is 403, and no database is 503. With an account and Weather on the trackers line, the dashboard writes it under the CFP rule: the reader's own scroll carries the bottom of the Weather card past the top of the screen, or reaches the end of the page, or the page cannot scroll and 5 seconds pass. Loading the page, or the Weather pill's jump to the card, writes nothing. After a successful write Weather leaves the trackers line. A newer card brings it back (the [2026-11-26 rule](#2026-11-26--dashboard-home-who-sees-what-and-the-refresh-line-news-225) is unchanged).
+
+**Why:** In the v0.69.1 QA walk the Weather pill jumped to the card and the +1 stayed, because nothing wrote the weather place.
+
+**What it rules out:** Clearing Weather on a jump or a page load, and a read place later than the latest card.
+
 ## 2026-12-08 — Step 5 of the UI-first order: writing a private story (NEWS-343)
 
 **Decision:** Built as NEWS-343, its Dec 3 decisions, the approved NewStory and YourStory artboards, and the scope Phil confirmed on Dec 8, 2026, about 10:40 AM ET:
@@ -43,7 +69,8 @@ This supersedes one sentence in [2026-12-03 — Corrections and soft removes](#2
 **Decision:** Phil chose this on Dec 8, 2026, about 10:40 AM ET. "Now" is the server's clock.
 
 - **Writes refuse the future.** A new entry or Breaking item whose `occurredAt` is more than 2 minutes after now is refused with 422, from agent ingest and from the site's entry form (NEWS-343). A day-only entry is refused when its date is after the server's UTC date plus one day, since a reader's local today can be a day ahead of UTC. A stored item posted again unchanged is not refused. `occurredUntil`, CFP, Morning and story fields are not checked. [INGEST.md](INGEST.md#times) says so.
-- **Reads leave the future out, and do not clamp it** (the NEWS-346 rule). "Stories updated", the Home and Stories rows' time and order (NEWS-352), Breaking (NEWS-324) and Sources count only what is at or before now. An item inside the 2 minutes shows once its time comes. A story whose only entries are ahead reads as a story with no entries. The story timeline still lists every entry.
+- **Reads leave the future out, and do not clamp it** (the NEWS-346 rule). "Stories updated", the Home and Stories rows' time and order (NEWS-352), Breaking (NEWS-324) and Sources count only what is at or before now. An item inside the 2 minutes shows once its time comes. A story whose only entries are ahead reads as a story with no entries. The story timeline listed every entry until step 6 (next line).
+- **The story timeline too** (NEWS-344; Phil, Dec 8, 2026, about 3:45 PM ET, comment 10557). The timeline read, and the story rail's cited sources, leave out an entry dated after now until its time comes. It is never NEW, never in the +N and never the read place while it is ahead, so the story page clears as the rows count. Admins and the owner see the same, on the story page and the writing screen; after the owner saves an entry dated ahead, the writing screen says it shows once its time comes. A day-only entry is stored at 00:00 UTC of its date, so one for "today" saved from a zone ahead of UTC can wait some hours.
 
 **Why:** A future time from a fast clock or a typed date showed as "just now" or put a story first (NEWS-352), or kept a Breaking item off the dashboard with nothing saying why (NEWS-324). Refusing at the door tells the sender. Reading strictly keeps NEWS-346's rule that no time shown is later than now.
 

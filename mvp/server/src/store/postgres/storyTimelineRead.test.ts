@@ -638,3 +638,30 @@ test('a branch timeline gives a reader a removed hub\'s title with no link or re
   assert.equal(Object.hasOwn(live, 'hubRemoved'), false);
   assert.equal(Object.hasOwn(live, 'hubLink'), false);
 });
+
+test('an entry dated after now stays out of the timeline until its time comes (NEWS-344)', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Ahead');
+  const owner = await user(pool, 'owner');
+  const entry = (occurredAt: string, headline: string) =>
+    createStoryEntry(pool, TEST_WRITER, {
+      storyId: story.id,
+      occurredAt,
+      precision: 'time',
+      headline,
+      label: 'reported',
+      sources: [],
+    });
+  await entry('2026-12-08T12:00:00.000Z', 'Past');
+  await entry('2026-12-08T12:01:30.000Z', 'Ahead');
+  const headlines = async (viewer: { userId: string | null; admin: boolean }, now: string) => {
+    const timeline = await readStoryTimeline(pool, story.id, viewer, { now: new Date(now) });
+    assert.ok(timeline && timeline.removed !== true);
+    return timeline.entries.map((item) => (item.removed === true ? 'removed' : item.headline));
+  };
+  for (const viewer of [{ userId: null, admin: false }, { userId: owner.id, admin: false }, { userId: null, admin: true }]) {
+    assert.deepEqual(await headlines(viewer, '2026-12-08T12:01:00.000Z'), ['Past']);
+    // At its time it is in.
+    assert.deepEqual(await headlines(viewer, '2026-12-08T12:01:30.000Z'), ['Ahead', 'Past']);
+  }
+});

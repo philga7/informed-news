@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import StoryRail from './StoryRail.svelte';
 import {
 	entriesPerDay,
@@ -269,5 +269,26 @@ describe('Story rail panels', () => {
 		expect(container.querySelector('.story-rail')).toBeNull();
 		expect(screen.queryByText('Only a note')).not.toBeInTheDocument();
 		expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+	});
+});
+
+describe('StoryRail sections fold on a phone (NEWS-344)', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	const rail = (): Rail => ({ ...empty, dates: [{ startsOn: '2026-11-30', endsOn: null, label: 'Speaker vote' }] });
+
+	it('opens every section on a wide screen', () => {
+		vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }));
+		render(StoryRail, { props: { rail: rail(), entries: [], now: NOW } });
+		const fold = screen.getByText('NEXT DATES').closest('details');
+		expect(fold).toHaveAttribute('open');
+	});
+
+	it('folds every section on a phone until tapped', async () => {
+		vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), media: query }));
+		render(StoryRail, { props: { rail: rail(), entries: [], now: NOW } });
+		await vi.waitFor(() => expect(screen.getByText('NEXT DATES').closest('details')).not.toHaveAttribute('open'));
 	});
 });

@@ -116,7 +116,7 @@
 			</header>
 
 			{#if data && ordered.visible.length > 0}
-				<nav class="pills" aria-label="Topics">
+				<nav class="pills" aria-label="Topics" data-swipe="pills">
 					<a class="topic-pill" href={TOPICS_HREF} aria-current={topicId === null ? 'page' : undefined}
 						>All <span>{shownTotal}</span></a
 					>
@@ -279,10 +279,34 @@
 		color: #8b8b93;
 	}
 
-	/* One column, stories first, until two columns fit (the phone pass is NEWS-344). */
+	/* One column, stories first and My topics below them, until two columns fit (NEWS-344). */
 	@media (max-width: 60rem) {
 		.layout {
 			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	/* NEWS-344 (PhoneTopic): the topic pills swipe in their own strip; controls are 44px tall. */
+	@media (max-width: 39.99rem) {
+		.pills {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			padding-bottom: 0.25rem;
+			scrollbar-width: thin;
+		}
+
+		.topic-pill {
+			flex: none;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
+			padding: 0 0.9rem;
+			white-space: nowrap;
+			overflow-wrap: normal;
+		}
+
+		.layout :global(button) {
+			min-height: 44px;
 		}
 	}
 </style>

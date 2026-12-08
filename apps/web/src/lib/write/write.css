@@ -111,3 +111,13 @@
 	font-weight: 600;
 	overflow-wrap: anywhere;
 }
+
+/* NEWS-344 (PhoneWrite): every button and field is at least 44px tall on a phone. */
+@media (max-width: 39.99rem) {
+	.write-page .btn,
+	.write-page .cat-row .cat,
+	.write-page .write-field input,
+	.write-page .write-field select {
+		min-height: 44px;
+	}
+}

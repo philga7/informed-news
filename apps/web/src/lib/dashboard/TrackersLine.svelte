@@ -50,7 +50,7 @@
 	<div class="head">
 		<h2 class="count">{trackerSentence(pills.length)}</h2>
 		{#if pills.length > 0}
-			<ul>
+			<ul data-swipe="trackers">
 				{#each pills as pill (pill.key)}
 					<li><a href={pill.href}>{pill.label} <span class="plus">+{pill.count}</span></a></li>
 				{/each}
@@ -166,5 +166,54 @@
 	.switch[aria-checked='true'] .knob {
 		transform: translateX(0.9rem);
 		background: #3fcf8e;
+	}
+
+	/* NEWS-344 (PhoneHome): the pills swipe sideways in their own strip; the page never does. */
+	@media (max-width: 39.99rem) {
+		.line {
+			align-items: stretch;
+			padding: 0.4rem 0 0.2rem;
+		}
+
+		.head {
+			display: block;
+		}
+
+		.count {
+			margin: 0 0 0.5rem;
+			font-size: 1.3rem;
+		}
+
+		ul {
+			flex-wrap: nowrap;
+			gap: 0.5rem;
+			overflow-x: auto;
+			padding-bottom: 0.25rem;
+			scrollbar-width: thin;
+		}
+
+		li {
+			flex: none;
+		}
+
+		a {
+			display: inline-flex;
+			align-items: center;
+			gap: 0.35rem;
+			min-height: 44px;
+			box-sizing: border-box;
+			padding: 0 0.9rem;
+			border: 1px solid #2e2e33;
+			border-radius: 999px;
+			white-space: nowrap;
+			overflow-wrap: normal;
+		}
+
+		.switch {
+			align-self: flex-start;
+			min-height: 44px;
+			border: 0;
+			padding: 0;
+		}
 	}
 </style>

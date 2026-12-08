@@ -248,6 +248,8 @@
 		if (showTopics) return showsApproved(verdictView) ? visibleTopicStories : [];
 		return flatShown;
 	});
+	/** Read controls need a sign-in, as Refresh does (NEWS-221). */
+	const canMarkRead = $derived(status?.signedIn === true);
 	const hasUnread = $derived(renderedStories.some((story) => story.id && !readStories[story.id]));
 	const keyboardOrder = $derived(
 		renderedStories.flatMap((story) => {
@@ -494,7 +496,7 @@
 			return;
 		}
 		if (event.key === 'm') {
-			if (!nav.hasSelection) return;
+			if (!nav.hasSelection || !canMarkRead) return;
 			event.preventDefault();
 			toggleRead(stories[nav.selectedIndex]);
 			return;
@@ -985,6 +987,7 @@
 		linked={!sharedActive && index === linkedIndex}
 		shared={sharedActive}
 		read={Boolean(story.id && readStories[story.id])}
+		canMarkRead={canMarkRead}
 		summaryPhase={story.id ? summaryRequests[story.id] : undefined}
 		fullPhase={story.id ? fullStoryRequests[story.id] : undefined}
 		onToggle={() => toggleStory(story)}
@@ -1150,7 +1153,7 @@
 			{#if quiet}
 				<p data-testid="topic-brief-quiet">{quiet}</p>
 			{/if}
-			{#if hasUnread}
+			{#if hasUnread && canMarkRead}
 				<button type="button" onclick={markAllRead}>Mark all as read</button>
 			{/if}
 		{/if}
@@ -1173,7 +1176,7 @@
 		{#if flatHiddenCount > 0}
 			<p>{filteredCountLabel(contentFilter.filterMode, flatHiddenCount)}</p>
 		{/if}
-		{#if hasUnread}
+		{#if hasUnread && canMarkRead}
 			<button type="button" onclick={markAllRead}>Mark all as read</button>
 		{/if}
 	{/if}
@@ -1486,5 +1489,15 @@
 		clip: rect(0, 0, 0, 0);
 		white-space: nowrap;
 		border: 0;
+	}
+
+	/* NEWS-344: standalone links are 44px targets on a phone. */
+	@media (max-width: 39.99rem) {
+		[data-testid="brief-filtered-link"] {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
+		}
 	}
 </style>

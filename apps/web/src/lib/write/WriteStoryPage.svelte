@@ -22,6 +22,7 @@
 		storyPayload,
 		type EntryForm as EntryFormState,
 		type StoryForm,
+		entryDatedAhead,
 	} from './writeForm';
 	import { loadWriter, storyHref } from './writeLoad';
 	import './write.css';
@@ -52,6 +53,8 @@
 	let correcting = $state<{ id: string; headline: string } | null>(null);
 	let entryBusy = $state(false);
 	let entryError = $state<string | null>(null);
+	/** NEWS-344: after saving an entry dated ahead, say why it is not in the list yet. */
+	let entryAheadNote = $state<string | null>(null);
 
 	let editing = $state(false);
 	let detailsForm = $state<StoryForm>({ title: '', status: 'developing', nowSummary: '', categoryIds: [] });
@@ -145,6 +148,8 @@
 		}
 		entryBusy = true;
 		entryError = null;
+		entryAheadNote = null;
+		const ahead = entryDatedAhead(entryForm, new Date());
 		try {
 			const response = await fetch(`/api/my-stories/${encodeURIComponent(storyId)}/entries`, {
 				method: 'POST',
@@ -157,6 +162,7 @@
 				return;
 			}
 			freshEntryForm();
+			if (ahead) entryAheadNote = 'Saved. It is dated ahead, so it shows in the timeline once its time comes.';
 			await load(storyId);
 		} catch {
 			entryError = 'Saving failed. Try again.';
@@ -350,6 +356,9 @@
 				onSubmit={() => void addEntry()}
 				onCancel={correcting !== null ? freshEntryForm : null}
 			/>
+			{#if entryAheadNote !== null}
+				<p class="note ahead-note" role="status">{entryAheadNote}</p>
+			{/if}
 
 			<div class="box timeline" data-write-timeline>
 				<p class="box-head">
@@ -535,5 +544,29 @@
 
 	.empty {
 		margin: 0;
+	}
+
+	/* NEWS-344 (PhoneWrite): the label and time on top, then the headline at full width. */
+	@media (max-width: 39.99rem) {
+		.entry:not(.removed) {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: center;
+		}
+
+		.entry:not(.removed) .chip-col {
+			width: auto;
+			grid-row: 1;
+		}
+
+		.entry:not(.removed) .when {
+			grid-row: 1;
+			grid-column: 2;
+			text-align: right;
+		}
+
+		.entry:not(.removed) .main {
+			grid-column: 1 / -1;
+		}
 	}
 </style>

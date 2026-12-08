@@ -299,4 +299,56 @@
 	.article-date {
 		color: #8b8b92;
 	}
+
+	/* NEWS-344 (PhoneSources): two even lines per row. The outlet and its group, then
+	   citations, stories and the last date in three equal columns. */
+	@media (max-width: 39.99rem) {
+		.ranges button {
+			min-height: 44px;
+		}
+
+		summary {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			grid-template-areas:
+				'name name group'
+				'cites stories when';
+			gap: 0.35rem 0.5rem;
+			min-height: 44px;
+		}
+
+		.name {
+			grid-area: name;
+		}
+
+		.group {
+			grid-area: group;
+			width: auto;
+			justify-self: end;
+			min-width: 0;
+		}
+
+		.num:nth-of-type(3) {
+			grid-area: cites;
+		}
+
+		.num:nth-of-type(4) {
+			grid-area: stories;
+		}
+
+		.num,
+		.when {
+			width: auto;
+			text-align: left;
+		}
+
+		.when {
+			grid-area: when;
+			text-align: right;
+		}
+
+		.articles {
+			margin-left: 0.25rem;
+		}
+	}
 </style>

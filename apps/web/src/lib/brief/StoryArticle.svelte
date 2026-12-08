@@ -37,6 +37,8 @@
 		linked: boolean;
 		shared: boolean;
 		read: boolean;
+		/** False when signed out: no Mark as read (NEWS-221). */
+		canMarkRead?: boolean;
 		summaryPhase?: 'loading' | 'login' | 'error';
 		fullPhase?: { phase: 'loading' | 'login' | 'error'; message?: string };
 		onToggle: () => void;
@@ -56,6 +58,7 @@
 		linked,
 		shared,
 		read,
+		canMarkRead = true,
 		summaryPhase,
 		fullPhase,
 		onToggle,
@@ -123,7 +126,7 @@
 				{story.title}
 			</button>
 		{/if}
-		{#if !shared && !blurred}
+		{#if !shared && !blurred && canMarkRead}
 			<button
 				type="button"
 				class="read-button"
