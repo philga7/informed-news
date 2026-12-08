@@ -421,7 +421,7 @@ There is no Feedback page. The old Feedback list (`/feedback`) went away with Ki
 
 ## Read and seen
 
-You can mark a story read, or use **Mark all as read**. Opening a story counts as seeing it.
+You can mark a story read, or use **Mark all as read**. Signed out, neither button shows (nor does the `m` key mark a story), as Refresh does not. Opening a story counts as seeing it.
 
 **Scenario:** Given you are signed in, when you open a story or mark it read, then it stays on the page until the next successful refresh. After that refresh it is hidden.
 

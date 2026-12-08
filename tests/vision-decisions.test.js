@@ -330,7 +330,9 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(roadmap, /Story Desk at its own link/);
 		assert.match(roadmap, /Brief banner shows no status while a refresh is running/);
 		assert.match(roadmap, /build commit SHA with the version/);
-		assert.match(roadmap, /Mark as read and Mark all as read while signed out/);
+		// NEWS-221 left the paused list on 2026-12-07 (UI-first step 6, NEWS-344).
+		assert.doesNotMatch(roadmap, /Mark as read and Mark all as read while signed out/);
+		assert.match(roadmap, /\[NEWS-221\]\([^)]+\) was unpaused on 2026-12-07 and done with UI-first step 6/);
 		assert.match(roadmap, /log provider call counts per refresh/);
 		assert.match(roadmap, /Last fetch shows raw UTC/);
 		assert.match(
@@ -343,7 +345,13 @@ describe('NEWS-165 vision and decisions', () => {
 		const claude = read('CLAUDE.md');
 		assert.match(
 			claude,
-			/Do not build NEWS-201, NEWS-202, NEWS-203, or NEWS-219 through NEWS-223 while the 2026-11-12 next-wave pause holds/,
+			/Do not build NEWS-201, NEWS-202, NEWS-203, NEWS-219, NEWS-220, NEWS-222 or NEWS-223 while the 2026-11-12 next-wave pause holds/,
+		);
+		// NEWS-221 was unpaused on 2026-12-07 and done with UI-first step 6 (NEWS-344).
+		assert.doesNotMatch(claude, /Do not build[^\n]*NEWS-221/);
+		assert.match(
+			claude,
+			/NEWS-221 was unpaused on 2026-12-07 and done with UI-first step 6/,
 		);
 
 		assert.match(agents, /\*\*Current next\*\* is the UI build/);
