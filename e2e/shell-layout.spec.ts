@@ -128,6 +128,10 @@ async function mockApi(page: Page): Promise<void> {
 }
 
 async function noSidewaysScroll(page: Page): Promise<void> {
+	// Measure after the web fonts are in, so the check sees the final layout.
+	await page.evaluate(async () => {
+		await document.fonts.ready;
+	});
 	const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	expect(over, 'the page scrolls sideways').toBeLessThanOrEqual(0);
 }
@@ -141,21 +145,24 @@ async function box(locator: Locator) {
 const sameLine = (a: { y: number; height: number }, b: { y: number; height: number }) =>
 	Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)) <= 12;
 
+/** Each page, and the long text whose width it must keep (Sources lists outlets, not headlines). */
 const PAGES = [
-	{ path: '/', ready: (page: Page) => page.getByRole('heading', { name: 'Developing stories' }) },
-	{ path: '/shell/stories', ready: (page: Page) => page.getByRole('heading', { level: 1, name: 'Stories' }) },
-	{ path: '/shell/sources', ready: (page: Page) => page.getByRole('heading', { level: 1, name: 'Sources' }) },
+	{ path: '/', ready: (page: Page) => page.getByRole('heading', { name: 'Developing stories' }), text: LONG_HEADLINE },
+	{ path: '/shell/stories', ready: (page: Page) => page.getByRole('heading', { level: 1, name: 'Stories' }), text: LONG_HEADLINE },
+	{ path: '/shell/sources', ready: (page: Page) => page.getByRole('heading', { level: 1, name: 'Sources' }), text: LONG_SOURCE },
 ];
 
 for (const width of [375, 390, 640, 1280]) {
-	for (const { path, ready } of PAGES) {
+	for (const { path, ready, text } of PAGES) {
 		test(`${path} at ${width}px: no sideways scroll, headlines keep a usable width`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 900 });
 			await mockApi(page);
 			await page.goto(path);
 			await expect(ready(page)).toBeVisible();
 			await noSidewaysScroll(page);
-			const headlines = page.getByText(LONG_HEADLINE.slice(0, 40));
+			const headlines = page.getByText(text.slice(0, 40));
+			// The page heading can draw before the list rows: wait for a row first.
+			await expect(headlines.first()).toBeVisible();
 			const count = await headlines.count();
 			expect(count).toBeGreaterThan(0);
 			for (let i = 0; i < count; i += 1) {
