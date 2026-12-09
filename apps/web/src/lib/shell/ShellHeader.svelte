@@ -80,7 +80,7 @@
 	<div class="top">
 		<!-- Bare on purpose: CI's container check looks for exactly <h1>Informed News</h1>. -->
 		<h1>Informed News</h1>
-		<p class="brand">informed-news</p>
+		<p class="brand"><a href="/">informed-news</a></p>
 		<nav aria-label="Main">
 			{#each SHELL_NAV as link (link.page)}
 				<a href={link.href} aria-current={current === link.page ? 'page' : undefined}>{link.label}</a>
@@ -169,6 +169,12 @@
 		font-size: 0.85rem;
 		font-weight: 600;
 		color: #ededed;
+	}
+
+	/* The name is a link home that looks the same as the plain name did. */
+	.brand a {
+		color: inherit;
+		text-decoration: none;
 	}
 
 	nav {
@@ -292,6 +298,13 @@
 		.brand {
 			grid-area: brand;
 			font-size: 0.8rem;
+		}
+
+		/* A 44px tap target, as the nav links are. */
+		.brand a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
 		}
 
 		nav {
