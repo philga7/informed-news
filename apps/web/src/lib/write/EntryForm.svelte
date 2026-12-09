@@ -143,6 +143,11 @@
 		cursor: pointer;
 	}
 
+	.more-fold:not([open]) > summary::after {
+		content: ' ▾';
+		margin-left: 0.35rem;
+	}
+
 	@media (max-width: 39.99rem) {
 		.more-fold > summary {
 			display: flex;
@@ -156,13 +161,9 @@
 			cursor: pointer;
 		}
 
-		.more-fold > summary::after {
-			content: ' ▾';
-			margin-left: 0.35rem;
-		}
-
 		.more-fold[open] > summary::after {
 			content: ' ▴';
+			margin-left: 0.35rem;
 		}
 	}
 

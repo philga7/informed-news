@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REFRESH_POLL_MS } from '$lib/brief/briefClient';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import { REFRESH_RECHECK_MS } from '$lib/shell/refreshWatch';
 import DashboardHome from './DashboardHome.svelte';
 
 const emptyDashboard = {
@@ -867,6 +868,157 @@ describe('DashboardHome refresh status', () => {
 			await vi.advanceTimersByTimeAsync(REFRESH_POLL_MS);
 			expect(overviews).toBe(whileRunning);
 		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('re-reads /api/dashboard every 5 minutes and when the tab becomes visible (NEWS-366)', async () => {
+		vi.useFakeTimers();
+		let dashboards = 0;
+		let overviews = 0;
+		try {
+			install(({ url }) => {
+				if (url === '/api/me') return jsonResponse(200, signedIn);
+				if (url === '/api/dashboard') {
+					dashboards += 1;
+					return jsonResponse(200, emptyDashboard);
+				}
+				if (url === '/api/brief/overview') {
+					overviews += 1;
+					return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+				}
+				return jsonResponse(404, { ok: false });
+			});
+			const shown = render(DashboardHome);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(await screen.findByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(dashboards).toBe(1);
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(dashboards).toBe(2);
+			// The header's overview is read again too (once, through the page's load).
+			expect(overviews).toBeGreaterThanOrEqual(2);
+			vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+			document.dispatchEvent(new Event('visibilitychange'));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(dashboards).toBe(3);
+			shown.unmount();
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(dashboards).toBe(3);
+		} finally {
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		}
+	});
+
+	it('keeps the last good dashboard when a 5-minute re-check fails, and signs out on a 401 (NEWS-366)', async () => {
+		vi.useFakeTimers();
+		let dashboardStatus = 200;
+		try {
+			install(({ url }) => {
+				if (url === '/api/me') return jsonResponse(200, signedIn);
+				if (url === '/api/dashboard') {
+					return dashboardStatus === 200 ? jsonResponse(200, emptyDashboard) : jsonResponse(dashboardStatus, { ok: false });
+				}
+				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+				return jsonResponse(404, { ok: false });
+			});
+			render(DashboardHome);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(await screen.findByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			dashboardStatus = 503;
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(screen.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(screen.queryByText('data unavailable')).toBeNull();
+			dashboardStatus = 401;
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(screen.getByRole('link', { name: 'Sign in to see the dashboard' })).toBeVisible();
+		} finally {
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		}
+	});
+
+	it('skips the background re-check while a Follow reload is in flight (NEWS-366)', async () => {
+		vi.useFakeTimers();
+		let dashboards = 0;
+		let releaseReload = null as (() => void) | null;
+		try {
+			install(async ({ url, method }) => {
+				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+				if (url === '/api/dashboard') {
+					dashboards += 1;
+					if (dashboards === 2) await new Promise<void>((resolve) => (releaseReload = resolve));
+					return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks] });
+				}
+				if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
+					return jsonResponse(200, { ok: true, state: 'follow', updatedAt: '2026-11-26T15:00:00.000Z' });
+				}
+				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+				return jsonResponse(404, { ok: false });
+			});
+			render(DashboardHome);
+			await vi.advanceTimersByTimeAsync(0);
+			const follow = await screen.findByRole('button', { name: 'Follow Iran talks' });
+			await fireEvent.click(follow);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(dashboards).toBe(2);
+			// The 5-minute tick lands while the Follow reload is held: no second dashboard read.
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(dashboards).toBe(2);
+			releaseReload?.();
+			await vi.advanceTimersByTimeAsync(0);
+			// With the foreground load done, the next tick re-reads again.
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(dashboards).toBe(3);
+		} finally {
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		}
+	});
+
+	it('re-reads the overview on a failed background dashboard read, and holds one re-check at a time (NEWS-366)', async () => {
+		vi.useFakeTimers();
+		let dashboardStatus = 200;
+		let overviews = 0;
+		let releaseOverview = null as (() => void) | null;
+		let holdOverview = false;
+		try {
+			install(async ({ url }) => {
+				if (url === '/api/me') return jsonResponse(200, signedIn);
+				if (url === '/api/dashboard') {
+					return dashboardStatus === 200 ? jsonResponse(200, emptyDashboard) : jsonResponse(dashboardStatus, { ok: false });
+				}
+				if (url === '/api/brief/overview') {
+					overviews += 1;
+					if (holdOverview) await new Promise<void>((resolve) => (releaseOverview = resolve));
+					return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+				}
+				return jsonResponse(404, { ok: false });
+			});
+			render(DashboardHome);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(await screen.findByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			const afterLoad = overviews;
+			dashboardStatus = 503;
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(screen.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(overviews).toBeGreaterThan(afterLoad);
+
+			// The re-check waits for the overview read, so a tab-visible event during it adds none.
+			dashboardStatus = 200;
+			holdOverview = true;
+			const beforeHeld = overviews;
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(overviews).toBe(beforeHeld + 1);
+			vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+			document.dispatchEvent(new Event('visibilitychange'));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(overviews).toBe(beforeHeld + 1);
+			holdOverview = false;
+			releaseOverview?.();
+			await vi.advanceTimersByTimeAsync(0);
+		} finally {
+			vi.restoreAllMocks();
 			vi.useRealTimers();
 		}
 	});

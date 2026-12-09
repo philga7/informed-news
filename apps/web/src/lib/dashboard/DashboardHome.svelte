@@ -155,7 +155,28 @@
 		return JSON.stringify([cfp.items.map((entry) => [entry.id, 'removed' in entry]), cfp.newCount, cfp.readUpTo]);
 	}
 
-	async function load(): Promise<void> {
+	/**
+	 * `background` is the 5-minute and tab-visible re-check (NEWS-366): a failed read other than
+	 * a 401 keeps the last good dashboard instead of replacing it with "data unavailable".
+	 */
+	async function load(background = false): Promise<void> {
+		if (background) return loadOnce(true);
+		foregroundLoads += 1;
+		try {
+			await loadOnce(false);
+		} finally {
+			foregroundLoads -= 1;
+		}
+	}
+
+	/** Foreground loads in flight (first load, Follow, Hide). A background re-check waits its turn. */
+	let foregroundLoads = 0;
+
+	async function loadOnce(background: boolean): Promise<void> {
+		const unavailable = (): void => {
+			if (background && view.kind === 'ready') return;
+			view = { kind: 'unavailable' };
+		};
 		const generation = ++loadGeneration;
 		try {
 			const me = await fetch('/api/me', { credentials: 'include' });
@@ -176,7 +197,7 @@
 			const body: unknown = await dashboard.json().catch(() => null);
 			if (generation !== loadGeneration) return;
 			if (!dashboard.ok || !isDashboard(body)) {
-				view = { kind: 'unavailable' };
+				unavailable();
 				return;
 			}
 			if (generation !== loadGeneration || !alive) return;
@@ -185,13 +206,27 @@
 			// A later load reads the overview again; My topics follows the read that lands.
 			if (wasReady) {
 				topicsPending = true;
-				void header?.reload();
+				// The background re-check awaits the header read itself (see recheck).
+				if (!background) void header?.reload();
 			} else if (headerLoaded) void loadTopics();
 			else topicsPending = true;
 		} catch {
 			if (generation !== loadGeneration || !alive) return;
-			view = { kind: 'unavailable' };
+			unavailable();
 		}
+	}
+
+	/**
+	 * The header's 5-minute and tab-visible re-check (NEWS-366). Home supplies the header times
+	 * with the dashboard, so it re-loads the dashboard, then re-reads the header whatever the
+	 * dashboard read did (a failed read keeps the last view). Awaiting both keeps the watch's
+	 * one-at-a-time guard held until the overview read ends.
+	 */
+	async function recheck(): Promise<void> {
+		// A foreground load is in flight: skip, so the re-check cannot drop a Follow/Hide reload.
+		if (foregroundLoads > 0) return;
+		await load(true);
+		await header?.reload();
 	}
 
 	onMount(() => {
@@ -211,6 +246,7 @@
 		updates={view.kind === 'ready' ? (view.dashboard.updates ?? null) : null}
 		{onOverview}
 		{onLoaded}
+		onRecheck={recheck}
 	/>
 
 	{#if view.kind === 'signed-out'}

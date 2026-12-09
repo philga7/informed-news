@@ -29,13 +29,28 @@
 		children,
 	}: Props = $props();
 
-	/** Ticks each minute so the date line and the "today" check stay right on a page left open. */
+	/**
+	 * The clock ticks on the minute boundary (not 60s after mount), so the date line never
+	 * runs behind, and reads again when a tab left hidden becomes visible (NEWS-366).
+	 */
 	let now = $state(new Date());
 	onMount(() => {
-		const timer = window.setInterval(() => {
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		const tick = (): void => {
 			now = new Date();
-		}, 60_000);
-		return () => window.clearInterval(timer);
+			timer = setTimeout(tick, 60_000 - (Date.now() % 60_000));
+		};
+		const onVisible = (): void => {
+			if (document.visibilityState !== 'visible') return;
+			if (timer !== null) clearTimeout(timer);
+			tick();
+		};
+		timer = setTimeout(tick, 60_000 - (Date.now() % 60_000));
+		document.addEventListener('visibilitychange', onVisible);
+		return () => {
+			if (timer !== null) clearTimeout(timer);
+			document.removeEventListener('visibilitychange', onVisible);
+		};
 	});
 	const parts = $derived(
 		headerParts(
@@ -80,7 +95,7 @@
 	<div class="top">
 		<!-- Bare on purpose: CI's container check looks for exactly <h1>Informed News</h1>. -->
 		<h1>Informed News</h1>
-		<p class="brand">informed-news</p>
+		<p class="brand"><a href="/">informed-news</a></p>
 		<nav aria-label="Main">
 			{#each SHELL_NAV as link (link.page)}
 				<a href={link.href} aria-current={current === link.page ? 'page' : undefined}>{link.label}</a>
@@ -169,6 +184,12 @@
 		font-size: 0.85rem;
 		font-weight: 600;
 		color: #ededed;
+	}
+
+	/* The name is a link home that looks the same as the plain name did. */
+	.brand a {
+		color: inherit;
+		text-decoration: none;
 	}
 
 	nav {
@@ -292,6 +313,13 @@
 		.brand {
 			grid-area: brand;
 			font-size: 0.8rem;
+		}
+
+		/* A 44px tap target, as the nav links are. */
+		.brand a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
 		}
 
 		nav {

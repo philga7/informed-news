@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-09
+
+The header keeps itself current (the clock ticks, and the times and run status re-read every few minutes and when you return to the tab), the name links home, and a closed **More** shows its ▾ at any width.
+
 ## 2026-12-08
 
 The app fits a phone. On a narrow screen every page stays one column and never scrolls sideways: the header has the name and Refresh, then the four links, then one short "Updated" line you can tap for the other times. Pill rows scroll sideways on their own, story rows put the status, +N and time on top, a story's side panels fold under the timeline, Sources rows are two lines, and the writing screen folds its optional fields under **More**. Buttons and links are big enough to tap. A very long word no longer pushes the dashboard wider than the screen, on any screen.

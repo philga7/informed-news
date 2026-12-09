@@ -144,10 +144,10 @@
 </svelte:head>
 
 <div class="dash">
-	<RefreshHeader bind:this={header} active={view.kind === 'ready'} />
+	<RefreshHeader bind:this={header} current="stories" active={view.kind === 'ready'} />
 
 	{#if view.kind === 'signed-out'}
-		<p class="notice"><a href={signIn}>Sign in to see the dashboard</a></p>
+		<p class="notice"><a href={signIn}>Sign in to see this story</a></p>
 	{:else if view.kind === 'unavailable'}
 		<p class="notice">data unavailable</p>
 	{:else if view.kind === 'missing'}

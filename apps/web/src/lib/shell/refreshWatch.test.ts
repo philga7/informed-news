@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REFRESH_ERROR, REFRESH_LOGIN, REFRESH_POLL_MAX_MS, REFRESH_POLL_MS } from '$lib/brief/briefClient';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
-import { createRefreshWatch, type RefreshWatchState } from './refreshWatch';
+import { createRefreshWatch, REFRESH_RECHECK_MS, type RefreshWatchState } from './refreshWatch';
 
 type Last = { ok: boolean; completedAt: string } | null;
 
@@ -245,5 +245,120 @@ describe('createRefreshWatch hardening (NEWS-353)', () => {
 		expect(loaded).toBe(2);
 		expect(watch.state.status?.running).toBe(false);
 		watch.stop();
+	});
+});
+
+describe('refresh watch re-check (NEWS-366)', () => {
+	function counted(opts: { readUpdatesOnLoad?: boolean; onRecheck?: () => Promise<void> } = {}) {
+		const reads = { overview: 0, updates: 0, posts: 0 };
+		let hold: Promise<void> | null = null;
+		const mock = installBriefFetchMock(async ({ url, method }) => {
+			if (method === 'POST') reads.posts += 1;
+			if (url === '/api/brief/overview') {
+				reads.overview += 1;
+				if (hold) await hold;
+				return jsonResponse(200, overview({}));
+			}
+			if (url === '/api/dashboard/updates') {
+				reads.updates += 1;
+				return jsonResponse(200, { ok: true, updates: UPDATES });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		restore = mock.restore;
+		const seen: RefreshWatchState[] = [];
+		const watch = createRefreshWatch({ onChange: (state) => seen.push(state), ...opts });
+		return { watch, reads, seen, holdReads: (p: Promise<void>) => (hold = p) };
+	}
+	const visible = (state: 'visible' | 'hidden') => {
+		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+		document.dispatchEvent(new Event('visibilitychange'));
+	};
+
+	it('reads the overview and the times every 5 minutes, and never POSTs', async () => {
+		vi.useFakeTimers();
+		const { watch, reads } = counted();
+		await watch.load();
+		watch.start();
+		expect(reads).toEqual({ overview: 1, updates: 1, posts: 0 });
+		await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS - 1);
+		expect(reads.overview).toBe(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(reads).toEqual({ overview: 2, updates: 2, posts: 0 });
+		await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+		expect(reads).toEqual({ overview: 3, updates: 3, posts: 0 });
+		watch.stop();
+	});
+
+	it('re-checks when the tab becomes visible, not when it hides', async () => {
+		vi.useFakeTimers();
+		const { watch, reads } = counted();
+		await watch.load();
+		watch.start();
+		visible('hidden');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(reads.overview).toBe(1);
+		visible('visible');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(reads).toEqual({ overview: 2, updates: 2, posts: 0 });
+		watch.stop();
+	});
+
+	it('runs one re-check at a time', async () => {
+		vi.useFakeTimers();
+		const { watch, reads, holdReads } = counted();
+		await watch.load();
+		watch.start();
+		let release = () => {};
+		holdReads(new Promise<void>((resolve) => (release = resolve)));
+		visible('visible');
+		visible('visible');
+		await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+		expect(reads.overview).toBe(2);
+		release();
+		await vi.advanceTimersByTimeAsync(0);
+		visible('visible');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(reads.overview).toBe(3);
+		watch.stop();
+	});
+
+	it('hands the re-check to the page hook when the page supplies the times', async () => {
+		vi.useFakeTimers();
+		let hooks = 0;
+		const { watch, reads } = counted({ readUpdatesOnLoad: false, onRecheck: async () => void (hooks += 1) });
+		await watch.load();
+		watch.start();
+		await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+		expect(hooks).toBe(1);
+		visible('visible');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(hooks).toBe(2);
+		// The watch itself reads nothing more: the page's hook owns the re-read.
+		expect(reads).toEqual({ overview: 1, updates: 0, posts: 0 });
+		watch.stop();
+	});
+
+	it('still reads the overview on a re-check when a page supplies times but no hook', async () => {
+		vi.useFakeTimers();
+		const { watch, reads } = counted({ readUpdatesOnLoad: false });
+		await watch.load();
+		watch.start();
+		await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+		expect(reads).toEqual({ overview: 2, updates: 0, posts: 0 });
+		watch.stop();
+	});
+
+	it('stops on stop(): no timer, no listener', async () => {
+		vi.useFakeTimers();
+		const { watch, reads } = counted();
+		await watch.load();
+		watch.start();
+		watch.stop();
+		expect(vi.getTimerCount()).toBe(0);
+		await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS * 2);
+		visible('visible');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(reads.overview).toBe(1);
 	});
 });
