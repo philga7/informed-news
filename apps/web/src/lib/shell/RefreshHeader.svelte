@@ -20,10 +20,12 @@
 		updates?: HeaderUpdates | null;
 		onOverview?: (body: unknown) => void;
 		onLoaded?: () => void;
+		/** A page that passes `updates` re-reads them here on each 5-minute and tab-visible re-check. */
+		onRecheck?: () => Promise<void> | void;
 		children?: Snippet;
 	}
 
-	let { current = null, active = true, updates, onOverview, onLoaded, children }: Props = $props();
+	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, children }: Props = $props();
 
 	let view = $state<RefreshWatchState>({ status: null, updates: null, refreshing: false, message: null });
 	const watch = createRefreshWatch({
@@ -32,6 +34,8 @@
 		},
 		onOverview: (body) => onOverview?.(body),
 		onLoaded: () => onLoaded?.(),
+		// Like `updates`, whether the page has a hook is fixed for the page's life.
+		onRecheck: untrack(() => onRecheck) === undefined ? undefined : () => onRecheck?.(),
 		// Whether the page supplies the times is fixed for the page's life.
 		readUpdatesOnLoad: untrack(() => updates) === undefined,
 	});

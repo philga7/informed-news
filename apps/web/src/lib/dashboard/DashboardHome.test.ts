@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REFRESH_POLL_MS } from '$lib/brief/briefClient';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import { REFRESH_RECHECK_MS } from '$lib/shell/refreshWatch';
 import DashboardHome from './DashboardHome.svelte';
 
 const emptyDashboard = {
@@ -867,6 +868,44 @@ describe('DashboardHome refresh status', () => {
 			await vi.advanceTimersByTimeAsync(REFRESH_POLL_MS);
 			expect(overviews).toBe(whileRunning);
 		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('re-reads /api/dashboard every 5 minutes and when the tab becomes visible (NEWS-366)', async () => {
+		vi.useFakeTimers();
+		let dashboards = 0;
+		let overviews = 0;
+		try {
+			install(({ url }) => {
+				if (url === '/api/me') return jsonResponse(200, signedIn);
+				if (url === '/api/dashboard') {
+					dashboards += 1;
+					return jsonResponse(200, emptyDashboard);
+				}
+				if (url === '/api/brief/overview') {
+					overviews += 1;
+					return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+				}
+				return jsonResponse(404, { ok: false });
+			});
+			const shown = render(DashboardHome);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(await screen.findByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(dashboards).toBe(1);
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(dashboards).toBe(2);
+			// The header's overview is read again too (once, through the page's load).
+			expect(overviews).toBeGreaterThanOrEqual(2);
+			vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+			document.dispatchEvent(new Event('visibilitychange'));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(dashboards).toBe(3);
+			shown.unmount();
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(dashboards).toBe(3);
+		} finally {
+			vi.restoreAllMocks();
 			vi.useRealTimers();
 		}
 	});

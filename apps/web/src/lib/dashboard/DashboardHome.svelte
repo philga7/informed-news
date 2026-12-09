@@ -194,6 +194,17 @@
 		}
 	}
 
+	/**
+	 * The header's 5-minute and tab-visible re-check (NEWS-366). Home supplies the header times
+	 * with the dashboard, so it re-loads the dashboard; `load()` re-reads the header when the
+	 * page was ready, and this does it when it was not.
+	 */
+	async function recheck(): Promise<void> {
+		const wasReady = view.kind === 'ready';
+		await load();
+		if (!wasReady) await header?.reload();
+	}
+
 	onMount(() => {
 		onlyWithNews = readOnlyWithNews();
 		void load();
@@ -211,6 +222,7 @@
 		updates={view.kind === 'ready' ? (view.dashboard.updates ?? null) : null}
 		{onOverview}
 		{onLoaded}
+		onRecheck={recheck}
 	/>
 
 	{#if view.kind === 'signed-out'}

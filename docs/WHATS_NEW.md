@@ -8,7 +8,7 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-09
 
-The header is tidier and keeps itself current. The "informed-news" name links home, and the links in the header stay dim except the page you are on (a story page lights Stories). The clock ticks on the minute and catches up when you come back to the tab, and the update times and run status re-read every few minutes on their own. A closed **More** on the writing screen shows its ▾ at any width, and a signed-out story page says "Sign in to see this story".
+The header keeps itself current (the clock ticks, and the times and run status re-read every few minutes and when you return to the tab), the name links home, and a closed **More** shows its ▾ at any width.
 
 ## 2026-12-08
 

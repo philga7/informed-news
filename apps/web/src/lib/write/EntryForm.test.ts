@@ -49,4 +49,9 @@ describe('EntryForm More fold caret', () => {
 		const unconditional = css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
 		expect(unconditional).toMatch(/\.more-fold:not\(\[open\]\) > summary::after\s*\{[^}]*▾/);
 	});
+
+	it('defines the closed ▾ once: the phone block keeps only the open ▴', () => {
+		const source = readFileSync(join(import.meta.dirname, 'EntryForm.svelte'), 'utf8');
+		expect(source.match(/▾/g)).toHaveLength(1);
+	});
 });

@@ -249,7 +249,7 @@ describe('createRefreshWatch hardening (NEWS-353)', () => {
 });
 
 describe('refresh watch re-check (NEWS-366)', () => {
-	function counted(opts: { readUpdatesOnLoad?: boolean } = {}) {
+	function counted(opts: { readUpdatesOnLoad?: boolean; onRecheck?: () => Promise<void> } = {}) {
 		const reads = { overview: 0, updates: 0, posts: 0 };
 		let hold: Promise<void> | null = null;
 		const mock = installBriefFetchMock(async ({ url, method }) => {
@@ -323,7 +323,23 @@ describe('refresh watch re-check (NEWS-366)', () => {
 		watch.stop();
 	});
 
-	it('reads only the overview when the page supplies the times', async () => {
+	it('hands the re-check to the page hook when the page supplies the times', async () => {
+		vi.useFakeTimers();
+		let hooks = 0;
+		const { watch, reads } = counted({ readUpdatesOnLoad: false, onRecheck: async () => void (hooks += 1) });
+		await watch.load();
+		watch.start();
+		await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+		expect(hooks).toBe(1);
+		visible('visible');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(hooks).toBe(2);
+		// The watch itself reads nothing more: the page's hook owns the re-read.
+		expect(reads).toEqual({ overview: 1, updates: 0, posts: 0 });
+		watch.stop();
+	});
+
+	it('still reads the overview on a re-check when a page supplies times but no hook', async () => {
 		vi.useFakeTimers();
 		const { watch, reads } = counted({ readUpdatesOnLoad: false });
 		await watch.load();

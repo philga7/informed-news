@@ -161,11 +161,6 @@
 			cursor: pointer;
 		}
 
-		.more-fold > summary::after {
-			content: ' ▾';
-			margin-left: 0.35rem;
-		}
-
 		.more-fold[open] > summary::after {
 			content: ' ▴';
 		}

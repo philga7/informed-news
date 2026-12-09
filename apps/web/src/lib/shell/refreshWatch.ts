@@ -39,6 +39,12 @@ export type RefreshWatchOptions = {
 	onLoaded?: () => void;
 	/** False when the page supplies the header times itself (Home reads them with the dashboard). */
 	readUpdatesOnLoad?: boolean;
+	/**
+	 * The page's own re-read, run on each re-check instead of the watch's `load()` when the page
+	 * supplies the times (`readUpdatesOnLoad === false`). Home re-loads the dashboard (which
+	 * carries the times) and the header through it.
+	 */
+	onRecheck?: () => Promise<void> | void;
 };
 
 export type RefreshWatch = {
@@ -227,13 +233,17 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 	let onVisible: (() => void) | null = null;
 
 	/**
-	 * A page that supplies the times (Home) re-reads those through its own `reload()`, which
-	 * is `load()` here: the overview only. Otherwise the times are read again too.
+	 * A page that supplies the times (Home) re-reads them through its own hook (`onRecheck`);
+	 * without a hook the overview is read. Otherwise the times are read again too.
 	 */
 	async function recheck(): Promise<void> {
 		if (!alive || state.refreshing || rechecking) return;
 		rechecking = true;
 		try {
+			if (options.readUpdatesOnLoad === false && options.onRecheck) {
+				await options.onRecheck();
+				return;
+			}
 			const firstTimes = !loadedUpdates;
 			await load();
 			if (alive && options.readUpdatesOnLoad !== false && !firstTimes && state.status !== null) await readUpdates();
