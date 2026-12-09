@@ -429,6 +429,10 @@ describe('Story timeline page', () => {
 		expect(home).toHaveAttribute('href', '/shell');
 		expect(home).not.toHaveAttribute('aria-current');
 		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/shell/topics');
+		// NEWS-366: a story is read under Stories, so that tab is the lit one.
+		const mainNav = within(screen.getByRole('navigation', { name: 'Main' }));
+		expect(mainNav.getByRole('link', { name: 'Stories' })).toHaveAttribute('aria-current', 'page');
+		expect(mainNav.getAllByRole('link').filter((l) => l.hasAttribute('aria-current'))).toHaveLength(1);
 		expect(screen.getByRole('link', { name: HOME })).toHaveAttribute('href', '/shell');
 		expect(screen.getByText('informed-news')).toBeVisible();
 		expect(screen.getByText('Last fetch succeeded')).toBeVisible();
