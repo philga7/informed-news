@@ -45,6 +45,7 @@
 
 	onMount(() => {
 		void watch.load();
+		watch.start();
 		return () => watch.stop();
 	});
 </script>

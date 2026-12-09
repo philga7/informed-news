@@ -19,6 +19,9 @@ import type { HeaderUpdates } from './headerTimes';
  * times only, never the browser clock). A signed-out overview has no status, so the header
  * leaves out the dot, times and Refresh.
  */
+/** How often the watch re-reads the overview and the times on a page left open (NEWS-366). */
+export const REFRESH_RECHECK_MS = 5 * 60 * 1000;
+
 export type RefreshWatchState = {
 	status: BriefStatus | null;
 	updates: HeaderUpdates | null;
@@ -44,6 +47,11 @@ export type RefreshWatch = {
 	load: () => Promise<void>;
 	refresh: () => Promise<void>;
 	setUpdates: (updates: HeaderUpdates | null) => void;
+	/**
+	 * Re-read the overview and the header times every `REFRESH_RECHECK_MS` and when the tab
+	 * becomes visible again. Reads only, never a POST; one re-check at a time. `stop()` ends it.
+	 */
+	start: () => void;
 	/** Stop polling; nothing changes after this. */
 	stop: () => void;
 };
@@ -214,6 +222,33 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 		}
 	}
 
+	let rechecking = false;
+	let recheckTimer: ReturnType<typeof setInterval> | null = null;
+	let onVisible: (() => void) | null = null;
+
+	/**
+	 * A page that supplies the times (Home) re-reads those through its own `reload()`, which
+	 * is `load()` here: the overview only. Otherwise the times are read again too.
+	 */
+	async function recheck(): Promise<void> {
+		if (!alive || state.refreshing || rechecking) return;
+		rechecking = true;
+		try {
+			const firstTimes = !loadedUpdates;
+			await load();
+			if (alive && options.readUpdatesOnLoad !== false && !firstTimes && state.status !== null) await readUpdates();
+		} finally {
+			rechecking = false;
+		}
+	}
+
+	function stopRecheck(): void {
+		if (recheckTimer !== null) clearInterval(recheckTimer);
+		recheckTimer = null;
+		if (onVisible !== null) document.removeEventListener('visibilitychange', onVisible);
+		onVisible = null;
+	}
+
 	return {
 		get state() {
 			return state;
@@ -223,9 +258,18 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 		setUpdates(updates) {
 			set({ updates });
 		},
+		start() {
+			if (!alive || recheckTimer !== null) return;
+			recheckTimer = setInterval(() => void recheck(), REFRESH_RECHECK_MS);
+			onVisible = () => {
+				if (document.visibilityState === 'visible') void recheck();
+			};
+			document.addEventListener('visibilitychange', onVisible);
+		},
 		stop() {
 			alive = false;
 			clearWatch();
+			stopRecheck();
 		},
 	};
 }

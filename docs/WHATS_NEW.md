@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-09
+
+The header is tidier and keeps itself current. The "informed-news" name links home, and the links in the header stay dim except the page you are on (a story page lights Stories). The clock ticks on the minute and catches up when you come back to the tab, and the update times and run status re-read every few minutes on their own. A closed **More** on the writing screen shows its ▾ at any width, and a signed-out story page says "Sign in to see this story".
+
 ## 2026-12-08
 
 The app fits a phone. On a narrow screen every page stays one column and never scrolls sideways: the header has the name and Refresh, then the four links, then one short "Updated" line you can tap for the other times. Pill rows scroll sideways on their own, story rows put the status, +N and time on top, a story's side panels fold under the timeline, Sources rows are two lines, and the writing screen folds its optional fields under **More**. Buttons and links are big enough to tap. A very long word no longer pushes the dashboard wider than the screen, on any screen.
