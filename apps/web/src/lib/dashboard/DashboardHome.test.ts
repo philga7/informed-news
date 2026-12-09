@@ -942,7 +942,7 @@ describe('DashboardHome refresh status', () => {
 		vi.useFakeTimers();
 		let dashboardStatus = 200;
 		let overviews = 0;
-		let releaseOverview: (() => void) | null = null;
+		let releaseOverview = null as (() => void) | null;
 		let holdOverview = false;
 		try {
 			install(async ({ url }) => {
