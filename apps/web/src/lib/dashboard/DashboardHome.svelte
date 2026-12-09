@@ -155,7 +155,15 @@
 		return JSON.stringify([cfp.items.map((entry) => [entry.id, 'removed' in entry]), cfp.newCount, cfp.readUpTo]);
 	}
 
-	async function load(): Promise<void> {
+	/**
+	 * `background` is the 5-minute and tab-visible re-check (NEWS-366): a failed read other than
+	 * a 401 keeps the last good dashboard instead of replacing it with "data unavailable".
+	 */
+	async function load(background = false): Promise<void> {
+		const unavailable = (): void => {
+			if (background && view.kind === 'ready') return;
+			view = { kind: 'unavailable' };
+		};
 		const generation = ++loadGeneration;
 		try {
 			const me = await fetch('/api/me', { credentials: 'include' });
@@ -176,7 +184,7 @@
 			const body: unknown = await dashboard.json().catch(() => null);
 			if (generation !== loadGeneration) return;
 			if (!dashboard.ok || !isDashboard(body)) {
-				view = { kind: 'unavailable' };
+				unavailable();
 				return;
 			}
 			if (generation !== loadGeneration || !alive) return;
@@ -190,7 +198,7 @@
 			else topicsPending = true;
 		} catch {
 			if (generation !== loadGeneration || !alive) return;
-			view = { kind: 'unavailable' };
+			unavailable();
 		}
 	}
 
@@ -201,7 +209,7 @@
 	 */
 	async function recheck(): Promise<void> {
 		const wasReady = view.kind === 'ready';
-		await load();
+		await load(true);
 		if (!wasReady) await header?.reload();
 	}
 

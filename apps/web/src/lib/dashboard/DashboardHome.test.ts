@@ -910,6 +910,34 @@ describe('DashboardHome refresh status', () => {
 		}
 	});
 
+	it('keeps the last good dashboard when a 5-minute re-check fails, and signs out on a 401 (NEWS-366)', async () => {
+		vi.useFakeTimers();
+		let dashboardStatus = 200;
+		try {
+			install(({ url }) => {
+				if (url === '/api/me') return jsonResponse(200, signedIn);
+				if (url === '/api/dashboard') {
+					return dashboardStatus === 200 ? jsonResponse(200, emptyDashboard) : jsonResponse(dashboardStatus, { ok: false });
+				}
+				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+				return jsonResponse(404, { ok: false });
+			});
+			render(DashboardHome);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(await screen.findByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			dashboardStatus = 503;
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(screen.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(screen.queryByText('data unavailable')).toBeNull();
+			dashboardStatus = 401;
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(screen.getByRole('link', { name: 'Sign in to see the dashboard' })).toBeVisible();
+		} finally {
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		}
+	});
+
 	it('settles a refresh POST that does not succeed instead of leaving Refreshing up', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const finishedAt = '2026-11-12T19:10:00.000Z';
