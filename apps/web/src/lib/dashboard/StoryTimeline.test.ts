@@ -1053,7 +1053,7 @@ describe('Story timeline page', () => {
 		const home = screen.getByRole('link', { name: 'Home' });
 		expect(home).toHaveAttribute('href', '/shell');
 		expect(home).not.toHaveAttribute('aria-current');
-		expect(screen.queryByRole('link', { name: 'Sign in to see the dashboard' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Sign in to see this story' })).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		expect(document.title).toBe('Informed News');
 		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
@@ -1070,8 +1070,9 @@ describe('Story timeline page', () => {
 		});
 		render(StoryPage);
 
-		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
+		const signIn = await screen.findByRole('link', { name: 'Sign in to see this story' });
 		expect(signIn).toHaveAttribute('href', '/shell/sign-in?next=%2Fshell%2Fstory%2Fstory-1');
+		expect(document.body.textContent ?? '').not.toMatch(/dashboard/i);
 		expect(screen.queryByText('Should Not Load')).not.toBeInTheDocument();
 		expect(screen.queryByText('Story not found')).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
@@ -1094,7 +1095,7 @@ describe('Story timeline page', () => {
 		expect(await screen.findByText('data unavailable')).toBeVisible();
 		expect(screen.getAllByText('data unavailable')).toHaveLength(1);
 		expect(screen.queryByText('Story not found')).not.toBeInTheDocument();
-		expect(screen.queryByRole('link', { name: 'Sign in to see the dashboard' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Sign in to see this story' })).not.toBeInTheDocument();
 		expect(document.title).toBe('Informed News');
 
 		cleanup();
@@ -2310,7 +2311,7 @@ describe('Story page header, breadcrumb and Telegram banner (NEWS-301)', () => {
 		setPage(STORY_ID, '?entry=e2&from=telegram');
 		install(({ url }) => (url === '/api/me' ? jsonResponse(401, signedOut) : jsonResponse(404, { ok: false })));
 		render(StoryPage);
-		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
+		const signIn = await screen.findByRole('link', { name: 'Sign in to see this story' });
 		expect(signIn).toHaveAttribute(
 			'href',
 			'/shell/sign-in?next=%2Fshell%2Fstory%2Fstory-1%3Fentry%3De2%26from%3Dtelegram',
