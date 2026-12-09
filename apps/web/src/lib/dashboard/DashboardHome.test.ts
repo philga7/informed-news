@@ -938,6 +938,44 @@ describe('DashboardHome refresh status', () => {
 		}
 	});
 
+	it('skips the background re-check while a Follow reload is in flight (NEWS-366)', async () => {
+		vi.useFakeTimers();
+		let dashboards = 0;
+		let releaseReload = null as (() => void) | null;
+		try {
+			install(async ({ url, method }) => {
+				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+				if (url === '/api/dashboard') {
+					dashboards += 1;
+					if (dashboards === 2) await new Promise<void>((resolve) => (releaseReload = resolve));
+					return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks] });
+				}
+				if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
+					return jsonResponse(200, { ok: true, state: 'follow', updatedAt: '2026-11-26T15:00:00.000Z' });
+				}
+				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+				return jsonResponse(404, { ok: false });
+			});
+			render(DashboardHome);
+			await vi.advanceTimersByTimeAsync(0);
+			const follow = await screen.findByRole('button', { name: 'Follow Iran talks' });
+			await fireEvent.click(follow);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(dashboards).toBe(2);
+			// The 5-minute tick lands while the Follow reload is held: no second dashboard read.
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(dashboards).toBe(2);
+			releaseReload?.();
+			await vi.advanceTimersByTimeAsync(0);
+			// With the foreground load done, the next tick re-reads again.
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(dashboards).toBe(3);
+		} finally {
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		}
+	});
+
 	it('re-reads the overview on a failed background dashboard read, and holds one re-check at a time (NEWS-366)', async () => {
 		vi.useFakeTimers();
 		let dashboardStatus = 200;

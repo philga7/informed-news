@@ -160,6 +160,19 @@
 	 * a 401 keeps the last good dashboard instead of replacing it with "data unavailable".
 	 */
 	async function load(background = false): Promise<void> {
+		if (background) return loadOnce(true);
+		foregroundLoads += 1;
+		try {
+			await loadOnce(false);
+		} finally {
+			foregroundLoads -= 1;
+		}
+	}
+
+	/** Foreground loads in flight (first load, Follow, Hide). A background re-check waits its turn. */
+	let foregroundLoads = 0;
+
+	async function loadOnce(background: boolean): Promise<void> {
 		const unavailable = (): void => {
 			if (background && view.kind === 'ready') return;
 			view = { kind: 'unavailable' };
@@ -210,6 +223,8 @@
 	 * one-at-a-time guard held until the overview read ends.
 	 */
 	async function recheck(): Promise<void> {
+		// A foreground load is in flight: skip, so the re-check cannot drop a Follow/Hide reload.
+		if (foregroundLoads > 0) return;
 		await load(true);
 		await header?.reload();
 	}

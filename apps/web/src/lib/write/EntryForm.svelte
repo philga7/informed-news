@@ -163,6 +163,7 @@
 
 		.more-fold[open] > summary::after {
 			content: ' ▴';
+			margin-left: 0.35rem;
 		}
 	}
 
