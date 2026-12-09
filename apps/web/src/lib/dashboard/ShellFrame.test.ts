@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -73,5 +75,17 @@ describe('ShellFrame header on a phone (NEWS-344)', () => {
 		} finally {
 			mock.restore();
 		}
+	});
+});
+
+describe('ShellFrame link color vs the header nav (NEWS-366)', () => {
+	// jsdom does not apply component CSS, so this reads the source: the frame's blanket
+	// link color must not match header links, whose dim color lives in ShellHeader.
+	it('keeps the content link color off the header nav', () => {
+		const source = readFileSync(join(import.meta.dirname, 'ShellFrame.svelte'), 'utf8');
+		const rules = [...source.slice(source.indexOf('<style>')).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+		const linkColor = rules.filter(([, selector, body]) => /^\s*\.dash :global\(a\b/.test(selector) && /(^|[;\s])color:/.test(body));
+		expect(linkColor).toHaveLength(1);
+		expect(linkColor[0][1]).toMatch(/:not\(\s*(\.shell-header|nav)\b[^)]*\ba\s*\)/);
 	});
 });
