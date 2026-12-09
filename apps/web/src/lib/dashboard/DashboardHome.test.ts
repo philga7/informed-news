@@ -938,6 +938,53 @@ describe('DashboardHome refresh status', () => {
 		}
 	});
 
+	it('re-reads the overview on a failed background dashboard read, and holds one re-check at a time (NEWS-366)', async () => {
+		vi.useFakeTimers();
+		let dashboardStatus = 200;
+		let overviews = 0;
+		let releaseOverview: (() => void) | null = null;
+		let holdOverview = false;
+		try {
+			install(async ({ url }) => {
+				if (url === '/api/me') return jsonResponse(200, signedIn);
+				if (url === '/api/dashboard') {
+					return dashboardStatus === 200 ? jsonResponse(200, emptyDashboard) : jsonResponse(dashboardStatus, { ok: false });
+				}
+				if (url === '/api/brief/overview') {
+					overviews += 1;
+					if (holdOverview) await new Promise<void>((resolve) => (releaseOverview = resolve));
+					return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+				}
+				return jsonResponse(404, { ok: false });
+			});
+			render(DashboardHome);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(await screen.findByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			const afterLoad = overviews;
+			dashboardStatus = 503;
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(screen.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(overviews).toBeGreaterThan(afterLoad);
+
+			// The re-check waits for the overview read, so a tab-visible event during it adds none.
+			dashboardStatus = 200;
+			holdOverview = true;
+			const beforeHeld = overviews;
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+			expect(overviews).toBe(beforeHeld + 1);
+			vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+			document.dispatchEvent(new Event('visibilitychange'));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(overviews).toBe(beforeHeld + 1);
+			holdOverview = false;
+			releaseOverview?.();
+			await vi.advanceTimersByTimeAsync(0);
+		} finally {
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		}
+	});
+
 	it('settles a refresh POST that does not succeed instead of leaving Refreshing up', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		const finishedAt = '2026-11-12T19:10:00.000Z';

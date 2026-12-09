@@ -193,7 +193,8 @@
 			// A later load reads the overview again; My topics follows the read that lands.
 			if (wasReady) {
 				topicsPending = true;
-				void header?.reload();
+				// The background re-check awaits the header read itself (see recheck).
+				if (!background) void header?.reload();
 			} else if (headerLoaded) void loadTopics();
 			else topicsPending = true;
 		} catch {
@@ -204,13 +205,13 @@
 
 	/**
 	 * The header's 5-minute and tab-visible re-check (NEWS-366). Home supplies the header times
-	 * with the dashboard, so it re-loads the dashboard; `load()` re-reads the header when the
-	 * page was ready, and this does it when it was not.
+	 * with the dashboard, so it re-loads the dashboard, then re-reads the header whatever the
+	 * dashboard read did (a failed read keeps the last view). Awaiting both keeps the watch's
+	 * one-at-a-time guard held until the overview read ends.
 	 */
 	async function recheck(): Promise<void> {
-		const wasReady = view.kind === 'ready';
 		await load(true);
-		if (!wasReady) await header?.reload();
+		await header?.reload();
 	}
 
 	onMount(() => {

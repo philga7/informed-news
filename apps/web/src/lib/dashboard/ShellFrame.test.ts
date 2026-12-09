@@ -86,6 +86,6 @@ describe('ShellFrame link color vs the header nav (NEWS-366)', () => {
 		const rules = [...source.slice(source.indexOf('<style>')).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)];
 		const linkColor = rules.filter(([, selector, body]) => /^\s*\.dash :global\(a\b/.test(selector) && /(^|[;\s])color:/.test(body));
 		expect(linkColor).toHaveLength(1);
-		expect(linkColor[0][1]).toMatch(/:not\(\s*(\.shell-header|nav)\b[^)]*\ba\s*\)/);
+		expect(linkColor[0][1]).toMatch(/:not\(\s*(:where\(\s*)?(\.shell-header|nav)\b[^)]*\ba\s*\)/);
 	});
 });

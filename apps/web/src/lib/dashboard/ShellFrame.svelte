@@ -110,7 +110,7 @@
 	}
 
 	/* Content links only: the header nav keeps its own dim color (NEWS-366). */
-	.dash :global(a:not(.shell-header a)) {
+	.dash :global(a:not(:where(.shell-header a))) {
 		color: #d4d4d8;
 	}
 
