@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { cleanup, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import EntryForm from './EntryForm.svelte';
@@ -35,5 +37,16 @@ describe('EntryForm optional fields', () => {
 		render(EntryForm, { props: { form: emptyEntryForm(new Date()), correcting: 'Old headline', onSubmit: () => {} } });
 		await Promise.resolve();
 		expect(more().open).toBe(true);
+	});
+});
+
+/** NEWS-364: the closed More fold shows its ▾ at every width, like the story rail. */
+describe('EntryForm More fold caret', () => {
+	it('draws the ▾ on the closed fold outside the phone media query', () => {
+		const source = readFileSync(join(import.meta.dirname, 'EntryForm.svelte'), 'utf8');
+		const css = source.slice(source.indexOf('<style>'));
+		// Drop every @media block (one nesting level) so only width-independent rules remain.
+		const unconditional = css.replace(/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, '');
+		expect(unconditional).toMatch(/\.more-fold:not\(\[open\]\) > summary::after\s*\{[^}]*▾/);
 	});
 });
