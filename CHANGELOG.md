@@ -1,3 +1,9 @@
+## [0.76.1](https://github.com/philga7/informed-news/compare/v0.76.0...v0.76.1) (2026-12-09)
+
+### Bug Fixes
+
+* **NEWS-364, NEWS-366:** More fold caret, story sign-in copy, header nav, brand link, clock and refresh re-check ([#390](https://github.com/philga7/informed-news/issues/390)) ([30a067d](https://github.com/philga7/informed-news/commit/30a067d467736e4fa764f46447573d64707c8164)), closes [#389](https://github.com/philga7/informed-news/issues/389)
+
 ## [0.76.0](https://github.com/philga7/informed-news/compare/v0.75.0...v0.76.0) (2026-12-08)
 
 ### Features
