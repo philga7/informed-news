@@ -29,13 +29,28 @@
 		children,
 	}: Props = $props();
 
-	/** Ticks each minute so the date line and the "today" check stay right on a page left open. */
+	/**
+	 * The clock ticks on the minute boundary (not 60s after mount), so the date line never
+	 * runs behind, and reads again when a tab left hidden becomes visible (NEWS-366).
+	 */
 	let now = $state(new Date());
 	onMount(() => {
-		const timer = window.setInterval(() => {
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		const tick = (): void => {
 			now = new Date();
-		}, 60_000);
-		return () => window.clearInterval(timer);
+			timer = setTimeout(tick, 60_000 - (Date.now() % 60_000));
+		};
+		const onVisible = (): void => {
+			if (document.visibilityState !== 'visible') return;
+			if (timer !== null) clearTimeout(timer);
+			tick();
+		};
+		timer = setTimeout(tick, 60_000 - (Date.now() % 60_000));
+		document.addEventListener('visibilitychange', onVisible);
+		return () => {
+			if (timer !== null) clearTimeout(timer);
+			document.removeEventListener('visibilitychange', onVisible);
+		};
 	});
 	const parts = $derived(
 		headerParts(
