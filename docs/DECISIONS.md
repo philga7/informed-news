@@ -6,7 +6,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 **Decision:** The UI build sequence (2026-11-16), the UI-first order (2026-12-03), and the Morning detail pages (2026-12-09) are Done. [Next order (2026-12-10)](ROADMAP.md#next-order-2026-12-10) decides what is next. Each step starts on Phil's go. Phil's choices of Dec 10, 2026, about 4:42 PM ET:
 
-1. OSINT Morning card body matches Market and BLUF text color ([NEWS-377](https://informedcrew.atlassian.net/browse/NEWS-377)). GitHub Issue, TDD.
+1. OSINT Morning card body matches Market and BLUF text color ([NEWS-377](https://informedcrew.atlassian.net/browse/NEWS-377)). GitHub Issue, TDD. **Done** ([#402](https://github.com/philga7/informed-news/pull/402)).
 2. Tab title, nav, and Sources range on Back ([NEWS-356](https://informedcrew.atlassian.net/browse/NEWS-356)). GitHub Issue, TDD.
 3. Round 4 dynamic Home mockup round (design only, Claude draft approved by Phil), which also draws the skeleton loading states. Not filed. Claude draft.
 4. Skeletons on Stories, Sources, All topics and topic pages ([NEWS-363](https://informedcrew.atlassian.net/browse/NEWS-363)). Session, SDD.

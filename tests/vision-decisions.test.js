@@ -534,6 +534,7 @@ describe('NEWS-165 vision and decisions', () => {
 		for (const key of ['NEWS-377', 'NEWS-356', 'NEWS-363', 'NEWS-362', 'NEWS-378', 'NEWS-354', 'NEWS-62', 'NEWS-63', 'NEWS-34', 'NEWS-35']) {
 			assert.match(section, new RegExp(`\\[${key}\\]\\(https://informedcrew\\.atlassian\\.net/browse/${key}\\)`));
 		}
+		assert.match(section, /\| 1 \| \*\*Done\*\* \(PR #402\)/);
 		assert.match(section, /not filed/);
 		assert.match(section, /outside this repo/);
 		assert.match(section, /The Home skeleton waits for the panel layout/);
