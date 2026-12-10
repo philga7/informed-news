@@ -1,3 +1,9 @@
+## [0.78.5](https://github.com/philga7/informed-news/compare/v0.78.4...v0.78.5) (2026-12-10)
+
+### Bug Fixes
+
+* **NEWS-377:** OSINT Morning card body matches Market and BLUF text color ([#402](https://github.com/philga7/informed-news/issues/402)) ([9431fb9](https://github.com/philga7/informed-news/commit/9431fb901b8552d777c20cc0824222d6f7a48325)), closes [#401](https://github.com/philga7/informed-news/issues/401)
+
 ## [0.78.4](https://github.com/philga7/informed-news/compare/v0.78.3...v0.78.4) (2026-12-10)
 
 ### Bug Fixes
