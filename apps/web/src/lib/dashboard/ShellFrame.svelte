@@ -11,7 +11,7 @@
 	let { current = null, children }: { current?: ShellPage | null; children: Snippet } = $props();
 </script>
 
-<div class="dash">
+<div class="dash shell-frame">
 	<RefreshHeader {current} />
 	{@render children()}
 </div>
@@ -110,8 +110,10 @@
 	}
 
 	/* Content links only: the header nav keeps its own dim color (NEWS-366). Zero specificity
-	   (NEWS-369), so any class rule on a content link wins. */
-	:global(:where(.dash a:not(.shell-header a))) {
+	   (NEWS-369), so any class rule on a content link wins. Rooted at `.shell-frame`, which only
+	   this root carries: Home, the story page and Sign in have their own `.dash` roots, and a
+	   global `.dash` rule would reach them after a client-side visit. */
+	:global(:where(.shell-frame a:not(.shell-header a))) {
 		color: #d4d4d8;
 	}
 
