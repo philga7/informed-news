@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { cardPageHref } from '$lib/morning/morningModel';
+	import { cardPageHref, sectionsOf } from '$lib/morning/morningModel';
 
 	/**
 	 * The four Morning cards. A null item keeps its title and says nothing yet.
@@ -31,11 +31,17 @@
 
 	type MorningKey = (typeof CARDS)[number]['key'];
 
+	/** A change as drawn: a true minus, and `down` for the red token (down moves only). */
+	type Change = { text: string; down: boolean };
+
 	type Quote = { label: string; value: number; changePct: number | null };
+
+	/** A temperature cell: the high, and the "/low" in its own span (blue at 32 or under). */
+	type CellView = { high: string; low: string; cold: boolean };
 
 	type WeatherLocationView = {
 		name: string;
-		cells: (string | null)[];
+		cells: (CellView | null)[];
 		now: string | null;
 		alert: string | null;
 		note: string | null;
@@ -50,11 +56,13 @@
 		times?: string | null;
 		title: string;
 		stale: string | null;
+		/** What follows "Full page" on the link line (NEWS-373), before the ›. */
+		fullPage: string;
 		kind: 'empty' | MorningKey;
 		body: string | null;
 		grid: WeatherGridView | null;
-		sp: string | null;
-		nasdaq: string | null;
+		sp: { value: string; change: Change | null } | null;
+		nasdaq: Change | null;
 		vix: string | null;
 		notes: string[];
 		watch: string | null;
@@ -120,13 +128,14 @@
 		return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 	}
 
-	function formatChangePct(change: number): string {
-		const sign = change < 0 ? '-' : '+';
+	function formatChangePct(change: number): Change {
 		const digits = Math.abs(change).toLocaleString('en-US', {
 			minimumFractionDigits: 2,
 			maximumFractionDigits: 2,
 		});
-		return `${sign}${digits}%`;
+		// A move that rounds to 0.00% is not a down move.
+		const down = change < 0 && Number(digits.replace(/,/g, '')) !== 0;
+		return { text: `${down ? '\u2212' : '+'}${digits}%`, down };
 	}
 
 	function quotesOf(data: unknown): Quote[] {
@@ -151,10 +160,37 @@
 		return data.notes.filter((note): note is string => typeof note === 'string');
 	}
 
-	function spLine(quote: Quote): string {
-		const value = formatGrouped(quote.value);
-		if (quote.changePct === null) return `S&P ${value}`;
-		return `S&P ${value} ${formatChangePct(quote.changePct)}`;
+	function spLine(quote: Quote): { value: string; change: Change | null } {
+		return {
+			value: `S&P ${formatGrouped(quote.value)}`,
+			change: quote.changePct === null ? null : formatChangePct(quote.changePct),
+		};
+	}
+
+	const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+	/** "Wed Nov 11" for a YYYY-MM-DD calendar date, or null when it is not one. */
+	function shortCalendarDay(day: string): string | null {
+		const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+		if (match === null) return null;
+		const weekday = calendarWeekday(day);
+		const month = SHORT_MONTHS[Number(match[2]) - 1];
+		if (weekday === null || month === undefined) return null;
+		return `${weekday} ${month} ${Number(match[3])}`;
+	}
+
+	/**
+	 * The link line says what the page adds (NEWS-373): the day of a card showing an earlier day
+	 * (its page's ET date), Weather's all places and days, and the post's section count.
+	 */
+	function fullPageSuffix(key: MorningKey, href: string | null, stale: string | null, data: unknown): string {
+		let suffix = '';
+		const day = stale !== null && href !== null ? shortCalendarDay(href.slice(href.lastIndexOf('/') + 1)) : null;
+		if (day !== null) suffix = ` \u00b7 ${day}`;
+		else if (key === 'weather') suffix = ': all locations, all days';
+		const sections = sectionsOf(data).length;
+		if (sections > 0) suffix += ` \u00b7 ${sections} ${sections === 1 ? 'section' : 'sections'}`;
+		return suffix;
 	}
 
 	function weatherGrid(data: unknown): WeatherGridView | null {
@@ -169,13 +205,13 @@
 		const locations: WeatherLocationView[] = [];
 		for (const raw of data.locations) {
 			if (!isRecord(raw) || typeof raw.name !== 'string' || raw.name.length === 0) continue;
-			const cells: (string | null)[] = [];
+			const cells: (CellView | null)[] = [];
 			const rawDays = Array.isArray(raw.days) ? raw.days : [];
 			for (let index = 0; index < headings.length; index += 1) {
 				const cell = rawDays[index];
 				const high = isRecord(cell) ? finiteNumber(cell.high) : null;
 				const low = isRecord(cell) ? finiteNumber(cell.low) : null;
-				cells.push(high === null || low === null ? null : `${high}/${low}`);
+				cells.push(high === null || low === null ? null : { high: `${high}`, low: `/${low}`, cold: low <= 32 });
 			}
 			let now: string | null = null;
 			if (isRecord(raw.now)) {
@@ -211,6 +247,7 @@
 				href: null,
 				title,
 				stale: null,
+				fullPage: '',
 				kind: 'empty',
 				body: null,
 				grid: null,
@@ -229,6 +266,7 @@
 					href,
 					title,
 					stale,
+					fullPage: fullPageSuffix(key, href, stale, entry.data),
 					kind: 'bluf',
 					body: entry.body,
 					grid: null,
@@ -243,6 +281,7 @@
 					href,
 					title,
 					stale,
+					fullPage: fullPageSuffix(key, href, stale, entry.data),
 					kind: 'weather',
 					times: weatherTimes(entry.data),
 					body: null,
@@ -262,12 +301,12 @@
 					href,
 					title,
 					stale,
+					fullPage: fullPageSuffix(key, href, stale, entry.data),
 					kind: 'market',
 					body: entry.body,
 					grid: null,
 					sp: sp === null ? null : spLine(sp),
-					nasdaq:
-						nasdaq === null || nasdaq.changePct === null ? null : `Nasdaq ${formatChangePct(nasdaq.changePct)}`,
+					nasdaq: nasdaq === null || nasdaq.changePct === null ? null : formatChangePct(nasdaq.changePct),
 					vix: vix === null ? null : `VIX ${formatGrouped(vix.value)}`,
 					notes: notesOf(entry.data),
 					watch: null,
@@ -278,6 +317,7 @@
 					href,
 					title,
 					stale,
+					fullPage: fullPageSuffix(key, href, stale, entry.data),
 					kind: 'osint',
 					body: entry.body,
 					grid: null,
@@ -453,15 +493,15 @@
 	>
 		<div class="card-head">
 			<h3>{view.title}</h3>
-			{#if view.times}
-				<span class="times">· {view.times}</span>
+			{#if (view.kind === 'weather' && weatherNew) || view.times}
+				<span class="times">·{#if view.kind === 'weather' && weatherNew} <span class="plus">+1</span>{/if}{#if view.times}{' '}{view.times}{/if}</span>
 			{/if}
 		</div>
 		{#if view.kind === 'empty'}
 			<p>nothing yet</p>
 		{:else}
 			{#if view.stale !== null}
-				<p>latest on file: {view.stale}</p>
+				<p class="mono" data-tone="stale">latest on file: {view.stale}</p>
 			{/if}
 			{#if view.kind === 'bluf' && view.body !== null}
 				<p>{view.body}</p>
@@ -482,19 +522,19 @@
 							<tr>
 								<th scope="row" style:min-width={placeMinWidth(location.name)}>{location.name}</th>
 								{#each location.cells as cell, cellIndex (`${location.name}-${cellIndex}`)}
-									<td class="cell">{cell ?? ''}</td>
+									<td class="cell">{#if cell !== null}<span class="hi">{cell.high}</span><span class="lo" data-tone={cell.cold ? 'cold' : undefined}>{cell.low}</span>{/if}</td>
 								{/each}
 							</tr>
 							{#if location.now !== null || location.alert !== null || location.note !== null}
 								<tr>
 									<td class="detail" colspan={view.grid.headings.length + 1}>
 										{#if location.now !== null}
-											<p>{location.now}</p>
+											<p class="mono" data-tone="dim">{location.now}</p>
 										{/if}
 										{#if location.alert !== null}
-											<p data-tone="alert" style="color: #c4841d">{location.alert}</p>
+											<p class="mono" data-tone="alert">{location.alert}</p>
 										{:else if location.note !== null}
-											<p>{location.note}</p>
+											<p class="mono" data-tone="dim">{location.note}</p>
 										{/if}
 									</td>
 								</tr>
@@ -508,27 +548,30 @@
 					<p>{view.body}</p>
 				{/if}
 				{#if view.sp !== null}
-					<p>{view.sp}</p>
+					<p class="mono"><span>{view.sp.value}</span>{#if view.sp.change !== null}{' '}<span data-tone={view.sp.change.down ? 'down' : undefined}>{view.sp.change.text}</span>{/if}</p>
 				{/if}
-				{#if view.nasdaq !== null}
-					<p>{view.nasdaq}</p>
+				{#if view.nasdaq !== null || view.vix !== null}
+					<p class="mono">
+						{#if view.nasdaq !== null}<span data-tone={view.nasdaq.down ? 'down' : undefined}>Nasdaq {view.nasdaq.text}</span>{/if}{#if view.nasdaq !== null && view.vix !== null}{'  '}{/if}{#if view.vix !== null}<span>{view.vix}</span>{/if}
+					</p>
 				{/if}
-				{#if view.vix !== null}
-					<p>{view.vix}</p>
+				{#if view.notes.length > 0}
+					<div class="notes mono" data-tone="dim">
+						{#each view.notes as note, index (`note-${index}`)}
+							<p>{note}</p>
+						{/each}
+					</div>
 				{/if}
-				{#each view.notes as note, index (`note-${index}`)}
-					<p>{note}</p>
-				{/each}
 			{:else if view.kind === 'osint'}
 				{#if view.body !== null}
-					<p>{view.body}</p>
+					<p data-tone="soft">{view.body}</p>
 				{/if}
 				{#if view.watch !== null}
-					<p>{view.watch}</p>
+					<p class="mono" data-tone="dim">{view.watch}</p>
 				{/if}
 			{/if}
 			{#if view.href !== null}
-				<a class="full" href={view.href}>Full page <span aria-hidden="true">›</span></a>
+				<a class="full" href={view.href}>Full page{view.fullPage} <span aria-hidden="true">›</span></a>
 			{/if}
 		{/if}
 	</section>
@@ -538,6 +581,12 @@
 <style>
 	/* The Weather card is wider than the other three, as in the mockup (NEWS-327). */
 	.row {
+		/* The Geist palette and the shell's own accents, as tokens (NEWS-373). */
+		--blue: #8fb0ff;
+		--red: #f0585d;
+		--amber: #f2a93b;
+		--dim: #8b8b93;
+		--line: #242428;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr);
 		gap: 1rem;
@@ -563,20 +612,23 @@
 		border-color: #34343a;
 	}
 
+	/* The link line sits under a hairline, in blue (NEWS-373). */
 	.full {
-		display: inline-flex;
+		display: flex;
 		align-items: center;
 		min-height: 2rem;
-		margin-top: 0.4rem;
+		margin-top: 0.6rem;
+		border-top: 1px solid var(--line);
 		font-family: var(--font-mono);
 		font-size: 0.72rem;
-		color: #8b8b93;
+		color: var(--blue);
 		text-decoration: none;
 	}
 
 	.full:hover,
 	.full:focus-visible {
-		color: #8fb3ff;
+		color: var(--blue);
+		text-decoration: underline;
 	}
 
 	@media (max-width: 39.99rem) {
@@ -600,7 +652,11 @@
 	.times {
 		font-family: var(--font-mono);
 		font-size: 0.72rem;
-		color: #8b8b93;
+		color: var(--dim);
+	}
+
+	.plus {
+		color: var(--blue);
 	}
 
 	h3 {
@@ -610,7 +666,7 @@
 		font-weight: 600;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-		color: #9c978c;
+		color: var(--dim);
 	}
 
 	p {
@@ -626,7 +682,6 @@
 	table {
 		border-collapse: collapse;
 		font-size: 0.8rem;
-		color: #d9d4c8;
 	}
 
 	th,
@@ -640,6 +695,29 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* Day headings are dim, with a hairline under them and between places. */
+	th[scope='col'] {
+		color: var(--dim);
+		border-bottom: 1px solid var(--line);
+	}
+
+	tbody tr:first-child > th,
+	tbody tr:first-child > td {
+		border-top: 1px solid var(--line);
+	}
+
+	.hi {
+		color: #ededed;
+	}
+
+	.lo {
+		color: var(--dim);
+	}
+
+	.lo[data-tone='cold'] {
+		color: var(--blue);
+	}
+
 	th[scope='col'],
 	.cell {
 		white-space: nowrap;
@@ -651,8 +729,35 @@
 		overflow-wrap: anywhere;
 	}
 
-	[data-tone='alert'] {
-		color: #c4841d;
+	/* Geist Mono data text, and its tones (NEWS-373). */
+	.mono {
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+	}
+
+	[data-tone='dim'] {
+		color: var(--dim);
+	}
+
+	[data-tone='alert'],
+	[data-tone='stale'] {
+		color: var(--amber);
+	}
+
+	[data-tone='down'] {
+		color: var(--red);
+	}
+
+	[data-tone='soft'] {
+		color: #a1a1aa;
+	}
+
+	.notes {
+		margin: 0.2rem 0;
+	}
+
+	.notes p {
+		margin: 0;
 	}
 
 	/* Two columns before the weather table would have to scroll inside a four-column card. */

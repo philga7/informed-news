@@ -34,7 +34,14 @@
 	 * runs behind, and reads again when a tab left hidden becomes visible (NEWS-366).
 	 */
 	let now = $state(new Date());
+	/**
+	 * The server runs in UTC, so it draws no clock text (a UTC time would flash until the page
+	 * loads). The date line and the update times fill in after mount, in the viewer's zone (NEWS-372).
+	 */
+	let mounted = $state(false);
 	onMount(() => {
+		now = new Date();
+		mounted = true;
 		let timer: ReturnType<typeof setTimeout> | null = null;
 		const tick = (): void => {
 			now = new Date();
@@ -53,15 +60,17 @@
 		};
 	});
 	const parts = $derived(
-		headerParts(
-			{
-				storiesAt: updates?.storiesAt ?? null,
-				cfpAt: updates?.cfpAt ?? null,
-				alertsAt: updates?.alertsAt ?? null,
-				nextAt: status?.nextAt ?? null,
-			},
-			now,
-		),
+		mounted
+			? headerParts(
+					{
+						storiesAt: updates?.storiesAt ?? null,
+						cfpAt: updates?.cfpAt ?? null,
+						alertsAt: updates?.alertsAt ?? null,
+						nextAt: status?.nextAt ?? null,
+					},
+					now,
+				)
+			: [],
 	);
 	const dot = $derived(
 		running || status?.running
@@ -140,7 +149,7 @@
 			</div>
 		{/if}
 	</div>
-	<p class="date">{dateLine(now)}</p>
+	<p class="date">{mounted ? dateLine(now) : '\u00a0'}</p>
 	{@render children?.()}
 </header>
 

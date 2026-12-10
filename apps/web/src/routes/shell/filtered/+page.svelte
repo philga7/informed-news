@@ -166,4 +166,11 @@
 		padding: 0.05rem 0.6rem;
 		text-decoration: none;
 	}
+
+	/* NEWS-369: scope buttons are 44px targets on a phone. */
+	@media (max-width: 39.99rem) {
+		.scopes .pill {
+			min-height: 44px;
+		}
+	}
 </style>

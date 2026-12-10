@@ -2,6 +2,14 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-10 — The header clock draws only in the browser
+
+**Decision:** The shell header draws no clock text on the server: the date line holds a blank placeholder, and the update times (and the run status time) wait for the page to mount. After mount they show in the viewer's own zone, tick on the minute and re-read on tab return, as before ([NEWS-372](https://informedcrew.atlassian.net/browse/NEWS-372), option a).
+
+**Why:** The container runs in UTC, so the server-rendered date line showed a UTC time until the page loaded, then switched to the viewer's zone. Formatting in `America/New_York` on both sides (option b) or setting `TZ` on the container (option c) would show ET to every viewer, against the "your local time" rule.
+
+**What it rules out:** A fixed zone for the header clock, and a `TZ` setting on the container to fix the flash. The cost is that the date line and times appear a moment after the first paint.
+
 ## 2026-12-09 — Morning detail pages as built (NEWS-368, NEWS-370)
 
 **Decision:** Built as NEWS-368 from the Round 3 mockup and the [entry below](#2026-12-09--morning-detail-pages-the-sections-field-and-the-morning-read-route-news-367), with Phil's answers of Dec 9, 2026, about 9:30 PM ET (NEWS-368 comment 10563).

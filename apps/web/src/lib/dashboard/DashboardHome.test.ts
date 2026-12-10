@@ -976,6 +976,52 @@ describe('DashboardHome refresh status', () => {
 		}
 	});
 
+	it('starts no re-check on a tab-visible event while the Follow request is held (NEWS-369)', async () => {
+		vi.useFakeTimers();
+		const reads = { me: 0, dashboard: 0, overview: 0 };
+		let releaseFollow = null as (() => void) | null;
+		try {
+			install(async ({ url, method }) => {
+				if (url === '/api/me') {
+					reads.me += 1;
+					return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+				}
+				if (url === '/api/dashboard') {
+					reads.dashboard += 1;
+					return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks] });
+				}
+				if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
+					await new Promise<void>((resolve) => (releaseFollow = resolve));
+					return jsonResponse(200, { ok: true, state: 'follow', updatedAt: '2026-11-26T15:00:00.000Z' });
+				}
+				if (url === '/api/brief/overview') {
+					reads.overview += 1;
+					return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+				}
+				return jsonResponse(404, { ok: false });
+			});
+			render(DashboardHome);
+			await vi.advanceTimersByTimeAsync(0);
+			const follow = await screen.findByRole('button', { name: 'Follow Iran talks' });
+			const before = { ...reads };
+			await fireEvent.click(follow);
+			await vi.advanceTimersByTimeAsync(0);
+			// The tab becomes visible while the Follow request is held: no re-check starts.
+			vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+			document.dispatchEvent(new Event('visibilitychange'));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(reads).toEqual(before);
+			releaseFollow?.();
+			await vi.advanceTimersByTimeAsync(0);
+			// After Follow, the one foreground reload reads each once, not twice.
+			expect(reads.me).toBe(before.me + 1);
+			expect(reads.dashboard).toBe(before.dashboard + 1);
+		} finally {
+			vi.restoreAllMocks();
+			vi.useRealTimers();
+		}
+	});
+
 	it('re-reads the overview on a failed background dashboard read, and holds one re-check at a time (NEWS-366)', async () => {
 		vi.useFakeTimers();
 		let dashboardStatus = 200;

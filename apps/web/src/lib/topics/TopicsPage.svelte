@@ -92,6 +92,10 @@
 	{@render followButtons(section.topicId, section.name)}
 {/snippet}
 
+<svelte:head>
+	<title>{current ? `${current.name} · Topics · Informed News` : 'Topics · Informed News'}</title>
+</svelte:head>
+
 <ShellFrame current="topics">
 	<div class="layout">
 		<div class="main">
