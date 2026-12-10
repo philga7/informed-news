@@ -329,6 +329,9 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(currentNext, /Each step starts on Phil's go/);
 		assert.match(currentNext, /2026-11-12 next-wave note still holds/);
 		assert.match(currentNext, /\[NEWS-220\]\([^)]+\) and \[NEWS-222\]\([^)]+\) stay paused/);
+		assert.match(currentNext, /They stay To Do in Jira on purpose/);
+		assert.match(currentNext, /overrides the Jira-wins rule for them/);
+		assert.match(currentNext, /do not start them from To Do, and do not rewrite this note to match Jira/);
 		assert.match(currentNext, /\[NEWS-201\]\([^)]+\) is absorbed/);
 		assert.match(
 			currentNext,

@@ -9,7 +9,7 @@ Claims spine plan: [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](../.
 
 ## Current next
 
-The [UI build sequence (2026-11-16)](#ui-build-sequence-2026-11-16), the [UI-first order (2026-12-03)](#ui-first-order-2026-12-03), and the [Morning detail pages (2026-12-09)](#morning-detail-pages-2026-12-09) are all **Done**. [Next order (2026-12-10)](#next-order-2026-12-10) decides what is next. Each step starts on Phil's go. The 2026-11-12 next-wave note still holds: [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) and [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222) stay paused. [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) is absorbed, and [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded, as already recorded. [NEWS-128](https://informedcrew.atlassian.net/browse/NEWS-128) is **Done**. See [DECISIONS.md](DECISIONS.md) and [VISION.md](VISION.md).
+The [UI build sequence (2026-11-16)](#ui-build-sequence-2026-11-16), the [UI-first order (2026-12-03)](#ui-first-order-2026-12-03), and the [Morning detail pages (2026-12-09)](#morning-detail-pages-2026-12-09) are all **Done**. [Next order (2026-12-10)](#next-order-2026-12-10) decides what is next. Each step starts on Phil's go. The 2026-11-12 next-wave note still holds: [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) and [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222) stay paused. They stay To Do in Jira on purpose. This note overrides the Jira-wins rule for them: do not start them from To Do, and do not rewrite this note to match Jira. [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) is absorbed, and [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded, as already recorded. [NEWS-128](https://informedcrew.atlassian.net/browse/NEWS-128) is **Done**. See [DECISIONS.md](DECISIONS.md) and [VISION.md](VISION.md).
 
 [NEWS-224](https://informedcrew.atlassian.net/browse/NEWS-224) is the Postgres store for stories and entries, Morning items, and CFP roundups. It does not become current next, and it does not lift the pause above.
 
@@ -111,6 +111,7 @@ Builder and approach:
 
 - **GitHub Issue** means a Small TDD ticket built by the `@claude` GitHub action. It carries the `builder-claude` label in Jira, and the issue names the NEWS key.
 - **Session** means the ticket is built in a session, by Claude or by Cursor, whichever has usage to spare. The Claude session rules are in [CLAUDE.md](../CLAUDE.md#sdd-in-a-claude-session).
+- **Claude draft** is a design draft for Phil to approve, not a build. **Story Desk Bot** posts from outside this repo. **Picked on Phil's go** and **later** are not a builder yet.
 - Anything under `.github/workflows` stays with Cursor.
 - Every pull request is reviewed by the Claude GitHub Action, tested on the VPS by Phil's bots, and merged only by Phil.
 
