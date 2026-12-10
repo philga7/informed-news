@@ -1,6 +1,6 @@
 # Ingest contract
 
-How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, CFP items, the CFP footer, and Morning items. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275, 2026-12-03 NEWS-265). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
+How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, CFP items, the CFP footer, and Morning items. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275, 2026-12-03 NEWS-265, 2026-12-09 NEWS-367). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
 
 Users do not use this route. They read and write through session routes in the site, which share the same store and field rules (built with the UI steps in [ROADMAP.md](ROADMAP.md#ui-build-sequence-2026-11-16)).
 
@@ -193,7 +193,7 @@ A Breaking item may point at a private story. Users other than its owner and the
 | `body` | text | Required. The card's text |
 | `link` | text | Optional |
 | `postedAt` | time | Required |
-| `data` | object | Optional. Its shape depends on the card (below). A BLUF card carries no data |
+| `data` | object | Optional. Its shape depends on the card (below). A BLUF card carries no data of its own: its `data` is absent or exactly `{ "sections": [...] }` |
 
 **Weather** `data`, the grid on the Weather card:
 
@@ -225,7 +225,32 @@ A Breaking item may point at a private story. Users other than its owner and the
 
 **OSINT** `data`: `{ "watch": "Whether US aircraft return to UK bases." }`, the card's "Watch:" line. Optional.
 
-Text in `data` is up to 500 characters a field, and `data` is up to 32 KB.
+**Sections** (all four cards, NEWS-367): `data` may also carry `sections`, the detail shown on the card's page (see [The Morning read route](#the-morning-read-route)). On Weather, Market and OSINT it sits beside the card's own keys, whose checks do not change. A BLUF card may carry `data` only as `{ "sections": [...] }`; any other key is **422**.
+
+```json
+"sections": [
+  {
+    "heading": "Intel",
+    "body": "Washington is pairing talks with force protection on Iran.\nTehran denies any talks.",
+    "sources": [ { "label": "Reuters", "url": "https://example.com/a" }, { "label": "IRNA" } ]
+  }
+]
+```
+
+| Item | Rule |
+|---|---|
+| `sections` | Optional. 1 to 8 sections. An empty list is refused |
+| a section | `heading` and `body` required, `sources` optional. Any other key is refused |
+| `heading` | Text, 1 to 60 characters |
+| `body` | Text, 1 to 1,500 characters. Plain text: a newline is a paragraph break, and no HTML or markdown is drawn |
+| `sources` | Optional. 1 to 5 sources |
+| a source | `label` required, `url` optional. Any other key is refused |
+| `label` | Text, 1 to 80 characters |
+| `url` | At most 500 characters, starting `http://` or `https://`. Anything else is refused |
+
+A section that breaks a rule is **422**, with the path that is wrong (for example `osint data: data.sections[0].sources[1].url must start with http:// or https://`). A post with no sections is stored and read back as before, and posting it again unchanged is still `unchanged`.
+
+Text in `data` is up to 500 characters a field (a section's `body` is the one exception, at 1,500), and `data` is up to 32 KB.
 
 ### Panels
 
@@ -233,6 +258,45 @@ A story panel's `payload` is checked by its `kind`:
 
 - `seats`: `{ "segments": [ { "name": "Bloc A", "value": 58 } ], "threshold": 61, "total": 120, "note": "Ten seats undecided" }`. There are 1 to 20 segments, values are 0 or more, and `threshold`, `total` and `note` are optional. `total` is the number of seats in the chamber: it must be at least the segments' sum and at least `threshold`, or the post is **422**. With a total, the story page draws the segments as shares of it and puts the threshold mark at `threshold / total`; without one, the bar is the segments' sum, as before (NEWS-330).
 - Any other kind: any JSON object up to 32 KB.
+
+## The Morning read route
+
+Not an agent route: `GET /api/morning/<card>/<date>` is behind the user session, like `/api/dashboard`, for the Morning detail page `/shell/morning/<card>/<date>` (NEWS-367, [DECISIONS.md](DECISIONS.md#2026-12-09--morning-detail-pages-the-sections-field-and-the-morning-read-route-news-367)). It writes nothing: no read marker and no read place.
+
+- **The day of a post** is the date in its id, when the id ends `<card>:<YYYY-MM-DD>` with the post's own card and a real date, after any prefix ending in `:`, and optionally followed by a correction suffix `:c<n>`. So `osint:2026-11-12`, `grok:morning:osint:2026-11-12` and `grok:morning:osint:2026-11-12:c1` all name Nov 12. A post with any other id is stored as before, but is not reachable by date. Send Morning ids in this shape.
+- **Two posts for one day** (an original and its correction): the latest `postedAt` is shown, then the greatest id. Remove the original, or simply post the correction later, so the correction shows.
+- **Today** is the America/New_York date of the server's clock.
+
+| Request | Answer |
+|---|---|
+| Signed out | **401** |
+| `card` not `bluf`, `weather`, `market` or `osint` | **404** `unknown card` |
+| `date` not a real `YYYY-MM-DD` date | **400** `date must be YYYY-MM-DD` |
+| A post that day | **200**, `asOf: false` |
+| No post that day, an earlier one exists | **200**, the latest earlier post, `asOf: true` |
+| A date after today, or before the card's first post | **404** |
+| Removed posts | Skipped; the latest earlier unremoved post is used, or **404** |
+| No database | **503** |
+
+```json
+{
+  "ok": true,
+  "card": "osint",
+  "requestedDate": "2026-11-14",
+  "date": "2026-11-13",
+  "asOf": true,
+  "item": { "id": "grok:morning:osint:2026-11-13", "body": "...", "link": null, "postedAt": "2026-11-13T12:00:00.000Z", "data": { "sections": [ { "heading": "Intel", "body": "..." } ] } },
+  "writtenBy": { "name": "News Desk Bot" },
+  "prevDate": "2026-11-12",
+  "nextDate": "2026-11-16",
+  "sameDay": { "bluf": "2026-11-13", "weather": "2026-11-13", "market": null }
+}
+```
+
+- `writtenBy.name` is the writing agent's name, or the user's display name; `writtenBy` is `null` for a row with no recorded writer.
+- `prevDate` and `nextDate` are the nearest earlier and later days of that card with a post, never after today, or `null`.
+- `sameDay` gives each other card the day it would show for `requestedDate`, or `null`.
+- On `bluf` only, `breaking` lists up to 100 Breaking items of the shown day (`date`, midnight to midnight ET), newest first, with the dashboard's rules: an item about another user's private story, about a story you hid, or removed (outside the admin) is left out, and nothing after now shows. Items have the dashboard's Breaking fields.
 
 ## One-line morning message
 

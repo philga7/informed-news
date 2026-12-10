@@ -566,6 +566,16 @@ The shell is set in Geist Sans, with Geist Mono for times, kickers, uppercase la
 
 Grok Bot sends the new dashboard's content to the server: stories, story updates, Breaking items, CFP items and the CFP footer, and the Morning cards. Grok Bot is the first of the bots (agents) that may post. Each agent signs in with a token of its own, not a user account. The operator adds agents, turns one off, or gives one a new token with the `npm run agents` script, and each token is shown once. The server records which agent wrote each item. Sending the same item twice changes nothing. A story can be private to one user; only the agent that created it can read it back. A bot can correct an update it posted by posting a new update that names the old one, and it can remove a story it created or an item it wrote first. The stored text stays. Removing the same item again keeps the first reason. There is no way to undo a removal from the site, and a signed-in person has no remove or correct control. The server keeps what it receives. The dashboard at `/shell` shows the stories, Breaking, the Morning cards and CFP. The contract is in [INGEST.md](INGEST.md).
 
+Each Morning card may also carry up to eight detail sections (a heading, a plain-text body, and up to five sources, each a label with an optional web link), and a BLUF card may carry sections and nothing else. The cards on the dashboard do not show them. A signed-in reader's browser can read one card's post for any ET day through `GET /api/morning/<card>/<date>`: a day with no post gives the card's latest earlier post, marked "as of", along with who wrote it, the nearest earlier and later days, the other cards' days and, for BLUF, that day's Breaking items. Signed out it answers 401, and reading it changes nothing. The page that shows this, one per card per day, comes next ([NEWS-368](https://informedcrew.atlassian.net/browse/NEWS-368)).
+
+**Scenario:** Given an OSINT post for Nov 13 and none for Nov 14, when a signed-in reader's browser asks for OSINT on Nov 14, then it gets the Nov 13 post marked "as of", with Nov 13 as the day shown.
+
+**Scenario:** Given Grok Bot posted `grok:morning:osint:2026-11-12` and later its correction `grok:morning:osint:2026-11-12:c1`, when the reader's browser asks for OSINT on Nov 12, then it gets the correction.
+
+**Scenario:** Given a date after today in New York time, or before a card's first post, when the reader's browser asks for that card on that date, then the answer is not found. Signed out, the answer is 401.
+
+**Scenario:** Given a BLUF post whose data carries anything but sections, when a bot sends it, then it is refused.
+
 **Scenario:** Given Grok Bot has its own token, when it posts a story and then posts it again unchanged, then the story is stored once, the second post reports nothing changed, and the story is recorded as written by Grok Bot.
 
 **Scenario:** Given Grok Bot posted an item, when it reads that item back, then the item names Grok Bot by its id and its name. A story read-back names its creator the same way. An item a person wrote still names that person by id only, and an item written before agents existed still names no one. Turning an agent off does not remove its name from items it already wrote.

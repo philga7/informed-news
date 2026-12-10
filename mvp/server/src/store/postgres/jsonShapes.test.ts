@@ -96,6 +96,70 @@ test('a broken Market card, OSINT card or any BLUF data is refused', () => {
   );
 });
 
+/** The OSINT detail page's first desk brief from the Round 3 mockup (NEWS-367). */
+const SECTION = {
+  heading: 'Intel',
+  body: 'Washington is pairing talks with force protection on Iran.\nTehran denies any talks.',
+  sources: [{ label: 'Reuters', url: 'https://example.com/a' }, { label: 'IRNA' }],
+};
+
+function sections(count: number, make: (i: number) => unknown = () => SECTION): JsonObject {
+  return { sections: Array.from({ length: count }, (_, i) => make(i)) } as JsonObject;
+}
+
+test('sections are accepted on all four cards, beside each card own data (NEWS-367)', () => {
+  checkMorningData('weather', { ...WEATHER, ...sections(2) });
+  checkMorningData('market', { ...MARKET, ...sections(2) });
+  checkMorningData('osint', { watch: 'Whether US aircraft return to UK bases.', ...sections(4) });
+  checkMorningData('osint', sections(1));
+  checkMorningData('bluf', sections(1));
+  checkMorningData('bluf', sections(1, () => ({ heading: 'Why these', body: 'Picked the top three.' })));
+});
+
+test('sections at their limits pass, and one past each limit is refused (NEWS-367)', () => {
+  const at = (field: Record<string, unknown>) => sections(1, () => ({ ...SECTION, ...field }));
+  checkMorningData('osint', sections(8));
+  checkMorningData('osint', at({ heading: 'h'.repeat(60) }));
+  checkMorningData('osint', at({ body: 'b'.repeat(1500) }));
+  checkMorningData('osint', at({ sources: Array.from({ length: 5 }, () => ({ label: 'l'.repeat(80) })) }));
+  checkMorningData('osint', at({ sources: [{ label: 'A', url: `https://e.com/${'u'.repeat(500 - 14)}` }] }));
+  checkMorningData('osint', at({ sources: [{ label: 'A', url: 'http://e.com/' }] }));
+
+  const cases: Array<[JsonObject, RegExp]> = [
+    [sections(9), /data.sections must hold 1 to 8/],
+    [{ sections: [] } as JsonObject, /data.sections must hold 1 to 8/],
+    [{ sections: 'x' } as JsonObject, /data.sections must be a list/],
+    [at({ heading: 'h'.repeat(61) }), /data.sections\[0\].heading is longer than 60/],
+    [at({ heading: ' ' }), /data.sections\[0\].heading must be text/],
+    [at({ body: 'b'.repeat(1501) }), /data.sections\[0\].body is longer than 1500/],
+    [at({ body: undefined }), /data.sections\[0\].body must be text/],
+    [at({ extra: 1 }), /data.sections\[0\] has an unknown field extra/],
+    [at({ sources: [] }), /data.sections\[0\].sources must hold 1 to 5/],
+    [at({ sources: Array.from({ length: 6 }, () => ({ label: 'A' })) }), /sources must hold 1 to 5/],
+    [at({ sources: [{ label: 'l'.repeat(81) }] }), /sources\[0\].label is longer than 80/],
+    [at({ sources: [{ url: 'https://e.com' }] }), /sources\[0\].label must be text/],
+    [at({ sources: [{ label: 'A', note: 'x' }] }), /sources\[0\] has an unknown field note/],
+    [at({ sources: [{ label: 'A', url: 'javascript:alert(1)' }] }), /sources\[0\].url must start with http/],
+    [at({ sources: [{ label: 'A', url: 'ftp://e.com' }] }), /sources\[0\].url must start with http/],
+    [at({ sources: [{ label: 'A', url: '' }] }), /sources\[0\].url must start with http/],
+    [at({ sources: [{ label: 'A', url: 'HTTPS://E.COM' }] }), /sources\[0\].url must start with http/],
+    [at({ sources: [{ label: 'A', url: `https://e.com/${'u'.repeat(500 - 13)}` }] }), /url is longer than 500/],
+  ];
+  for (const [data, message] of cases) {
+    assert.throws(() => checkMorningData('osint', data), message);
+  }
+});
+
+test('BLUF data must be exactly sections; the 32 KB cap still holds (NEWS-367)', () => {
+  assert.throws(() => checkMorningData('bluf', { ...sections(1), watch: 'x' }), /a BLUF item carries no data/);
+  assert.throws(() => checkMorningData('bluf', {}), /a BLUF item carries no data/);
+  // Eight full sections, each with five full sources, pass every field limit but not the 32 KB cap.
+  const source = { label: 'l'.repeat(80), url: `https://e.com/${'u'.repeat(480)}` };
+  const full = { heading: 'h', body: 'b'.repeat(1500), sources: Array.from({ length: 5 }, () => source) };
+  assert.throws(() => checkMorningData('osint', sections(8, () => full)), /larger than/);
+  assert.throws(() => checkMorningData('weather', { ...WEATHER, ...sections(0) }), /data.sections must hold 1 to 8/);
+});
+
 test('a Seats panel may carry a total number of seats, at least its segments and threshold (NEWS-330)', () => {
   const seats = {
     segments: [

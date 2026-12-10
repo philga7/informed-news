@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-09
 
+**No user-visible change.** Morning cards can now carry detail sections, and the site can read one card's post for any day, ready for the Morning detail pages that come next. Nothing on the pages changes yet.
+
 The header keeps itself current (the clock ticks, and the times and run status re-read every few minutes and when you return to the tab), the name links home, and a closed **More** shows its ▾ at any width.
 
 ## 2026-12-08

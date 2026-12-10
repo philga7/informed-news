@@ -16,6 +16,7 @@ import {
 import { isStoryRemoved, readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
 import { markOpened, markRead, markReadAndOpened, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
+import { isMorningCard, isMorningDate, readMorningDay } from '../store/postgres/morningRead.js';
 import { readStoryRail } from '../store/postgres/storyRailRead.js';
 import { readNewestEntryTime, readStoryTimeline } from '../store/postgres/storyTimelineRead.js';
 import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/storeSupport.js';
@@ -34,6 +35,8 @@ import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/s
  * PUT /api/stories/:id/read-marker records how far the reader has got.
  * PUT /api/cfp/read-marker does the same for the CFP block (NEWS-227).
  * PUT /api/weather/read-marker does the same for the Weather card (NEWS-347).
+ * GET /api/morning/:card/:date reads one Morning card's post for one ET day,
+ * for its detail page (NEWS-367). It writes nothing.
  * A missing database, a rejected ready(), or a failed query is 503 with no
  * SQL in the body.
  */
@@ -49,6 +52,10 @@ const BAD_CFP_TIME = { ok: false, error: 'readUpTo must be a time' } as const;
 const READ_AFTER_NEWEST_ROUNDUP = { ok: false, error: 'readUpTo is after the newest roundup' } as const;
 const READ_AFTER_LATEST_WEATHER = { ok: false, error: 'readUpTo is after the latest weather card' } as const;
 const OPENED_TOO_AHEAD = { ok: false, error: 'openedAt is too far ahead' } as const;
+
+const UNKNOWN_CARD = { ok: false, error: 'unknown card' } as const;
+const BAD_MORNING_DATE = { ok: false, error: 'date must be YYYY-MM-DD' } as const;
+const MORNING_NOT_FOUND = { ok: false, error: 'no morning post on or before that date' } as const;
 
 const OPENED_AHEAD_MS = 5 * 60 * 1000;
 
@@ -168,6 +175,40 @@ export function createDashboardRouter(deps: {
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
       console.error(`Dashboard read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+    }
+  }
+
+  router.get('/morning/:card/:date', (req, res) => {
+    void respondMorning(req, res);
+  });
+
+  async function respondMorning(req: Request, res: Response): Promise<void> {
+    const card = typeof req.params.card === 'string' ? req.params.card : '';
+    const date = typeof req.params.date === 'string' ? req.params.date : '';
+    if (!isMorningCard(card)) {
+      res.status(404).json(UNKNOWN_CARD);
+      return;
+    }
+    if (!isMorningDate(date)) {
+      res.status(400).json(BAD_MORNING_DATE);
+      return;
+    }
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    try {
+      await config.ready();
+      const result = await readMorningDay(config.pool, viewerFrom(req, res, deps.operatorEmail), card, date);
+      if (res.headersSent) return;
+      if (result.status === 'bad_date') res.status(400).json(BAD_MORNING_DATE);
+      else if (result.status === 'not_found') res.status(404).json(MORNING_NOT_FOUND);
+      else res.json({ ok: true, ...result.answer });
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Morning read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
       if (!res.headersSent) res.status(503).json(UNAVAILABLE);
     }
   }
