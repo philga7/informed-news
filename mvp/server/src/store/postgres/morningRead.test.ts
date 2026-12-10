@@ -211,3 +211,46 @@ test('the read writes nothing', async (t) => {
   const after = await pool.query('SELECT count(*)::int AS n FROM read_markers');
   assert.equal(after.rows[0].n, before.rows[0].n);
 });
+
+test('the read returns a handful of rows however many posts are stored (NEWS-370)', async (t) => {
+  const pool = await scratch(t);
+  // 300 earlier OSINT days plus an id with an impossible date, then one post on the day.
+  const values: string[] = [];
+  const params: unknown[] = [];
+  for (let i = 1; i <= 300; i++) {
+    const day = new Date(Date.UTC(2026, 0, 1) + i * 86_400_000).toISOString().slice(0, 10);
+    params.push(`grok:morning:osint:${day}`, `${day}T12:00:00Z`);
+    values.push(`($${params.length - 1}, 'osint', 'b', null, $${params.length}::timestamptz, null, 'test-agent')`);
+  }
+  await pool.query(
+    `INSERT INTO morning_items (id, kind, body, link, posted_at, data, written_by_agent_id) VALUES ${values.join(', ')}`,
+    params,
+  );
+  await post(pool, 'osint', 'grok:morning:osint:2026-11-11', '2026-11-11T12:00:00Z');
+  await post(pool, 'osint', 'osint:2026-02-30', '2026-11-12T12:00:00Z');
+  await post(pool, 'weather', 'weather:2026-11-12', '2026-11-12T11:32:00Z');
+
+  const seen: number[] = [];
+  const counting = new Proxy(pool, {
+    get(target, prop, receiver) {
+      if (prop !== 'query') return Reflect.get(target, prop, receiver);
+      return async (...args: unknown[]) => {
+        const result = await (target.query as (...a: unknown[]) => Promise<{ rows: unknown[] }>)(...args);
+        seen.push(result.rows.length);
+        return result;
+      };
+    },
+  }) as Pool;
+
+  const day = await readMorningDay(counting, VIEWER, 'osint', '2026-11-12', NOW);
+  assert.equal(day.status, 'ok');
+  if (day.status !== 'ok') return;
+  assert.equal(day.answer.date, '2026-11-11', 'the impossible date is skipped');
+  assert.equal(day.answer.asOf, true);
+  assert.equal(day.answer.prevDate, '2026-10-28');
+  assert.equal(day.answer.nextDate, null);
+  assert.deepEqual(day.answer.sameDay, { bluf: null, weather: '2026-11-12', market: null });
+  const total = seen.reduce((a, b) => a + b, 0);
+  assert.ok(total <= 8, `read ${total} rows over ${seen.length} queries`);
+});
+

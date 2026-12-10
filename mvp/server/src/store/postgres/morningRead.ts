@@ -76,7 +76,7 @@ export function etDateOf(instant: Date): string {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-const ID_DAY = /^(?:.*:)?(bluf|weather|market|osint):(\d{4}-\d{2}-\d{2})(?::c[1-9]\d*)?$/;
+const ID_DAY = /^(?:.*:)?(bluf|weather|market|osint):([1-9]\d{3}-\d{2}-\d{2})(?::c[1-9]\d*)?$/;
 
 /**
  * The day an id names for its card: `[<prefix>:]<card>:<YYYY-MM-DD>[:c<n>]`.
@@ -89,42 +89,48 @@ export function morningDayOfId(card: MorningKind, id: string): string | null {
   return isMorningDate(day) ? day : null;
 }
 
-type DayRow = { id: string; kind: string; posted_at: Date | string };
+/**
+ * Posts with their day, worked out in SQL by the same rule as morningDayOfId
+ * (NEWS-370): unremoved, the id ending `<kind>:<YYYY-MM-DD>` after any `…:`
+ * prefix with an optional `:c<n>`, a real calendar date, and not after today
+ * ($1). The calendar check builds the date from its month's first day, so an
+ * impossible date such as Feb 30 is dropped without a cast error. The queries
+ * below return a handful of rows; the scan stays in Postgres.
+ */
+const POSTED_DAYS = `posted AS (
+  SELECT m.id, m.kind, m.posted_at, d.day
+  FROM morning_items m
+  CROSS JOIN LATERAL (
+    SELECT substring(m.id FROM '(?:^|:)' || m.kind || ':([1-9][0-9]{3}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01]))(?::c[1-9][0-9]*)?$') AS raw
+  ) r
+  CROSS JOIN LATERAL (
+    SELECT CASE
+      WHEN r.raw IS NOT NULL
+       AND to_char((substr(r.raw, 1, 8) || '01')::date + (substr(r.raw, 9, 2)::int - 1), 'YYYY-MM-DD') = r.raw
+      THEN r.raw END AS day
+  ) d
+  WHERE m.removed_at IS NULL AND d.day IS NOT NULL AND d.day <= $1
+)`;
 
-type DayPick = { id: string; postedAt: number };
+/** Each card's latest posted day on or before the requested date ($2). */
+const DAY_PER_CARD_SQL = `WITH ${POSTED_DAYS}
+SELECT kind, max(day) AS day FROM posted WHERE day <= $2 GROUP BY kind`;
 
 /**
- * Each card's posted days: the unremoved post for each day, the latest
- * posted_at first and then the greatest id (as the card picks).
+ * For one card ($3) and its shown day ($2): the shown post (latest posted_at,
+ * then greatest id), its writer, and the nearest posted days either side.
  */
-async function postedDays(pool: Pool): Promise<Record<MorningKind, Map<string, DayPick>>> {
-  const result = await pool.query<DayRow>(
-    `SELECT id, kind, posted_at FROM morning_items
-     WHERE removed_at IS NULL AND id LIKE '%' || kind || ':____-__-__%'`,
-  );
-  const days = Object.fromEntries(MORNING_KINDS.map((k) => [k, new Map<string, DayPick>()])) as Record<
-    MorningKind,
-    Map<string, DayPick>
-  >;
-  for (const row of result.rows) {
-    if (!isMorningCard(row.kind)) continue;
-    const day = morningDayOfId(row.kind, row.id);
-    if (day === null) continue;
-    const postedAt = new Date(row.posted_at).getTime();
-    const held = days[row.kind].get(day);
-    if (!held || postedAt > held.postedAt || (postedAt === held.postedAt && row.id > held.id)) {
-      days[row.kind].set(day, { id: row.id, postedAt });
-    }
-  }
-  return days;
-}
-
-/** The latest posted day on or before `date`, or null. */
-function dayOnOrBefore(days: Iterable<string>, date: string): string | null {
-  let best: string | null = null;
-  for (const day of days) if (day <= date && (best === null || day > best)) best = day;
-  return best;
-}
+const SHOWN_SQL = `WITH ${POSTED_DAYS},
+pick AS (
+  SELECT id FROM posted WHERE kind = $3 AND day = $2 ORDER BY posted_at DESC, id DESC LIMIT 1
+)
+SELECT m.id, m.body, m.link, m.posted_at, m.data, a.name AS agent_name, u.display_name AS user_name,
+  (SELECT max(day) FROM posted WHERE kind = $3 AND day < $2) AS prev_date,
+  (SELECT min(day) FROM posted WHERE kind = $3 AND day > $2) AS next_date
+FROM pick
+JOIN morning_items m ON m.id = pick.id
+LEFT JOIN agents a ON a.id = m.written_by_agent_id
+LEFT JOIN users u ON u.id = m.written_by_user_id`;
 
 type ItemRow = {
   id: string;
@@ -134,6 +140,8 @@ type ItemRow = {
   data: JsonObject | null;
   agent_name: string | null;
   user_name: string | null;
+  prev_date: string | null;
+  next_date: string | null;
 };
 
 export async function readMorningDay(
@@ -147,42 +155,21 @@ export async function readMorningDay(
   const today = etDateOf(now);
   if (requestedDate > today) return { status: 'not_found' };
 
-  const days = await postedDays(pool);
-  const own = [...days[card].keys()].filter((day) => day <= today);
-  const date = dayOnOrBefore(own, requestedDate);
-  if (date === null) return { status: 'not_found' };
-  const pick = days[card].get(date);
-  if (!pick) return { status: 'not_found' };
+  const perCard = await pool.query<{ kind: string; day: string }>(DAY_PER_CARD_SQL, [today, requestedDate]);
+  const dayOf: Partial<Record<MorningKind, string>> = {};
+  for (const row of perCard.rows) if (isMorningCard(row.kind)) dayOf[row.kind] = row.day;
+  const date = dayOf[card];
+  if (date === undefined) return { status: 'not_found' };
 
-  const result = await pool.query<ItemRow>(
-    `SELECT m.id, m.body, m.link, m.posted_at, m.data, a.name AS agent_name, u.display_name AS user_name
-     FROM morning_items m
-     LEFT JOIN agents a ON a.id = m.written_by_agent_id
-     LEFT JOIN users u ON u.id = m.written_by_user_id
-     WHERE m.id = $1 AND m.removed_at IS NULL`,
-    [pick.id],
-  );
+  const result = await pool.query<ItemRow>(SHOWN_SQL, [today, date, card]);
   const row = result.rows[0];
   // Removed between the two reads: treat as not found rather than show it.
   if (!row) return { status: 'not_found' };
   const postedAt = new Date(row.posted_at);
   if (Number.isNaN(postedAt.getTime())) throw new DashboardStoreError('a morning item has no posted time');
 
-  let prevDate: string | null = null;
-  let nextDate: string | null = null;
-  for (const day of own) {
-    if (day < date && (prevDate === null || day > prevDate)) prevDate = day;
-    if (day > date && (nextDate === null || day < nextDate)) nextDate = day;
-  }
-
   const sameDay: Partial<Record<MorningKind, string | null>> = {};
-  for (const other of MORNING_KINDS) {
-    if (other === card) continue;
-    sameDay[other] = dayOnOrBefore(
-      [...days[other].keys()].filter((day) => day <= today),
-      requestedDate,
-    );
-  }
+  for (const other of MORNING_KINDS) if (other !== card) sameDay[other] = dayOf[other] ?? null;
 
   const name = row.agent_name ?? row.user_name;
   const answer: MorningDayAnswer = {
@@ -192,8 +179,8 @@ export async function readMorningDay(
     asOf: date !== requestedDate,
     item: { id: row.id, body: row.body, link: row.link, postedAt: postedAt.toISOString(), data: row.data },
     writtenBy: name === null ? null : { name },
-    prevDate,
-    nextDate,
+    prevDate: row.prev_date,
+    nextDate: row.next_date,
     sameDay,
   };
   if (card === 'bluf') answer.breaking = await readBreakingForDay(pool, viewer, date, now);
