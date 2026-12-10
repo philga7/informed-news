@@ -1,3 +1,9 @@
+## [0.78.1](https://github.com/philga7/informed-news/compare/v0.78.0...v0.78.1) (2026-12-10)
+
+### Bug Fixes
+
+* **NEWS-369, NEWS-372, NEWS-373:** shell re-check, link colors and tap targets, Topics title, header date zone, Morning cards mockup ([#394](https://github.com/philga7/informed-news/issues/394)) ([8c1e2f6](https://github.com/philga7/informed-news/commit/8c1e2f6705ca0270ba8569d2df2780523f83eac0)), closes [#393](https://github.com/philga7/informed-news/issues/393)
+
 ## [0.78.0](https://github.com/philga7/informed-news/compare/v0.77.0...v0.78.0) (2026-12-10)
 
 ### Features
