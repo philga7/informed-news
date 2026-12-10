@@ -168,6 +168,7 @@
 </script>
 
 <script lang="ts">
+	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
 	import { operatorRemovalText } from './removal';
 
 	interface Props {
@@ -328,6 +329,7 @@
 		latestByStory.set(id, mine);
 		failure = null;
 		onPending?.(true);
+		beginWrite();
 		try {
 			const res = await fetch(`/api/stories/${encodeURIComponent(id)}/follow-state`, {
 				method,
@@ -347,6 +349,7 @@
 			// Fall through to the message.
 		} finally {
 			onPending?.(false);
+			endWrite();
 		}
 		// Say so and leave the rows as the last dashboard read painted them.
 		if (mine === latestByStory.get(id)) failure = { message: failedMessage, id, place };

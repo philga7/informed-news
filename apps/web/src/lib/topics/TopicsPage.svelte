@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import BriefScreen from '$lib/brief/BriefScreen.svelte';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
+	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import MyTopics from './MyTopics.svelte';
 	import {
@@ -45,7 +46,9 @@
 		const before = data.states.get(id) ?? null;
 		saveError = null;
 		data = { ...data, states: withTopicState(data.states, id, state) };
-		if (!(await writeTopicState(id, state))) {
+		beginWrite();
+		const saved = await writeTopicState(id, state).finally(endWrite);
+		if (!saved) {
 			// Put back only this topic, and only if no later change to it has replaced this one.
 			if (data && (data.states.get(id) ?? null) === state) {
 				data = { ...data, states: withTopicState(data.states, id, before) };

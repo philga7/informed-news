@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REFRESH_ERROR, REFRESH_LOGIN, REFRESH_POLL_MAX_MS, REFRESH_POLL_MS } from '$lib/brief/briefClient';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import { beginWrite, endWrite } from './pendingWrites';
 import { createRefreshWatch, REFRESH_RECHECK_MS, type RefreshWatchState } from './refreshWatch';
 
 type Last = { ok: boolean; completedAt: string } | null;
@@ -286,6 +287,29 @@ describe('refresh watch re-check (NEWS-366)', () => {
 		await vi.advanceTimersByTimeAsync(1);
 		expect(reads).toEqual({ overview: 2, updates: 2, posts: 0 });
 		await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+		expect(reads).toEqual({ overview: 3, updates: 3, posts: 0 });
+		watch.stop();
+	});
+
+	it('skips the interval and tab-visible re-checks while a Follow/Hide write is pending (NEWS-374)', async () => {
+		vi.useFakeTimers();
+		const { watch, reads } = counted();
+		await watch.load();
+		watch.start();
+		beginWrite();
+		try {
+			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS * 2);
+			visible('visible');
+			await vi.advanceTimersByTimeAsync(0);
+			expect(reads).toEqual({ overview: 1, updates: 1, posts: 0 });
+		} finally {
+			endWrite();
+		}
+		// Nothing is queued: the next tick reads each endpoint once, not twice.
+		await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+		expect(reads).toEqual({ overview: 2, updates: 2, posts: 0 });
+		visible('visible');
+		await vi.advanceTimersByTimeAsync(0);
 		expect(reads).toEqual({ overview: 3, updates: 3, posts: 0 });
 		watch.stop();
 	});
