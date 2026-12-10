@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-10
 
+The Weather card's table now fills the whole card on the dashboard, so the last day column sits near the card's right edge instead of leaving a gap.
+
 The Morning cards on the dashboard match the mockup: data in Geist Mono on a cool grey palette; Weather shows the high bright and "/low" dim (blue at 32° or under) with hairlines between places, and "+1" in its header while it has news; Market shows a down move in red with a true minus; "latest on file" is amber; and each card's link says what the full page adds, such as "Full page: all locations, all days" or "Full page · Wed Nov 11 · 4 sections".
 
 The browser tab says "Topics · Informed News" on All topics, and "<topic> · Topics · Informed News" on a topic page. The header's date and update times now appear a moment after the page loads, in your own time zone, instead of flashing a server time first.
