@@ -681,7 +681,7 @@ describe('MorningCards in the Geist style (NEWS-373)', () => {
 		expect(screen.queryByText(/VIX/)).toBeNull();
 	});
 
-	it('marks a stale label amber, notes as one dim block, Watch dim, and the OSINT body dimmer', () => {
+	it('marks a stale label amber, notes as one dim block, Watch dim, and the OSINT body at full strength', () => {
 		renderCards({
 			market: item({ id: 'market-1', body: 'm', postedAt: localNoon(-1), data: { notes: ['First note.', 'Second note.'] } }),
 			osint: item({ id: 'osint-1', body: 'Overnight', postedAt: localNoon(-1), data: { watch: 'Hormuz' } }),
@@ -692,7 +692,7 @@ describe('MorningCards in the Geist style (NEWS-373)', () => {
 		expect(first.parentElement).toBe(block('Market brief').getByText('Second note.').parentElement);
 		expect(first.parentElement).toHaveAttribute('data-tone', 'dim');
 		expect(block('OSINT brief').getByText('Watch: Hormuz')).toHaveAttribute('data-tone', 'dim');
-		expect(block('OSINT brief').getByText('Overnight')).toHaveAttribute('data-tone', 'soft');
+		expect(block('OSINT brief').getByText('Overnight')).not.toHaveAttribute('data-tone');
 	});
 
 	it('keeps the old warm colors out of the style block', () => {

@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-10
 
+The OSINT Morning card's body text is now the same color as the Market and BLUF bodies, instead of dimmer.
+
 **No user-visible change** from the next-order update. What gets built next is written down. The pages of the app are unchanged.
 
 The Weather card's table now fills the whole card on the dashboard, so the last day column sits near the card's right edge instead of leaving a gap.
