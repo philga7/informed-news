@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { REFRESH_LABEL, REFRESHING_LABEL } from '$lib/brief/briefClient';
 
 	/**
@@ -17,8 +18,18 @@
 
 	let { running, runningSince, lastFetchAt, lastFetchOk, keysOn, onRefresh }: Props = $props();
 
+	/**
+	 * The server runs in UTC, so no clock text is drawn on the server; it fills in after mount,
+	 * in the viewer's zone (NEWS-372).
+	 */
+	let mounted = $state(false);
+	onMount(() => {
+		mounted = true;
+	});
+
 	/** Local clock time, led by the short weekday when it is not the viewer's local today. */
 	function clock(iso: string): string {
+		if (!mounted) return '';
 		const at = new Date(iso);
 		const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 		const now = new Date();
@@ -30,7 +41,8 @@
 		return `${at.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;
 	}
 
-	function clockTitle(iso: string): string {
+	function clockTitle(iso: string): string | undefined {
+		if (!mounted) return undefined;
 		return new Date(iso).toLocaleString();
 	}
 

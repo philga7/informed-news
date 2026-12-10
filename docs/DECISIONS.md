@@ -1460,3 +1460,12 @@ Clean-room: do not copy CaseCite (Elastic License 2.0). Court checks remain [NEW
 **Why:** The Oct 10 hosting deferral waited on all remaining product work. The news section is the work that should land before the VPS, and the MCP is useless to the bots until that VPS is up.
 
 **What it rules out:** Starting the SPA, Signals, Map, or Watchers before hosting, and holding hosting until every later idea is done.
+
+## 2026-12-10 — The header clock draws only in the browser
+
+**Decision:** The shell header draws no clock text on the server: the date line holds a blank placeholder, and the update times (and the run status time) wait for the page to mount. After mount they show in the viewer's own zone, tick on the minute and re-read on tab return, as before ([NEWS-372](https://informedcrew.atlassian.net/browse/NEWS-372), option a).
+
+**Why:** The container runs in UTC, so the server-rendered date line showed a UTC time until the page loaded, then switched to the viewer's zone. Formatting in `America/New_York` on both sides (option b) or setting `TZ` on the container (option c) would show ET to every viewer, against the "your local time" rule.
+
+**What it rules out:** A fixed zone for the header clock, and a `TZ` setting on the container to fix the flash. The cost is that the date line and times appear a moment after the first paint.
+

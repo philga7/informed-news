@@ -269,3 +269,22 @@ describe('a topic page when a write fails', () => {
 		expect(screen.queryByText('Strike near Hormuz')).toBeNull();
 	});
 });
+
+describe('the tab title (NEWS-372)', () => {
+	it('All topics is "Topics · Informed News"', async () => {
+		setPath('/shell/topics');
+		serve();
+		render(TopicsPage, { props: {} });
+		await screen.findByText('Committee grants a request');
+		expect(document.title).toBe('Topics · Informed News');
+	});
+
+	it('a topic page is "Topics · Informed News" until it loads, then "<name> · Topics · Informed News"', async () => {
+		setPath('/shell/topics/israel');
+		serve();
+		render(TopicsPage, { props: { topicId: 'israel' } });
+		expect(document.title).toBe('Topics · Informed News');
+		await screen.findByText('Committee grants a request');
+		expect(document.title).toBe('Israel politics · Topics · Informed News');
+	});
+});

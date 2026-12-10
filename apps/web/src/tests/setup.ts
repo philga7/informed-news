@@ -22,8 +22,8 @@ global.IntersectionObserver = vi.fn().mockImplementation(() => ({
 	disconnect: vi.fn(),
 })) as unknown as typeof IntersectionObserver;
 
-// Mock matchMedia
-Object.defineProperty(window, 'matchMedia', {
+// Mock matchMedia (a `@vitest-environment node` server-render test has no window)
+if (typeof window !== 'undefined') Object.defineProperty(window, 'matchMedia', {
 	writable: true,
 	value: vi.fn().mockImplementation((query: string) => ({
 		matches: false,
