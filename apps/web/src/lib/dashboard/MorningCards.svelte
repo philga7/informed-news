@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import { cardPageHref } from '$lib/morning/morningModel';
+
 	/**
 	 * The four Morning cards. A null item keeps its title and says nothing yet.
 	 * An earlier local day names that short weekday. Weather draws the grid
@@ -42,6 +44,8 @@
 	type WeatherGridView = { headings: string[]; locations: WeatherLocationView[] };
 
 	type CardView = {
+		/** The card's detail page (NEWS-368), or null for an empty card. */
+		href: string | null;
 		/** Weather only: "6:32 AM · alerts 9:59 PM" from the card's issuedAt and alertsAt (NEWS-340). */
 		times?: string | null;
 		title: string;
@@ -204,6 +208,7 @@
 		const entry = readItem(morning, key);
 		if (entry === null) {
 			return {
+				href: null,
 				title,
 				stale: null,
 				kind: 'empty',
@@ -217,9 +222,11 @@
 			};
 		}
 		const stale = earlierLocalWeekday(entry.postedAt, now);
+		const href = cardPageHref(key, entry);
 		switch (key) {
 			case 'bluf':
 				return {
+					href,
 					title,
 					stale,
 					kind: 'bluf',
@@ -233,6 +240,7 @@
 				};
 			case 'weather':
 				return {
+					href,
 					title,
 					stale,
 					kind: 'weather',
@@ -251,6 +259,7 @@
 				const nasdaq = quoteByLabel(quotes, 'Nasdaq');
 				const vix = quoteByLabel(quotes, 'VIX');
 				return {
+					href,
 					title,
 					stale,
 					kind: 'market',
@@ -266,6 +275,7 @@
 			}
 			case 'osint':
 				return {
+					href,
 					title,
 					stale,
 					kind: 'osint',
@@ -316,6 +326,21 @@
 <script lang="ts">
 	import { FIT_OPEN_MS, fitTimerArmed, markerPutInit, readUpToOnUserScroll } from './timelineClear';
 	import { SCROLL_KEYS_VERTICAL, trackUserScroll } from './userScroll';
+	import { goto } from '$app/navigation';
+
+	/**
+	 * NEWS-368: the whole card opens its detail page. A click on a link or control
+	 * inside the card, a modified click, or a click that ends a text selection does not.
+	 */
+	function openCard(event: MouseEvent, href: string | null): void {
+		if (href === null || event.defaultPrevented || event.button !== 0) return;
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		const target = event.target;
+		if (target instanceof Element && target.closest('a, button, input, select, textarea, summary')) return;
+		const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
+		if (selection !== null && !selection.isCollapsed && selection.toString() !== '') return;
+		void goto(href);
+	}
 
 	interface Props {
 		morning: MorningDeck;
@@ -420,7 +445,12 @@
 
 <div class="row">
 {#each views as view (view.title)}
-	<section id={view.title === 'Weather' ? 'morning-weather' : undefined}>
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_no_static_element_interactions -->
+	<section
+		id={view.title === 'Weather' ? 'morning-weather' : undefined}
+		class:linked={view.href !== null}
+		onclick={(event) => openCard(event, view.href)}
+	>
 		<div class="card-head">
 			<h3>{view.title}</h3>
 			{#if view.times}
@@ -497,6 +527,9 @@
 					<p>{view.watch}</p>
 				{/if}
 			{/if}
+			{#if view.href !== null}
+				<a class="full" href={view.href}>Full page <span aria-hidden="true">›</span></a>
+			{/if}
 		{/if}
 	</section>
 {/each}
@@ -519,6 +552,37 @@
 		background: #111113;
 		border: 1px solid #242428;
 		border-radius: 10px;
+	}
+
+	/* NEWS-368: the whole card opens its detail page; the keyboard uses "Full page ›". */
+	section.linked {
+		cursor: pointer;
+	}
+
+	section.linked:hover {
+		border-color: #34343a;
+	}
+
+	.full {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2rem;
+		margin-top: 0.4rem;
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		color: #8b8b93;
+		text-decoration: none;
+	}
+
+	.full:hover,
+	.full:focus-visible {
+		color: #8fb3ff;
+	}
+
+	@media (max-width: 39.99rem) {
+		.full {
+			min-height: 2.75rem;
+		}
 	}
 
 	.card-head {

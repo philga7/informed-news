@@ -8,7 +8,7 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-09
 
-**No user-visible change.** Morning cards can now carry detail sections, and the site can read one card's post for any day, ready for the Morning detail pages that come next. Nothing on the pages changes yet.
+Each Morning card on the dashboard now opens a full page for its day: click the card, or **Full page ›** at its foot. The page shows the whole post: Weather's forecast for every place and day with its written summary, every Market quote and note, the OSINT desk briefs, and for BLUF the day's other cards and Breaking list. Step to the previous or next day, switch to another card for the same day, or pick a day from the last week. A day with no post shows the latest earlier one, marked "as of".
 
 The header keeps itself current (the clock ticks, and the times and run status re-read every few minutes and when you return to the tab), the name links home, and a closed **More** shows its ▾ at any width.
 

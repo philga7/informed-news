@@ -254,3 +254,20 @@ test('the read returns a handful of rows however many posts are stored (NEWS-370
   assert.ok(total <= 8, `read ${total} rows over ${seen.length} queries`);
 });
 
+test('recentDays lists the card posted days in the 7 days ending at the requested date (NEWS-368)', async (t) => {
+  const pool = await scratch(t);
+  for (const day of ['2026-11-04', '2026-11-06', '2026-11-09', '2026-11-10', '2026-11-12']) {
+    await post(pool, 'osint', `grok:morning:osint:${day}`, `${day}T12:00:00Z`);
+  }
+  await post(pool, 'weather', 'weather:2026-11-11', '2026-11-11T11:32:00Z');
+  await softRemove(pool, TEST_WRITER, 'morning', 'grok:morning:osint:2026-11-10', 'Wrong');
+
+  const day = await readMorningDay(pool, VIEWER, 'osint', '2026-11-12', NOW);
+  assert.equal(day.status === 'ok' && day.answer.recentDays.join(), '2026-11-06,2026-11-09,2026-11-12');
+
+  // Asked for a day with no post: the 7 days still end at the requested date.
+  const asOf = await readMorningDay(pool, VIEWER, 'osint', '2026-11-11', NOW);
+  assert.equal(asOf.status === 'ok' && asOf.answer.date, '2026-11-09');
+  assert.equal(asOf.status === 'ok' && asOf.answer.recentDays.join(), '2026-11-06,2026-11-09');
+});
+

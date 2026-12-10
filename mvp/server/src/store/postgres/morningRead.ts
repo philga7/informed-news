@@ -44,6 +44,8 @@ export type MorningDayAnswer = {
   prevDate: string | null;
   nextDate: string | null;
   sameDay: Partial<Record<MorningKind, string | null>>;
+  /** This card's posted days in the 7 days ending at requestedDate, oldest first (NEWS-368). */
+  recentDays: string[];
   /** BLUF only: the shown day's Breaking items, newest first. */
   breaking?: BreakingItemRow[];
 };
@@ -118,15 +120,17 @@ SELECT kind, max(day) AS day FROM posted WHERE day <= $2 GROUP BY kind`;
 
 /**
  * For one card ($3) and its shown day ($2): the shown post (latest posted_at,
- * then greatest id), its writer, and the nearest posted days either side.
+ * then greatest id), its writer, the nearest posted days either side, and the
+ * card's posted days from $4 to $5 (the 7 days ending at the requested date).
  */
 const SHOWN_SQL = `WITH ${POSTED_DAYS},
 pick AS (
-  SELECT id FROM posted WHERE kind = $3 AND day = $2 ORDER BY posted_at DESC, id DESC LIMIT 1
+  SELECT id FROM posted WHERE kind = $3 AND day = $2 ORDER BY posted_at DESC, id COLLATE "C" DESC LIMIT 1
 )
 SELECT m.id, m.body, m.link, m.posted_at, m.data, a.name AS agent_name, u.display_name AS user_name,
   (SELECT max(day) FROM posted WHERE kind = $3 AND day < $2) AS prev_date,
-  (SELECT min(day) FROM posted WHERE kind = $3 AND day > $2) AS next_date
+  (SELECT min(day) FROM posted WHERE kind = $3 AND day > $2) AS next_date,
+  ARRAY(SELECT DISTINCT day FROM posted WHERE kind = $3 AND day >= $4 AND day <= $5 ORDER BY day) AS recent_days
 FROM pick
 JOIN morning_items m ON m.id = pick.id
 LEFT JOIN agents a ON a.id = m.written_by_agent_id
@@ -142,7 +146,15 @@ type ItemRow = {
   user_name: string | null;
   prev_date: string | null;
   next_date: string | null;
+  recent_days: string[];
 };
+
+/** The first of the 7 days ending at `date` (YYYY-MM-DD), as a calendar date. */
+function weekStart(date: string): string {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - 6);
+  return day.toISOString().slice(0, 10);
+}
 
 export async function readMorningDay(
   pool: Pool,
@@ -161,7 +173,7 @@ export async function readMorningDay(
   const date = dayOf[card];
   if (date === undefined) return { status: 'not_found' };
 
-  const result = await pool.query<ItemRow>(SHOWN_SQL, [today, date, card]);
+  const result = await pool.query<ItemRow>(SHOWN_SQL, [today, date, card, weekStart(requestedDate), requestedDate]);
   const row = result.rows[0];
   // Removed between the two reads: treat as not found rather than show it.
   if (!row) return { status: 'not_found' };
@@ -182,6 +194,7 @@ export async function readMorningDay(
     prevDate: row.prev_date,
     nextDate: row.next_date,
     sameDay,
+    recentDays: row.recent_days,
   };
   if (card === 'bluf') answer.breaking = await readBreakingForDay(pool, viewer, date, now);
   return { status: 'ok', answer };

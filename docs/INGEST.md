@@ -289,13 +289,16 @@ Not an agent route: `GET /api/morning/<card>/<date>` is behind the user session,
   "writtenBy": { "name": "News Desk Bot" },
   "prevDate": "2026-11-12",
   "nextDate": "2026-11-16",
-  "sameDay": { "bluf": "2026-11-13", "weather": "2026-11-13", "market": null }
+  "sameDay": { "bluf": "2026-11-13", "weather": "2026-11-13", "market": null },
+  "recentDays": ["2026-11-09", "2026-11-12", "2026-11-13"]
 }
 ```
 
 - `writtenBy.name` is the writing agent's name, or the user's display name; `writtenBy` is `null` for a row with no recorded writer.
 - `prevDate` and `nextDate` are the nearest earlier and later days of that card with a post, never after today, or `null`.
 - `sameDay` gives each other card the day it would show for `requestedDate`, or `null`.
+- `recentDays` lists the card's posted days within the 7 days ending at `requestedDate`, oldest first (NEWS-368). The page's day strip dashes the other days.
+- Each request reads only a handful of rows: the day is worked out from the id in SQL, card by card (NEWS-370).
 - On `bluf` only, `breaking` lists up to 100 Breaking items of the shown day (`date`, midnight to midnight ET), newest first, with the dashboard's rules: an item about another user's private story, about a story you hid, or removed (outside the admin) is left out, and nothing after now shows. Items have the dashboard's Breaking fields.
 
 ## One-line morning message

@@ -101,9 +101,9 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
     assert.equal(topicPage.status, 200);
     const edit = await fetch(`${baseUrl}/shell/topics/edit`, { redirect: 'manual' });
     assert.equal(edit.status, 200);
-    // NEWS-341, NEWS-342, NEWS-343: the Stories, Sources and private story pages draw in the
+    // NEWS-341, NEWS-342, NEWS-343, NEWS-368: the Stories, Sources, private story and Morning pages draw in the
     // browser, so assert the shell.
-    for (const pathname of ['/shell/stories', '/shell/sources', '/shell/stories/new', '/shell/story/some-id/write']) {
+    for (const pathname of ['/shell/stories', '/shell/sources', '/shell/stories/new', '/shell/story/some-id/write', '/shell/morning/osint/2026-11-12']) {
       const page = await fetch(`${baseUrl}${pathname}`, { redirect: 'manual' });
       assert.equal(page.status, 200, pathname);
       assert.ok((await page.text()).includes('/shell/_app/'), `expected the shell at ${pathname}`);

@@ -113,6 +113,7 @@ test('a post that day is 200; a gap is the latest earlier post with asOf; prev, 
     prevDate: d5,
     nextDate: d1,
     sameDay: { bluf: d3, weather: null, market: null },
+    recentDays: [d5, d3],
   });
 
   const gap = await get(base, `/api/morning/osint/${etDaysAgo(4)}`, cookie);

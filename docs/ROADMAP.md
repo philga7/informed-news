@@ -91,8 +91,8 @@ After the UI-first order, on Phil's go of 2026-12-09: one page per Morning card 
 
 | Step | Status | Ticket | Builder |
 |---|---|---|---|
-| T1 | **Done** (this change) | [NEWS-367](https://informedcrew.atlassian.net/browse/NEWS-367): optional `sections` on morning posts, and the signed-in read `GET /api/morning/<card>/<date>` | Session, SDD |
-| T2 | To Do (waits on T1) | [NEWS-368](https://informedcrew.atlassian.net/browse/NEWS-368): the page `/shell/morning/<card>/<date>` as one template for the four cards, and the Morning card links | Session, SDD |
+| T1 | **Done** (PR #391) | [NEWS-367](https://informedcrew.atlassian.net/browse/NEWS-367): optional `sections` on morning posts, and the signed-in read `GET /api/morning/<card>/<date>` | Session, SDD |
+| T2 | **Done** (this change) | [NEWS-368](https://informedcrew.atlassian.net/browse/NEWS-368): the page `/shell/morning/<card>/<date>` as one template for the four cards, and the Morning card links; with [NEWS-370](https://informedcrew.atlassian.net/browse/NEWS-370) (the day read returns a handful of rows) folded in | Session, SDD |
 
 T1 goes to live before any bot sends sections. Telegram links to these pages come later, on Phil's word.
 
