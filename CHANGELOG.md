@@ -1,3 +1,9 @@
+## [0.77.0](https://github.com/philga7/informed-news/compare/v0.76.1...v0.77.0) (2026-12-10)
+
+### Features
+
+* **NEWS-367:** add optional sections to morning posts and a signed-in morning read route ([#391](https://github.com/philga7/informed-news/issues/391)) ([5a3ab59](https://github.com/philga7/informed-news/commit/5a3ab59f0ef26e7d1f6c38506402cfd25481b930))
+
 ## [0.76.1](https://github.com/philga7/informed-news/compare/v0.76.0...v0.76.1) (2026-12-09)
 
 ### Bug Fixes
