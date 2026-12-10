@@ -354,6 +354,10 @@ describe('MorningCards', () => {
 			expect(rule('.row')).toMatch(/grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1\.45fr\) minmax\(0, 1fr\) minmax\(0, 1fr\)/);
 		});
 
+		it('stretches the weather table to the card width (NEWS-375)', () => {
+			expect(rule('table')).toMatch(/width: 100%/);
+		});
+
 		it('keeps place names whole up to 14 characters and lets longer unspaced strings wrap (NEWS-327)', () => {
 			renderCards({
 				weather: item({

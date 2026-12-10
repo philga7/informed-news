@@ -681,6 +681,7 @@
 
 	table {
 		border-collapse: collapse;
+		width: 100%;
 		font-size: 0.8rem;
 	}
 
