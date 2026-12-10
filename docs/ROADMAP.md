@@ -85,6 +85,17 @@ The drafts for those screens were approved on 2026-12-03, and the details of eve
 
 Phil picks the builder for each step when he gives the go.
 
+### Morning detail pages (2026-12-09)
+
+After the UI-first order, on Phil's go of 2026-12-09: one page per Morning card per day, from the Round 3 mockup (`news-225-mockup-round3-detail.pdf`). Two tickets in order, each its own pull request; T2 starts from `main` after T1 ships ([DECISIONS.md](DECISIONS.md#2026-12-09--morning-detail-pages-the-sections-field-and-the-morning-read-route-news-367)).
+
+| Step | Status | Ticket | Builder |
+|---|---|---|---|
+| T1 | **Done** (this change) | [NEWS-367](https://informedcrew.atlassian.net/browse/NEWS-367): optional `sections` on morning posts, and the signed-in read `GET /api/morning/<card>/<date>` | Session, SDD |
+| T2 | To Do (waits on T1) | [NEWS-368](https://informedcrew.atlassian.net/browse/NEWS-368): the page `/shell/morning/<card>/<date>` as one template for the four cards, and the Morning card links | Session, SDD |
+
+T1 goes to live before any bot sends sections. Telegram links to these pages come later, on Phil's word.
+
 Builder and approach:
 
 - **GitHub Issue** means a Small TDD ticket built by the `@claude` GitHub action. It carries the `builder-claude` label in Jira, and the issue names the NEWS key.

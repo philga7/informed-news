@@ -2,6 +2,25 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-09 — Morning detail pages, the sections field and the morning read route (NEWS-367)
+
+**Decision:** Each Morning card gets a detail page, one per card per day, built as one template for the four cards from the Round 3 mockup (`news-225-mockup-round3-detail.pdf`). [NEWS-367](https://informedcrew.atlassian.net/browse/NEWS-367) (T1) adds the data and the read; [NEWS-368](https://informedcrew.atlassian.net/browse/NEWS-368) (T2) builds the page. Phil's six decisions, Dec 9, 2026, about 8:45 PM ET (NEWS-367 comment 10560), are the grill recommendations on NEWS-368 and the answers to NEWS-367's open items, all as proposed:
+
+1. **The day of a post is the ET date in its id.** A morning id that ends `<card>:<YYYY-MM-DD>` (the post's own card, a real date), after any prefix ending in `:` and optionally followed by a correction suffix `:c<n>`, is reachable by date: `osint:2026-11-12`, Grok Bot's `grok:morning:osint:2026-11-12` and its correction `grok:morning:osint:2026-11-12:c1` all name Nov 12. Any other id is stored as before but is not reachable by date; that is not an error. When a card has two posts for one day, the latest `postedAt` is shown, so a correction replaces the original. Phil widened the ticket's `<card>:<YYYY-MM-DD>` to this the same evening, after the review found that Grok Bot's export brief and the seed fixture use the `grok:morning:` prefix.
+2. **"Today" ends by the server clock in America/New_York.** A later date is not found.
+3. **Removed posts are skipped**, as on the card. A day with no post shows the card's latest earlier post, marked "as of"; a date before the card's first post is not found.
+4. **The writer's name is shown.** `writtenBy.name` is the agent's name, or the user's display name when a user wrote it, and `writtenBy` is `null` for a row with no recorded writer.
+5. **BLUF's Breaking list is that ET day's Breaking, newest first**, under the dashboard's rules (private, hidden and removed) and never after now. The read returns it on BLUF only, since the dashboard's list holds just the last 24 hours.
+6. **The page (T2):** keep the 7-day strip, keep the card-switch pills and drop the side-panel list, make the whole Morning card clickable with a quiet "Full page ›" line. Telegram links to the pages come later, on Phil's word. The tickets sit after the completed UI-first order in [ROADMAP.md](ROADMAP.md#morning-detail-pages-2026-12-09).
+
+**The sections field.** Every card's `data` may carry `sections`: 1 to 8 of `{ heading, body, sources? }`, with `heading` 1 to 60 characters, `body` 1 to 1,500 characters of plain text (the one exception to the 500-character cap on `data` text), and `sources` 1 to 5 of `{ label, url? }`, `label` 1 to 80 characters and `url` at most 500 characters starting `http://` or `https://`. Unknown keys and an empty list are refused. A BLUF card still has no data of its own: its `data` is either absent or exactly `{ sections }`. The 32 KB cap on `data` stays. A post with no sections is stored and read back exactly as before.
+
+**The read.** `GET /api/morning/<card>/<date>`, behind the user session, returns the shown post, its writer, `requestedDate`, `date`, `asOf`, the nearest earlier and later posted days of that card (`prevDate`, `nextDate`), and `sameDay`, each other card's own day for the requested date. It writes no read marker and no read place. The contract is in [INGEST.md](INGEST.md#the-morning-read-route).
+
+**Why:** The Morning cards carry a one-line version; the desk briefs, the full forecast grid and every market quote had no place in the site. One template keeps the four pages alike, and one optional field lets each bot add detail without a new kind.
+
+**What it rules out:** Editing or deleting a stored post from the page, cleanup of old days, search across days, HTML or markdown in a section, a source link that is not http(s), BLUF data other than sections, a date reached by `postedAt` instead of the id, an id with more after the date than a `:c<n>` suffix (such as a per-desk OSINT id), and Telegram link changes in this work.
+
 ## 2026-12-08 — Step 6 of the UI-first order: the phone layout (NEWS-344)
 
 **Decision:** Built as NEWS-344, its Dec 3 decisions and the approved PhoneHome, PhoneStory, PhoneTopic, PhoneStories, PhoneSources and PhoneWrite artboards, with Phil's answers of Dec 8, 2026, about 3:45 PM ET (NEWS-344 comment 10557). The phone layout applies below 640px; designed at 390px and checked at 375px. Wider screens are unchanged except where noted.

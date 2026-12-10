@@ -358,6 +358,49 @@ test('a Morning item reads back with its card as `card`, not `kind` (NEWS-272)',
   }
 });
 
+test('Morning sections post on all four cards and read back as sent; BLUF data must be only sections (NEWS-367)', async (t) => {
+  const post = await serve(t, config());
+  const sections = [
+    { heading: 'Intel', body: 'Washington is pairing talks with force protection.\nTehran denies any talks.', sources: [{ label: 'Reuters', url: 'https://example.com/r' }, { label: 'IRNA' }] },
+  ];
+  const own: Record<string, Record<string, unknown>> = {
+    bluf: {},
+    weather: { unit: 'F', issuedAt: '2026-11-20T06:32:00-05:00', days: ['2026-11-20'], locations: [{ name: 'Dahlonega', days: [{ high: 57, low: 51 }] }] },
+    market: { quotes: [{ label: 'S&P', value: 7520.93 }] },
+    osint: { watch: 'Whether US aircraft return to UK bases.' },
+  };
+  for (const card of ['bluf', 'weather', 'market', 'osint']) {
+    const item = { kind: 'morning', id: uid('m'), card, body: `The ${card} card.`, postedAt: '2026-11-23T11:32:00Z', data: { ...own[card], sections } };
+    const first = await post('/api/ingest', { json: item });
+    assert.equal(first.status, 201, `${card}: ${await first.clone().text()}`);
+    const again = await post('/api/ingest', { json: item });
+    assert.equal(again.status, 200, card);
+    assert.equal(((await again.json()) as { outcome: string }).outcome, 'unchanged');
+    const read = (await (await post(`/api/ingest/morning/${encodeURIComponent(item.id)}`)).json()) as { item: { data: unknown } };
+    assert.deepEqual(read.item.data, item.data, card);
+  }
+
+  const refused: Array<[Record<string, unknown>, RegExp]> = [
+    [{ card: 'bluf', data: { sections, watch: 'x' } }, /a BLUF item carries no data/],
+    [{ card: 'bluf', data: { watch: 'x' } }, /a BLUF item carries no data/],
+    [{ card: 'osint', data: { sections: [] } }, /data.sections must hold 1 to 8/],
+    [{ card: 'osint', data: { sections: [{ heading: 'h', body: 'b', sources: [{ label: 'A', url: 'javascript:alert(1)' }] }] } }, /must start with http/],
+    [{ card: 'market', data: { ...own.market, sections: [{ heading: 'h', body: 'b', extra: 1 }] } }, /unknown field extra/],
+  ];
+  for (const [fields, message] of refused) {
+    const res = await post('/api/ingest', { json: { kind: 'morning', id: uid('m'), body: 'B', postedAt: '2026-11-23T11:32:00Z', ...fields } });
+    const body = (await res.json()) as { error: string };
+    assert.equal(res.status, 422, body.error);
+    assert.match(body.error, message);
+  }
+
+  const plain = { kind: 'morning', id: uid('m'), card: 'bluf', body: 'No data.', postedAt: '2026-11-23T11:32:00Z' };
+  assert.equal((await post('/api/ingest', { json: plain })).status, 201);
+  assert.equal((await post('/api/ingest', { json: plain })).status, 200);
+  const plainRead = (await (await post(`/api/ingest/morning/${encodeURIComponent(plain.id)}`)).json()) as { item: { data: unknown } };
+  assert.equal(plainRead.item.data, null);
+});
+
 test('a missing reference answers 422 missing and names the field and id, never a constraint (NEWS-273)', async (t) => {
   const post = await serve(t, config());
   const hub = story();

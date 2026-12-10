@@ -42,9 +42,9 @@ class Shape {
     return value;
   }
 
-  text(value: JsonValue | undefined, path: string): string {
+  text(value: JsonValue | undefined, path: string, max = TEXT_MAX): string {
     if (typeof value !== 'string' || value.trim() === '') this.fail(`${path} must be text`);
-    if (value.length > TEXT_MAX) this.fail(`${path} is longer than ${TEXT_MAX} characters`);
+    if (value.length > max) this.fail(`${path} is longer than ${max} characters`);
     return value;
   }
 
@@ -74,6 +74,46 @@ class Shape {
   }
 }
 
+/**
+ * Detail sections (NEWS-367): the same optional list on all four cards, drawn
+ * on the card's detail page. Text is plain; a source links only when its url is
+ * http(s), so anything else is refused here.
+ */
+export const SECTIONS_MAX = 8;
+const SECTION_HEADING_MAX = 60;
+const SECTION_BODY_MAX = 1500;
+const SECTION_SOURCES_MAX = 5;
+const SOURCE_LABEL_MAX = 80;
+const SOURCE_URL_MAX = 500;
+
+function checkSections(s: Shape, value: JsonValue | undefined): void {
+  const list = s.array(value, 'data.sections', 1, SECTIONS_MAX);
+  list.forEach((raw, i) => {
+    const path = `data.sections[${i}]`;
+    const section = s.object(raw, path);
+    s.only(section, path, ['heading', 'body', 'sources']);
+    s.text(section.heading, `${path}.heading`, SECTION_HEADING_MAX);
+    s.text(section.body, `${path}.body`, SECTION_BODY_MAX);
+    if (section.sources === undefined) return;
+    const sources = s.array(section.sources, `${path}.sources`, 1, SECTION_SOURCES_MAX);
+    sources.forEach((rawSource, j) => {
+      const sourcePath = `${path}.sources[${j}]`;
+      const source = s.object(rawSource, sourcePath);
+      s.only(source, sourcePath, ['label', 'url']);
+      s.text(source.label, `${sourcePath}.label`, SOURCE_LABEL_MAX);
+      if (source.url === undefined) return;
+      if (typeof source.url !== 'string' || !/^https?:\/\//.test(source.url)) {
+        s.fail(`${sourcePath}.url must start with http:// or https://`);
+      }
+      if (source.url.length > SOURCE_URL_MAX) s.fail(`${sourcePath}.url is longer than ${SOURCE_URL_MAX} characters`);
+    });
+  });
+}
+
+function checkOptionalSections(s: Shape, data: JsonObject): void {
+  if (data.sections !== undefined) checkSections(s, data.sections);
+}
+
 function sizeOf(value: JsonObject): number {
   return Buffer.byteLength(JSON.stringify(value), 'utf8');
 }
@@ -86,7 +126,7 @@ function sizeOf(value: JsonObject): number {
  */
 function checkWeather(data: JsonObject): void {
   const s = new Shape('weather data');
-  s.only(data, 'data', ['unit', 'issuedAt', 'alertsAt', 'days', 'locations']);
+  s.only(data, 'data', ['unit', 'issuedAt', 'alertsAt', 'days', 'locations', 'sections']);
   if (data.unit !== 'F' && data.unit !== 'C') s.fail('data.unit must be F or C');
   s.run('data.issuedAt', () => asInstant(s.text(data.issuedAt, 'data.issuedAt'), 'issuedAt'));
   if (data.alertsAt !== undefined && data.alertsAt !== null) {
@@ -121,12 +161,13 @@ function checkWeather(data: JsonObject): void {
     s.optionalText(location.note, `${path}.note`);
     s.optionalText(location.alert, `${path}.alert`);
   });
+  checkOptionalSections(s, data);
 }
 
 /** Market: the figures on the mockup's Market brief card, and its short notes. */
 function checkMarket(data: JsonObject): void {
   const s = new Shape('market data');
-  s.only(data, 'data', ['quotes', 'notes']);
+  s.only(data, 'data', ['quotes', 'notes', 'sections']);
   const quotes = s.array(data.quotes, 'data.quotes', 1, 20);
   quotes.forEach((raw, i) => {
     const path = `data.quotes[${i}]`;
@@ -139,16 +180,27 @@ function checkMarket(data: JsonObject): void {
   if (data.notes !== undefined && data.notes !== null) {
     s.array(data.notes, 'data.notes', 0, 6).forEach((note, i) => s.text(note, `data.notes[${i}]`));
   }
+  checkOptionalSections(s, data);
 }
 
 /** OSINT: the card's "Watch:" line. */
 function checkOsint(data: JsonObject): void {
   const s = new Shape('osint data');
-  s.only(data, 'data', ['watch']);
+  s.only(data, 'data', ['watch', 'sections']);
   s.optionalText(data.watch, 'data.watch');
+  checkOptionalSections(s, data);
 }
 
-/** Check a Morning item's data for its kind. BLUF carries no data. */
+/** BLUF: no data of its own. When data is sent it is exactly `{ sections }` (NEWS-367). */
+function checkBluf(data: JsonObject): void {
+  const keys = Object.keys(data);
+  if (keys.length !== 1 || keys[0] !== 'sections') {
+    throw new DashboardStoreError('bluf data: a BLUF item carries no data but sections');
+  }
+  checkSections(new Shape('bluf data'), data.sections);
+}
+
+/** Check a Morning item's data for its kind. BLUF carries only sections. */
 export function checkMorningData(kind: MorningKind, data: JsonObject | null): void {
   if (data === null) return;
   if (sizeOf(data) > MORNING_DATA_MAX_BYTES) {
@@ -162,7 +214,7 @@ export function checkMorningData(kind: MorningKind, data: JsonObject | null): vo
     case 'osint':
       return checkOsint(data);
     case 'bluf':
-      throw new DashboardStoreError('bluf data: a BLUF item carries no data');
+      return checkBluf(data);
     default: {
       const unexpected: never = kind;
       throw new DashboardStoreError(`unexpected morning kind ${String(unexpected)}`);

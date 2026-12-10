@@ -26,7 +26,11 @@ Informed News product surfaces vs reserved future layers. **Do not ship empty Fi
 
 ## Planned
 
-No additional product routes yet. The Developing desk (Epic I, [NEWS-57](https://informedcrew.atlassian.net/browse/NEWS-57)) and the claims desk (Epic J) are done and parked; Epic L ([NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84)) replaced them with the topic-driven Brief.
+| Path | Surface | Notes |
+|------|---------|--------|
+| `/shell/morning/<card>/<date>` | **Morning detail page** | One Morning card's post for one ET day, one template for BLUF, Weather, Market brief and OSINT brief ([NEWS-368](https://informedcrew.atlassian.net/browse/NEWS-368), Round 3 mockup). Signed in. Reads `GET /api/morning/<card>/<date>` ([NEWS-367](https://informedcrew.atlassian.net/browse/NEWS-367); [INGEST.md](INGEST.md#the-morning-read-route)), which is behind the session (401 signed out), answers an unknown card or a date after today or before the card's first post with 404 and a malformed date with 400, falls back to the latest earlier post with `asOf`, and writes nothing. The read route ships first; the page is not built yet. |
+
+No other product routes yet. The Developing desk (Epic I, [NEWS-57](https://informedcrew.atlassian.net/browse/NEWS-57)) and the claims desk (Epic J) are done and parked; Epic L ([NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84)) replaced them with the topic-driven Brief.
 
 ## Reserved (docs only — no empty chrome)
 
