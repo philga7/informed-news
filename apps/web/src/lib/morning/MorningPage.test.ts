@@ -215,6 +215,11 @@ describe('Morning detail page (NEWS-368)', () => {
 		install({ '/api/morning/osint/2026-11-12': [200, answer('osint', { item: { ...(answer('osint').item as object), link: 'https://example.com/post' } })] });
 		render(MorningPage);
 		expect(await screen.findByRole('link', { name: /Original/ })).toHaveAttribute('href', 'https://example.com/post');
+		expect(screen.getByText('yes, one post per day')).toBeVisible();
+		cleanup();
+		install({ '/api/morning/osint/2026-11-12': [200, answer('osint', { item: { ...(answer('osint').item as object), id: 'grok:morning:osint:2026-11-12:c1' } })] });
+		render(MorningPage);
+		expect(await screen.findByText('yes; this post corrects an earlier one')).toBeVisible();
 		cleanup();
 		install({ '/api/morning/osint/2026-11-12': [200, answer('osint', { item: { ...(answer('osint').item as object), link: 'javascript:alert(1)' } })] });
 		render(MorningPage);

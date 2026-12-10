@@ -162,6 +162,11 @@ export function cardPageHref(card: MorningCard, item: { id: string; postedAt: st
 	return morningHref(card, etDateOf(posted));
 }
 
+/** A correction's id ends `:c<n>` (Grok Bot's export brief); it replaces the day's earlier post. */
+export function isCorrectionId(id: string): boolean {
+	return /:c[1-9]\d*$/.test(id);
+}
+
 /** An http(s) address to link, or null to show plain text. */
 export function safeHref(url: unknown): string | null {
 	return typeof url === 'string' && HTTP_URL.test(url) ? url : null;

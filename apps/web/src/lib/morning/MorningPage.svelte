@@ -10,6 +10,7 @@
 		dayLabel,
 		etTime,
 		isCalendarDate,
+		isCorrectionId,
 		isMorningAnswer,
 		isMorningCard,
 		marketView,
@@ -381,7 +382,7 @@
 							<dt>Source</dt>
 							<dd>{data.writtenBy?.name ?? 'not recorded'}</dd>
 							<dt>Fixed</dt>
-							<dd>yes, one post per day</dd>
+							<dd>{isCorrectionId(data.item.id) ? 'yes; this post corrects an earlier one' : 'yes, one post per day'}</dd>
 						</dl>
 						{#if original !== null}
 							<p class="original"><a href={original} target="_blank" rel="noopener noreferrer">Original <span aria-hidden="true">↗</span></a></p>
