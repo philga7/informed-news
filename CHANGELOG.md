@@ -1,3 +1,9 @@
+## [0.78.3](https://github.com/philga7/informed-news/compare/v0.78.2...v0.78.3) (2026-12-10)
+
+### Bug Fixes
+
+* **NEWS-374:** skip shell re-checks while a Follow/Hide write is pending on every shell page ([#398](https://github.com/philga7/informed-news/issues/398)) ([5e2eb3c](https://github.com/philga7/informed-news/commit/5e2eb3cc7de40ac0952c95c4291ec144c2835659)), closes [#395](https://github.com/philga7/informed-news/issues/395)
+
 ## [0.78.2](https://github.com/philga7/informed-news/compare/v0.78.1...v0.78.2) (2026-12-10)
 
 ### Bug Fixes
