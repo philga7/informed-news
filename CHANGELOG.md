@@ -1,3 +1,9 @@
+## [0.78.2](https://github.com/philga7/informed-news/compare/v0.78.1...v0.78.2) (2026-12-10)
+
+### Bug Fixes
+
+* **NEWS-375:** stretch the Weather card table to the card width ([#397](https://github.com/philga7/informed-news/issues/397)) ([1df28e4](https://github.com/philga7/informed-news/commit/1df28e42093546f089dc4cae714ce233579ce546)), closes [#396](https://github.com/philga7/informed-news/issues/396)
+
 ## [0.78.1](https://github.com/philga7/informed-news/compare/v0.78.0...v0.78.1) (2026-12-10)
 
 ### Bug Fixes
