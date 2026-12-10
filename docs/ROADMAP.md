@@ -9,15 +9,7 @@ Claims spine plan: [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](../.
 
 ## Current next
 
-**Current next** is the UI build. The next wave is the UI build (2026-11-12). The order will be proposed separately. No ticket is current next until that sequence is proposed. Ask Phil before picking anything outside the dev-tooling queue or Epic K intake. Feature tickets are paused pending re-sequencing. The paused tickets are [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201), [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202), [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203), [NEWS-219](https://informedcrew.atlassian.net/browse/NEWS-219), [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220), [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222) and [NEWS-223](https://informedcrew.atlassian.net/browse/NEWS-223). [NEWS-221](https://informedcrew.atlassian.net/browse/NEWS-221) was unpaused on 2026-12-07 and done with UI-first step 6. Dev-tooling [NEWS-139](https://informedcrew.atlassian.net/browse/NEWS-139) and [NEWS-121](https://informedcrew.atlassian.net/browse/NEWS-121) are not paused by this note. Jira is unchanged until that proposal: these paused tickets stay To Do there. Until that proposal, this note overrides the Jira-wins rule for these tickets. Do not start them from To Do, and do not rewrite this note to match Jira. Since 2026-12-03 the [UI-first order](#ui-first-order-2026-12-03) is that sequence: it replaces the sentences above that say no ticket is current next, and current next is its first step not **Done**, on Phil's go. The paused tickets stay paused ([NEWS-239](https://informedcrew.atlassian.net/browse/NEWS-239) rewords this note). This note does not reorder the list below. [NEWS-128](https://informedcrew.atlassian.net/browse/NEWS-128) is **Done**. See [DECISIONS.md](DECISIONS.md) and [VISION.md](VISION.md).
-
-- [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) — Story Desk at its own link
-- [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) — remove Kite Brief routes
-- [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) — Kite Brief cleanup
-- [NEWS-219](https://informedcrew.atlassian.net/browse/NEWS-219) — Brief banner shows no status while a refresh is running
-- [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) — show the build commit SHA with the version
-- [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222) — log provider call counts per refresh
-- [NEWS-223](https://informedcrew.atlassian.net/browse/NEWS-223) — Last fetch shows raw UTC
+The [UI build sequence (2026-11-16)](#ui-build-sequence-2026-11-16), the [UI-first order (2026-12-03)](#ui-first-order-2026-12-03), and the [Morning detail pages (2026-12-09)](#morning-detail-pages-2026-12-09) are all **Done**. [Next order (2026-12-10)](#next-order-2026-12-10) decides what is next. Each step starts on Phil's go. The 2026-11-12 next-wave note still holds: [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) and [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222) stay paused. They stay To Do in Jira on purpose. This note overrides the Jira-wins rule for them: do not start them from To Do, and do not rewrite this note to match Jira. [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) is absorbed, and [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded, as already recorded. [NEWS-128](https://informedcrew.atlassian.net/browse/NEWS-128) is **Done**. See [DECISIONS.md](DECISIONS.md) and [VISION.md](VISION.md).
 
 [NEWS-224](https://informedcrew.atlassian.net/browse/NEWS-224) is the Postgres store for stories and entries, Morning items, and CFP roundups. It does not become current next, and it does not lift the pause above.
 
@@ -25,9 +17,9 @@ Claims spine plan: [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](../.
 
 ### UI build sequence (2026-11-16)
 
-This is the order the next-wave note above says would be proposed. Phil approved it on 2026-11-16. It comes from the ticket breakdown in "informed-news: data model proposal for the dashboard UI", and the decisions behind it are the 2026-11-16 entries in [DECISIONS.md](DECISIONS.md). Data work lands before UI work. Rows 2a and 16 come from Phil's per-user decision of 2026-11-16 ([DECISIONS.md](DECISIONS.md#2026-11-16--per-user-followhide-and-private-stories-news-252)). Rows 5a, 5b, and 5c come from Phil's agent-contract direction of 2026-11-24 ([DECISIONS.md](DECISIONS.md#2026-11-24--agent-contract-user-api-deletes-moving-stories-and-hosting-news-262)).
+Phil approved this order on 2026-11-16, and it is **Done**. It comes from the ticket breakdown in "informed-news: data model proposal for the dashboard UI", and the decisions behind it are the 2026-11-16 entries in [DECISIONS.md](DECISIONS.md). Data work lands before UI work. Rows 2a and 16 come from Phil's per-user decision of 2026-11-16 ([DECISIONS.md](DECISIONS.md#2026-11-16--per-user-followhide-and-private-stories-news-252)). Rows 5a, 5b, and 5c come from Phil's agent-contract direction of 2026-11-24 ([DECISIONS.md](DECISIONS.md#2026-11-24--agent-contract-user-api-deletes-moving-stories-and-hosting-news-262)).
 
-Rows are in build order. One ticket is built at a time, and each starts on Phil's go. Within this sequence, the next step is the first row whose Status is not **Done**, except rows 5a, 5b, 5c, and 16, which are placed by what they wait on (see the notes under the table). The pull request that ships a step marks its row **Done**. That does not make it current next by itself: the next-wave note above stays authoritative until a follow-up rewords it (the [UI-first order](#ui-first-order-2026-12-03) now decides what is next), and each step still starts only on Phil's go. A step marked "not filed" has no NEWS key yet. A step marked "widened" or "split" has not been amended in Jira yet. File or amend it in Jira, after Phil confirms, before building it.
+Rows are in build order. One ticket is built at a time, and each starts on Phil's go. Within this sequence, the next step is the first row whose Status is not **Done**, except rows 5a, 5b, 5c, and 16, which are placed by what they wait on (see the notes under the table). The pull request that ships a step marks its row **Done**. That does not make it current next by itself. [Next order (2026-12-10)](#next-order-2026-12-10) decides what is next, and each step still starts only on Phil's go. A step marked "not filed" has no NEWS key yet. A step marked "widened" or "split" has not been amended in Jira yet. File or amend it in Jira, after Phil confirms, before building it.
 
 | Order | Status | Ticket | Scope | Waits on | Builder | Approach |
 |---|---|---|---|---|---|---|
@@ -68,7 +60,7 @@ Rows 5a, 5b, and 5c are placed the same way: by what they wait on, on Phil's go.
 
 ### UI-first order (2026-12-03)
 
-Phil's order since 2026-12-03 ([DECISIONS.md](DECISIONS.md#2026-12-03--the-complete-ui-comes-first-news-340)): the complete UI is built before other work. A smaller ticket runs early only when it is done with a larger step. This section decides what is next, ahead of the table above. Each step starts on Phil's go.
+Phil's order since 2026-12-03 ([DECISIONS.md](DECISIONS.md#2026-12-03--the-complete-ui-comes-first-news-340)): the complete UI is built before other work. A smaller ticket runs early only when it is done with a larger step. Each step started on Phil's go. This section is **Done**. [Next order (2026-12-10)](#next-order-2026-12-10) decides what is next.
 
 | Step | Status | Larger work | Done with it |
 |---|---|---|---|
@@ -96,14 +88,34 @@ After the UI-first order, on Phil's go of 2026-12-09: one page per Morning card 
 
 T1 goes to live before any bot sends sections. Telegram links to these pages come later, on Phil's word.
 
+### Next order (2026-12-10)
+
+After the Morning detail pages, on Phil's go of 2026-12-10. This section decides what is next. Each step starts on Phil's go ([DECISIONS.md](DECISIONS.md#2026-12-10--next-order-after-the-ui-first-order-news-239)).
+
+| Step | Status | Work | Ticket | Builder |
+|---|---|---|---|---|
+| 1 | **Done** (PR #402) | OSINT Morning card body matches Market and BLUF text color | [NEWS-377](https://informedcrew.atlassian.net/browse/NEWS-377) | GitHub Issue, TDD |
+| 2 | **To Do** | Tab title, nav, and Sources range on Back | [NEWS-356](https://informedcrew.atlassian.net/browse/NEWS-356) | GitHub Issue, TDD |
+| 3 | **To Do** | Round 4 dynamic Home mockup round (design only, Claude draft approved by Phil), which also draws the skeleton loading states | not filed | Claude draft |
+| 4 | **To Do** | Skeletons on Stories, Sources, All topics and topic pages | [NEWS-363](https://informedcrew.atlassian.net/browse/NEWS-363) | Session, SDD |
+| 5 | **To Do** | Round 4 build: panel layout first, with [NEWS-362](https://informedcrew.atlassian.net/browse/NEWS-362) (the Home and story-page skeletons) folded in, then the "what's moving" feed, live push (SSE), sparklines, heatmap and Cmd-K, each filed after step 3 is approved | [NEWS-362](https://informedcrew.atlassian.net/browse/NEWS-362), others not filed | picked on Phil's go |
+| 6 | **To Do** | Story Desk routines post their updates to the site through POST /api/ingest | outside this repo | Story Desk Bot |
+| 7 | **To Do** | Server-side due-check queue for tracked stories (nextCheckAt) | [NEWS-378](https://informedcrew.atlassian.net/browse/NEWS-378) | Session, SDD (needs a grill) |
+| 8 | **To Do** | More data: [NEWS-354](https://informedcrew.atlassian.net/browse/NEWS-354) (Sources articles), then Phil decides whether to unpark the X and Telegram adapters ([NEWS-62](https://informedcrew.atlassian.net/browse/NEWS-62), [NEWS-63](https://informedcrew.atlassian.net/browse/NEWS-63)) or Signals and Map ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34), [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35)) | [NEWS-354](https://informedcrew.atlassian.net/browse/NEWS-354) | later |
+
+The Home skeleton waits for the panel layout so it isn't built twice.
+
+The "latest on file" label stays as specified (hidden on posts from today, [PRODUCT_SPEC.md](PRODUCT_SPEC.md)).
+
 Builder and approach:
 
 - **GitHub Issue** means a Small TDD ticket built by the `@claude` GitHub action. It carries the `builder-claude` label in Jira, and the issue names the NEWS key.
 - **Session** means the ticket is built in a session, by Claude or by Cursor, whichever has usage to spare. The Claude session rules are in [CLAUDE.md](../CLAUDE.md#sdd-in-a-claude-session).
+- **Claude draft** is a design draft for Phil to approve, not a build. **Story Desk Bot** posts from outside this repo. **Picked on Phil's go** and **later** are not a builder yet.
 - Anything under `.github/workflows` stays with Cursor.
 - Every pull request is reviewed by the Claude GitHub Action, tested on the VPS by Phil's bots, and merged only by Phil.
 
-What this does to the tickets paused on 2026-11-12. None of them is started on its own, and their Jira status is unchanged by this sequence:
+What the UI build sequence (2026-11-16) does to the tickets paused on 2026-11-12. None of them is started on its own, and their Jira status is unchanged by that sequence. The step numbers here are that sequence's, not Next order's:
 
 - [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) is absorbed by step 7.
 - [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded by step 15.
