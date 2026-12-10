@@ -6,6 +6,14 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-10
+
+The Morning cards on the dashboard match the mockup: data in Geist Mono on a cool grey palette; Weather shows the high bright and "/low" dim (blue at 32° or under) with hairlines between places, and "+1" in its header while it has news; Market shows a down move in red with a true minus; "latest on file" is amber; and each card's link says what the full page adds, such as "Full page: all locations, all days" or "Full page · Wed Nov 11 · 4 sections".
+
+The browser tab says "Topics · Informed News" on All topics, and "<topic> · Topics · Informed News" on a topic page. The header's date and update times now appear a moment after the page loads, in your own time zone, instead of flashing a server time first.
+
+Following or hiding a story or topic on the dashboard no longer lets the background refresh run at the same time. Links keep their own colors on Filtered and Stories, and on a phone the Filtered scope buttons, story titles, the story page Write link and the Sources story link are 44px tall to tap.
+
 ## 2026-12-09
 
 Each Morning card on the dashboard now opens a full page for its day: click the card, or **Full page ›** at its foot. The page shows the whole post: Weather's forecast for every place and day with its written summary, every Market quote and note, the OSINT desk briefs, and for BLUF the day's other cards and Breaking list. Step to the previous or next day, switch to another card for the same day, or pick a day from the last week. A day with no post shows the latest earlier one, marked "as of".

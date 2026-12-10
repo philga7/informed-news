@@ -57,7 +57,7 @@ function item(partial: Partial<MorningItem> & Pick<MorningItem, 'id' | 'body'>):
 	};
 }
 
-function renderCards(morning: Partial<Morning> = {}) {
+function renderCards(morning: Partial<Morning> = {}, extra: { weatherNew?: boolean } = {}) {
 	return render(MorningCards, {
 		props: {
 			morning: {
@@ -67,6 +67,7 @@ function renderCards(morning: Partial<Morning> = {}) {
 				osint: null,
 				...morning,
 			},
+			...extra,
 		},
 	});
 }
@@ -178,16 +179,17 @@ describe('MorningCards', () => {
 		expect(weather.getByText('Thu')).toBeVisible();
 		expect(weather.getByText('Fri')).toBeVisible();
 		expect(weather.getByText('Dahlonega')).toBeVisible();
-		expect(weather.getByText('57/51')).toBeVisible();
-		expect(weather.getByText('51/40')).toBeVisible();
+		expect(weather.getByRole('cell', { name: '57/51' })).toBeVisible();
+		expect(weather.getByRole('cell', { name: '51/40' })).toBeVisible();
 		expect(weather.getByText('now 53° clear rain 16% today')).toBeVisible();
 		expect(weather.getByText('Jefferson')).toBeVisible();
-		expect(weather.getByText('64/54')).toBeVisible();
-		expect(weather.getByText('60/42')).toBeVisible();
+		expect(weather.getByRole('cell', { name: '64/54' })).toBeVisible();
+		expect(weather.getByRole('cell', { name: '60/42' })).toBeVisible();
 
 		const alert = weather.getByText('Freeze Watch: lows to 29, 2-8 AM Sat');
 		expect(alert).toHaveAttribute('data-tone', 'alert');
-		expect(alert).toHaveStyle({ color: '#c4841d' });
+		// The amber is a token in the style block, not an inline color (NEWS-373).
+		expect(alert).not.toHaveAttribute('style');
 		expect(document.querySelectorAll('[data-tone="alert"]')).toHaveLength(1);
 
 		expect(weather.queryByText('NWS frost line stays hidden')).not.toBeInTheDocument();
@@ -271,7 +273,7 @@ describe('MorningCards', () => {
 
 		const market = block('Market brief');
 		const body = market.getByText('Markets mixed');
-		const sp = market.getByText('S&P 7,520.93 -0.38%');
+		const sp = market.getByText('S&P 7,520.93');
 		const nasdaq = market.getByText('Nasdaq +0.25%');
 		const vix = market.getByText('VIX 18.00');
 		const attention = market.getByText('Needs attention: SPG, RSI 79.6, trim candidate.');
@@ -588,3 +590,156 @@ describe('Morning card links to its detail page (NEWS-368)', () => {
 	});
 });
 
+describe('MorningCards in the Geist style (NEWS-373)', () => {
+	const weatherData = (lows: number[]) => ({
+		issuedAt: '2026-11-26T06:32:00-05:00',
+		alertsAt: '2026-11-25T21:59:00-05:00',
+		days: lows.map((_, index) => `2026-11-${26 + index}`),
+		locations: [
+			{
+				name: 'Dahlonega',
+				now: { temp: 52, conditions: 'clear', rainChancePct: 7 },
+				days: lows.map((low) => ({ high: 54, low })),
+				note: 'Fri night 35, patchy frost (NWS)',
+			},
+		],
+	});
+
+	it('shows "+1" before the Weather times while the tracker has news, and not otherwise', () => {
+		const weather = item({ id: 'weather-1', body: 'w', data: weatherData([40]) });
+		renderCards({ weather }, { weatherNew: true });
+		const head = screen.getByRole('heading', { name: 'Weather' }).parentElement as HTMLElement;
+		expect(head.textContent?.replace(/\s+/g, ' ')).toMatch(/Weather\s*·\s*\+1 .*\d:\d\d.* · alerts /);
+		cleanup();
+		renderCards({ weather }, { weatherNew: false });
+		const quiet = screen.getByRole('heading', { name: 'Weather' }).parentElement as HTMLElement;
+		expect(quiet).not.toHaveTextContent('+1');
+		expect(quiet).toHaveTextContent('alerts');
+	});
+
+	it('splits each temperature into a bright high and a dim "/low", blue at 32 or under', () => {
+		renderCards({ weather: item({ id: 'weather-1', body: 'w', data: weatherData([32, 33, 27]) }) });
+		const weather = block('Weather');
+		for (const [text, cold] of [['/32', true], ['/33', false], ['/27', true]] as const) {
+			const low = weather.getByText(text);
+			expect(low.closest('td')).toHaveTextContent(`54${text}`);
+			if (cold) expect(low).toHaveAttribute('data-tone', 'cold');
+			else expect(low).not.toHaveAttribute('data-tone');
+		}
+		expect(weather.getAllByText('54')).toHaveLength(3);
+	});
+
+	it('draws the now line and the note as dim mono text', () => {
+		renderCards({ weather: item({ id: 'weather-1', body: 'w', data: weatherData([40]) }) });
+		const weather = block('Weather');
+		expect(weather.getByText('now 52° clear rain 7% today')).toHaveAttribute('data-tone', 'dim');
+		expect(weather.getByText('Fri night 35, patchy frost (NWS)')).toHaveAttribute('data-tone', 'dim');
+	});
+
+	it('writes a down S&P with a true minus and the red token, and leaves up moves plain', () => {
+		renderCards({
+			market: item({
+				id: 'market-1',
+				body: 'Markets mixed',
+				data: {
+					quotes: [
+						{ label: 'S&P', value: 7520.93, changePct: -0.38 },
+						{ label: 'Nasdaq', value: 23000, changePct: -0.74 },
+						{ label: 'VIX', value: 18.65, changePct: 1 },
+					],
+				},
+			}),
+		});
+		const market = block('Market brief');
+		const change = market.getByText('−0.38%');
+		expect(change).toHaveAttribute('data-tone', 'down');
+		expect(change.closest('p')).toHaveTextContent('S&P 7,520.93 −0.38%');
+		expect(market.getByText('Nasdaq −0.74%').closest('p')).toBe(market.getByText('VIX 18.65').closest('p'));
+		expect(market.queryByText(/-0\.38/)).toBeNull();
+		cleanup();
+		renderCards({
+			market: item({ id: 'market-2', body: 'Up', data: { quotes: [{ label: 'S&P', value: 7600, changePct: 0.5 }] } }),
+		});
+		expect(block('Market brief').getByText('+0.50%')).not.toHaveAttribute('data-tone');
+	});
+
+	it('hides only the missing part of the Nasdaq and VIX line', () => {
+		renderCards({
+			market: item({ id: 'market-1', body: 'm', data: { quotes: [{ label: 'VIX', value: 18.65, changePct: null }] } }),
+		});
+		expect(block('Market brief').getByText('VIX 18.65')).toBeVisible();
+		expect(screen.queryByText(/Nasdaq/)).toBeNull();
+		cleanup();
+		renderCards({
+			market: item({ id: 'market-1', body: 'm', data: { quotes: [{ label: 'Nasdaq', value: 1, changePct: -0.74 }] } }),
+		});
+		expect(block('Market brief').getByText('Nasdaq −0.74%')).toBeVisible();
+		expect(screen.queryByText(/VIX/)).toBeNull();
+	});
+
+	it('marks a stale label amber, notes as one dim block, Watch dim, and the OSINT body dimmer', () => {
+		renderCards({
+			market: item({ id: 'market-1', body: 'm', postedAt: localNoon(-1), data: { notes: ['First note.', 'Second note.'] } }),
+			osint: item({ id: 'osint-1', body: 'Overnight', postedAt: localNoon(-1), data: { watch: 'Hormuz' } }),
+		});
+		expect(block('Market brief').getByText(/latest on file/)).toHaveAttribute('data-tone', 'stale');
+		expect(block('OSINT brief').getByText(/latest on file/)).toHaveAttribute('data-tone', 'stale');
+		const first = block('Market brief').getByText('First note.');
+		expect(first.parentElement).toBe(block('Market brief').getByText('Second note.').parentElement);
+		expect(first.parentElement).toHaveAttribute('data-tone', 'dim');
+		expect(block('OSINT brief').getByText('Watch: Hormuz')).toHaveAttribute('data-tone', 'dim');
+		expect(block('OSINT brief').getByText('Overnight')).toHaveAttribute('data-tone', 'soft');
+	});
+
+	it('keeps the old warm colors out of the style block', () => {
+		const source = readFileSync(join(import.meta.dirname, 'MorningCards.svelte'), 'utf8');
+		for (const old of ['#9c978c', '#d9d4c8', '#c4841d', '#8fb3ff']) expect(source).not.toContain(old);
+		expect(source).not.toMatch(/style="color/);
+	});
+});
+
+describe('MorningCards "Full page" link line (NEWS-373)', () => {
+	const label = (name: string): string =>
+		(block(name).getByRole('link', { name: /Full page/ }).textContent ?? '').replace(/\s+/g, ' ').trim();
+
+	it('says what the page adds', () => {
+		renderCards({
+			bluf: item({ id: 'grok:morning:bluf:2026-11-26', body: 'b' }),
+			weather: item({ id: 'grok:morning:weather:2026-11-26', body: 'w' }),
+		});
+		expect(label('BLUF')).toBe('Full page ›');
+		expect(label('Weather')).toBe('Full page: all locations, all days ›');
+	});
+
+	it('names the day of a card showing an earlier day (ET date, short weekday and month)', () => {
+		renderCards({
+			market: item({ id: 'grok:morning:market:2026-11-11', body: 'm', postedAt: '2026-11-11T12:00:00.000Z' }),
+		});
+		expect(label('Market brief')).toBe('Full page · Wed Nov 11 ›');
+	});
+
+	it('counts the sections a post carries, and skips the count when there are none', () => {
+		const sections = [1, 2, 3, 4].map((n) => ({ heading: `H${n}`, body: `Body ${n}` }));
+		renderCards({
+			osint: item({
+				id: 'grok:morning:osint:2026-11-10',
+				body: 'o',
+				postedAt: '2026-11-10T12:00:00.000Z',
+				data: { sections },
+			}),
+			bluf: item({ id: 'grok:morning:bluf:2026-11-26', body: 'b', data: { sections: [] } }),
+		});
+		expect(label('OSINT brief')).toBe('Full page · Tue Nov 10 · 4 sections ›');
+		expect(label('BLUF')).toBe('Full page ›');
+	});
+
+	it('sits under a hairline in the palette blue', () => {
+		const source = readFileSync(join(import.meta.dirname, 'MorningCards.svelte'), 'utf8');
+		const css = source.slice(source.indexOf('<style>')).replace(/\s+/g, ' ');
+		expect(css).toMatch(/\.full \{[^}]*border-top: 1px solid var\(--line\);[^}]*color: var\(--blue\)/);
+		expect(css).toMatch(/--blue: #8fb0ff/);
+		expect(css).toMatch(/--line: #242428/);
+		expect(css).toMatch(/\.full:hover, \.full:focus-visible \{[^}]*color: var\(--blue\)/);
+		expect(css).toMatch(/@media \(max-width: 39\.99rem\) \{ \.full \{ min-height: 2\.75rem;/);
+	});
+});

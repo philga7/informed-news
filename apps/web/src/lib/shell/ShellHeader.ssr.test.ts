@@ -20,7 +20,7 @@ describe('ShellHeader server render (NEWS-372)', () => {
 	const html = (): string =>
 		render(ShellHeader, {
 			props: {
-				status: { running: false, lastFetchAt: STORIES_AT, lastFetchOk: true, keysOn: true, runningSince: null, nextAt: '2026-12-10T15:00:00.000Z' },
+				status: { version: '9.9.9', signedIn: true, running: false, lastFetchAt: STORIES_AT, lastFetchOk: true, keysOn: true, runningSince: null, nextAt: '2026-12-10T15:00:00.000Z' },
 				updates: { storiesAt: STORIES_AT, cfpAt: null, alertsAt: null },
 			},
 		}).body;
