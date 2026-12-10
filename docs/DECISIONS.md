@@ -2,6 +2,25 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-10 — Next order after the UI-first order (NEWS-239)
+
+**Decision:** The UI build sequence (2026-11-16), the UI-first order (2026-12-03), and the Morning detail pages (2026-12-09) are Done. [Next order (2026-12-10)](ROADMAP.md#next-order-2026-12-10) decides what is next. Each step starts on Phil's go. Phil's choices of Dec 10, 2026, about 4:42 PM ET:
+
+1. OSINT Morning card body matches Market and BLUF text color ([NEWS-377](https://informedcrew.atlassian.net/browse/NEWS-377)). GitHub Issue, TDD.
+2. Tab title, nav, and Sources range on Back ([NEWS-356](https://informedcrew.atlassian.net/browse/NEWS-356)). GitHub Issue, TDD.
+3. Round 4 dynamic Home mockup round (design only, Claude draft approved by Phil), which also draws the skeleton loading states. Not filed. Claude draft.
+4. Skeletons on Stories, Sources, All topics and topic pages ([NEWS-363](https://informedcrew.atlassian.net/browse/NEWS-363)). Session, SDD.
+5. Round 4 build: panel layout first, with [NEWS-362](https://informedcrew.atlassian.net/browse/NEWS-362) (the Home and story-page skeletons) folded in, then the "what's moving" feed, live push (SSE), sparklines, heatmap and Cmd-K, each filed after step 3 is approved. Others not filed. Picked on Phil's go.
+6. Story Desk routines post their updates to the site through POST /api/ingest. Outside this repo. Story Desk Bot.
+7. Server-side due-check queue for tracked stories (nextCheckAt) ([NEWS-378](https://informedcrew.atlassian.net/browse/NEWS-378)). Session, SDD (needs a grill).
+8. More data: [NEWS-354](https://informedcrew.atlassian.net/browse/NEWS-354) (Sources articles), then Phil decides whether to unpark the X and Telegram adapters ([NEWS-62](https://informedcrew.atlassian.net/browse/NEWS-62), [NEWS-63](https://informedcrew.atlassian.net/browse/NEWS-63)) or Signals and Map ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34), [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35)). Later.
+
+Story tracking starts with the bot routines posting to ingest (step 6). The server due-check comes later (step 7). UI comes before opening more data. The Home skeleton waits for the panel layout so it isn't built twice. The "latest on file" label stays as specified (hidden on posts from today, [PRODUCT_SPEC.md](PRODUCT_SPEC.md)). [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) and [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222) stay paused. [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) is absorbed, and [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded, as already recorded.
+
+**Why:** Phil's go of Dec 10, 2026, about 4:42 PM ET, after the UI-first order and the Morning detail pages are Done.
+
+**What it rules out:** Starting [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) or [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222), building the Home skeleton before the panel layout, opening more data before the UI steps, and a server due-check before the bot routines post to ingest.
+
 ## 2026-12-10 — The header clock draws only in the browser
 
 **Decision:** The shell header draws no clock text on the server: the date line holds a blank placeholder, and the update times (and the run status time) wait for the page to mount. After mount they show in the viewer's own zone, tick on the minute and re-read on tab return, as before ([NEWS-372](https://informedcrew.atlassian.net/browse/NEWS-372), option a).

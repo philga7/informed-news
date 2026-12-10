@@ -313,28 +313,40 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(hold, /recorded exception to the header rule/);
 
 		const roadmap = read('docs/ROADMAP.md');
-		assert.match(roadmap, /\*\*Current next\*\* is the UI build/);
-		assert.match(roadmap, /next wave is the UI build/);
+		const currentNext = roadmap.slice(
+			roadmap.indexOf('## Current next'),
+			roadmap.indexOf('### UI build sequence'),
+		);
+		// NEWS-239 (2026-12-10): Current next points at Next order, not the pre-sequence pause note.
+		assert.match(currentNext, /UI build sequence \(2026-11-16\)/);
+		assert.match(currentNext, /UI-first order \(2026-12-03\)/);
+		assert.match(currentNext, /Morning detail pages \(2026-12-09\)/);
+		assert.match(currentNext, /are all \*\*Done\*\*/);
+		assert.match(
+			currentNext,
+			/\[Next order \(2026-12-10\)\]\(#next-order-2026-12-10\) decides what is next/,
+		);
+		assert.match(currentNext, /Each step starts on Phil's go/);
+		assert.match(currentNext, /\[NEWS-220\]\([^)]+\) and \[NEWS-222\]\([^)]+\) stay paused/);
+		assert.match(currentNext, /\[NEWS-201\]\([^)]+\) is absorbed/);
+		assert.match(
+			currentNext,
+			/\[NEWS-202\]\([^)]+\) and \[NEWS-203\]\([^)]+\) are superseded, as already recorded/,
+		);
+		assert.doesNotMatch(currentNext, /order will be proposed separately/);
+		assert.doesNotMatch(currentNext, /No ticket is current next until that sequence is proposed/);
 		assert.doesNotMatch(roadmap, /\*\*Current next\*\* \(paused/);
-		assert.match(roadmap, /order will be proposed separately/);
-		assert.match(roadmap, /No ticket is current next until that sequence is proposed/);
-		assert.match(roadmap, /paused pending re-sequencing/);
-		assert.match(roadmap, /remove Kite Brief routes/);
+		assert.doesNotMatch(roadmap, /order will be proposed separately/);
+		assert.doesNotMatch(roadmap, /No ticket is current next until that sequence is proposed/);
+		assert.match(roadmap, /removes Kite Brief routes/);
 		assert.match(roadmap, /Kite Brief cleanup/);
-		assert.match(roadmap, /are not paused by this note/);
 		assert.match(roadmap, /all paused 2026-11-12 \(see the next-wave note\)/);
 		assert.match(roadmap, /product next \(now paused; see the next-wave note\)/);
 		assert.doesNotMatch(roadmap, /as the product next\./);
-		assert.match(roadmap, /Jira is unchanged until that proposal/);
-		assert.match(roadmap, /overrides the Jira-wins rule for these tickets/);
-		assert.match(roadmap, /Story Desk at its own link/);
-		assert.match(roadmap, /Brief banner shows no status while a refresh is running/);
-		assert.match(roadmap, /build commit SHA with the version/);
+		assert.match(roadmap, /### Next order \(2026-12-10\)/);
 		// NEWS-221 left the paused list on 2026-12-07 (UI-first step 6, NEWS-344).
 		assert.doesNotMatch(roadmap, /Mark as read and Mark all as read while signed out/);
 		assert.match(roadmap, /\[NEWS-221\]\([^)]+\) was unpaused on 2026-12-07 and done with UI-first step 6/);
-		assert.match(roadmap, /log provider call counts per refresh/);
-		assert.match(roadmap, /Last fetch shows raw UTC/);
 		assert.match(
 			roadmap,
 			/\*\*Former current next\*\* \(paused 2026-11-12; see the next-wave note\) is \[NEWS-201\]\([^)]+\): Story Desk at `\/story`/,
@@ -405,7 +417,7 @@ describe('NEWS-165 vision and decisions', () => {
 		const roadmap = read('docs/ROADMAP.md');
 		assert.match(roadmap, /NEWS-224/);
 		assert.match(roadmap, /does not become current next/);
-		assert.match(roadmap, /\*\*Current next\*\* is the UI build/);
+		assert.match(roadmap, /\[Next order \(2026-12-10\)\]\(#next-order-2026-12-10\) decides what is next/);
 	});
 
 	it('records NEWS-230 Postgres env layout alongside NEWS-224', () => {
@@ -430,7 +442,7 @@ describe('NEWS-165 vision and decisions', () => {
 
 		const roadmap = read('docs/ROADMAP.md');
 		assert.match(roadmap, /NEWS-230/);
-		assert.match(roadmap, /\*\*Current next\*\* is the UI build/);
+		assert.match(roadmap, /\[Next order \(2026-12-10\)\]\(#next-order-2026-12-10\) decides what is next/);
 		assert.match(roadmap, /NEWS-224/);
 
 		const whatsNew = read('docs/WHATS_NEW.md');
@@ -487,7 +499,43 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(nov15, /\*\*No user-visible change\.\*\*/);
 
 		const roadmap = read('docs/ROADMAP.md');
-		assert.match(roadmap, /\*\*Current next\*\* is the UI build/);
+		assert.match(roadmap, /\[Next order \(2026-12-10\)\]\(#next-order-2026-12-10\) decides what is next/);
 		assert.match(roadmap, /NEWS-233/);
+	});
+
+	it('records the Dec 10 next order (NEWS-239)', () => {
+		const decisions = read('docs/DECISIONS.md');
+		const entries = decisions.split(/^## /m).slice(1);
+		const order = entries.find((entry) =>
+			entry.startsWith('2026-12-10 — Next order after the UI-first order (NEWS-239)'),
+		);
+		assert.ok(order, '2026-12-10 next-order decision missing');
+		assert.match(order, /\*\*Decision:\*\*/);
+		assert.match(order, /\*\*Why:\*\*/);
+		assert.match(order, /\*\*What it rules out:\*\*/);
+		assert.match(order, /Story tracking starts with the bot routines posting to ingest \(step 6\)/);
+		assert.match(order, /The server due-check comes later \(step 7\)/);
+		assert.match(order, /UI comes before opening more data/);
+		assert.match(order, /NEWS-377/);
+		assert.match(order, /NEWS-356/);
+		assert.match(order, /NEWS-363/);
+		assert.match(order, /NEWS-362/);
+		assert.match(order, /NEWS-378/);
+		assert.match(order, /NEWS-354/);
+		assert.match(order, /hidden on posts from today/);
+
+		const roadmap = read('docs/ROADMAP.md');
+		const section = roadmap.slice(
+			roadmap.indexOf('### Next order (2026-12-10)'),
+			roadmap.indexOf('Builder and approach:'),
+		);
+		assert.ok(section.length > 0, 'Next order section missing');
+		for (const key of ['NEWS-377', 'NEWS-356', 'NEWS-363', 'NEWS-362', 'NEWS-378', 'NEWS-354', 'NEWS-62', 'NEWS-63', 'NEWS-34', 'NEWS-35']) {
+			assert.match(section, new RegExp(`\\[${key}\\]\\(https://informedcrew\\.atlassian\\.net/browse/${key}\\)`));
+		}
+		assert.match(section, /not filed/);
+		assert.match(section, /outside this repo/);
+		assert.match(section, /The Home skeleton waits for the panel layout/);
+		assert.match(section, /hidden on posts from today/);
 	});
 });
