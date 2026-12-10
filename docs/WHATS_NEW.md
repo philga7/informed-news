@@ -14,7 +14,7 @@ The Morning cards on the dashboard match the mockup: data in Geist Mono on a coo
 
 The browser tab says "Topics · Informed News" on All topics, and "<topic> · Topics · Informed News" on a topic page. The header's date and update times now appear a moment after the page loads, in your own time zone, instead of flashing a server time first.
 
-Following or hiding a story or topic on the dashboard no longer lets the background refresh run at the same time. Links keep their own colors on Filtered and Stories, and on a phone the Filtered scope buttons, story titles, the story page Write link and the Sources story link are 44px tall to tap.
+Following or hiding a story or topic, on the dashboard or any other page, no longer lets the background refresh run at the same time. Links keep their own colors on Filtered and Stories, and on a phone the Filtered scope buttons, story titles, the story page Write link and the Sources story link are 44px tall to tap.
 
 ## 2026-12-09
 

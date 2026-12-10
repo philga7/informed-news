@@ -47,10 +47,12 @@ const OVERVIEW = {
 	version: '0.71.0',
 };
 
-function serve(options: { signedIn?: boolean; states?: { topicId: string; state: string }[]; writeStatus?: number } = {}) {
+function serve(
+	options: { signedIn?: boolean; states?: { topicId: string; state: string }[]; writeStatus?: number; hold?: Promise<void> } = {},
+) {
 	const signedIn = options.signedIn ?? true;
 	const writes: { url: string; method: string; body: unknown }[] = [];
-	const mock = installBriefFetchMock(({ url, method, body }) => {
+	const mock = installBriefFetchMock(async ({ url, method, body }) => {
 		if (url === '/api/batches/latest') return jsonResponse(200, { id: 'batch-1' });
 		if (url === '/api/batches/batch-1/categories') {
 			return jsonResponse(200, { categories: [{ id: 'world', categoryName: 'Brief' }] });
@@ -64,6 +66,7 @@ function serve(options: { signedIn?: boolean; states?: { topicId: string; state:
 		if (url === '/api/topic-states') return jsonResponse(200, { ok: true, states: options.states ?? [] });
 		if (url.includes('/follow-state')) {
 			writes.push({ url, method, body });
+			if (options.hold) await options.hold;
 			return options.writeStatus === undefined ? jsonResponse(200, { ok: true }) : jsonResponse(options.writeStatus, { ok: false });
 		}
 		return jsonResponse(404, { ok: false });
@@ -287,4 +290,35 @@ describe('the tab title (NEWS-372)', () => {
 		await screen.findByText('Committee grants a request');
 		expect(document.title).toBe('Israel politics · Topics · Informed News');
 	});
+});
+
+describe('a topic page re-check while a write is pending (NEWS-374)', () => {
+	for (const [label, button] of [
+		['Follow', 'Follow Israel politics'],
+		['Hide', 'Hide topic Israel politics'],
+	] as const) {
+		it(`starts no re-check read on a tab return while ${label} is held, then reads once`, async () => {
+			setPath('/shell/topics/israel');
+			let release: () => void = () => {};
+			const hold = new Promise<void>((resolve) => (release = resolve));
+			const { calls, writes } = serve({ hold });
+			render(TopicsPage, { props: { topicId: 'israel' } });
+			await screen.findByText('Committee grants a request');
+			await waitFor(() => expect(screen.getByRole('button', { name: button })).toBeTruthy());
+			const reads = (url: string) => calls.filter((call) => call.url === url).length;
+			const watched = ['/api/brief/overview', '/api/dashboard/updates', '/api/me', '/api/topic-states'];
+			const before = watched.map(reads);
+
+			await fireEvent.click(screen.getByRole('button', { name: button }));
+			await waitFor(() => expect(writes).toHaveLength(1));
+			document.dispatchEvent(new Event('visibilitychange'));
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(watched.map(reads)).toEqual(before);
+
+			release();
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			// Dropped, not replayed: the skipped re-check does not run when the write resolves.
+			expect(watched.map(reads)).toEqual(before);
+		});
+	}
 });
