@@ -210,6 +210,26 @@ describe('Morning detail page (NEWS-368)', () => {
 		expect(within(items[1] as HTMLElement).getByRole('link', { name: 'Strike hit Sirik' })).toHaveAttribute('href', '/shell/story/s1?entry=e1');
 	});
 
+	it("on an as-of BLUF page, That day's cards are the shown day's, the day the BLUF was built from", async () => {
+		at('bluf', '2026-11-13');
+		const mock = install({
+			'/api/morning/bluf/2026-11-13': [200, answer('bluf', { requestedDate: '2026-11-13', date: '2026-11-12', asOf: true, breaking: [] })],
+			'/api/morning/weather/2026-11-12': [200, answer('weather', {}, WEATHER)],
+			'/api/morning/market/2026-11-12': [200, answer('market', {}, MARKET)],
+			'/api/morning/osint/2026-11-12': [200, answer('osint')],
+		});
+		render(MorningPage);
+		const cards = await screen.findByRole('region', { name: "That day's cards" });
+		await vi.waitFor(() => expect(within(cards).getByText('The osint short version.')).toBeVisible());
+		expect(within(cards).queryByText(/latest on file/)).toBeNull();
+		expect(mock.calls.filter((call) => call.url.startsWith('/api/morning/') && !call.url.includes('bluf')).map((call) => call.url).sort()).toEqual([
+			'/api/morning/market/2026-11-12',
+			'/api/morning/osint/2026-11-12',
+			'/api/morning/weather/2026-11-12',
+		]);
+		expect(within(cards).getAllByRole('link', { name: /Open/ })[0]).toHaveAttribute('href', '/shell/morning/weather/2026-11-12');
+	});
+
 	it('the stored link shows as Original, only when it is http(s)', async () => {
 		at('osint');
 		install({ '/api/morning/osint/2026-11-12': [200, answer('osint', { item: { ...(answer('osint').item as object), link: 'https://example.com/post' } })] });

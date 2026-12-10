@@ -16,7 +16,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 - **The card's own block:**
   - **Weather:** every place and day (Now column, alerts amber, notes), and its written summary under "On the card".
   - **Market:** every quote, with S&P, Nasdaq and VIX marked "on card", and every note.
-  - **BLUF:** the other three cards for the requested day, each read through the same route (three more reads), and the day's Breaking from the read.
+  - **BLUF:** the other three cards for the BLUF's own day (the shown day, so on an "as of" page they match the BLUF they built), each read through the same route (three more reads), and that day's Breaking from the read.
   - **OSINT:** no block; its desk briefs are its sections.
 - **Sections** are plain text, a newline is a paragraph, and a source chip links only when its url starts `http://` or `https://`, the server's rule.
 - **The day strip** is the 7 days ending at the requested date. Days with no post are dashed. The read gains one field for it, `recentDays` (Phil's answer); it is the only new server field in NEWS-368.

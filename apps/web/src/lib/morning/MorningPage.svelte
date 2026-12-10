@@ -82,7 +82,7 @@
 					if (card === 'bluf') {
 						const rest = (['weather', 'market', 'osint'] as const).map(async (other) => {
 							try {
-								return { card: other, data: (await read(other, data.requestedDate)).data };
+								return { card: other, data: (await read(other, data.date)).data };
 							} catch {
 								return { card: other, data: null };
 							}
@@ -280,10 +280,10 @@
 									<div class="mini">
 										<div class="mini-head">
 											<h3>{CARD_PILL[card]}</h3>
-											<a href={morningHref(card, data.requestedDate)}>Open <span aria-hidden="true">↗</span></a>
+											<a href={morningHref(card, data.date)}>Open <span aria-hidden="true">↗</span></a>
 										</div>
 										{#if other?.data}
-											{#if other.data.date !== data.requestedDate}
+											{#if other.data.date !== data.date}
 												<p class="mp-aside">latest on file: {dayLabel(other.data.date)}</p>
 											{/if}
 											<p>{cardSummary(card, other.data.item)}</p>
