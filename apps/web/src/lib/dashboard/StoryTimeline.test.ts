@@ -2339,3 +2339,75 @@ describe('Story page Refresh (NEWS-353)', () => {
 		expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
 	});
 });
+
+describe('Story page re-check while a Follow or Hide write is pending (NEWS-376)', () => {
+	const watched = ['/api/brief/overview', '/api/dashboard/updates'];
+
+	function setup(button: string): {
+		mock: Mock;
+		release: (res: Response | Error) => void;
+		reads: () => number[];
+		tabReturn: () => Promise<void>;
+		writeStarted: () => Promise<void>;
+	} {
+		let release: (res: Response | Error) => void = () => {};
+		const held = new Promise<Response | Error>((resolve) => (release = resolve));
+		const mock = renderStory(timeline(), {
+			follow: () => held as unknown as Response,
+		});
+		const reads = () => watched.map((u) => mock.calls.filter((call) => call.url === u).length);
+		return {
+			mock,
+			release,
+			reads,
+			tabReturn: async () => {
+				document.dispatchEvent(new Event('visibilitychange'));
+				await new Promise((resolve) => setTimeout(resolve, 50));
+			},
+			writeStarted: async () => {
+				await fireEvent.click(await screen.findByRole('button', { name: button }));
+				await vi.waitFor(() =>
+					expect(mock.calls.some((c) => c.url.endsWith('/follow-state'))).toBe(true),
+				);
+			},
+		};
+	}
+
+	for (const button of ['Follow', 'Hide']) {
+		it(`starts no re-check read on a tab return while ${button} is held, and replays none after`, async () => {
+			vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+			const s = setup(button);
+			await screen.findByRole('button', { name: button });
+			const before = s.reads();
+			await s.writeStarted();
+			await s.tabReturn();
+			expect(s.reads()).toEqual(before);
+
+			s.release(jsonResponse(200, { ok: true }));
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			expect(s.reads()).toEqual(before);
+		});
+	}
+
+	for (const [label, outcome] of [
+		['a non-ok response', () => jsonResponse(503, { ok: false })],
+		['a network error', () => new Error('offline')],
+	] as const) {
+		it(`clears the guard after ${label}, so a later tab return re-checks`, async () => {
+			vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+			const s = setup('Follow');
+			await screen.findByRole('button', { name: 'Follow' });
+			await s.writeStarted();
+			const outcomeValue = outcome();
+			if (outcomeValue instanceof Error) {
+				s.release(Promise.reject(outcomeValue) as never);
+			} else {
+				s.release(outcomeValue);
+			}
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			const before = s.reads();
+			await s.tabReturn();
+			expect(s.reads().reduce((a, b) => a + b, 0)).toBeGreaterThan(before.reduce((a, b) => a + b, 0));
+		});
+	}
+});

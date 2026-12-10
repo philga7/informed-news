@@ -332,6 +332,7 @@
 
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
 	import { SHELL_NAV, STORIES_HREF } from '$lib/shell/shellNav';
 	import { storiesHref as storiesPageHref } from '$lib/stories/storyFilters';
 	import StoryRail from './StoryRail.svelte';
@@ -877,6 +878,7 @@
 
 	async function send(method: 'PUT' | 'DELETE', state?: 'follow' | 'hide'): Promise<boolean> {
 		const token = ++followRequest;
+		beginWrite();
 		try {
 			const res = await fetch(`/api/stories/${encodeURIComponent(timeline.id)}/follow-state`, {
 				method,
@@ -892,6 +894,8 @@
 			return res.ok;
 		} catch {
 			return false;
+		} finally {
+			endWrite();
 		}
 	}
 
