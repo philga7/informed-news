@@ -81,6 +81,16 @@
 
 	async function setTopicState(topicId: string, state: TopicState | null): Promise<void> {
 		if (!myTopics) return;
+		setPending(true);
+		try {
+			await applyTopicState(topicId, state);
+		} finally {
+			setPending(false);
+		}
+	}
+
+	async function applyTopicState(topicId: string, state: TopicState | null): Promise<void> {
+		if (!myTopics) return;
 		const before = myTopics.states.get(topicId) ?? null;
 		myTopicsError = null;
 		myTopics = { ...myTopics, states: withTopicState(myTopics.states, topicId, state) };
@@ -169,8 +179,13 @@
 		}
 	}
 
-	/** Foreground loads in flight (first load, Follow, Hide). A background re-check waits its turn. */
+	/** Foreground loads in flight (first load, Follow, Hide reloads). A background re-check waits its turn. */
 	let foregroundLoads = 0;
+	/** Follow/Hide requests in flight, before their reload starts (NEWS-369). */
+	let pendingActions = 0;
+	function setPending(pending: boolean): void {
+		pendingActions += pending ? 1 : -1;
+	}
 
 	async function loadOnce(background: boolean): Promise<void> {
 		const unavailable = (): void => {
@@ -224,7 +239,7 @@
 	 */
 	async function recheck(): Promise<void> {
 		// A foreground load is in flight: skip, so the re-check cannot drop a Follow/Hide reload.
-		if (foregroundLoads > 0) return;
+		if (foregroundLoads > 0 || pendingActions > 0) return;
 		await load(true);
 		await header?.reload();
 	}
@@ -286,6 +301,7 @@
 					{actionSeq}
 					onAction={nextAction}
 					onReload={load}
+					onPending={setPending}
 				/>
 			</section>
 			<section class="area box quiet">
@@ -300,6 +316,7 @@
 					{actionSeq}
 					onAction={nextAction}
 					onReload={load}
+					onPending={setPending}
 				/>
 			</section>
 			<section class="area morning">

@@ -177,6 +177,8 @@
 		hidden: HiddenStory[];
 		hasAccount: boolean;
 		onReload: () => void;
+		/** Home: a Follow/Hide request is in flight (true) or done (false), so a background re-check waits (NEWS-369). */
+		onPending?: (pending: boolean) => void;
 		/**
 		 * Which rows this list draws (NEWS-340). Home draws Developing (with the category chips
 		 * and the hidden foot) and Quiet in separate boxes; `all` keeps both in one list.
@@ -208,6 +210,7 @@
 		hidden,
 		hasAccount,
 		onReload,
+		onPending,
 		part = 'all',
 		onlyWithNews = false,
 		actionSeq = 0,
@@ -324,6 +327,7 @@
 		const mine = ++requestCount;
 		latestByStory.set(id, mine);
 		failure = null;
+		onPending?.(true);
 		try {
 			const res = await fetch(`/api/stories/${encodeURIComponent(id)}/follow-state`, {
 				method,
@@ -341,6 +345,8 @@
 			}
 		} catch {
 			// Fall through to the message.
+		} finally {
+			onPending?.(false);
 		}
 		// Say so and leave the rows as the last dashboard read painted them.
 		if (mine === latestByStory.get(id)) failure = { message: failedMessage, id, place };
@@ -852,6 +858,14 @@
 	   summary at full width, then the rest. The pills swipe in their own strip, and every
 	   button is at least 44px tall. */
 	@media (max-width: 39.99rem) {
+		/* NEWS-369: the story title link is a 44px target on a phone. */
+		.title a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
+		}
+
 		article:not(.compact) {
 			grid-template-columns: minmax(0, 1fr) auto;
 			row-gap: 0.35rem;

@@ -84,8 +84,11 @@ describe('ShellFrame link color vs the header nav (NEWS-366)', () => {
 	it('keeps the content link color off the header nav', () => {
 		const source = readFileSync(join(import.meta.dirname, 'ShellFrame.svelte'), 'utf8');
 		const rules = [...source.slice(source.indexOf('<style>')).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)];
-		const linkColor = rules.filter(([, selector, body]) => /^\s*\.dash :global\(a\b/.test(selector) && /(^|[;\s])color:/.test(body));
+		const linkColor = rules.filter(([, selector, body]) => /\ba\b/.test(selector) && /^\s*\.dash\b|:where\(\s*\.dash\b/.test(selector) && /(^|[;\s])color:/.test(body) && !/\.(?!dash\b|shell-header\b)[\w-]/.test(selector));
 		expect(linkColor).toHaveLength(1);
 		expect(linkColor[0][1]).toMatch(/:not\(\s*(:where\(\s*)?(\.shell-header|nav)\b[^)]*\ba\s*\)/);
+		// NEWS-369: zero specificity, so any single-class color on a content link wins. The
+		// whole selector sits in one :where(), with nothing outside it.
+		expect(linkColor[0][1].trim()).toMatch(/^:global\(:where\([^]*\)\)$/);
 	});
 });

@@ -109,8 +109,9 @@
 		margin: 1.5rem 0 0;
 	}
 
-	/* Content links only: the header nav keeps its own dim color (NEWS-366). */
-	.dash :global(a:not(:where(.shell-header a))) {
+	/* Content links only: the header nav keeps its own dim color (NEWS-366). Zero specificity
+	   (NEWS-369), so any class rule on a content link wins. */
+	:global(:where(.dash a:not(.shell-header a))) {
 		color: #d4d4d8;
 	}
 

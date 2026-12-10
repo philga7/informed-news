@@ -307,6 +307,14 @@
 			min-height: 44px;
 		}
 
+		/* NEWS-369: the story link under an article is a 44px target. */
+		.article-story a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
+		}
+
 		summary {
 			display: grid;
 			grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -1758,5 +1758,13 @@
 			min-height: 44px;
 			box-sizing: border-box;
 		}
+
+		/* NEWS-369 */
+		.write-link {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
+		}
 	}
 </style>
