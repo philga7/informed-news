@@ -327,6 +327,7 @@ describe('NEWS-165 vision and decisions', () => {
 			/\[Next order \(2026-12-10\)\]\(#next-order-2026-12-10\) decides what is next/,
 		);
 		assert.match(currentNext, /Each step starts on Phil's go/);
+		assert.match(currentNext, /2026-11-12 next-wave note still holds/);
 		assert.match(currentNext, /\[NEWS-220\]\([^)]+\) and \[NEWS-222\]\([^)]+\) stay paused/);
 		assert.match(currentNext, /\[NEWS-201\]\([^)]+\) is absorbed/);
 		assert.match(
