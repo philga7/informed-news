@@ -564,7 +564,7 @@
 				{/if}
 			{:else if view.kind === 'osint'}
 				{#if view.body !== null}
-					<p data-tone="soft">{view.body}</p>
+					<p>{view.body}</p>
 				{/if}
 				{#if view.watch !== null}
 					<p class="mono" data-tone="dim">{view.watch}</p>
@@ -747,10 +747,6 @@
 
 	[data-tone='down'] {
 		color: var(--red);
-	}
-
-	[data-tone='soft'] {
-		color: #a1a1aa;
 	}
 
 	.notes {
