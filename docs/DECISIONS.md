@@ -2,6 +2,33 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-09 — Morning detail pages as built (NEWS-368, NEWS-370)
+
+**Decision:** Built as NEWS-368 from the Round 3 mockup and the [entry below](#2026-12-09--morning-detail-pages-the-sections-field-and-the-morning-read-route-news-367), with Phil's answers of Dec 9, 2026, about 9:30 PM ET (NEWS-368 comment 10563).
+
+- **One template.** `/shell/morning/<card>/<date>` (signed in) has this frame:
+  - ← Home and a breadcrumb.
+  - A header with the card, the posted time in ET, the writer, the id and the section count; the title "<Card> · <day>".
+  - Previous and next posted days ("not yet" when there is none), and pills for the same requested day on the other three cards.
+  - An amber "As of" line on a fallback day.
+  - "On the card", the card's own block, and the sections.
+  - A side panel ("This post", with an "Original" link when the stored link is http(s)) and the 7-day strip.
+- **The card's own block:**
+  - **Weather:** every place and day (Now column, alerts amber, notes), and its written summary under "On the card".
+  - **Market:** every quote, with S&P, Nasdaq and VIX marked "on card", and every note.
+  - **BLUF:** the other three cards for the BLUF's own day (the shown day, so on an "as of" page they match the BLUF they built), each read through the same route (three more reads), and that day's Breaking from the read.
+  - **OSINT:** no block; its desk briefs are its sections.
+- **Sections** are plain text, a newline is a paragraph, and a source chip links only when its url starts `http://` or `https://`, the server's rule.
+- **The day strip** is the 7 days ending at the requested date. Days with no post are dashed. The read gains one field for it, `recentDays` (Phil's answer); it is the only new server field in NEWS-368.
+- **The Morning row.** Each card with a post ends with a quiet "Full page ›" link, and a click anywhere on the card opens the same page. A click on a link or control, a modified click, or one that ends a text selection does not. The link's date is the day the post's id names, so "latest on file: Tue" opens Tuesday. An id that names no day links to the post's New York date. The cards' content is unchanged.
+- **Signed out** follows the current shell pages: "Sign in to see the Morning page", returning to the same address. It replaces the ticket's older "Log in on Topics" wording.
+- **NEWS-370** (folded in): the read works out each post's day from its id in SQL and asks for the nearest days card by card, so a request reads a handful of rows however long the table grows. Impossible dates are dropped without a cast error. No schema change (Phil's answer); the schema is still v7.
+- **The side-panel list of the same day's other cards** is dropped in favour of the pills, as the grill recommended.
+
+**Why:** Phil's go of Dec 9 and the Round 3 mockup.
+
+**What it rules out:** A server field beyond `recentDays`, a source link that is not http(s), a page that writes a read marker, and a card link that opens a day other than the one the card shows.
+
 ## 2026-12-09 — Morning detail pages, the sections field and the morning read route (NEWS-367)
 
 **Decision:** Each Morning card gets a detail page, one per card per day, built as one template for the four cards from the Round 3 mockup (`news-225-mockup-round3-detail.pdf`). [NEWS-367](https://informedcrew.atlassian.net/browse/NEWS-367) (T1) adds the data and the read; [NEWS-368](https://informedcrew.atlassian.net/browse/NEWS-368) (T2) builds the page. Phil's six decisions, Dec 9, 2026, about 8:45 PM ET (NEWS-367 comment 10560), are the grill recommendations on NEWS-368 and the answers to NEWS-367's open items, all as proposed:

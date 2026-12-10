@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import MorningCards from './MorningCards.svelte';
+
+vi.mock('$app/navigation', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$app/navigation')>()),
+	goto: vi.fn(async () => {}),
+}));
 
 // Thursday 26 Nov on the local clock in every zone from UTC-12 to UTC+13 (NEWS-319).
 const NOW = new Date('2026-11-26T10:00:00.000Z');
@@ -538,3 +544,47 @@ describe('MorningCards clearing the Weather +1 (NEWS-347)', () => {
 		expect(cleared).not.toHaveBeenCalled();
 	});
 });
+
+describe('Morning card links to its detail page (NEWS-368)', () => {
+	afterEach(() => {
+		cleanup();
+		vi.mocked(goto).mockClear();
+	});
+
+	it('each card has a quiet "Full page ›" link for the day its post names', () => {
+		renderCards({
+			bluf: item({ id: 'grok:morning:bluf:2026-11-12', body: 'BLUF text' }),
+			weather: item({ id: 'grok:morning:weather:2026-11-12', body: 'w', data: null }),
+			market: item({ id: 'grok:morning:market:2026-11-11', body: 'Indices slipped.' }),
+			osint: item({ id: 'grok:morning:osint:2026-11-10:c1', body: 'Washington is pairing.' }),
+		});
+		expect(block('BLUF').getByRole('link', { name: /Full page/ })).toHaveAttribute('href', '/shell/morning/bluf/2026-11-12');
+		expect(block('Weather').getByRole('link', { name: /Full page/ })).toHaveAttribute('href', '/shell/morning/weather/2026-11-12');
+		expect(block('Market brief').getByRole('link', { name: /Full page/ })).toHaveAttribute('href', '/shell/morning/market/2026-11-11');
+		expect(block('OSINT brief').getByRole('link', { name: /Full page/ })).toHaveAttribute('href', '/shell/morning/osint/2026-11-10');
+		expect(block('OSINT brief').getByText('Washington is pairing.')).toBeVisible();
+	});
+
+	it('a card with nothing yet has no link', () => {
+		renderCards();
+		expect(screen.queryByRole('link', { name: /Full page/ })).toBeNull();
+	});
+
+	it('clicking anywhere on a card opens its page; a link inside the card or selecting text does not', async () => {
+		renderCards({
+			osint: item({ id: 'grok:morning:osint:2026-11-10', body: 'Washington is pairing.' }),
+		});
+		await fireEvent.click(block('OSINT brief').getByText('Washington is pairing.'));
+		expect(goto).toHaveBeenCalledWith('/shell/morning/osint/2026-11-10');
+		vi.mocked(goto).mockClear();
+		const link = block('OSINT brief').getByRole('link', { name: /Full page/ });
+		link.addEventListener('click', (event) => event.preventDefault());
+		await fireEvent.click(link);
+		expect(goto).not.toHaveBeenCalled();
+		const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'pairing', isCollapsed: false } as unknown as Selection);
+		await fireEvent.click(block('OSINT brief').getByText('Washington is pairing.'));
+		expect(goto).not.toHaveBeenCalled();
+		selection.mockRestore();
+	});
+});
+
