@@ -10,6 +10,7 @@ import {
 } from '$lib/brief/briefClient';
 import { fetchHeaderUpdates } from './headerClient';
 import type { HeaderUpdates } from './headerTimes';
+import { writesPending } from './pendingWrites';
 
 /**
  * The shell header's refresh watch (NEWS-345), shared by every shell page: the overview
@@ -237,7 +238,8 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 	 * without a hook the overview is read. Otherwise the times are read again too.
 	 */
 	async function recheck(): Promise<void> {
-		if (!alive || state.refreshing || rechecking) return;
+		// A Follow/Hide write is in flight: skip, never queue. The next tick or tab return runs it (NEWS-374).
+		if (!alive || state.refreshing || rechecking || writesPending()) return;
 		rechecking = true;
 		try {
 			if (options.readUpdatesOnLoad === false && options.onRecheck) {
