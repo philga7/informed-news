@@ -1,3 +1,9 @@
+## [0.78.0](https://github.com/philga7/informed-news/compare/v0.77.0...v0.78.0) (2026-12-10)
+
+### Features
+
+* **NEWS-368, NEWS-370:** add Morning detail pages as one template for the four cards ([#392](https://github.com/philga7/informed-news/issues/392)) ([f356e9d](https://github.com/philga7/informed-news/commit/f356e9d5b9fe32ae522a7ddf3a9fa49a4e24ad00)), closes [#390](https://github.com/philga7/informed-news/issues/390)
+
 ## [0.77.0](https://github.com/philga7/informed-news/compare/v0.76.1...v0.77.0) (2026-12-10)
 
 ### Features
