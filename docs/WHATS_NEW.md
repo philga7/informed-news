@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-11
+
+Sources keeps its range and open row when you come back from a story with Back: All time stays on All time, and the outlet you had open stays open.
+
 ## 2026-12-10
 
 The OSINT Morning card's body text is now the same color as the Market and BLUF bodies, instead of dimmer.

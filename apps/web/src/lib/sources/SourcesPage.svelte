@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
@@ -26,11 +27,49 @@
 		| { kind: 'ready'; data: SourcesRead };
 
 	let view = $state<View>({ kind: 'loading' });
-	let range = $state<SourcesRange>('30d');
+	// The range and the open outlet live in the URL (?range=all&open=<outlet>) so Back from a
+	// story restores them (NEWS-356). No parameter, or an unknown value, means 30 days.
+	let range = $state<SourcesRange>(page.url.searchParams.get('range') === 'all' ? 'all' : '30d');
+	let openName = $state<string | null>(page.url.searchParams.get('open'));
 	let loadGeneration = 0;
 	let alive = true;
 
 	const signIn = $derived(signInHref(`${page.url.pathname}${page.url.search}`));
+
+	/**
+	 * Write the range and open row to the URL. `goto` with replaceState: SvelteKit's
+	 * `replaceState` keeps the old `page.url` in the entry, so Back would lose the query.
+	 */
+	function writeUrl(): void {
+		const params = new URLSearchParams();
+		if (range === 'all') params.set('range', 'all');
+		if (openName !== null) params.set('open', openName);
+		const query = params.toString();
+		void goto(`${page.url.pathname}${query === '' ? '' : `?${query}`}`, {
+			replaceState: true,
+			noScroll: true,
+			keepFocus: true,
+		});
+	}
+
+	function chooseRange(next: SourcesRange): void {
+		if (next === range) return;
+		openName = null;
+		range = next;
+		writeUrl();
+		void load(next);
+	}
+
+	function toggled(event: Event, name: string): void {
+		const open = (event.currentTarget as HTMLDetailsElement).open;
+		if (open && openName !== name) {
+			openName = name;
+			writeUrl();
+		} else if (!open && openName === name) {
+			openName = null;
+			writeUrl();
+		}
+	}
 
 	async function load(next: SourcesRange): Promise<void> {
 		const generation = ++loadGeneration;
@@ -52,7 +91,7 @@
 	}
 
 	onMount(() => {
-		void load('30d');
+		void load(range);
 		return () => {
 			alive = false;
 		};
@@ -69,10 +108,10 @@
 		<p class="summary">outlets cited in your stories</p>
 		{#if view.kind !== 'signed-out'}
 			<div class="ranges" role="group" aria-label="Time range">
-				<button type="button" aria-pressed={range === '30d' ? 'true' : 'false'} onclick={() => void load('30d')}>
+				<button type="button" aria-pressed={range === '30d' ? 'true' : 'false'} onclick={() => chooseRange('30d')}>
 					Last 30 days
 				</button>
-				<button type="button" aria-pressed={range === 'all' ? 'true' : 'false'} onclick={() => void load('all')}>
+				<button type="button" aria-pressed={range === 'all' ? 'true' : 'false'} onclick={() => chooseRange('all')}>
 					All time
 				</button>
 			</div>
@@ -93,7 +132,7 @@
 				<p class="nothing">{view.data.range === '30d' ? 'Nothing cited in the last 30 days.' : 'Nothing cited yet.'}</p>
 			{/if}
 			{#each view.data.outlets as outlet (outlet.name)}
-				<details class="outlet">
+				<details class="outlet" open={outlet.name === openName} ontoggle={(event) => toggled(event, outlet.name)}>
 					<summary>
 						<span class="name">{outlet.name}</span>
 						<span class="group">{#if outlet.group !== null}<span class="group-box">{outlet.group}</span>{/if}</span>

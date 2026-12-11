@@ -126,6 +126,10 @@ Reading a private story uses the normal story page, which has **Write** next to 
 
 **Sources** in the header opens `/shell/sources`: the outlets your stories cite, most cited first. It shows what was cited, not a rating: there are no trust scores, and blocking an outlet stays in Topics and "Less like this". Each row shows the outlet, its group (such as "Israeli outlets"), how many citations, how many stories, and when it was last cited (a weekday and time within the last week, otherwise the date). Opening a row lists the articles it was cited for, newest first, each with its date, its story and any note stored with the source. A date that is not in this year shows the year, such as "Nov 8, 2025". **Last 30 days** is the default; **All time** counts everything.
 
+The range and the open row are kept in the address (`?range=all`, `?open=<outlet>`), so Back from a story brings you to the same range with the same row open. Changing the range or a row replaces the history entry, so Back does not step through each click, and the page does not scroll or lose focus. No parameter, or one that is not recognized, means Last 30 days.
+
+**Scenario:** Given you chose All time and opened an outlet's row, when you follow a story link and press Back, then Sources shows All time with that row open.
+
 The counts cover the stories you can see and have not hidden; removed entries and stories are left out, and so are other people's private stories (the admin sees every private story, as everywhere). Entries dated after now are not counted. The outlet is the name each citation gives, as on a story's Sources box. When an outlet has different groups in different stories, the row shows the group of its most recent citation that has one.
 
 **Scenario:** Given an outlet cited three times across two of your stories in the last month and once before that, when you open Sources, then its row shows 3 citations and 2 stories; with All time, it says 4 citations.

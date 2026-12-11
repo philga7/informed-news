@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
@@ -122,6 +123,69 @@ describe('Sources page (NEWS-342)', () => {
 			'href',
 			`/shell/sign-in?next=${encodeURIComponent('/shell/sources')}`,
 		);
+	});
+});
+
+describe('Sources keeps its range and open row in the URL (NEWS-356)', () => {
+	const both = {
+		'30d': { ok: true, range: '30d', outlets: [outlet('Recent outlet', 2)] },
+		all: { ok: true, range: 'all', outlets: [outlet('Old outlet', 4), outlet('Other outlet', 1)] },
+	};
+	const navOptions = { replaceState: true, noScroll: true, keepFocus: true };
+
+	it('opened with ?range=all it reads range=all and shows All time pressed', async () => {
+		page.url.href = 'http://localhost/shell/sources?range=all';
+		const mock = install(both);
+		render(SourcesPage);
+		expect(await screen.findByText('Old outlet')).toBeVisible();
+		expect(screen.getByRole('button', { name: 'All time' })).toHaveAttribute('aria-pressed', 'true');
+		expect(screen.getByRole('button', { name: 'Last 30 days' })).toHaveAttribute('aria-pressed', 'false');
+		expect(mock.calls.map((call) => call.url).filter((url) => url.startsWith('/api/sources'))).toEqual(['/api/sources?range=all']);
+	});
+
+	it('an unknown range means 30 days', async () => {
+		page.url.href = 'http://localhost/shell/sources?range=bogus';
+		install(both);
+		render(SourcesPage);
+		expect(await screen.findByText('Recent outlet')).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Last 30 days' })).toHaveAttribute('aria-pressed', 'true');
+	});
+
+	it('choosing All time writes ?range=all replacing the entry, and Last 30 days takes it out', async () => {
+		page.url.href = 'http://localhost/shell/sources';
+		install(both);
+		vi.mocked(goto).mockClear();
+		render(SourcesPage);
+		await screen.findByText('Recent outlet');
+		await fireEvent.click(screen.getByRole('button', { name: 'All time' }));
+		expect(goto).toHaveBeenLastCalledWith('/shell/sources?range=all', navOptions);
+		await screen.findByText('Old outlet');
+		await fireEvent.click(screen.getByRole('button', { name: 'Last 30 days' }));
+		expect(goto).toHaveBeenLastCalledWith('/shell/sources', navOptions);
+	});
+
+	it('opening a row writes it, closing removes it, and mounting with it shows the row open', async () => {
+		page.url.href = 'http://localhost/shell/sources?range=all';
+		install(both);
+		vi.mocked(goto).mockClear();
+		const view = render(SourcesPage);
+		await screen.findByText('Old outlet');
+		const row = screen.getByText('Other outlet').closest('details');
+		if (!(row instanceof HTMLDetailsElement)) throw new Error('no row');
+		expect(row.open).toBe(false);
+		row.open = true;
+		await fireEvent(row, new Event('toggle'));
+		expect(goto).toHaveBeenLastCalledWith('/shell/sources?range=all&open=Other+outlet', navOptions);
+		row.open = false;
+		await fireEvent(row, new Event('toggle'));
+		expect(goto).toHaveBeenLastCalledWith('/shell/sources?range=all', navOptions);
+		view.unmount();
+
+		page.url.href = 'http://localhost/shell/sources?range=all&open=Other+outlet';
+		render(SourcesPage);
+		const again = (await screen.findByText('Other outlet')).closest('details');
+		expect(again).toHaveAttribute('open');
+		expect(screen.getByText('Old outlet').closest('details')).not.toHaveAttribute('open');
 	});
 });
 
