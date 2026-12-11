@@ -1,3 +1,9 @@
+## [0.78.6](https://github.com/philga7/informed-news/compare/v0.78.5...v0.78.6) (2026-12-11)
+
+### Bug Fixes
+
+* **NEWS-356:** restore tab title, current nav, and Sources range on Back ([#405](https://github.com/philga7/informed-news/issues/405)) ([c1e483a](https://github.com/philga7/informed-news/commit/c1e483ac7ebadca461f8a51cc2950fbe9c96f98b)), closes [#394](https://github.com/philga7/informed-news/issues/394) [#390](https://github.com/philga7/informed-news/issues/390)
+
 ## [0.78.5](https://github.com/philga7/informed-news/compare/v0.78.4...v0.78.5) (2026-12-10)
 
 ### Bug Fixes
