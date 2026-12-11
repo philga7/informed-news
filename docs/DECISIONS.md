@@ -2,6 +2,27 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-11 — Round 4 dynamic Home drawings approved (NEWS-379)
+
+**Decision:** Phil approved the Design artifact "informed-news Round 4 dynamic Home draft" ([artifact](https://claude.ai/artifact/54eyWLrt3m31KbNGToTTWD)) on Fri Dec 11, 2026, about 2:55 PM ET ([NEWS-379](https://informedcrew.atlassian.net/browse/NEWS-379)). This is step 3 of [Next order (2026-12-10)](ROADMAP.md#next-order-2026-12-10), now **Done**. His answers before drawing (about 2:50 PM ET) were all the recommended ones:
+
+1. Feed-first layout: trackers line, a slim Morning strip (Market with 7-day sparklines), a "What's moving" feed in the wide column with Developing under it, and a right rail with the Topics heatmap, CFP and a folded Quiet. Phone order: trackers, feed, Morning, Developing, Topics, CFP, Quiet.
+2. The feed holds Breaking items plus one row per story with news, from `/api/dashboard` as it is. No new read.
+3. Live push (SSE) is on by default, with a Live / Reconnecting / Off / Paused chip in the header and the 5-minute re-check as the fallback. Pushed rows wait behind "N new". A push never clears a +N or moves a read place.
+4. The Topics heatmap shades each topic by `shown` (2 days) and keeps "N shown · M filtered out" and "why shown".
+
+Also in this entry:
+
+- Cmd-K searches the stories, topics and cited outlets a reader can see, plus page and Morning links.
+- Skeletons are static, with no shimmer, and are drawn from the final layout ([NEWS-362](https://informedcrew.atlassian.net/browse/NEWS-362), [NEWS-363](https://informedcrew.atlassian.net/browse/NEWS-363)).
+- New reads: the Market series (its own ticket), `GET /api/stream` and `GET /api/search`. No schema change (still v7) and no ingest contract change.
+- The open questions on the DataMap artboard take their recommended answers unless Phil says otherwise.
+- The build tickets, filed Dec 11: [NEWS-380](https://informedcrew.atlassian.net/browse/NEWS-380) (Market quote series read), [NEWS-381](https://informedcrew.atlassian.net/browse/NEWS-381) (check the stream through Tailscale and the proxy on QA), [NEWS-382](https://informedcrew.atlassian.net/browse/NEWS-382) (feed-first panel layout, folds in NEWS-362), [NEWS-383](https://informedcrew.atlassian.net/browse/NEWS-383) (What's moving feed), [NEWS-384](https://informedcrew.atlassian.net/browse/NEWS-384) (live push, folds in NEWS-381), [NEWS-385](https://informedcrew.atlassian.net/browse/NEWS-385) (Market sparklines, needs NEWS-380), [NEWS-386](https://informedcrew.atlassian.net/browse/NEWS-386) (Topics heatmap), [NEWS-387](https://informedcrew.atlassian.net/browse/NEWS-387) (Cmd-K and `GET /api/search`). Proposed order: NEWS-382 (with NEWS-362), then NEWS-363 (step 4), then NEWS-383 and NEWS-384 (with NEWS-381), then NEWS-380, NEWS-385, then NEWS-386 and NEWS-387.
+
+**Why:** Phil's approval of the drawings on Dec 11, 2026, about 2:55 PM ET, after the recommended answers at about 2:50 PM ET.
+
+**What it rules out:** An AI-written line on Home, a schema change for Round 4, and starting a Round 4 build before its ticket is filed. Each build still starts only on Phil's go.
+
 ## 2026-12-10 — Next order after the UI-first order (NEWS-239)
 
 **Decision:** The UI build sequence (2026-11-16), the UI-first order (2026-12-03), and the Morning detail pages (2026-12-09) are Done. [Next order (2026-12-10)](ROADMAP.md#next-order-2026-12-10) decides what is next. Each step starts on Phil's go. Phil's choices of Dec 10, 2026, about 4:42 PM ET:

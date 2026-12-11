@@ -538,7 +538,7 @@ describe('NEWS-165 vision and decisions', () => {
 			assert.match(section, new RegExp(`\\[${key}\\]\\(https://informedcrew\\.atlassian\\.net/browse/${key}\\)`));
 		}
 		assert.match(section, /\| 1 \| \*\*Done\*\* \(PR #402\)/);
-		assert.match(section, /not filed/);
+		assert.match(section, /\| 3 \| \*\*Done\*\* \(\[decision\]\(DECISIONS\.md#2026-12-11--round-4-dynamic-home-drawings-approved-news-379\)\)/);
 		assert.match(section, /outside this repo/);
 		assert.match(section, /The Home skeleton waits for the panel layout/);
 		assert.match(section, /hidden on posts from today/);
