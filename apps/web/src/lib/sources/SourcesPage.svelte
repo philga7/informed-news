@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import {
@@ -26,11 +27,84 @@
 		| { kind: 'ready'; data: SourcesRead };
 
 	let view = $state<View>({ kind: 'loading' });
-	let range = $state<SourcesRange>('30d');
+	// The range and the open outlets live in the URL (?range=all&open=<outlet>&open=<outlet>) so
+	// Back from a story restores them (NEWS-356). No range parameter, or an unknown value, means
+	// 30 days. Any number of rows may be open.
+	function readUrl(search: string): { range: SourcesRange; open: string[] } {
+		const params = new URLSearchParams(search);
+		return { range: params.get('range') === 'all' ? 'all' : '30d', open: [...new Set(params.getAll('open'))] };
+	}
+
+	function searchFor(nextRange: SourcesRange, open: string[]): string {
+		const params = new URLSearchParams();
+		if (nextRange === 'all') params.set('range', 'all');
+		for (const name of open) params.append('open', name);
+		const query = params.toString();
+		return query === '' ? '' : `?${query}`;
+	}
+
+	const initial = readUrl(page.url.search);
+	let range = $state<SourcesRange>(initial.range);
+	let openNames = $state<string[]>(initial.open);
+	// Addresses this page wrote and has not yet seen come back, so the effect below can tell them
+	// from a navigation made elsewhere (the header Sources link).
+	let pending: string[] = [];
 	let loadGeneration = 0;
 	let alive = true;
 
 	const signIn = $derived(signInHref(`${page.url.pathname}${page.url.search}`));
+
+	/**
+	 * Write the range and open rows to the URL. `goto` with replaceState: SvelteKit's
+	 * `replaceState` keeps the old `page.url` in the entry, so Back would lose the query.
+	 */
+	function writeUrl(): void {
+		const search = searchFor(range, openNames);
+		// A write that has not landed is not in page.url yet, so compare with what was last written.
+		if (search === (pending.at(-1) ?? page.url.search)) return;
+		pending.push(search);
+		void goto(`${page.url.pathname}${search}`, { replaceState: true, noScroll: true, keepFocus: true });
+	}
+
+	// The address changed under us, e.g. the header Sources link goes to the bare address:
+	// make the view match it.
+	$effect(() => {
+		const search = page.url.search;
+		untrack(() => {
+			const mine = pending.indexOf(search);
+			if (mine >= 0) {
+				pending = pending.slice(mine + 1);
+				return;
+			}
+			// A navigation made elsewhere replaces any write of ours still on its way.
+			pending = [];
+			const next = readUrl(search);
+			openNames = next.open;
+			if (next.range !== range) {
+				range = next.range;
+				void load(next.range);
+			}
+		});
+	});
+
+	function chooseRange(next: SourcesRange): void {
+		if (next === range) return;
+		openNames = [];
+		range = next;
+		writeUrl();
+		void load(next);
+	}
+
+	function toggled(event: Event, name: string): void {
+		const open = (event.currentTarget as HTMLDetailsElement).open;
+		if (open && !openNames.includes(name)) {
+			openNames = [...openNames, name];
+			writeUrl();
+		} else if (!open && openNames.includes(name)) {
+			openNames = openNames.filter((n) => n !== name);
+			writeUrl();
+		}
+	}
 
 	async function load(next: SourcesRange): Promise<void> {
 		const generation = ++loadGeneration;
@@ -44,7 +118,17 @@
 			}
 			const body: unknown = await res.json().catch(() => null);
 			if (generation !== loadGeneration || !alive) return;
-			view = res.ok && isSourcesRead(body) ? { kind: 'ready', data: body } : { kind: 'unavailable' };
+			if (res.ok && isSourcesRead(body)) {
+				view = { kind: 'ready', data: body };
+				// A name in the address that this list does not have (an old link) is dropped from it.
+				const known = openNames.filter((name) => body.outlets.some((outlet) => outlet.name === name));
+				if (known.length !== openNames.length) {
+					openNames = known;
+					writeUrl();
+				}
+			} else {
+				view = { kind: 'unavailable' };
+			}
 		} catch {
 			if (generation !== loadGeneration || !alive) return;
 			view = { kind: 'unavailable' };
@@ -52,7 +136,7 @@
 	}
 
 	onMount(() => {
-		void load('30d');
+		void load(range);
 		return () => {
 			alive = false;
 		};
@@ -69,10 +153,10 @@
 		<p class="summary">outlets cited in your stories</p>
 		{#if view.kind !== 'signed-out'}
 			<div class="ranges" role="group" aria-label="Time range">
-				<button type="button" aria-pressed={range === '30d' ? 'true' : 'false'} onclick={() => void load('30d')}>
+				<button type="button" aria-pressed={range === '30d' ? 'true' : 'false'} onclick={() => chooseRange('30d')}>
 					Last 30 days
 				</button>
-				<button type="button" aria-pressed={range === 'all' ? 'true' : 'false'} onclick={() => void load('all')}>
+				<button type="button" aria-pressed={range === 'all' ? 'true' : 'false'} onclick={() => chooseRange('all')}>
 					All time
 				</button>
 			</div>
@@ -93,7 +177,7 @@
 				<p class="nothing">{view.data.range === '30d' ? 'Nothing cited in the last 30 days.' : 'Nothing cited yet.'}</p>
 			{/if}
 			{#each view.data.outlets as outlet (outlet.name)}
-				<details class="outlet">
+				<details class="outlet" open={openNames.includes(outlet.name)} ontoggle={(event) => toggled(event, outlet.name)}>
 					<summary>
 						<span class="name">{outlet.name}</span>
 						<span class="group">{#if outlet.group !== null}<span class="group-box">{outlet.group}</span>{/if}</span>

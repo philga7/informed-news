@@ -95,7 +95,7 @@ After the Morning detail pages, on Phil's go of 2026-12-10. This section decides
 | Step | Status | Work | Ticket | Builder |
 |---|---|---|---|---|
 | 1 | **Done** (PR #402) | OSINT Morning card body matches Market and BLUF text color | [NEWS-377](https://informedcrew.atlassian.net/browse/NEWS-377) | GitHub Issue, TDD |
-| 2 | **To Do** | Tab title, nav, and Sources range on Back | [NEWS-356](https://informedcrew.atlassian.net/browse/NEWS-356) | GitHub Issue, TDD |
+| 2 | **Done** (PR #405) | Tab title, nav, and Sources range on Back | [NEWS-356](https://informedcrew.atlassian.net/browse/NEWS-356) | GitHub Issue, TDD |
 | 3 | **To Do** | Round 4 dynamic Home mockup round (design only, Claude draft approved by Phil), which also draws the skeleton loading states | not filed | Claude draft |
 | 4 | **To Do** | Skeletons on Stories, Sources, All topics and topic pages | [NEWS-363](https://informedcrew.atlassian.net/browse/NEWS-363) | Session, SDD |
 | 5 | **To Do** | Round 4 build: panel layout first, with [NEWS-362](https://informedcrew.atlassian.net/browse/NEWS-362) (the Home and story-page skeletons) folded in, then the "what's moving" feed, live push (SSE), sparklines, heatmap and Cmd-K, each filed after step 3 is approved | [NEWS-362](https://informedcrew.atlassian.net/browse/NEWS-362), others not filed | picked on Phil's go |
