@@ -2,6 +2,14 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-11 — NEWS-382 and NEWS-362 run before NEWS-363 (NEWS-382)
+
+**Decision:** The first item of Next order step 5, [NEWS-382](https://informedcrew.atlassian.net/browse/NEWS-382) with [NEWS-362](https://informedcrew.atlassian.net/browse/NEWS-362) folded in, is built before step 4, [NEWS-363](https://informedcrew.atlassian.net/browse/NEWS-363). The step numbers stay as they are.
+
+**Why:** NEWS-363 reuses the shared `Skeleton.svelte` that NEWS-362 creates. Phil confirmed on Fri Dec 11, 2026, about 4:20 PM ET.
+
+**What it rules out:** Building NEWS-363 before NEWS-362's component lands, or building a second skeleton component.
+
 ## 2026-12-11 — Round 4 dynamic Home drawings approved (NEWS-379)
 
 **Decision:** Phil approved the Design artifact "informed-news Round 4 dynamic Home draft" ([artifact](https://claude.ai/artifact/54eyWLrt3m31KbNGToTTWD)) on Fri Dec 11, 2026, about 2:55 PM ET ([NEWS-379](https://informedcrew.atlassian.net/browse/NEWS-379)). This is step 3 of [Next order (2026-12-10)](ROADMAP.md#next-order-2026-12-10), now **Done**. His answers before drawing (about 2:50 PM ET) were all the recommended ones:

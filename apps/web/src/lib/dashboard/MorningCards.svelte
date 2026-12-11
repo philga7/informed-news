@@ -43,6 +43,8 @@
 		name: string;
 		cells: (CellView | null)[];
 		now: string | null;
+		/** The "now" temperature alone, for the strip's "52° now" (NEWS-382). */
+		nowTemp: number | null;
 		alert: string | null;
 		note: string | null;
 	};
@@ -193,6 +195,42 @@
 		return suffix;
 	}
 
+	/** Words a period does not end a sentence after (titles, months, common short forms). */
+	const ABBREVIATIONS = new Set(
+		'mr mrs ms dr gen col lt sgt rep sen gov pres st jr sr inc corp co ltd dept govt vs etc no jan feb mar apr jun jul aug sep sept oct nov dec'.split(
+			' ',
+		),
+	);
+	const STRIP_MAX_CHARS = 220;
+
+	/**
+	 * The first `count` sentences of a card body, for Home's slim strip (NEWS-382). A sentence ends
+	 * at ".", "!" or "?" followed by a space and a capital letter or digit, but not after a single
+	 * letter ("U.S.") or a known short form ("Dept.", "Jan."). The result is capped at about 220
+	 * characters with "…", so a body with no sentence ends stays short.
+	 */
+	export function firstSentences(text: string, count: number): string {
+		const clean = text.trim().replace(/\s+/g, ' ');
+		let end = clean.length;
+		let found = 0;
+		const ends = /[.!?](?= [A-Z0-9"“‘'(])/g;
+		for (let match = ends.exec(clean); match !== null; match = ends.exec(clean)) {
+			const before = clean.slice(0, match.index).split(' ').pop() ?? '';
+			const word = before.replace(/^[("“‘']+/, '').toLowerCase();
+			if (match[0] === '.' && (/^[a-z]$/i.test(word) || /\.[a-z]$/i.test(word) || ABBREVIATIONS.has(word))) continue;
+			found += 1;
+			if (found === count) {
+				end = match.index + 1;
+				break;
+			}
+		}
+		const cut = clean.slice(0, end);
+		if (cut.length <= STRIP_MAX_CHARS) return cut;
+		const room = cut.slice(0, STRIP_MAX_CHARS);
+		const space = room.lastIndexOf(' ');
+		return `${(space > STRIP_MAX_CHARS * 0.6 ? room.slice(0, space) : room).replace(/[\s,;:]+$/, '')}…`;
+	}
+
 	function weatherGrid(data: unknown): WeatherGridView | null {
 		if (!isRecord(data) || !Array.isArray(data.days) || !Array.isArray(data.locations)) return null;
 		const headings: string[] = [];
@@ -214,8 +252,9 @@
 				cells.push(high === null || low === null ? null : { high: `${high}`, low: `/${low}`, cold: low <= 32 });
 			}
 			let now: string | null = null;
+			const nowTemp = isRecord(raw.now) ? finiteNumber(raw.now.temp) : null;
 			if (isRecord(raw.now)) {
-				const temp = finiteNumber(raw.now.temp);
+				const temp = nowTemp;
 				const rain = finiteNumber(raw.now.rainChancePct);
 				if (temp !== null && rain !== null && typeof raw.now.conditions === 'string') {
 					now = `now ${temp}° ${raw.now.conditions} rain ${rain}% today`;
@@ -226,6 +265,7 @@
 				name: raw.name,
 				cells,
 				now,
+				nowTemp,
 				alert,
 				note: alert === null ? textOrNull(raw.note) : null,
 			});
@@ -390,9 +430,32 @@
 		weatherNew?: boolean;
 		/** The weather read place was written (NEWS-347). */
 		onWeatherCleared?: () => void;
+		/**
+		 * Home's slim strip (NEWS-382): BLUF and OSINT keep two sentences, Weather shows the first
+		 * three places (now and today) and the first alert, Market shows only its quotes. The full
+		 * text stays on each card's page.
+		 */
+		strip?: boolean;
 	}
 
-	let { morning, hasAccount = false, weatherNew = false, onWeatherCleared = () => {} }: Props = $props();
+	let {
+		morning,
+		hasAccount = false,
+		weatherNew = false,
+		onWeatherCleared = () => {},
+		strip = false,
+	}: Props = $props();
+
+	const STRIP_PLACES = 3;
+	const STRIP_SENTENCES = 2;
+
+	function bodyText(body: string): string {
+		return strip ? firstSentences(body, STRIP_SENTENCES) : body;
+	}
+
+	function firstAlert(grid: WeatherGridView): string | null {
+		return grid.locations.find((location) => location.alert !== null)?.alert ?? null;
+	}
 
 	const views = $derived(viewsFor(morning, new Date()));
 
@@ -483,7 +546,7 @@
 	});
 </script>
 
-<div class="row">
+<div class="row" class:strip data-strip={strip ? 'true' : undefined}>
 {#each views as view (view.title)}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_no_static_element_interactions -->
 	<section
@@ -504,7 +567,20 @@
 				<p class="mono" data-tone="stale">latest on file: {view.stale}</p>
 			{/if}
 			{#if view.kind === 'bluf' && view.body !== null}
-				<p>{view.body}</p>
+				<p>{bodyText(view.body)}</p>
+			{:else if view.kind === 'weather' && view.grid !== null && strip}
+				{@const alert = firstAlert(view.grid)}
+				<div class="places mono">
+					{#each view.grid.locations.slice(0, STRIP_PLACES) as location, index (`${location.name}-${index}`)}
+						{@const today = location.cells[0] ?? null}
+						<span class="place">{location.name}</span>
+						<span data-tone="dim">{location.nowTemp === null ? '' : `${location.nowTemp}° now`}</span>
+						<span data-today>{#if today !== null}<span class="hi">{today.high}</span><span class="lo" data-tone={today.cold ? 'cold' : undefined}>{today.low}</span>{/if}</span>
+					{/each}
+				</div>
+				{#if alert !== null}
+					<p class="mono" data-tone="alert">{alert}</p>
+				{/if}
 			{:else if view.kind === 'weather' && view.grid !== null}
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 				<div class="table-wrap" role="region" aria-label="Weather forecast" tabindex="0">
@@ -544,8 +620,8 @@
 				</table>
 				</div>
 			{:else if view.kind === 'market'}
-				{#if view.body !== null}
-					<p>{view.body}</p>
+				{#if view.body !== null && (!strip || (view.sp === null && view.nasdaq === null && view.vix === null))}
+					<p>{bodyText(view.body)}</p>
 				{/if}
 				{#if view.sp !== null}
 					<p class="mono"><span>{view.sp.value}</span>{#if view.sp.change !== null}{' '}<span data-tone={view.sp.change.down ? 'down' : undefined}>{view.sp.change.text}</span>{/if}</p>
@@ -555,7 +631,7 @@
 						{#if view.nasdaq !== null}<span data-tone={view.nasdaq.down ? 'down' : undefined}>Nasdaq {view.nasdaq.text}</span>{/if}{#if view.nasdaq !== null && view.vix !== null}{'  '}{/if}{#if view.vix !== null}<span>{view.vix}</span>{/if}
 					</p>
 				{/if}
-				{#if view.notes.length > 0}
+				{#if view.notes.length > 0 && !strip}
 					<div class="notes mono" data-tone="dim">
 						{#each view.notes as note, index (`note-${index}`)}
 							<p>{note}</p>
@@ -564,7 +640,7 @@
 				{/if}
 			{:else if view.kind === 'osint'}
 				{#if view.body !== null}
-					<p>{view.body}</p>
+					<p>{bodyText(view.body)}</p>
 				{/if}
 				{#if view.watch !== null}
 					<p class="mono" data-tone="dim">{view.watch}</p>
@@ -787,5 +863,27 @@
 		td {
 			padding-right: 0.2rem;
 		}
+	}
+
+	/* Home's slim strip (NEWS-382): the first three places, now and today, in one small grid. */
+	.places {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+		gap: 0.2rem 0.75rem;
+		margin: 0.35rem 0 0;
+		font-size: 0.78rem;
+	}
+
+	.place {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.strip section {
+		padding: 0.75rem 0.9rem 0.8rem;
+	}
+
+	.strip p:not(.mono) {
+		font-size: 0.85rem;
 	}
 </style>

@@ -81,3 +81,34 @@ describe('ShellHeader clock (NEWS-366)', () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 });
+
+describe('ShellHeader room for Search and the live chip (NEWS-382)', () => {
+	const source = readFileSync(join(import.meta.dirname, 'ShellHeader.svelte'), 'utf8');
+
+	it('holds an empty, hidden Search slot after the nav, and draws no button in it', () => {
+		render(ShellHeader, { props: {} });
+		const slot = document.querySelector('[data-header-slot="search"]');
+		expect(slot).not.toBeNull();
+		expect(slot).toHaveAttribute('aria-hidden', 'true');
+		expect(slot?.childElementCount).toBe(0);
+		expect(slot?.previousElementSibling?.tagName).toBe('NAV');
+		expect(screen.queryByRole('button', { name: /search/i })).not.toBeInTheDocument();
+	});
+
+	it('holds an empty live-chip slot between the times and Refresh', () => {
+		const markup = source.slice(source.indexOf('</script>'));
+		const times = markup.indexOf('id="shell-header-times"');
+		const live = markup.indexOf('data-header-slot="live"');
+		const fetch = markup.indexOf('<span class="fetch">');
+		expect(times).toBeGreaterThan(-1);
+		expect(live).toBeGreaterThan(times);
+		expect(fetch).toBeGreaterThan(live);
+		expect(markup).toMatch(/<span class="slot slot-live" data-header-slot="live" aria-hidden="true"><\/span>/);
+	});
+
+	it('keeps the slots empty and without width, so the 1280 header stays on one line', () => {
+		const css = source.slice(source.indexOf('<style>'));
+		expect(css).toMatch(/\.slot-search\s*\{[^}]*margin-right:\s*auto/);
+		expect(css).not.toMatch(/\.slot-(search|live)\s*\{[^}]*min-width/);
+	});
+});

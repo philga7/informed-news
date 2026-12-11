@@ -92,9 +92,12 @@
 		cfp,
 		hasAccount,
 		onCleared = () => {},
+		compact = false,
 	}: {
 		cfp: CfpBlock;
 		hasAccount: boolean;
+		/** Home's shorter box (NEWS-382): 5 rows first, still through every new row and the first read one. */
+		compact?: boolean;
 		/** Told when the +N clears, so the trackers line can drop CFP (NEWS-340). */
 		onCleared?: () => void;
 	} = $props();
@@ -121,9 +124,14 @@
 	/** The server leaves removed rows out of newCount (NEWS-336). */
 	const newCount = $derived(cfp.newCount);
 	const lastNew = $derived(isNew.lastIndexOf(true));
-	/** Rows shown collapsed: 10 items, or more to hold every new one and the first read one. Removal lines are not counted. */
+	/** Rows shown collapsed: 10 items (5 when compact), or more to hold every new one and the first read one. Removal lines are not counted. */
 	const collapsedCount = $derived(
-		firstViewCount(cfp.items, new Set(cfp.items.filter((_, index) => isNew[index]).map((item) => item.id)), null),
+		firstViewCount(
+			cfp.items,
+			new Set(cfp.items.filter((_, index) => isNew[index]).map((item) => item.id)),
+			null,
+			compact ? 5 : undefined,
+		),
 	);
 	const shownCount = $derived(expanded ? cfp.items.length : collapsedCount);
 	const shown = $derived(cfp.items.slice(0, shownCount));
@@ -299,7 +307,7 @@
 	});
 </script>
 
-<div class="cfp" bind:this={root}>
+<div class="cfp" class:compact bind:this={root}>
 	<h2>{heading}</h2>
 	{#if showPlus && lineBefore >= 0}
 		<p class="hint">
@@ -505,5 +513,17 @@
 		font-family: var(--font-mono);
 		font-size: 0.75rem;
 		color: #62626a;
+	}
+
+	/* Home's shorter box in the right rail (NEWS-382): tighter rows and type. */
+	.compact li:not(.line) {
+		grid-template-columns: 3.25rem minmax(0, 1fr);
+		gap: 0 0.5rem;
+		padding: 0.35rem 0 0.35rem 0.5rem;
+		font-size: 0.82rem;
+	}
+
+	.compact li.line {
+		padding: 0.3rem 0;
 	}
 </style>

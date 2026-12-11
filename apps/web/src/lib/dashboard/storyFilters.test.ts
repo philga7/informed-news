@@ -183,3 +183,12 @@ describe('footerText', () => {
 		);
 	});
 });
+
+describe('firstViewCount with a smaller first page (NEWS-382)', () => {
+	const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}` }));
+	it('uses the page size it is given, still covering every new row and one read row', () => {
+		expect(firstViewCount(rows(12), new Set(), null, 5)).toBe(5);
+		expect(firstViewCount(rows(12), new Set(['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6']), null, 5)).toBe(8);
+		expect(firstViewCount(rows(3), new Set(), null, 5)).toBe(3);
+	});
+});

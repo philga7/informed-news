@@ -200,6 +200,12 @@
 		 * nothing newer says "nothing new". The page passes every row as `developing`.
 		 */
 		variant?: 'home' | 'stories';
+		/**
+		 * `line`: Home's Round 4 rows (NEWS-382), one line per Developing story: chip, title with
+		 * "↳ hub", "+N new" or the latest entry's age, then Follow and Hide. The NOW line and the
+		 * read-up-to place stay on the story page. Quiet rows keep their compact form.
+		 */
+		layout?: 'full' | 'line';
 		/** What an empty list says. */
 		emptyText?: string;
 	}
@@ -217,6 +223,7 @@
 		actionSeq = 0,
 		onAction,
 		variant = 'home',
+		layout = 'full',
 		emptyText = 'nothing yet',
 	}: Props = $props();
 
@@ -413,6 +420,53 @@
 	{@const line = entryLine(row, Date.now())}
 	{@const mark = operatorRemovalText(row)}
 	{@const inQuiet = quiet.some((item) => item.id === row.id)}
+	{#if layout === 'line' && !inQuiet}
+	<article aria-labelledby={rowDomId(row.id)} class="line" data-story-row data-layout="line">
+		{#if mark !== null}
+			<p class="removal-mark">{mark}</p>
+		{/if}
+		{#if row.role === 'branch' && variant === 'home'}
+			<span class="badge" data-status="branch">Branch</span>
+			<span class="sr-only">{statusWord(row.status)}</span>
+		{:else}
+			<span class="badge" data-status={row.status}>{statusWord(row.status)}</span>
+		{/if}
+		<p class="title">
+			<a id={rowDomId(row.id)} href="/shell/story/{encodeURIComponent(row.id)}">{row.title}</a>
+			{#if row.private}
+				<span class="private">Private</span>
+			{/if}
+			{#if row.hubTitle !== null}
+				<span class="hub"
+					><span aria-hidden="true">↳{' '}</span><span class="sr-only">part of{' '}</span>{#if row.hubId !== null && row.hubId !== '' && row.hubLink !== false}<a
+							href="/shell/story/{encodeURIComponent(row.hubId)}">{row.hubTitle}</a
+						>{:else}{row.hubTitle}{/if}</span
+				>
+			{/if}
+		</p>
+		<p class="meta when">
+			{#if row.newCount > 0}
+				<span class="count">+{row.newCount} new</span>
+			{:else if line?.kind === 'time'}
+				{line.relative}
+			{:else if line?.kind === 'day'}
+				{line.label}
+			{/if}
+		</p>
+		{#if hasAccount}
+			<p class="actions">
+				<button type="button" aria-label="{followWord(row)} {row.title}" onclick={() => onFollow(row)}>
+					{followWord(row)}
+				</button>
+				<span aria-hidden="true">{' · '}</span>
+				<button type="button" aria-label="Hide {row.title}" onclick={() => onHide(row)}>Hide</button>
+			</p>
+		{/if}
+		{#if hasAccount && failure !== null && failure.place === 'row' && failure.id === row.id}
+			<p role="alert" class="failure">{failure.message}</p>
+		{/if}
+	</article>
+	{:else}
 	<article aria-labelledby={rowDomId(row.id)} class:compact={inQuiet} data-story-row>
 		{#if mark !== null}
 			<p class="removal-mark">{mark}</p>
@@ -483,6 +537,7 @@
 			<p role="alert" class="failure">{failure.message}</p>
 		{/if}
 	</article>
+	{/if}
 {/snippet}
 
 {#snippet undoLine(item: JustHidden)}
@@ -941,6 +996,73 @@
 		li button {
 			min-height: 44px;
 			padding: 0 0.25rem;
+		}
+	}
+
+	/* Home's one-line rows (NEWS-382): chip, title, +N or age, Follow and Hide. */
+	article.line {
+		grid-template-columns: 6.5rem minmax(0, 1fr) auto auto;
+		align-items: center;
+		column-gap: 0.75rem;
+		padding: 0.45rem 0;
+		font-size: 0.85rem;
+	}
+
+	article.line .badge {
+		width: auto;
+		justify-self: start;
+	}
+
+	article.line .title {
+		font-size: 0.88rem;
+		font-weight: 500;
+	}
+
+	article.line .hub {
+		margin-left: 0.4rem;
+		font-weight: 400;
+		color: #8b8b93;
+	}
+
+	article.line .hub a {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	article.line .when {
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		color: #8b8b93;
+		white-space: nowrap;
+	}
+
+	article.line .removal-mark,
+	article.line .failure {
+		grid-column: 1 / -1;
+	}
+
+	/* A phone stacks the line: chip and age on top, the title, then Follow and Hide. */
+	@media (max-width: 39.99rem) {
+		article.line {
+			grid-template-columns: auto minmax(0, 1fr);
+			row-gap: 0.15rem;
+		}
+
+		/* Order, not fixed rows, so a row with or without a removal mark stacks the same way:
+		   the mark, then chip and age, then the title, then Follow and Hide. */
+		article.line .removal-mark {
+			order: -1;
+		}
+
+		article.line .title {
+			grid-column: 1 / -1;
+			order: 1;
+		}
+
+		article.line .actions,
+		article.line .failure {
+			grid-column: 1 / -1;
+			order: 2;
 		}
 	}
 </style>

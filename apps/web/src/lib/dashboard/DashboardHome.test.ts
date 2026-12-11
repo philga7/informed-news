@@ -166,17 +166,18 @@ describe('DashboardHome', () => {
 		render(DashboardHome);
 
 		const trackers = await screen.findByText('0 trackers have news');
+		const morning = screen.getByRole('heading', { name: 'Morning' });
 		const breaking = screen.getByRole('heading', { name: 'Breaking · last 24 h' });
 		const developing = screen.getByRole('heading', { name: 'Developing stories' });
-		const morning = screen.getByRole('heading', { name: 'Morning' });
-		const cfp = screen.getByRole('heading', { name: /^CFP/ });
 		const topics = screen.getByRole('heading', { name: 'My topics' });
+		const cfp = screen.getByRole('heading', { name: /^CFP/ });
 
-		follows(trackers, breaking);
+		// The Round 4 order (NEWS-382): trackers, Morning strip, feed and Developing, then the rail.
+		follows(trackers, morning);
+		follows(morning, breaking);
 		follows(breaking, developing);
-		follows(developing, morning);
-		follows(morning, cfp);
-		follows(cfp, topics);
+		follows(developing, topics);
+		follows(topics, cfp);
 
 		expect(block('Developing stories').getByText('nothing yet')).toBeVisible();
 		expect(block('Breaking · last 24 h').getByText('nothing yet')).toBeVisible();
@@ -1378,6 +1379,8 @@ describe('one action rule across the Developing and Quiet boxes (NEWS-310, NEWS-
 			return jsonResponse(404, { ok: false });
 		});
 		render(DashboardHome);
+		// Quiet is folded in the rail since NEWS-382; the reader opens it first.
+		await fireEvent.click(await screen.findByText(/^Quiet · no change since you read them/));
 		await fireEvent.click(await screen.findByRole('button', { name: 'Hide Calm' }));
 		expect(await screen.findByRole('button', { name: 'Undo hiding Calm' })).toBeVisible();
 		await fireEvent.click(screen.getByRole('button', { name: 'Follow Busy' }));
