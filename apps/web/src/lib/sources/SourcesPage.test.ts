@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
+import { visit } from '../../tests/app-state.svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import SourcesPage from './SourcesPage.svelte';
@@ -11,6 +12,8 @@ vi.mock('$app/navigation', async (importOriginal) => ({
 	goto: vi.fn(async () => {}),
 	replaceState: vi.fn(),
 }));
+
+vi.mock('$app/state', () => import('../../tests/app-state.svelte'));
 
 const RECENT = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
 
@@ -233,10 +236,28 @@ describe('Sources keeps its range and open row in the URL (NEWS-356)', () => {
 		render(SourcesPage);
 		await screen.findByText('Old outlet');
 		expect(rowOf('Other outlet')).toHaveAttribute('open');
-		page.url.href = 'http://localhost/shell/sources';
+		visit('http://localhost/shell/sources');
 		expect(await screen.findByText('Recent outlet')).toBeVisible();
 		expect(screen.getByRole('button', { name: 'Last 30 days' })).toHaveAttribute('aria-pressed', 'true');
 		expect(mock.calls.map((call) => call.url).filter((url) => url.startsWith('/api/sources'))).toEqual(['/api/sources?range=all', '/api/sources?range=30d']);
+	});
+
+	it('after the header link, a row opened before the reset is written to the address again', async () => {
+		visit('http://localhost/shell/sources');
+		install(both);
+		vi.mocked(goto).mockClear();
+		render(SourcesPage);
+		await screen.findByText('Recent outlet');
+		rowOf('Recent outlet').open = true;
+		await fireEvent(rowOf('Recent outlet'), new Event('toggle'));
+		// The header link wins before that write lands.
+		visit('http://localhost/shell/sources');
+		await vi.waitFor(() => expect(rowOf('Recent outlet').open).toBe(false));
+		await fireEvent(rowOf('Recent outlet'), new Event('toggle'));
+		vi.mocked(goto).mockClear();
+		rowOf('Recent outlet').open = true;
+		await fireEvent(rowOf('Recent outlet'), new Event('toggle'));
+		expect(goto).toHaveBeenLastCalledWith('/shell/sources?open=Recent+outlet', navOptions);
 	});
 });
 

@@ -60,7 +60,8 @@
 	 */
 	function writeUrl(): void {
 		const search = searchFor(range, openNames);
-		if (search === page.url.search) return;
+		// A write that has not landed is not in page.url yet, so compare with what was last written.
+		if (search === (pending.at(-1) ?? page.url.search)) return;
 		pending.push(search);
 		void goto(`${page.url.pathname}${search}`, { replaceState: true, noScroll: true, keepFocus: true });
 	}
@@ -75,6 +76,8 @@
 				pending = pending.slice(mine + 1);
 				return;
 			}
+			// A navigation made elsewhere replaces any write of ours still on its way.
+			pending = [];
 			const next = readUrl(search);
 			openNames = next.open;
 			if (next.range !== range) {
