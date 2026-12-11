@@ -50,6 +50,7 @@ function install(byRange: Record<string, unknown>, status = 200) {
 
 afterEach(() => {
 	cleanup();
+	visit('http://localhost/shell/sources');
 	vi.unstubAllGlobals();
 });
 
