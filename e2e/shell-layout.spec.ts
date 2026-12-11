@@ -211,7 +211,8 @@ for (const width of [375, 390]) {
 		test('dashboard: blocks in the phone order, Quiet last', async ({ page }) => {
 			await page.goto('/');
 			const top = async (name: RegExp) => (await box(page.getByRole('heading', { name }).first())).y;
-			const order = [/^Breaking/, /^Developing stories/, /^Morning/, /^CFP/, /^My topics/, /^Quiet/];
+			// The Round 4 phone order (NEWS-382): trackers, feed, Morning, Developing, Topics, CFP, Quiet.
+			const order = [/^Breaking/, /^Morning/, /^Developing stories/, /^My topics/, /^CFP/, /^Quiet/];
 			let previous = -1;
 			for (const name of order) {
 				const y = await top(name);

@@ -747,3 +747,75 @@ describe('MorningCards "Full page" link line (NEWS-373)', () => {
 		expect(css).toMatch(/@media \(max-width: 39\.99rem\) \{ \.full \{ min-height: 2\.75rem;/);
 	});
 });
+
+describe('the slim Morning strip on Home (NEWS-382)', () => {
+	function renderStrip(morning: Partial<Morning>) {
+		return render(MorningCards, {
+			props: { morning: { bluf: null, weather: null, market: null, osint: null, ...morning }, strip: true },
+		});
+	}
+
+	const places = (count: number) =>
+		Array.from({ length: count }, (_, index) => ({
+			name: `Place ${index + 1}`,
+			now: { temp: 50 + index, conditions: 'clear', rainChancePct: 5 },
+			days: [
+				{ high: 60 + index, low: 40 + index },
+				{ high: 61, low: 41 },
+			],
+			...(index === 1 ? { alert: 'Freeze Watch: lows to 29, 2-8 AM Sat' } : {}),
+		}));
+
+	it('cuts BLUF and OSINT to their first two sentences and keeps the OSINT watch line', () => {
+		renderStrip({
+			bluf: item({ id: 'bluf-1', body: 'Freeze Watch tonight. Iran strike reported. Nvidia CEO out.' }),
+			osint: item({ id: 'osint-1', body: 'Diplomacy and force. Not yet likely. Third line.', data: { watch: 'UK bases' } }),
+		});
+		expect(block('BLUF').getByText('Freeze Watch tonight. Iran strike reported.')).toBeVisible();
+		expect(block('BLUF').queryByText(/Nvidia CEO out/)).not.toBeInTheDocument();
+		expect(block('OSINT brief').getByText('Diplomacy and force. Not yet likely.')).toBeVisible();
+		expect(block('OSINT brief').getByText('Watch: UK bases')).toBeVisible();
+	});
+
+	it('shows the first three places with now and today, then the first alert in amber, and no four-day table', () => {
+		renderStrip({
+			weather: item({ id: 'weather-1', body: 'w', data: { days: ['2026-11-26', '2026-11-27'], locations: places(4) } }),
+		});
+		const weather = block('Weather');
+		expect(weather.queryByRole('table')).not.toBeInTheDocument();
+		expect(weather.getByText('Place 1')).toBeVisible();
+		expect(weather.getByText('Place 3')).toBeVisible();
+		expect(weather.queryByText('Place 4')).not.toBeInTheDocument();
+		expect(weather.getByText('51° now')).toBeVisible();
+		expect(weather.getByText('/41').closest('[data-today]')).toHaveTextContent('61/41');
+		expect(weather.getByText('Freeze Watch: lows to 29, 2-8 AM Sat')).toHaveAttribute('data-tone', 'alert');
+		expect(weather.getByRole('link', { name: /Full page/ })).toBeVisible();
+	});
+
+	it('shows only the Market quotes, with no body and no notes', () => {
+		renderStrip({
+			market: item({
+				id: 'market-1',
+				body: 'Indices slipped; chips jumped.',
+				data: {
+					quotes: [
+						{ label: 'S&P', value: 7520.93, changePct: -0.38 },
+						{ label: 'Nasdaq', value: 25065, changePct: -0.74 },
+						{ label: 'VIX', value: 18.65, changePct: null },
+					],
+					notes: ['Needs attention: SPG'],
+				},
+			}),
+		});
+		const market = block('Market brief');
+		expect(market.getByText(/7,520\.93/)).toBeVisible();
+		expect(market.getByText('VIX 18.65')).toBeVisible();
+		expect(market.queryByText('Indices slipped; chips jumped.')).not.toBeInTheDocument();
+		expect(market.queryByText('Needs attention: SPG')).not.toBeInTheDocument();
+	});
+
+	it('keeps a Market body when the card has none of the three figures', () => {
+		renderStrip({ market: item({ id: 'market-2', body: 'Markets closed for the holiday. Back Monday. Third.', data: null }) });
+		expect(block('Market brief').getByText('Markets closed for the holiday. Back Monday.')).toBeVisible();
+	});
+});

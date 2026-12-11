@@ -40,13 +40,14 @@ export function rowsThrough(rows: readonly object[], count: number): number {
 }
 
 /**
- * How many rows the first view loads: through the newest 10 entries, extended to
+ * How many rows the first view loads: through the newest `pageSize` (10) entries, extended to
  * cover every new entry, one read entry below them, and the `?entry=` target.
  */
 export function firstViewCount(
 	rows: readonly { id: string }[],
 	newIds: ReadonlySet<string>,
 	targetId: string | null,
+	pageSize: number = PAGE_SIZE,
 ): number {
 	let lastNew = -1;
 	let target = -1;
@@ -59,7 +60,7 @@ export function firstViewCount(
 		const below = rows.findIndex((item, index) => index > lastNew && !isRemovedStub(item));
 		throughNew = below === -1 ? rows.length : below + 1;
 	}
-	const count = Math.max(rowsThrough(rows, PAGE_SIZE), throughNew, target + 1);
+	const count = Math.max(rowsThrough(rows, pageSize), throughNew, target + 1);
 	return rows.slice(count).every(isRemovedStub) ? rows.length : count;
 }
 

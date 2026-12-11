@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-11
 
+The dashboard has a new layout. Under the trackers line, the four Morning cards sit in one slim row: BLUF and OSINT show their first two sentences, Weather shows three places with the temperature now and today's high and low plus any alert, and Market shows just its figures; each card's full page still has everything. Below that, Breaking and Developing stories fill the wide left column, and My topics, CFP and Quiet sit in a narrower column on the right. Each Developing story is now one line (status, headline, new count or age, Follow and Hide); the NOW line is on the story page. CFP opens with 5 rows (plus every new one), and Quiet is folded until you open it. On a phone the order is trackers, Breaking, Morning, Developing, My topics, CFP, Quiet.
+
 Sources keeps its range and open rows when you come back from a story with Back: All time stays on All time, and every outlet you had open stays open. Clicking **Sources** in the header while you are on Sources resets it to Last 30 days with every row closed.
 
 ## 2026-12-10

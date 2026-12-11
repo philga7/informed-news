@@ -75,9 +75,97 @@ test('/shell pages and story links still open', async ({ page }) => {
 
 	await page.goto('/shell/story/story-1');
 	expect(new URL(page.url()).pathname).toBe('/shell/story/story-1');
-	await expect(page.getByRole('link', { name: 'Sign in to see the dashboard' })).toHaveAttribute(
+	await expect(page.getByRole('link', { name: 'Sign in to see this story' })).toHaveAttribute(
 		'href',
 		'/shell/sign-in?next=%2Fshell%2Fstory%2Fstory-1',
 	);
 	await expect(page.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
 });
+
+/** The Round 4 feed-first layout (NEWS-382). */
+
+const story = {
+	id: 'story-1',
+	title: 'Iran talks',
+	role: 'hub',
+	status: 'developing',
+	nowSummary: 'Talks resume in Doha.',
+	latestEntryAt: '2026-11-12T14:00:00.000Z',
+	latestEntryPrecision: 'time',
+	newCount: 2,
+	readUpTo: '2026-11-12T03:00:00.000Z',
+	categories: [],
+	followState: null,
+	hubTitle: null,
+	hubId: null,
+	private: false,
+};
+
+const fullDashboard = {
+	...dashboard,
+	developing: [story],
+	quiet: [{ ...story, id: 'story-2', title: 'Fed rates', newCount: 0, nowSummary: 'Waiting.' }],
+};
+
+const PHONE_ORDER = ['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet'];
+
+async function serveHome(page: Page) {
+	await page.route('**/api/me', (route) =>
+		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+	);
+	await page.route('**/api/dashboard', async (route) => {
+		await route.fulfill({ json: fullDashboard });
+	});
+	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { ok: true } }));
+}
+
+async function areaBoxes(page: Page) {
+	return page.evaluate(() =>
+		Array.from(document.querySelectorAll<HTMLElement>('[data-area]'))
+			.filter((el) => !el.closest('[data-skeleton-page]'))
+			.map((el) => {
+				const box = el.getBoundingClientRect();
+				return { area: el.dataset.area ?? '', x: box.left, y: box.top, width: box.width };
+			}),
+	);
+}
+
+async function sideways(page: Page): Promise<boolean> {
+	return page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+}
+
+for (const width of [1280, 960]) {
+	test(`Home at ${width} is trackers, the Morning strip, then the feed and Developing beside Topics, CFP and Quiet (NEWS-382)`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: 900 });
+		await serveHome(page);
+		await page.goto('/');
+		await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+		const boxes = Object.fromEntries((await areaBoxes(page)).map((box) => [box.area, box]));
+		expect(boxes.morning.y).toBeGreaterThan(boxes.trackers.y);
+		expect(boxes.moving.y).toBeGreaterThan(boxes.morning.y);
+		expect(boxes.developing.y).toBeGreaterThan(boxes.moving.y);
+		expect(boxes.topics.x).toBeGreaterThan(boxes.moving.x + boxes.moving.width - 1);
+		expect(boxes.cfp.y).toBeGreaterThan(boxes.topics.y);
+		expect(boxes.quiet.y).toBeGreaterThan(boxes.cfp.y);
+		// 1.65fr : 1fr, give or take the gap.
+		expect(boxes.moving.width / boxes.topics.width).toBeGreaterThan(1.5);
+		expect(boxes.moving.width / boxes.topics.width).toBeLessThan(1.8);
+		await expect(page.locator('[data-area="quiet"] details')).not.toHaveAttribute('open', '');
+		expect(await sideways(page)).toBe(false);
+	});
+}
+
+for (const width of [959, 640, 390, 375, 320]) {
+	test(`Home at ${width}px keeps one column in the phone order with no sideways scroll (NEWS-382)`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await serveHome(page);
+		await page.goto('/');
+		await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+		const boxes = await areaBoxes(page);
+		const byTop = [...boxes].sort((a, b) => a.y - b.y).map((box) => box.area);
+		expect(byTop).toEqual(PHONE_ORDER);
+		expect(await sideways(page)).toBe(false);
+	});
+}

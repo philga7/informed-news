@@ -92,7 +92,8 @@ for (const width of [375, 390]) {
 			},
 		});
 		await page.goto('/shell');
-		await expect(page.getByRole('table')).toBeVisible();
+		// The dashboard's Weather card is the slim strip since NEWS-382: places, no table.
+		await expect(page.getByText('Dahlonega')).toBeVisible();
 		await expect(page.locator('body')).toHaveCSS('margin', '0px');
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 

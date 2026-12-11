@@ -487,3 +487,24 @@ describe('CfpList clearing +N', () => {
 		expect(screen.getByRole('heading', { name: /\+3/ })).toBeVisible();
 	});
 });
+
+describe('the shorter CFP box on Home (NEWS-382)', () => {
+	function renderCompact(value: Cfp) {
+		return render(CfpList, { props: { cfp: value, hasAccount: true, compact: true } });
+	}
+
+	it('opens with 5 rows and Show all when nothing is new', () => {
+		renderCompact(cfp({ items: many(12), readUpTo: local(0, 14, 59) }));
+		expect(screen.getAllByRole('listitem')).toHaveLength(5);
+		expect(screen.getByRole('button', { name: 'Show all' })).toBeVisible();
+	});
+
+	it('still shows every new row and the first read one, so the +N edge is on screen', () => {
+		const items = many(12);
+		renderCompact(cfp({ items, newCount: 7, readUpTo: items[7]?.roundupAt ?? null }));
+		// 7 new rows, the read-up-to line and the first read row.
+		expect(screen.getAllByText(/^Title i/)).toHaveLength(8);
+		expect(screen.getByText(/^read up to/)).toBeVisible();
+		expect(screen.getByRole('heading', { name: /\+7/ })).toBeVisible();
+	});
+});

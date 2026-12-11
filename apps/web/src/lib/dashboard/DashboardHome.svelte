@@ -269,9 +269,10 @@
 	{:else if view.kind === 'unavailable'}
 		<p class="notice">data unavailable</p>
 	{:else if view.kind === 'ready'}
-		<!-- The mockup's order; grid areas let the phone pass (NEWS-344) reorder the boxes. -->
+		<!-- The Round 4 feed-first layout (NEWS-382). Two column wrappers at 960px and up; below that
+		     they are `display: contents` and the areas take the phone order. -->
 		<div class="grid">
-			<div class="area trackers">
+			<div class="area trackers" data-area="trackers">
 				<TrackersLine
 					trackers={weatherClearedKey !== null && weatherClearedKey === weatherKey(view.dashboard)
 						? { ...view.dashboard.trackers, weather: null }
@@ -282,77 +283,94 @@
 					onToggle={setOnlyWithNews}
 				/>
 			</div>
-			<section class="area breaking">
-				<BreakingList breaking={view.dashboard.breaking} />
-			</section>
-			<section class="area box developing">
-				<div class="box-head">
-					<h2>Developing stories</h2>
-					<p class="hint">+N clears once you scroll past the new entries</p>
-				</div>
-				<DevelopingList
-					part="developing"
-					developing={view.dashboard.developing}
-					quiet={view.dashboard.quiet}
-					categories={view.dashboard.categories}
-					hidden={view.dashboard.hidden}
-					hasAccount={view.hasAccount}
-					onlyWithNews={view.hasAccount && onlyWithNews}
-					{actionSeq}
-					onAction={nextAction}
-					onReload={load}
-					onPending={setPending}
-				/>
-			</section>
-			<section class="area box quiet">
-				<h2>Quiet · no change since you read them</h2>
-				<DevelopingList
-					part="quiet"
-					developing={view.dashboard.developing}
-					quiet={view.dashboard.quiet}
-					categories={view.dashboard.categories}
-					hidden={view.dashboard.hidden}
-					hasAccount={view.hasAccount}
-					{actionSeq}
-					onAction={nextAction}
-					onReload={load}
-					onPending={setPending}
-				/>
-			</section>
-			<section class="area morning">
+			<section class="area morning" data-area="morning">
 				<!-- No hours: the cards carry their own times, which are right in any zone (NEWS-344, Dec 8). -->
 				<h2>Morning</h2>
 				<MorningCards
 					morning={view.dashboard.morning}
 					hasAccount={view.hasAccount}
+					strip
 					weatherNew={view.dashboard.trackers.weather !== null && weatherClearedKey !== weatherKey(view.dashboard)}
 					onWeatherCleared={() => {
 						if (view.kind === 'ready') weatherClearedKey = weatherKey(view.dashboard);
 					}}
 				/>
 			</section>
-			<!-- CfpList draws its own box. -->
-			<section class="area cfp" id="cfp">
-				<!-- A reload with new CFP data remounts the block, so its clearing starts afresh. -->
-				{#key cfpKey(view.dashboard.cfp)}
-					<CfpList
-						cfp={view.dashboard.cfp}
+			<div class="column left" data-column="left">
+				<!-- The "What's moving" slot: Breaking as today until the feed ticket (NEWS-383). -->
+				<section class="area moving" data-area="moving">
+					<BreakingList breaking={view.dashboard.breaking} />
+				</section>
+				<section class="area box developing" data-area="developing">
+					<div class="box-head">
+						<h2>Developing stories</h2>
+						<p class="hint">+N clears once you scroll past the new entries</p>
+					</div>
+					<DevelopingList
+						part="developing"
+						layout="line"
+						developing={view.dashboard.developing}
+						quiet={view.dashboard.quiet}
+						categories={view.dashboard.categories}
+						hidden={view.dashboard.hidden}
 						hasAccount={view.hasAccount}
-						onCleared={() => {
-							if (view.kind === 'ready') cfpClearedKey = cfpKey(view.dashboard.cfp);
-						}}
+						onlyWithNews={view.hasAccount && onlyWithNews}
+						{actionSeq}
+						onAction={nextAction}
+						onReload={load}
+						onPending={setPending}
 					/>
-				{/key}
-			</section>
-			<section class="area box topics">
-				{#if myTopics}
-					<MyTopics data={myTopics} onState={(id, state) => void setTopicState(id, state)} />
-					{#if myTopicsError}<p class="notice" role="alert">{myTopicsError}</p>{/if}
-				{:else}
-					<h2>My topics</h2>
-					<p class="empty">{myTopicsLoaded ? 'My topics could not be loaded.' : 'Loading…'}</p>
-				{/if}
-			</section>
+				</section>
+			</div>
+			<div class="column right" data-column="right">
+				<!-- The My topics slot: the current box until the heatmap ticket (NEWS-386). -->
+				<!-- MyTopics draws its own panel; the area boxes only its fallback lines. -->
+				<section class="area topics" class:box={!myTopics} data-area="topics">
+					{#if myTopics}
+						<MyTopics data={myTopics} onState={(id, state) => void setTopicState(id, state)} />
+						{#if myTopicsError}<p class="notice" role="alert">{myTopicsError}</p>{/if}
+					{:else}
+						<h2>My topics</h2>
+						<p class="empty">{myTopicsLoaded ? 'My topics could not be loaded.' : 'Loading…'}</p>
+					{/if}
+				</section>
+				<!-- CfpList draws its own box. -->
+				<section class="area cfp" id="cfp" data-area="cfp">
+					<!-- A reload with new CFP data remounts the block, so its clearing starts afresh. -->
+					{#key cfpKey(view.dashboard.cfp)}
+						<CfpList
+							cfp={view.dashboard.cfp}
+							hasAccount={view.hasAccount}
+							compact
+							onCleared={() => {
+								if (view.kind === 'ready') cfpClearedKey = cfpKey(view.dashboard.cfp);
+							}}
+						/>
+					{/key}
+				</section>
+				<!-- Quiet folds in the rail (NEWS-382); its rows are unchanged inside. -->
+				<section class="area box quiet" data-area="quiet">
+					<details>
+						<summary
+							><h2 class="fold-title">
+								Quiet · no change since you read them · {view.dashboard.quiet.length}
+							</h2></summary
+						>
+						<DevelopingList
+							part="quiet"
+							developing={view.dashboard.developing}
+							quiet={view.dashboard.quiet}
+							categories={view.dashboard.categories}
+							hidden={view.dashboard.hidden}
+							hasAccount={view.hasAccount}
+							{actionSeq}
+							onAction={nextAction}
+							onReload={load}
+							onPending={setPending}
+						/>
+					</details>
+				</section>
+			</div>
 		</div>
 	{/if}
 </div>
@@ -374,12 +392,26 @@
 		grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
 		grid-template-areas:
 			'trackers trackers'
-			'breaking breaking'
-			'developing quiet'
 			'morning morning'
-			'cfp topics';
+			'left right';
 		gap: 1rem;
 		align-items: start;
+	}
+
+	/* Each column stacks its boxes, so a tall feed never stretches a rail row (NEWS-382). */
+	.column {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+		min-width: 0;
+	}
+
+	.left {
+		grid-area: left;
+	}
+
+	.right {
+		grid-area: right;
 	}
 
 	.area {
@@ -390,28 +422,41 @@
 		grid-area: trackers;
 	}
 
-	.breaking {
-		grid-area: breaking;
+	.morning {
+		grid-area: morning;
+	}
+
+	.moving {
+		grid-area: moving;
 	}
 
 	.developing {
 		grid-area: developing;
 	}
 
-	.quiet {
-		grid-area: quiet;
-	}
-
-	.morning {
-		grid-area: morning;
+	.topics {
+		grid-area: topics;
 	}
 
 	.cfp {
 		grid-area: cfp;
 	}
 
-	.topics {
-		grid-area: topics;
+	.quiet {
+		grid-area: quiet;
+	}
+
+	.quiet summary {
+		cursor: pointer;
+	}
+
+	.fold-title {
+		display: inline;
+		margin: 0;
+	}
+
+	.quiet details[open] summary {
+		margin-bottom: 0.6rem;
 	}
 
 	.box {
@@ -458,18 +503,23 @@
 		color: #ededed;
 	}
 
-	/* One column until the two-column layout fits, in the phone order with Quiet last (NEWS-344, Dec 3). */
-	@media (max-width: 60rem) {
+	/* One column until the two-column layout fits, in the Round 4 phone order (NEWS-382):
+	   trackers, feed, Morning, Developing, Topics, CFP, Quiet. */
+	@media (max-width: 59.99rem) {
 		.grid {
 			grid-template-columns: minmax(0, 1fr);
 			grid-template-areas:
 				'trackers'
-				'breaking'
-				'developing'
+				'moving'
 				'morning'
-				'cfp'
+				'developing'
 				'topics'
+				'cfp'
 				'quiet';
+		}
+
+		.column {
+			display: contents;
 		}
 	}
 

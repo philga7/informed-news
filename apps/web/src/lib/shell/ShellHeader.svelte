@@ -110,6 +110,8 @@
 				<a href={link.href} aria-current={current === link.page ? 'page' : undefined}>{link.label}</a>
 			{/each}
 		</nav>
+		<!-- NEWS-382: room for the Search button (NEWS-387). Empty until that ticket fills it. -->
+		<span class="slot slot-search" data-header-slot="search" aria-hidden="true"></span>
 		{#if status}
 			<div class="status">
 				<span class="dot" data-state={dot} title={dotLabel} aria-hidden="true"></span>
@@ -136,6 +138,8 @@
 						{/each}
 					</p>
 				{/if}
+				<!-- NEWS-382: room for the live chip (NEWS-384). Empty until that ticket fills it. -->
+				<span class="slot slot-live" data-header-slot="live" aria-hidden="true"></span>
 				<span class="fetch">
 					<FetchStatus
 						running={running || status.running}
@@ -204,8 +208,21 @@
 	nav {
 		display: flex;
 		gap: 1rem;
+	}
+
+	/* NEWS-382: the Search slot takes the nav's old margin, so the status line keeps its place. */
+	.slot-search {
 		margin-right: auto;
 	}
+
+	.slot {
+		display: block;
+		flex: none;
+	}
+
+	/* The slots are empty and take no width yet: at 1280 the header row already uses about
+	   1130px of 1232, so reserving the button and chip now would wrap the times line. NEWS-387
+	   and NEWS-384 fill them in place and shorten the times line to fit (NEWS-382 plan). */
 
 	nav a {
 		color: #8b8b93;
@@ -336,6 +353,11 @@
 			gap: 0.25rem 1rem;
 			flex-wrap: wrap;
 			margin-right: 0;
+		}
+
+		/* Out of the phone grid until their tickets place them (NEWS-382). */
+		.slot {
+			display: none;
 		}
 
 		nav a {
