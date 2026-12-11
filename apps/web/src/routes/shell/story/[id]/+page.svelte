@@ -1,4 +1,6 @@
 <script lang="ts">
+	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import { onMount, untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
@@ -146,7 +148,49 @@
 <div class="dash">
 	<RefreshHeader bind:this={header} current="stories" active={view.kind === 'ready'} />
 
-	{#if view.kind === 'signed-out'}
+	{#if view.kind === 'loading'}
+		<!-- NEWS-362: a static skeleton of the timeline and rail, laid out as StoryTimeline lays them. -->
+		<LoadingStatus />
+		<div class="sk-story" data-skeleton-page="story" aria-hidden="true">
+			<Skeleton width="160px" />
+			<div class="sk-frame">
+				<div class="sk-main">
+					<div data-skeleton-part="title">
+						<Skeleton kind="box">
+							<Skeleton width="30%" />
+							<Skeleton kind="title" width="65%" height="22px" />
+							<Skeleton />
+							<Skeleton width="80%" />
+						</Skeleton>
+					</div>
+					<Skeleton kind="box">
+						<Skeleton width="40%" />
+						<Skeleton />
+						<Skeleton width="90%" />
+						<Skeleton width="70%" />
+					</Skeleton>
+					<div class="sk-timeline">
+						{#each ['85%', '72%', '80%'] as width, row (row)}
+							<div class="sk-entry" data-skeleton-part="entry">
+								<div class="sk-when"><Skeleton width="70px" /><Skeleton width="56px" /></div>
+								<div class="sk-body"><Skeleton width="28%" /><Skeleton kind="title" {width} /><Skeleton /></div>
+							</div>
+						{/each}
+					</div>
+				</div>
+				<div class="sk-rail">
+					{#each ['104px', '92px', '72px', '120px'] as height, card (card)}
+						<div class="sk-rail-card" data-skeleton-part="rail" style:--sk-height={height}>
+							<Skeleton kind="box">
+								<Skeleton width="50%" />
+								<span class="sk-rail-more"><Skeleton /><Skeleton width="70%" /></span>
+							</Skeleton>
+						</div>
+					{/each}
+				</div>
+			</div>
+		</div>
+	{:else if view.kind === 'signed-out'}
 		<p class="notice"><a href={signIn}>Sign in to see this story</a></p>
 	{:else if view.kind === 'unavailable'}
 		<p class="notice">data unavailable</p>
@@ -202,6 +246,87 @@
 			align-items: center;
 			min-height: 44px;
 			box-sizing: border-box;
+		}
+	}
+
+	/* NEWS-362: the loading skeleton, in StoryTimeline's two columns (rail under the timeline
+	   below 640px, folded to one row per card as StoryRail folds on a phone). */
+	.sk-story {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		margin-top: 1rem;
+	}
+
+	.sk-frame {
+		display: grid;
+		grid-template-columns: minmax(0, 1.7fr) minmax(12rem, 0.85fr);
+		gap: 14px;
+		align-items: start;
+	}
+
+	.sk-main,
+	.sk-rail {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		min-width: 0;
+	}
+
+	.sk-timeline {
+		background: #111113;
+		border: 1px solid #242428;
+		border-radius: 10px;
+	}
+
+	.sk-entry {
+		display: grid;
+		grid-template-columns: 110px minmax(0, 1fr);
+		gap: 14px;
+		padding: 14px;
+		border-top: 1px solid #1d1d21;
+	}
+
+	.sk-entry:first-child {
+		border-top: 0;
+	}
+
+	.sk-when,
+	.sk-body {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		min-width: 0;
+	}
+
+	.sk-rail-card :global([data-skeleton='box']) {
+		min-height: var(--sk-height);
+	}
+
+	.sk-rail-more {
+		display: contents;
+	}
+
+	@media (max-width: 640px) {
+		.sk-frame {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.sk-entry {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.sk-rail {
+			gap: 6px;
+		}
+
+		.sk-rail-card :global([data-skeleton='box']) {
+			min-height: 44px;
+			justify-content: center;
+		}
+
+		.sk-rail-more {
+			display: none;
 		}
 	}
 </style>

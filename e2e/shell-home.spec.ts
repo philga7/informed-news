@@ -82,7 +82,7 @@ test('/shell pages and story links still open', async ({ page }) => {
 	await expect(page.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
 });
 
-/** The Round 4 feed-first layout (NEWS-382). */
+/** The Round 4 feed-first layout (NEWS-382) and its loading skeleton (NEWS-362). */
 
 const story = {
 	id: 'story-1',
@@ -109,11 +109,12 @@ const fullDashboard = {
 
 const PHONE_ORDER = ['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet'];
 
-async function serveHome(page: Page) {
+async function serveHome(page: Page, delayMs = 0) {
 	await page.route('**/api/me', (route) =>
 		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
 	);
 	await page.route('**/api/dashboard', async (route) => {
+		if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
 		await route.fulfill({ json: fullDashboard });
 	});
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { ok: true } }));
@@ -169,3 +170,48 @@ for (const width of [959, 640, 390, 375, 320]) {
 		expect(await sideways(page)).toBe(false);
 	});
 }
+
+test('the skeleton gives way to the data without moving the header (NEWS-362)', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.addInitScript(() => {
+		const shifts: Array<{ value: number; header: boolean }> = [];
+		(window as unknown as { __shifts: typeof shifts }).__shifts = shifts;
+		new PerformanceObserver((list) => {
+			for (const entry of list.getEntries() as unknown as Array<{
+				value: number;
+				hadRecentInput: boolean;
+				sources?: Array<{ node?: Node | null }>;
+			}>) {
+				if (entry.hadRecentInput) continue;
+				const header = (entry.sources ?? []).some(
+					(source) => source.node instanceof Element && source.node.closest('header') !== null,
+				);
+				shifts.push({ value: entry.value, header });
+			}
+		}).observe({ type: 'layout-shift', buffered: true });
+	});
+	await serveHome(page, 600);
+	await page.goto('/');
+	await expect(page.locator('[data-skeleton-page="home"]')).toBeVisible();
+	await expect(page.getByRole('status')).toHaveText('Loading…');
+	await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+	await expect(page.locator('[data-skeleton-page]')).toHaveCount(0);
+	await page.waitForTimeout(300);
+	const shifts = await page.evaluate(() => (window as unknown as { __shifts: Array<{ value: number; header: boolean }> }).__shifts);
+	// A sub-pixel reflow when the web font swaps in can log a tiny header entry (about 0.000004);
+	// anything a reader could see is far above 0.001.
+	const headerShift = shifts.filter((shift) => shift.header).reduce((sum, shift) => sum + shift.value, 0);
+	expect(headerShift).toBeLessThan(0.001);
+	expect(shifts.reduce((sum, shift) => sum + shift.value, 0)).toBeLessThan(0.1);
+});
+
+test('the story page shows its skeleton, then the sign-in link when signed out (NEWS-362)', async ({ page }) => {
+	await page.route('**/api/me', async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 600));
+		await route.fulfill({ status: 401, json: { ok: false } });
+	});
+	await page.goto('/shell/story/story-1');
+	await expect(page.locator('[data-skeleton-page="story"]')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Sign in to see this story' })).toBeVisible();
+	await expect(page.locator('[data-skeleton-page]')).toHaveCount(0);
+});

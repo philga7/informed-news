@@ -15,6 +15,8 @@
 	import { isHeaderUpdates, type HeaderUpdates } from '$lib/shell/headerTimes';
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
 	import MyTopics from '$lib/topics/MyTopics.svelte';
+	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import {
 		myTopicsFromOverview,
 		TOPIC_STATE_ERROR,
@@ -264,7 +266,79 @@
 		onRecheck={recheck}
 	/>
 
-	{#if view.kind === 'signed-out'}
+	{#if view.kind === 'loading'}
+		<!-- NEWS-362: static skeletons in the same grid areas, so the data lands without moving the
+		     header or the boxes. Refresh and the background re-check keep the loaded view instead. -->
+		<LoadingStatus />
+		<div class="skeleton" data-skeleton-page="home" aria-hidden="true">
+			<div class="grid">
+				<div class="area trackers sk-trackers" data-area="trackers">
+					<Skeleton kind="title" width="220px" height="20px" />
+					<Skeleton width="90px" />
+					<Skeleton width="70px" />
+					<Skeleton width="110px" />
+				</div>
+				<div class="area morning" data-area="morning">
+					<Skeleton width="72px" />
+					<div class="sk-cards">
+						{#each [3, 4, 4, 3] as lines, card (card)}
+							<Skeleton kind="box" height="118px">
+								<Skeleton width="45%" />
+								{#each Array.from({ length: lines - 1 }) as _, line (line)}
+									<Skeleton width={line === lines - 2 ? '80%' : undefined} />
+								{/each}
+							</Skeleton>
+						{/each}
+					</div>
+				</div>
+				<div class="column left" data-column="left">
+					<div class="area moving" data-area="moving">
+						<Skeleton kind="box">
+							<Skeleton width="30%" />
+							{#each ['88%', '70%', '80%', '64%'] as width, row (row)}
+								<div class="sk-row">
+									<Skeleton width="60px" />
+									<div class="sk-lines"><Skeleton width="22%" /><Skeleton kind="title" {width} /></div>
+								</div>
+							{/each}
+						</Skeleton>
+					</div>
+					<div class="area developing" data-area="developing">
+						<Skeleton kind="box">
+							<Skeleton width="35%" />
+							{#each ['70%', '62%', '76%', '58%'] as width, row (row)}
+								<div class="sk-line"><Skeleton width="72px" /><Skeleton {width} /></div>
+							{/each}
+						</Skeleton>
+					</div>
+				</div>
+				<div class="column right" data-column="right">
+					<div class="area topics" data-area="topics">
+						<Skeleton kind="box">
+							<Skeleton width="45%" />
+							<div class="sk-tiles">
+								{#each Array.from({ length: 6 }) as _, tile (tile)}
+									<Skeleton kind="tile" />
+								{/each}
+							</div>
+						</Skeleton>
+					</div>
+					<div class="area cfp" data-area="cfp">
+						<Skeleton kind="box">
+							<Skeleton width="40%" />
+							<Skeleton />
+							<Skeleton width="90%" />
+							<Skeleton />
+							<Skeleton width="75%" />
+						</Skeleton>
+					</div>
+					<div class="area quiet" data-area="quiet">
+						<Skeleton kind="box"><Skeleton width="55%" /></Skeleton>
+					</div>
+				</div>
+			</div>
+		</div>
+	{:else if view.kind === 'signed-out'}
 		<p class="notice"><a href="/shell/sign-in">Sign in to see the dashboard</a></p>
 	{:else if view.kind === 'unavailable'}
 		<p class="notice">data unavailable</p>
@@ -501,6 +575,68 @@
 
 	.notice a {
 		color: #ededed;
+	}
+
+	/* NEWS-362: the loading skeleton's own pieces. The grid and areas are the loaded ones. */
+	.sk-trackers {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+		min-height: 2rem;
+	}
+
+	.sk-cards {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr);
+		gap: 1rem;
+		margin-top: 0.7rem;
+	}
+
+	.sk-row {
+		display: grid;
+		grid-template-columns: 84px minmax(0, 1fr);
+		gap: 12px;
+		padding: 10px 0;
+		border-top: 1px solid #1d1d21;
+	}
+
+	.sk-lines {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		min-width: 0;
+	}
+
+	.sk-line {
+		display: grid;
+		grid-template-columns: 96px minmax(0, 1fr);
+		gap: 12px;
+		padding: 6px 0;
+	}
+
+	.sk-tiles {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 6px;
+	}
+
+	/* The Morning cards' own breakpoints (MorningCards.svelte). */
+	@media (max-width: 72rem) {
+		.sk-cards {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		}
+	}
+
+	@media (max-width: 43.99rem) {
+		.sk-cards {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 0.75rem;
+		}
+
+		.sk-tiles {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 
 	/* One column until the two-column layout fits, in the Round 4 phone order (NEWS-382):
