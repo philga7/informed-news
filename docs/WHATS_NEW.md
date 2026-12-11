@@ -8,7 +8,7 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-11
 
-Sources keeps its range and open row when you come back from a story with Back: All time stays on All time, and the outlet you had open stays open.
+Sources keeps its range and open rows when you come back from a story with Back: All time stays on All time, and every outlet you had open stays open. Clicking **Sources** in the header while you are on Sources resets it to Last 30 days with every row closed.
 
 ## 2026-12-10
 
