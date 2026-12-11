@@ -1,3 +1,9 @@
+## [0.79.0](https://github.com/philga7/informed-news/compare/v0.78.6...v0.79.0) (2026-12-11)
+
+### Features
+
+* **NEWS-382, NEWS-362:** Home as the Round 4 feed-first panel layout ([#408](https://github.com/philga7/informed-news/issues/408)) ([8bbfb8c](https://github.com/philga7/informed-news/commit/8bbfb8c11185ea375dca617fd5cc586320c28ea1))
+
 ## [0.78.6](https://github.com/philga7/informed-news/compare/v0.78.5...v0.78.6) (2026-12-11)
 
 ### Bug Fixes
