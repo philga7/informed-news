@@ -1,3 +1,9 @@
+## [0.82.0](https://github.com/philga7/informed-news/compare/v0.81.0...v0.82.0) (2026-12-12)
+
+### Features
+
+* **NEWS-384, NEWS-381:** live push (SSE) to Home with a connection chip and "N new" ([#412](https://github.com/philga7/informed-news/issues/412)) ([1f8f4a2](https://github.com/philga7/informed-news/commit/1f8f4a2baf9532ef7c076b07c19a2860db90a857))
+
 ## [0.81.0](https://github.com/philga7/informed-news/compare/v0.80.0...v0.81.0) (2026-12-12)
 
 ### Features
