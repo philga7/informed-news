@@ -106,13 +106,14 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
     }
   };
 
-  /** Our own error handler on the held client, so release removes only ours (pg-pool keeps its own). */
-  let onError: ((error: Error) => void) | null = null;
+  /** Our own error handler on each client, so release removes only ours (pg-pool keeps its own). */
+  const errorHandlers = new WeakMap<PoolClient, (error: Error) => void>();
 
   function drop(held: PoolClient, broken?: Error): void {
     held.removeListener('notification', onNotification);
-    if (onError !== null) held.removeListener('error', onError);
-    onError = null;
+    const handler = errorHandlers.get(held);
+    if (handler !== undefined) held.removeListener('error', handler);
+    errorHandlers.delete(held);
     held.release(broken);
   }
 
@@ -135,7 +136,7 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
         held = await pool.connect();
         held.on('notification', onNotification);
         const current = held;
-        onError = (error: Error) => {
+        const onError = (error: Error): void => {
           warn(`Live push listener lost its connection (${pgErrorCode(error) ?? error.name})`);
           if (client === current) {
             client = null;
@@ -143,6 +144,7 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
           }
           scheduleRetry();
         };
+        errorHandlers.set(held, onError);
         held.on('error', onError);
         await held.query(`LISTEN ${channel}`);
         if (closed || listeners.size === 0) {
