@@ -1,3 +1,9 @@
+## [0.80.0](https://github.com/philga7/informed-news/compare/v0.79.0...v0.80.0) (2026-12-12)
+
+### Features
+
+* **NEWS-363:** skeletons on Stories, Sources, All topics and topic pages ([#409](https://github.com/philga7/informed-news/issues/409)) ([082c6f9](https://github.com/philga7/informed-news/commit/082c6f9189a98b7153f2a7504f2ff64323e4d0c1))
+
 ## [0.79.0](https://github.com/philga7/informed-news/compare/v0.78.6...v0.79.0) (2026-12-11)
 
 ### Features
