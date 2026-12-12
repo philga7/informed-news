@@ -602,7 +602,8 @@
 		categoryName = data.categoryName;
 		const first = !loaded;
 		loaded = true;
-		if (first) onLoaded?.();
+		// Not after this Brief is gone: a late read must not end a newer Brief's wait (NEWS-363).
+		if (first && refreshWatchAlive) onLoaded?.();
 		expandedStories = survivingExpandedStories(previous, data.stories);
 		// Clear the one-shot latch here, not from a render effect. Fetch again
 		// only when Filtered or All is already showing.

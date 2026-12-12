@@ -399,6 +399,32 @@ describe('a topic page while it loads (NEWS-363)', () => {
 		expect(screen.queryByRole('status')).not.toBeInTheDocument();
 	});
 
+	it('a pill switch before the first topic’s Brief lands: that late read does not end the new wait', async () => {
+		visit('http://localhost/shell/topics/iran');
+		let batches = 0;
+		const first = held(() => jsonResponse(200, { id: 'batch-1' }));
+		const second = held(() => jsonResponse(200, { id: 'batch-1' }));
+		serveTopics({});
+		const base = globalThis.fetch;
+		vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+			if (String(input) !== '/api/batches/latest') return base(input, init);
+			batches += 1;
+			return batches === 1 ? first.promise : second.promise;
+		});
+		const { rerender } = render(TopicsPage, { props: { topicId: 'iran' } });
+		await waitFor(() => expect(batches).toBe(1));
+		visit('http://localhost/shell/topics/israel');
+		await rerender({ topicId: 'israel' });
+		await waitFor(() => expect(batches).toBe(2));
+		// The first topic's read lands late, on the Brief that is gone.
+		first.release();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(screen.getAllByRole('status')).toHaveLength(1);
+		second.release();
+		await screen.findByText('Committee grants a request');
+		expect(screen.queryByRole('status')).not.toBeInTheDocument();
+	});
+
 	it('a hidden topic still opens, after the skeleton, marked Hidden', async () => {
 		visit('http://localhost/shell/topics/iran');
 		serveTopics({ hidden: ['iran'] });
