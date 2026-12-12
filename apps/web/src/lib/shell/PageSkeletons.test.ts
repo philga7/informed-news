@@ -349,6 +349,15 @@ describe('All topics while it loads (NEWS-363)', () => {
 		expect(screen.queryByRole('status')).not.toBeInTheDocument();
 	});
 
+	it('a failed Brief read still ends the wait: no skeleton or "Loading…" is left behind', async () => {
+		visit('http://localhost/shell/topics');
+		serveTopics({ batch: Promise.resolve(jsonResponse(500, {})) });
+		const { container } = render(TopicsPage, { props: {} });
+		await screen.findByRole('navigation', { name: 'Topics' });
+		await waitFor(() => expect(container.querySelector('[data-skeleton-part]')).toBeNull());
+		expect(screen.queryByRole('status')).not.toBeInTheDocument();
+	});
+
 	it('signed out: the skeleton gives way to the sign-in link', async () => {
 		visit('http://localhost/shell/topics');
 		serveTopics({ signedIn: false });
