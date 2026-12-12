@@ -2,6 +2,7 @@
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import { REFRESH_LOGIN } from '$lib/brief/briefClient';
 	import ShellHeader from './ShellHeader.svelte';
+	import type { LiveStatus } from './LiveChip.svelte';
 	import type { HeaderUpdates } from './headerTimes';
 	import { createRefreshWatch, type RefreshWatchState } from './refreshWatch';
 	import type { ShellPage } from './shellNav';
@@ -22,10 +23,12 @@
 		onLoaded?: () => void;
 		/** A page that passes `updates` re-reads them here on each 5-minute and tab-visible re-check. */
 		onRecheck?: () => Promise<void> | void;
+		/** Home's live-push chip (NEWS-384). */
+		live?: LiveStatus | null;
 		children?: Snippet;
 	}
 
-	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, children }: Props = $props();
+	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, live = null, children }: Props = $props();
 
 	let view = $state<RefreshWatchState>({ status: null, updates: null, refreshing: false, message: null });
 	const watch = createRefreshWatch({
@@ -59,6 +62,7 @@
 	status={active ? view.status : null}
 	updates={view.updates}
 	running={view.refreshing}
+	live={active ? live : null}
 	onRefresh={() => void watch.refresh()}
 >
 	{#if active && view.message === REFRESH_LOGIN}

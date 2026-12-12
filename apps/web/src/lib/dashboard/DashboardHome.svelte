@@ -17,6 +17,8 @@
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
 	import MyTopics from '$lib/topics/MyTopics.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import type { LiveStatus } from '$lib/shell/LiveChip.svelte';
+	import { createLiveStream, type LiveStream } from '$lib/shell/liveStream';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import {
 		myTopicsFromOverview,
@@ -135,6 +137,62 @@
 		}
 	}
 
+	/**
+	 * Live push (NEWS-384). Signed in, Home opens `/api/stream` once its first read is ready. Each
+	 * event re-reads the dashboard in the background; the feed holds the new rows behind
+	 * "↑ N new · show". The 5-minute re-check stays as the fallback.
+	 */
+	let live = $state<LiveStatus | null>(null);
+	/** True while the view on screen came from a push read (the feed then holds new rows). */
+	let fromPush = $state(false);
+	/** When the last good dashboard read landed, for OFF · AS OF. */
+	let lastGoodAt: number | null = null;
+	let stream: LiveStream | null = null;
+	let pushTimer: ReturnType<typeof setTimeout> | null = null;
+	/** Events close together make one read. */
+	const PUSH_SETTLE_MS = 250;
+
+	/** Signed out: no stream and no chip. */
+	function signedOut(): void {
+		stream?.stop();
+		stream = null;
+		live = null;
+		view = { kind: 'signed-out' };
+	}
+
+	function startLive(): void {
+		// A browser with no EventSource keeps the 5-minute re-check alone.
+		if (stream !== null || !alive || typeof EventSource === 'undefined') return;
+		live = { state: 'connecting', since: null, asOf: lastGoodAt };
+		stream = createLiveStream({
+			onState: (state, since) => {
+				live = { state, since, asOf: lastGoodAt };
+			},
+			onChange: () => schedulePush(),
+			// A dropped stream came back: read once for anything sent meanwhile.
+			onResync: () => schedulePush(),
+		});
+		stream.start();
+	}
+
+	function schedulePush(): void {
+		if (pushTimer !== null) clearTimeout(pushTimer);
+		pushTimer = setTimeout(() => {
+			pushTimer = null;
+			void pushRead();
+		}, PUSH_SETTLE_MS);
+	}
+
+	/** A pushed read waits for a Follow, Hide or first load in flight, then reads in the background. */
+	async function pushRead(): Promise<void> {
+		if (!alive || view.kind !== 'ready') return;
+		if (foregroundLoads > 0 || pendingActions > 0) {
+			schedulePush();
+			return;
+		}
+		await loadOnce(true, true);
+	}
+
 	/** A newer load drops an older one that is still in flight. */
 	let loadGeneration = 0;
 	/** False after unmount. */
@@ -190,7 +248,7 @@
 		pendingActions += pending ? 1 : -1;
 	}
 
-	async function loadOnce(background: boolean): Promise<void> {
+	async function loadOnce(background: boolean, pushed = false): Promise<void> {
 		const unavailable = (): void => {
 			if (background && view.kind === 'ready') return;
 			view = { kind: 'unavailable' };
@@ -200,7 +258,7 @@
 			const me = await fetch('/api/me', { credentials: 'include' });
 			if (generation !== loadGeneration) return;
 			if (me.status === 401) {
-				view = { kind: 'signed-out' };
+				signedOut();
 				return;
 			}
 			const meBody: unknown = await me.json().catch(() => null);
@@ -209,7 +267,7 @@
 			const dashboard = await fetch('/api/dashboard', { credentials: 'include' });
 			if (generation !== loadGeneration) return;
 			if (dashboard.status === 401) {
-				view = { kind: 'signed-out' };
+				signedOut();
 				return;
 			}
 			const body: unknown = await dashboard.json().catch(() => null);
@@ -219,8 +277,22 @@
 				return;
 			}
 			if (generation !== loadGeneration || !alive) return;
+			// A push read that lands while a Follow or Hide is in flight would show data from before
+			// the write: drop it and read again once the action is done.
+			if (pushed && (pendingActions > 0 || foregroundLoads > 0)) {
+				schedulePush();
+				return;
+			}
 			const wasReady = view.kind === 'ready';
+			// While live, a background re-check holds new rows like a push (when OFF it puts them in, as before), so nothing jumps in
+			// above the reader without a tap. A Follow, Hide or first load shows the list as read.
+			fromPush = pushed || (background && stream?.state === 'live');
+			lastGoodAt = Date.now();
+			if (live !== null) live = { ...live, asOf: lastGoodAt };
 			view = { kind: 'ready', dashboard: body, hasAccount: account };
+			startLive();
+			// A good read after the stream gave up: try live again (a deploy can outlast the backoff).
+			if (stream?.state === 'off') stream.retry();
 			// A later load reads the overview again; My topics follows the read that lands.
 			if (wasReady) {
 				topicsPending = true;
@@ -252,6 +324,9 @@
 		void load();
 		return () => {
 			alive = false;
+			stream?.stop();
+			stream = null;
+			if (pushTimer !== null) clearTimeout(pushTimer);
 		};
 	});
 </script>
@@ -265,6 +340,7 @@
 		{onOverview}
 		{onLoaded}
 		onRecheck={recheck}
+		{live}
 	/>
 
 	{#if view.kind === 'loading'}
@@ -360,7 +436,7 @@
 			<!-- "What's moving" (NEWS-383): Breaking items and the stories with news, newest first. A failed
 			     background re-check keeps the last dashboard, so the feed keeps its last list. -->
 			<section class="area moving" data-area="moving">
-				<MovingFeed breaking={view.dashboard.breaking} developing={view.dashboard.developing} />
+				<MovingFeed breaking={view.dashboard.breaking} developing={view.dashboard.developing} pushed={fromPush} />
 			</section>
 			<section class="area morning" data-area="morning">
 				<!-- No hours: the cards carry their own times, which are right in any zone (NEWS-344, Dec 8). -->
