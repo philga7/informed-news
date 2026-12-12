@@ -1,5 +1,7 @@
 <script lang="ts" module>
 	import { cardPageHref, sectionsOf } from '$lib/morning/morningModel';
+	import Sparkline from './Sparkline.svelte';
+	import type { MarketSeriesView } from './sparkline';
 
 	/**
 	 * The four Morning cards. A null item keeps its title and says nothing yet.
@@ -436,6 +438,11 @@
 		 * text stays on each card's page.
 		 */
 		strip?: boolean;
+		/**
+		 * The Market series (NEWS-385), read after mount. Null is not read yet or a failed read:
+		 * the strip then shows each figure alone in the same space. Only the strip draws lines.
+		 */
+		marketSeries?: MarketSeriesView | null;
 	}
 
 	let {
@@ -444,6 +451,7 @@
 		weatherNew = false,
 		onWeatherCleared = () => {},
 		strip = false,
+		marketSeries = null,
 	}: Props = $props();
 
 	const STRIP_PLACES = 3;
@@ -624,11 +632,11 @@
 					<p>{bodyText(view.body)}</p>
 				{/if}
 				{#if view.sp !== null}
-					<p class="mono"><span>{view.sp.value}</span>{#if view.sp.change !== null}{' '}<span data-tone={view.sp.change.down ? 'down' : undefined}>{view.sp.change.text}</span>{/if}</p>
+					<p class="mono quote-line"><span class="q"><span>{view.sp.value}</span>{#if view.sp.change !== null}{' '}<span data-tone={view.sp.change.down ? 'down' : undefined}>{view.sp.change.text}</span>{/if}{#if strip}<Sparkline label="S&P" days={marketSeries?.days ?? []} values={marketSeries?.quotes['S&P'] ?? []} />{/if}</span></p>
 				{/if}
 				{#if view.nasdaq !== null || view.vix !== null}
-					<p class="mono">
-						{#if view.nasdaq !== null}<span data-tone={view.nasdaq.down ? 'down' : undefined}>Nasdaq {view.nasdaq.text}</span>{/if}{#if view.nasdaq !== null && view.vix !== null}{'  '}{/if}{#if view.vix !== null}<span>{view.vix}</span>{/if}
+					<p class="mono quote-line">
+						{#if view.nasdaq !== null}<span class="q"><span data-tone={view.nasdaq.down ? 'down' : undefined}>Nasdaq {view.nasdaq.text}</span>{#if strip}<Sparkline label="Nasdaq" days={marketSeries?.days ?? []} values={marketSeries?.quotes.Nasdaq ?? []} />{/if}</span>{/if}{#if view.nasdaq !== null && view.vix !== null}{'  '}{/if}{#if view.vix !== null}<span class="q"><span>{view.vix}</span>{#if strip}<Sparkline label="VIX" days={marketSeries?.days ?? []} values={marketSeries?.quotes.VIX ?? []} />{/if}</span>{/if}
 					</p>
 				{/if}
 				{#if view.notes.length > 0 && !strip}
@@ -823,6 +831,21 @@
 
 	[data-tone='down'] {
 		color: var(--red);
+	}
+
+	/* NEWS-385: a figure and its line stay together; a narrow card wraps between figures. */
+	.quote-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.15rem 0.9rem;
+	}
+
+	.q {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		white-space: nowrap;
 	}
 
 	.notes {

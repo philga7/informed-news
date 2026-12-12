@@ -12,6 +12,7 @@
 	import MovingFeed from './MovingFeed.svelte';
 	import CfpList, { isCfpBlock, type CfpBlock } from './CfpList.svelte';
 	import MorningCards, { type MorningDeck } from './MorningCards.svelte';
+	import { parseMarketSeries, type MarketSeriesView } from './sparkline';
 	import RefreshHeader from '$lib/shell/RefreshHeader.svelte';
 	import { isHeaderUpdates, type HeaderUpdates } from '$lib/shell/headerTimes';
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
@@ -168,7 +169,10 @@
 			onState: (state, since) => {
 				live = { state, since, asOf: lastGoodAt };
 			},
-			onChange: () => schedulePush(),
+			onChange: (kinds) => {
+				if (kinds.includes('morning')) seriesStale = true;
+				schedulePush();
+			},
 			// A dropped stream came back: read once for anything sent meanwhile.
 			onResync: () => schedulePush(),
 		});
@@ -191,6 +195,30 @@
 			return;
 		}
 		await loadOnce(true, true);
+	}
+
+	/**
+	 * The Market sparklines' series (NEWS-385), read after the first ready view, like the other Home
+	 * reads. A failed read leaves it as it was (null on the first read: value only). The 5-minute
+	 * re-check does not read it again; a live push that names `morning` does.
+	 */
+	let marketSeries = $state<MarketSeriesView | null>(null);
+	let seriesRequested = false;
+	let seriesStale = false;
+	let seriesGeneration = 0;
+
+	async function loadSeries(): Promise<void> {
+		seriesRequested = true;
+		seriesStale = false;
+		const generation = ++seriesGeneration;
+		try {
+			const response = await fetch('/api/morning/market/series?days=7', { credentials: 'include' });
+			if (!response.ok) return;
+			const parsed = parseMarketSeries(await response.json().catch(() => null));
+			if (generation === seriesGeneration && alive && parsed !== null) marketSeries = parsed;
+		} catch {
+			// Value only: the card shows its figures with no line and no error text.
+		}
 	}
 
 	/** A newer load drops an older one that is still in flight. */
@@ -290,6 +318,7 @@
 			lastGoodAt = Date.now();
 			if (live !== null) live = { ...live, asOf: lastGoodAt };
 			view = { kind: 'ready', dashboard: body, hasAccount: account };
+			if (body.morning.market !== null && (!seriesRequested || seriesStale)) void loadSeries();
 			startLive();
 			// A good read after the stream gave up: try live again (a deploy can outlast the backoff).
 			if (stream?.state === 'off') stream.retry();
@@ -445,6 +474,7 @@
 					morning={view.dashboard.morning}
 					hasAccount={view.hasAccount}
 					strip
+					{marketSeries}
 					weatherNew={view.dashboard.trackers.weather !== null && weatherClearedKey !== weatherKey(view.dashboard)}
 					onWeatherCleared={() => {
 						if (view.kind === 'ready') weatherClearedKey = weatherKey(view.dashboard);
