@@ -1,3 +1,9 @@
+## [0.83.0](https://github.com/philga7/informed-news/compare/v0.82.1...v0.83.0) (2026-12-12)
+
+### Features
+
+* **NEWS-380:** Market quote series read for the Home sparklines ([#415](https://github.com/philga7/informed-news/issues/415)) ([bf94ec1](https://github.com/philga7/informed-news/commit/bf94ec14d0599524052b8f0c493e7dc6d6ac9d92))
+
 ## [0.82.1](https://github.com/philga7/informed-news/compare/v0.82.0...v0.82.1) (2026-12-12)
 
 ### Bug Fixes
