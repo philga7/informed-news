@@ -1176,12 +1176,14 @@ async function withinMs(assertion: () => void, ms: number): Promise<void> {
 		await vi.waitFor(assertion, { timeout: ms });
 		return;
 	}
-	for (let elapsed = 0; ; elapsed += 50) {
+	// Date is faked, so this measures the fake time that has really passed, real-time drift included.
+	const start = Date.now();
+	for (;;) {
 		try {
 			assertion();
 			return;
 		} catch (error) {
-			if (elapsed >= ms) throw error;
+			if (Date.now() - start >= ms) throw error;
 		}
 		await vi.advanceTimersByTimeAsync(50);
 	}
