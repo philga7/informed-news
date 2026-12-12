@@ -147,6 +147,18 @@ describe('a removed story', () => {
 	});
 });
 
+/**
+ * NEWS-392: the read-place timer runs on a fake clock that also moves with real time (frames and
+ * fetches still settle), so a test advances the five seconds instead of waiting them out.
+ */
+function fakeClock(): void {
+	vi.useFakeTimers({
+		toFake: ['Date', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+		shouldAdvanceTime: true,
+	});
+	vi.setSystemTime(NOW);
+}
+
 describe('a removed entry', () => {
 	it('draws the line in place and the rest of the story still draws', async () => {
 		await openTimeline({ entries: [entry(0), stub('gone'), entry(2)] });
@@ -159,6 +171,7 @@ describe('a removed entry', () => {
 	});
 
 	it('is never NEW, is left out of What changed, and does not move the read-up-to write', async () => {
+		fakeClock();
 		const calls = await openTimeline({
 			readUpTo: null,
 			entries: [stub('gone'), entry(1), entry(2)],
@@ -166,10 +179,11 @@ describe('a removed entry', () => {
 		expect(row('gone')).not.toHaveAttribute('data-new');
 		expect(screen.getAllByText('NEW')).toHaveLength(2);
 		const writes = () => calls.calls.filter((call) => call.url.endsWith('/read-marker'));
-		await vi.waitFor(() => expect(writes()).toHaveLength(2), { timeout: FIT_OPEN_MS + 4_000 });
+		await vi.advanceTimersByTimeAsync(FIT_OPEN_MS + 1_000);
+		await vi.waitFor(() => expect(writes()).toHaveLength(2));
 		expect(writes()[1]?.body).toEqual({ readUpTo: hoursBack(1) });
 		expect(await screen.findByText(/The \+2 is cleared\./)).toBeVisible();
-	}, 15_000);
+	});
 
 	it('keeps Caught up when the newest slot was removed', async () => {
 		await openTimeline({ readUpTo: hoursBack(1), entries: [stub('gone'), entry(1)] });
@@ -234,13 +248,14 @@ describe('a removed entry', () => {
 	});
 
 	it('draws a story whose every entry was removed', async () => {
+		fakeClock();
 		const calls = await openTimeline({ readUpTo: null, entries: [stub('a'), stub('b')] });
 		expect(rowIds()).toEqual(['a', 'b']);
 		expect(facts()).not.toContain('entries since');
 		expect(screen.queryByText('NEW')).toBeNull();
-		await new Promise((resolve) => globalThis.setTimeout(resolve, FIT_OPEN_MS + 1_500));
+		await vi.advanceTimersByTimeAsync(FIT_OPEN_MS + 1_500);
 		expect(calls.calls.filter((call) => 'readUpTo' in ((call.body as object) ?? {}))).toEqual([]);
-	}, 15_000);
+	});
 });
 
 describe('shapes only some readers get', () => {
