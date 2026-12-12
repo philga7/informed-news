@@ -3,6 +3,8 @@
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
+	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import {
 		articleDateLabel,
@@ -163,7 +165,22 @@
 		{/if}
 	</div>
 
-	{#if view.kind === 'signed-out'}
+	{#if view.kind === 'loading'}
+		<!-- NEWS-363: static outlet rows in the loaded box, two lines per outlet on a phone. Only
+		     the first read shows them: a range switch keeps the old list until the new one lands. -->
+		<LoadingStatus />
+		<div class="box skeleton" data-skeleton-page="sources" aria-hidden="true">
+			<div class="box-head"><Skeleton width="11rem" /></div>
+			{#each ['60%', '50%', '70%', '44%'] as width, row (row)}
+				<div class="sk-outlet" data-skeleton-part="row">
+					<span class="sk-name"><Skeleton kind="title" {width} /></span>
+					<span class="sk-num"><Skeleton /></span>
+					<span class="sk-num"><Skeleton /></span>
+					<span class="sk-when"><Skeleton /></span>
+				</div>
+			{/each}
+		</div>
+	{:else if view.kind === 'signed-out'}
 		<p class="note"><a href={signIn}>Sign in to see your sources</a></p>
 	{:else if view.kind === 'unavailable'}
 		<p class="note">data unavailable</p>
@@ -342,6 +359,34 @@
 		color: #8b8b92;
 	}
 
+	/* NEWS-363: the loading rows sit where the outlet rows land (SkeletonPages, PhoneSkeletons). */
+	.skeleton .box-head {
+		padding-bottom: 0.6rem;
+	}
+
+	.sk-outlet {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem 0.9rem;
+		min-height: 2.75rem;
+		padding: 0.75rem 0.25rem;
+		box-sizing: border-box;
+		border-top: 1px solid #242428;
+	}
+
+	.sk-name {
+		flex: 1 1 13rem;
+		min-width: 0;
+	}
+
+	.sk-num {
+		width: 6.25rem;
+	}
+
+	.sk-when {
+		width: 8rem;
+	}
+
 	.articles {
 		list-style: none;
 		margin: 0 0.25rem 0.6rem 1rem;
@@ -441,6 +486,24 @@
 
 		.articles {
 			margin-left: 0.25rem;
+		}
+
+		.sk-outlet {
+			display: grid;
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			grid-template-areas:
+				'name name name'
+				'cites stories when';
+			gap: 0.6rem 0.5rem;
+		}
+
+		.sk-name {
+			grid-area: name;
+		}
+
+		.sk-num,
+		.sk-when {
+			width: auto;
 		}
 	}
 </style>

@@ -11,6 +11,8 @@
 		type HiddenStory,
 		type StoryStatus,
 	} from '$lib/dashboard/DevelopingList.svelte';
+	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import { categoryFromSearch, filterStories, STATUS_FILTERS, withNewsCount } from './storyFilters';
 	import { canWrite } from '$lib/write/writeLoad';
@@ -140,10 +142,43 @@
 			{#if view.writer}
 				<a class="new-story" href={NEW_STORY_HREF} data-new-story>New private story</a>
 			{/if}
+		{:else if view.kind === 'loading'}
+			<!-- The summary's own text box, so the heading line keeps its loaded height. -->
+			<p class="summary" aria-hidden="true"><span class="sk-inline" style:width="140px"></span></p>
+			<!-- Room for "New private story", which an email account sees once its access loads. -->
+			<span class="sk-new" aria-hidden="true">&nbsp;</span>
 		{/if}
 	</div>
 
-	{#if view.kind === 'signed-out'}
+	{#if view.kind === 'loading'}
+		<!-- NEWS-363: static placeholders in the filter box and the list box, so the data lands
+		     without moving the heading. A reload after Hide or Follow keeps the list instead. -->
+		<LoadingStatus />
+		<div class="skeleton" data-skeleton-page="stories" aria-hidden="true">
+			<div class="box filters">
+				{#each [[46, 90, 110, 90], [46, 96, 66, 120]] as widths, row (row)}
+					<div class="sk-pills" data-skeleton-part="pill-row">
+						{#each widths as width, pill (pill)}
+							<span class="sk-pill" style:width="{width}px"></span>
+						{/each}
+					</div>
+				{/each}
+			</div>
+			<div class="box list">
+				<Skeleton width="30%" />
+				{#each [['80%', '100%'], ['66%', '90%'], ['74%', null]] as [title, line], row (row)}
+					<div class="sk-row" data-skeleton-part="row">
+						<Skeleton width="80px" />
+						<div class="sk-lines">
+							<Skeleton kind="title" width={title ?? undefined} />
+							{#if line}<Skeleton width={line} />{/if}
+						</div>
+						<span class="sk-when"><Skeleton width="90px" /></span>
+					</div>
+				{/each}
+			</div>
+		</div>
+	{:else if view.kind === 'signed-out'}
 		<p class="note"><a href={signIn}>Sign in to see the stories</a></p>
 	{:else if view.kind === 'unavailable'}
 		<p class="note">data unavailable</p>
@@ -297,6 +332,70 @@
 		color: #a6a6ad;
 	}
 
+	/* NEWS-363: the loading skeleton, drawn from the loaded boxes (SkeletonPages, PhoneSkeletons). */
+	.sk-inline {
+		display: inline-block;
+		vertical-align: middle;
+		height: 10px;
+		border-radius: 4px;
+		background: #1c1c20;
+	}
+
+	/* The link's own box (same font, height and border width), so it sits on the same baseline. */
+	.sk-new {
+		margin-left: auto;
+		display: inline-flex;
+		align-items: center;
+		box-sizing: border-box;
+		width: 9.5rem;
+		min-height: 2rem;
+		border: 1px solid transparent;
+		border-radius: 7px;
+		background: #18181c;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+	}
+
+	.sk-pills {
+		display: flex;
+		gap: 0.5rem;
+		overflow: hidden;
+		padding-bottom: 0.6rem;
+	}
+
+	.sk-pill {
+		flex: none;
+		height: 2rem;
+		border-radius: 999px;
+		background: #18181c;
+	}
+
+	.skeleton .list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.65rem;
+	}
+
+	.sk-row {
+		display: grid;
+		grid-template-columns: 90px minmax(0, 1fr) 120px;
+		gap: 0.75rem;
+		padding-top: 0.65rem;
+		border-top: 1px solid #1d1d21;
+	}
+
+	.sk-lines {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		min-width: 0;
+	}
+
+	.sk-when {
+		display: flex;
+		justify-content: flex-end;
+	}
+
 	.list :global(article) {
 		overflow-wrap: anywhere;
 	}
@@ -327,6 +426,29 @@
 		}
 
 		.filter-label {
+			display: none;
+		}
+
+		.sk-new {
+			margin-left: 0;
+			width: auto;
+			min-height: 44px;
+		}
+
+		.sk-pills {
+			padding-bottom: 0.4rem;
+		}
+
+		.sk-pill {
+			height: 44px;
+		}
+
+		.sk-row {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 7px;
+		}
+
+		.sk-when {
 			display: none;
 		}
 
