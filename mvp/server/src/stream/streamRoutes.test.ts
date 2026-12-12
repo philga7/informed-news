@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test, type TestContext } from 'node:test';
@@ -11,10 +12,18 @@ import { changeKindOf, changePayload, createChangeFeed, parseChangePayload } fro
 
 /** NEWS-384: GET /api/stream and the NOTIFY after an ingest write. */
 
-const saved = { SESSION_SECRET: process.env.SESSION_SECRET, MVP_PASSWORD: process.env.MVP_PASSWORD, MVP_PASSWORD_HASH: process.env.MVP_PASSWORD_HASH };
+const saved = {
+  SESSION_SECRET: process.env.SESSION_SECRET,
+  MVP_PASSWORD: process.env.MVP_PASSWORD,
+  MVP_PASSWORD_HASH: process.env.MVP_PASSWORD_HASH,
+  INFORMED_NEWS_CHANGE_CHANNEL: process.env.INFORMED_NEWS_CHANGE_CHANNEL,
+};
+/** This file's own channel: other test files post to the shared database at the same time. */
+const CHANNEL = `informed_news_changes_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
 
 before(async () => {
   process.env.SESSION_SECRET = 'test-secret';
+  process.env.INFORMED_NEWS_CHANGE_CHANNEL = CHANNEL;
   process.env.MVP_PASSWORD = 'pw';
   delete process.env.MVP_PASSWORD_HASH;
   // Require the database, as the other store tests do. Do not skip the file.
@@ -261,9 +270,9 @@ test('the change feed holds its LISTEN connection only while someone listens', a
   const off = feed.subscribe((kinds) => got.push(kinds));
   await new Promise((r) => setTimeout(r, 150));
   assert.equal(feed.size(), 1);
-  await pool.query('SELECT pg_notify($1, $2)', ['informed_news_changes', changePayload(['morning'])]);
+  await pool.query('SELECT pg_notify($1, $2)', [CHANNEL, changePayload(['morning'])]);
   // A payload that is not ours is ignored.
-  await pool.query('SELECT pg_notify($1, $2)', ['informed_news_changes', '{"headline":"x"}']);
+  await pool.query('SELECT pg_notify($1, $2)', [CHANNEL, '{"headline":"x"}']);
   const start = Date.now();
   while (got.length === 0 && Date.now() - start < 2_000) await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(got, [['morning']]);
@@ -293,7 +302,7 @@ test('a page that subscribes while the last one is leaving still gets events', a
   const offB = feed.subscribe((kinds) => got.push(kinds));
   onCleanup(t, () => offB(), true);
   await new Promise((r) => setTimeout(r, 200));
-  await pool.query('SELECT pg_notify($1, $2)', ['informed_news_changes', changePayload(['entry'])]);
+  await pool.query('SELECT pg_notify($1, $2)', [CHANNEL, changePayload(['entry'])]);
   const start = Date.now();
   while (got.length === 0 && Date.now() - start < 2_000) await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(got, [['entry']]);
@@ -309,12 +318,13 @@ test('after the listener loses its connection, it listens again and tells pages 
   await new Promise((r) => setTimeout(r, 200));
   // End the listener's backend, as a Postgres restart would.
   await pool.query(
-    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query = 'LISTEN informed_news_changes' AND pid <> pg_backend_pid()",
+    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query = 'LISTEN ' || $1 AND pid <> pg_backend_pid()",
+    [CHANNEL],
   );
   const start = Date.now();
   while (got.length === 0 && Date.now() - start < 3_000) await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(got, [['breaking', 'cfp', 'entry', 'morning', 'story']]);
-  await pool.query('SELECT pg_notify($1, $2)', ['informed_news_changes', changePayload(['story'])]);
+  await pool.query('SELECT pg_notify($1, $2)', [CHANNEL, changePayload(['story'])]);
   while (got.length < 2 && Date.now() - start < 5_000) await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(got.at(-1), ['story']);
 });

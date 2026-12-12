@@ -10,6 +10,15 @@ import { pgErrorCode } from '../store/postgres/storeSupport.js';
 
 export const CHANGE_CHANNEL = 'informed_news_changes';
 
+/**
+ * The channel in use. Channels are database-wide, so a test file sets its own through
+ * INFORMED_NEWS_CHANGE_CHANNEL (a plain identifier) and does not hear other files' posts.
+ */
+export function changeChannel(): string {
+  const configured = process.env.INFORMED_NEWS_CHANGE_CHANNEL?.trim();
+  return configured && /^[a-z_][a-z0-9_]{0,62}$/.test(configured) ? configured : CHANGE_CHANNEL;
+}
+
 export const CHANGE_KINDS = ['story', 'entry', 'breaking', 'cfp', 'morning'] as const;
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
 
@@ -49,7 +58,7 @@ export async function notifyChange(pool: Pool, kinds: Iterable<ChangeKind>, warn
   const list = [...new Set(kinds)];
   if (list.length === 0) return;
   try {
-    await pool.query('SELECT pg_notify($1, $2)', [CHANGE_CHANNEL, changePayload(list)]);
+    await pool.query('SELECT pg_notify($1, $2)', [changeChannel(), changePayload(list)]);
   } catch (error) {
     warn(`Live push notify failed (${pgErrorCode(error) ?? (error instanceof Error ? error.name : 'error')})`);
   }
@@ -77,6 +86,7 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
   const warn = options.warn ?? ((message) => console.error(message));
   const retryMs = options.retryMs ?? RETRY_MS;
   const listeners = new Set<ChangeListener>();
+  const channel = changeChannel();
   let client: PoolClient | null = null;
   let opening: Promise<void> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -84,7 +94,7 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
   let closed = false;
 
   const onNotification = (message: Notification): void => {
-    if (message.channel !== CHANGE_CHANNEL) return;
+    if (message.channel !== channel) return;
     const kinds = parseChangePayload(message.payload);
     if (kinds === null) return;
     for (const listener of [...listeners]) {
@@ -128,9 +138,9 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
           }
           scheduleRetry();
         });
-        await held.query(`LISTEN ${CHANGE_CHANNEL}`);
+        await held.query(`LISTEN ${channel}`);
         if (closed || listeners.size === 0) {
-          await held.query(`UNLISTEN ${CHANGE_CHANNEL}`).catch(() => undefined);
+          await held.query(`UNLISTEN ${channel}`).catch(() => undefined);
           drop(held);
           return;
         }
@@ -138,7 +148,7 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
         // After a lost connection, notifications in the gap were missed: tell every page to read.
         const recovered = failures > 0;
         failures = 0;
-        if (recovered) onNotification({ channel: CHANGE_CHANNEL, payload: changePayload(CHANGE_KINDS), processId: 0 });
+        if (recovered) onNotification({ channel, payload: changePayload(CHANGE_KINDS), processId: 0 });
       } catch (error) {
         warn(`Live push listener could not start (${pgErrorCode(error) ?? (error instanceof Error ? error.name : 'error')})`);
         if (held !== null) drop(held, error instanceof Error ? error : new Error(String(error)));
@@ -162,7 +172,7 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
     client = null;
     if (held === null) return;
     try {
-      await held.query(`UNLISTEN ${CHANGE_CHANNEL}`);
+      await held.query(`UNLISTEN ${channel}`);
       drop(held);
     } catch (error) {
       drop(held, error instanceof Error ? error : new Error(String(error)));
