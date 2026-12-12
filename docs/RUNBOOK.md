@@ -374,6 +374,26 @@ docker volume rm informed-news-qa-data
 
 `docker volume rm` is optional and names only the QA volume. Never remove `informed-news-data`. Do not run `docker compose down` without `-p informed-news-qa`; that stops the live project. QA `down` does not remove `informed-news-db`.
 
+## Live push stream (NEWS-381)
+
+Home keeps one server-sent events stream open per signed-in tab: `GET /api/stream` ([NEWS-384](https://informedcrew.atlassian.net/browse/NEWS-384)). The server sends `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform`, a comment at once, a `: keep-alive` comment every 25 seconds, and `event: bye` after 10 minutes, when the page reconnects at once (that is how a session is checked again). Tailscale Serve is the only proxy in front of QA and live. It passes `text/event-stream` responses through as they are written and does not compress them, so no proxy change is expected. These checks confirm that on QA. Phil runs them; this document does not claim they have passed. The stream needs Postgres (without it the route answers 503 and the page falls back to its 5-minute check).
+
+1. **Deploy** the QA image with NEWS-384 (QA is on `:8443`, see [QA instance](#qa-instance)).
+2. **A stream through Tailscale.** Sign in to QA in a browser and copy the two session cookies (`mvp_session` and `mvp_session.sig`, or the name set by `SESSION_COOKIE_NAME`). From a tailnet device:
+
+   ```bash
+   curl -sN -H 'Cookie: mvp_session=<value>; mvp_session.sig=<value>' \
+     https://srv2083376.tail564951.ts.net:8443/api/stream
+   ```
+
+   Expect `: connected` at once and `: keep-alive` every 25 seconds. A `401` means the cookies were not passed. Text that arrives only in bursts means something buffers it.
+3. **An event within about 1 s.** With that `curl` still open, post one Breaking item to QA with a QA agent token (see [Agents](INGEST.md#agents); use an id you can remove afterwards). Within about a second, `curl` prints `event: change` and `data: {"kinds":["breaking"]}`, and an open Home on QA shows "↑ 1 new · show". Remove the item afterwards with `POST /api/ingest/breaking/<id>/remove`.
+4. **Idle for 10 minutes.** Leave Home open on QA for 10 minutes or more. The chip stays LIVE (the stream ends with `bye` at 10 minutes and reconnects at once), and `curl` shows keep-alives the whole time and `event: bye` at 10 minutes.
+5. **A restart.** Restart the QA container (the `up -d` in [Recreate without a build](#recreate-without-a-build), or `docker restart` on the QA app container). The chip shows RECONNECTING…, then LIVE within about 30 seconds. A +N that was showing still shows, and read places do not move.
+6. **Live.** Live is reached through the same Tailscale Serve, so it needs no other setting. After the image is promoted, repeat step 2 against `https://srv2083376.tail564951.ts.net/api/stream`.
+
+If step 2 or 3 shows buffering or a dropped stream, record what `tailscale serve status` prints and the `curl` output in NEWS-381 before changing anything.
+
 ## Database network
 
 `informed-news-db` is an external network. Neither the live project nor the QA project creates it, and `docker compose down` does not remove it. Live `down` can run while the QA app is attached. QA `down` can run while live Postgres and the live app are attached. Each project stays connected to the network the other did not tear down.
