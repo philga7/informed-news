@@ -73,11 +73,22 @@
 	});
 	const pending = $derived(status.state === 'connecting' && !settled);
 	const label = $derived(pending ? 'LIVE' : liveLabel(status));
+	let chip: HTMLButtonElement | undefined = $state();
+
+	/** Escape closes the open line and hands focus back to the chip. */
+	function onKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Escape' || !open) return;
+		open = false;
+		chip?.focus();
+	}
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <span class="live" data-live-state={status.state} class:pending aria-hidden={pending ? 'true' : undefined}>
 	<button
 		type="button"
+		bind:this={chip}
 		class="chip"
 		aria-expanded={open ? 'true' : 'false'}
 		aria-controls="{uid}-line"
