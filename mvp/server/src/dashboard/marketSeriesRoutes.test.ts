@@ -101,7 +101,7 @@ test('a signed-in read returns the series, oldest first, and is not mistaken for
   assert.equal(res.status, 200);
   assert.deepEqual(res.body, {
     ok: true,
-    requestedDays: 7,
+    limit: 7,
     days: [etDaysAgo(5), etDaysAgo(3), etDaysAgo(1)],
     quotes: [
       { label: 'S&P', values: [5000, 5001, 5002] },
@@ -119,11 +119,12 @@ test('days defaults to 7, is clamped to 2-30, and anything else is 400', async (
   await postMarket(pool, etDaysAgo(1), 5000);
   const base = await serve(t, { ingest: ingest(pool) });
   const cookie = await login(base);
-  assert.equal((await get(base, '/api/morning/market/series', cookie)).body.requestedDays, 7);
-  assert.equal((await get(base, '/api/morning/market/series?days=1', cookie)).body.requestedDays, 2);
-  assert.equal((await get(base, '/api/morning/market/series?days=0', cookie)).body.requestedDays, 2);
-  assert.equal((await get(base, '/api/morning/market/series?days=99', cookie)).body.requestedDays, 30);
-  assert.equal((await get(base, '/api/morning/market/series?days=30', cookie)).body.requestedDays, 30);
+  assert.equal((await get(base, '/api/morning/market/series', cookie)).body.limit, 7);
+  assert.equal((await get(base, '/api/morning/market/series?days=1', cookie)).body.limit, 2);
+  assert.equal((await get(base, '/api/morning/market/series?days=0', cookie)).body.limit, 2);
+  assert.equal((await get(base, '/api/morning/market/series?days=99', cookie)).body.limit, 30);
+  assert.equal((await get(base, '/api/morning/market/series?days=30', cookie)).body.limit, 30);
+  assert.equal((await get(base, '/api/morning/market/series?days=99999999999', cookie)).body.limit, 30);
   for (const bad of ['abc', '', '3.5', '-4', '1e1', '7&days=8', ' 7', '0x10']) {
     const res = await get(base, `/api/morning/market/series?days=${encodeURIComponent(bad)}`, cookie);
     assert.equal(res.status, 400, bad);

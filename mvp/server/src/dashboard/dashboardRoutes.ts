@@ -193,7 +193,7 @@ export function createDashboardRouter(deps: {
     const raw = req.query.days;
     let requested = SERIES_DEFAULT_DAYS;
     if (raw !== undefined) {
-      if (typeof raw !== 'string' || !/^\d{1,6}$/.test(raw)) {
+      if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
         res.status(400).json(BAD_SERIES_DAYS);
         return;
       }
@@ -208,7 +208,7 @@ export function createDashboardRouter(deps: {
     try {
       await config.ready();
       const series = await readMarketSeries(config.pool, days);
-      if (!res.headersSent) res.json({ ok: true, requestedDays: days, ...series });
+      if (!res.headersSent) res.json({ ok: true, limit: days, ...series });
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
       console.error(`Market series read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
