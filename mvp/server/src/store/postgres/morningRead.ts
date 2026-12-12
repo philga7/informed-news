@@ -199,3 +199,56 @@ export async function readMorningDay(
   if (card === 'bluf') answer.breaking = await readBreakingForDay(pool, viewer, date, now);
   return { status: 'ok', answer };
 }
+
+/** The quotes the Market card shows, in the card's order (NEWS-380). */
+export const MARKET_SERIES_LABELS = ['S&P', 'Nasdaq', 'VIX'] as const;
+
+export type MarketSeries = {
+  /** The posted Market days (ET, `YYYY-MM-DD`), oldest first. Days with no post are not here. */
+  days: string[];
+  /** One entry per card quote; `values[i]` is its value on `days[i]`, or null when that day's post lacks it. */
+  quotes: Array<{ label: string; values: Array<number | null> }>;
+  /** False when fewer than 2 days were posted, so there is no line to draw. */
+  enough: boolean;
+};
+
+/**
+ * The last N posted Market days ($2), each day's shown post by the same rule as the
+ * detail read: latest posted_at, then greatest id, so a correction replaces its day.
+ * Only the picked rows are read back; the day scan stays in Postgres (NEWS-370).
+ */
+const MARKET_SERIES_SQL = `WITH ${POSTED_DAYS},
+pick AS (
+  SELECT DISTINCT ON (day) id, day FROM posted WHERE kind = 'market'
+  ORDER BY day DESC, posted_at DESC, id COLLATE "C" DESC
+),
+last AS (SELECT id, day FROM pick ORDER BY day DESC LIMIT $2)
+SELECT last.day, m.data FROM last JOIN morning_items m ON m.id = last.id ORDER BY last.day ASC`;
+
+function quoteValue(data: JsonObject | null, label: string): number | null {
+  const list = data === null ? undefined : data.quotes;
+  if (!Array.isArray(list)) return null;
+  for (const raw of list) {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue;
+    const quote = raw as JsonObject;
+    if (quote.label === label && typeof quote.value === 'number' && Number.isFinite(quote.value)) return quote.value;
+  }
+  return null;
+}
+
+/**
+ * The Market quote series (NEWS-380): for S&P, Nasdaq and VIX, the value on each of
+ * the last `days` posted Market days, oldest first. Removed posts and days after
+ * today (ET) are left out. It reads only.
+ */
+export async function readMarketSeries(pool: Pool, days: number, now: Date = new Date()): Promise<MarketSeries> {
+  const result = await pool.query<{ day: string; data: JsonObject | null }>(MARKET_SERIES_SQL, [etDateOf(now), days]);
+  return {
+    days: result.rows.map((row) => row.day),
+    quotes: MARKET_SERIES_LABELS.map((label) => ({
+      label,
+      values: result.rows.map((row) => quoteValue(row.data, label)),
+    })),
+    enough: result.rows.length >= 2,
+  };
+}
