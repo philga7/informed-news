@@ -43,3 +43,62 @@ export function movingRows(breaking: readonly BreakingItem[], developing: readon
 		.sort((a, b) => b.row.at - a.row.at || rank(a.row) - rank(b.row) || a.index - b.index)
 		.map(({ row }) => row);
 }
+
+/**
+ * Live push (NEWS-384): what the feed holds back. A pushed read never inserts a row above what
+ * the reader is looking at:
+ * - `known` is each shown row's time when it was shown; a shown row keeps that place.
+ * - `held` is the rows that are new, or that moved up, since then: "↑ N new · show".
+ * - `kept` is a row a push took away while it was under the pointer or focus; it stays until
+ *   the reader taps the pill or the page reads without a push.
+ * Counts and text on a shown row still update in place.
+ */
+export type FeedHold = {
+	known: ReadonlyMap<string, number>;
+	held: ReadonlySet<string>;
+	kept: ReadonlyMap<string, FeedRow>;
+};
+
+export const NO_HOLD: FeedHold = { known: new Map(), held: new Set(), kept: new Map() };
+
+/** Everything shown, nothing held: a first list, a read that was not a push, or a tap. */
+export function releaseHold(rows: readonly FeedRow[]): FeedHold {
+	return { known: new Map(rows.map((row) => [row.key, row.at])), held: new Set(), kept: new Map() };
+}
+
+export function nextHold(
+	previous: FeedHold,
+	rows: readonly FeedRow[],
+	pushed: boolean,
+	shownBefore: readonly FeedRow[],
+	underReader: (key: string) => boolean,
+): FeedHold {
+	if (!pushed || previous.known.size === 0) return releaseHold(rows);
+	const present = new Set(rows.map((row) => row.key));
+	// A row the reader already sees (one that came due on a minute tick, say) is not new.
+	const known = new Map(previous.known);
+	for (const row of shownBefore) if (!known.has(row.key) && !previous.kept.has(row.key)) known.set(row.key, row.at);
+	const held = new Set([...previous.held].filter((key) => present.has(key)));
+	for (const row of rows) {
+		const at = known.get(row.key);
+		if (at === undefined || row.at > at) held.add(row.key);
+	}
+	const kept = new Map<string, FeedRow>();
+	for (const row of [...previous.kept.values(), ...shownBefore]) {
+		if (!present.has(row.key) && underReader(row.key)) kept.set(row.key, row);
+	}
+	return { known, held, kept };
+}
+
+/** The rows drawn: shown rows in their kept places, plus any kept row, newest first. */
+export function displayRows(rows: readonly FeedRow[], hold: FeedHold): FeedRow[] {
+	const placed = rows
+		.filter((row) => !hold.held.has(row.key) || hold.known.has(row.key))
+		.map((row) => ({ row, at: hold.held.has(row.key) ? (hold.known.get(row.key) ?? row.at) : row.at }));
+	for (const row of hold.kept.values()) placed.push({ row, at: row.at });
+	const rank = (row: FeedRow): number => (row.kind === 'breaking' ? 0 : 1);
+	return placed
+		.map((entry, index) => ({ ...entry, index }))
+		.sort((a, b) => b.at - a.at || rank(a.row) - rank(b.row) || a.index - b.index)
+		.map(({ row }) => row);
+}

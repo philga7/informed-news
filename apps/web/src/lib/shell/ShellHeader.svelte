@@ -1,4 +1,5 @@
 <script lang="ts">
+	import LiveChip, { type LiveStatus } from './LiveChip.svelte';
 	import { onMount, type Snippet } from 'svelte';
 	import type { BriefStatus } from '$lib/brief/briefClient';
 	import FetchStatus from '$lib/dashboard/FetchStatus.svelte';
@@ -17,6 +18,8 @@
 		updates?: HeaderUpdates | null;
 		running?: boolean;
 		onRefresh?: () => void;
+		/** Home's live-push chip (NEWS-384). Other pages pass nothing and keep the slot empty. */
+		live?: LiveStatus | null;
 		children?: Snippet;
 	}
 
@@ -26,6 +29,7 @@
 		updates = null,
 		running = false,
 		onRefresh = () => {},
+		live = null,
 		children,
 	}: Props = $props();
 
@@ -138,8 +142,12 @@
 						{/each}
 					</p>
 				{/if}
-				<!-- NEWS-382: room for the live chip (NEWS-384). Empty until that ticket fills it. -->
-				<span class="slot slot-live" data-header-slot="live" aria-hidden="true"></span>
+				<!-- NEWS-382 left this slot; NEWS-384 fills it on Home with the live-push chip. -->
+				{#if live}
+					<span class="slot slot-live filled" data-header-slot="live"><LiveChip status={live} /></span>
+				{:else}
+					<span class="slot slot-live" data-header-slot="live" aria-hidden="true"></span>
+				{/if}
 				<span class="fetch">
 					<FetchStatus
 						running={running || status.running}
@@ -330,7 +338,7 @@
 			grid-template-areas:
 				'brand fetch'
 				'nav nav'
-				'toggle toggle'
+				'toggle live'
 				'times times';
 			align-items: center;
 			gap: 0;
@@ -358,6 +366,13 @@
 		/* Out of the phone grid until their tickets place them (NEWS-382). */
 		.slot {
 			display: none;
+		}
+
+		/* PhoneStates (NEWS-384): the live chip sits at the end of the folded times line. */
+		.slot-live.filled {
+			display: block;
+			grid-area: live;
+			justify-self: end;
 		}
 
 		nav a {

@@ -5,16 +5,35 @@
 	 * mount and swap text once a minute, on the minute (NEWS-372). The rows are keyed, so a tick
 	 * or a reload with the same rows changes text and never redraws a row.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, tick as settle, untrack } from 'svelte';
 	import { breakingHref, type BreakingItem } from './breakingItem';
 	import { cfpTimeLabel, isHttpUrl } from './cfpFormat';
 	import type { DashboardStory, StoryStatus } from './DevelopingList.svelte';
 	import { entryLabelChip } from './entryLabels';
-	import { FEED_LIMIT, movingRows, type FeedRow } from './movingFeed';
+	import {
+		displayRows,
+		FEED_LIMIT,
+		movingRows,
+		nextHold,
+		NO_HOLD,
+		releaseHold,
+		type FeedHold,
+		type FeedRow,
+	} from './movingFeed';
 	import { readUpToLine, relativePhrase, utcMonthDay } from './relativeTime';
 	import { operatorRemovalText } from './removal';
 
-	let { breaking, developing }: { breaking: BreakingItem[]; developing: DashboardStory[] } = $props();
+	interface Props {
+		breaking: BreakingItem[];
+		developing: DashboardStory[];
+		/**
+		 * True when these lists came from a live push (NEWS-384): new rows then wait behind
+		 * "↑ N new · show" instead of going in at once. Read when the lists change.
+		 */
+		pushed?: boolean;
+	}
+
+	let { breaking, developing, pushed = false }: Props = $props();
 
 	/** The browser's clock, null until mount so nothing time-dependent is drawn on the server. */
 	let nowMs = $state<number | null>(null);
@@ -22,8 +41,17 @@
 	let showAll = $state(false);
 
 	const rows = $derived(nowMs === null ? [] : movingRows(breaking, developing, nowMs));
-	const shown = $derived(showAll ? rows : rows.slice(0, FEED_LIMIT));
-	const more = $derived(rows.length - FEED_LIMIT);
+	let hold = $state<FeedHold>(NO_HOLD);
+	const drawn = $derived(displayRows(rows, hold));
+	const shown = $derived(showAll ? drawn : drawn.slice(0, FEED_LIMIT));
+	const more = $derived(drawn.length - FEED_LIMIT);
+	const waiting = $derived(hold.held.size);
+	/** Rows just put in by a tap: a short fade and a faint blue wash until the next scroll. */
+	let fresh = $state<ReadonlySet<string>>(new Set());
+	/** Story rows whose +N just changed: blue for up to 600 ms. */
+	let bumped = $state<ReadonlySet<string>>(new Set());
+	let listEl = $state<HTMLElement | null>(null);
+	let feedEl = $state<HTMLElement | null>(null);
 
 	/** Not reactive, so the effect below depends only on the lists. */
 	let mounted = false;
@@ -31,6 +59,7 @@
 	onMount(() => {
 		mounted = true;
 		nowMs = Date.now();
+		hold = releaseHold(movingRows(breaking, developing, nowMs));
 		let timer: ReturnType<typeof setTimeout>;
 		const tick = (): void => {
 			// The next minute boundary, so every row's text changes together, once.
@@ -51,16 +80,66 @@
 		return () => {
 			mounted = false;
 			clearTimeout(timer);
+			if (bumpTimer !== null) clearTimeout(bumpTimer);
 			document.removeEventListener('visibilitychange', onVisible);
 		};
 	});
 
-	// A new list (a re-check or a reload) is labelled against the time it arrived.
-	$effect.pre(() => {
-		void breaking;
-		void developing;
-		if (mounted) nowMs = Date.now();
+	function underReader(key: string): boolean {
+		const row = listEl?.querySelector(`[data-key="${CSS.escape(key)}"]`);
+		if (!row) return false;
+		return row.matches(':hover') || row.contains(document.activeElement);
+	}
+
+	function counts(list: readonly FeedRow[]): Map<string, number> {
+		return new Map(list.flatMap((row) => (row.kind === 'story' ? [[row.key, row.story.newCount] as const] : [])));
+	}
+
+	let bumpTimer: ReturnType<typeof setTimeout> | null = null;
+	/** The rows on screen after the last render: what the reader sees when a push lands. */
+	let lastShown: readonly FeedRow[] = [];
+	$effect(() => {
+		lastShown = shown;
 	});
+
+	// A new list (a re-check, a reload or a push) is labelled against the time it arrived. Before
+	// the DOM changes, a push decides which rows wait and which shown row stays (NEWS-384).
+	$effect.pre(() => {
+		const nextBreaking = breaking;
+		const nextDeveloping = developing;
+		if (!mounted) return;
+		untrack(() => {
+			const now = Date.now();
+			const next = movingRows(nextBreaking, nextDeveloping, now);
+			const before = lastShown;
+			const was = counts(before);
+			hold = nextHold(hold, next, pushed, before, underReader);
+			const changed = [...counts(next)].filter(([key, count]) => was.has(key) && was.get(key) !== count).map(([key]) => key);
+			if (changed.length > 0) {
+				bumped = new Set(changed);
+				if (bumpTimer !== null) clearTimeout(bumpTimer);
+				bumpTimer = setTimeout(() => (bumped = new Set()), 600);
+			}
+			nowMs = now;
+		});
+	});
+
+	/** "↑ N new · show": put the waiting rows in at the top, keeping the feed where it was. */
+	async function showWaiting(): Promise<void> {
+		const top = feedEl?.getBoundingClientRect().top ?? null;
+		const added = [...hold.held].filter((key) => !hold.known.has(key));
+		hold = releaseHold(rows);
+		fresh = new Set(added);
+		await settle();
+		const after = feedEl?.getBoundingClientRect().top ?? null;
+		if (top !== null && after !== null && Math.abs(after - top) > 0.5) window.scrollBy(0, after - top);
+		// The pill is gone; keep keyboard focus at the first row it put in.
+		const first = added.length > 0 ? listEl?.querySelector<HTMLElement>(`[data-key="${CSS.escape(added[0] ?? '')}"] a`) : null;
+		(first ?? listEl?.querySelector<HTMLElement>('a'))?.focus({ preventScroll: true });
+		if (added.length > 0) {
+			window.addEventListener('scroll', () => (fresh = new Set()), { once: true, passive: true });
+		}
+	}
 
 	const STATUS_WORDS: Record<StoryStatus, string> = {
 		developing: 'Developing',
@@ -93,19 +172,23 @@
 	}
 </script>
 
-<div class="feed">
+<div class="feed" bind:this={feedEl}>
 	<div class="head">
 		<h2>What's moving · last 24 h</h2>
 		{#if rows.length > 0}<p class="note">newest first</p>{/if}
 	</div>
 	{#if nowMs !== null}
-		{#if rows.length === 0}
+		{#if waiting > 0}
+			<!-- LiveStates: the pill sits at the top of the feed, not over the page. -->
+			<button type="button" class="pill-new" onclick={() => void showWaiting()}>↑ {waiting} new · show</button>
+		{/if}
+		{#if drawn.length === 0}
 			<p class="nothing">nothing yet</p>
 		{:else}
-			<ul id="{uid}-rows">
+			<ul id="{uid}-rows" bind:this={listEl}>
 				{#each shown as row (row.key)}
 					{@const time = when(row, nowMs)}
-					<li data-kind={row.kind} data-key={row.key}>
+					<li data-kind={row.kind} data-key={row.key} class:fresh={fresh.has(row.key)}>
 						{#if row.kind === 'breaking'}
 							{@const entry = row.item}
 							{@const href = breakingHref(entry)}
@@ -145,7 +228,7 @@
 									>{#if story.role === 'branch'}<span class="status">Branch</span>{:else}<span
 											class="status"
 											data-status={story.status}>{STATUS_WORDS[story.status]}</span
-										>{/if}<span class="sep">{' · '}</span><span class="count">+{story.newCount} new</span></span
+										>{/if}<span class="sep">{' · '}</span><span class="count" class:bumped={bumped.has(row.key)}>+{story.newCount} new</span></span
 								>
 								<span class="headline">
 									<a href="/shell/story/{encodeURIComponent(story.id)}">{story.title}</a>
@@ -408,6 +491,63 @@
 		color: #ededed;
 	}
 
+	/* Live push (NEWS-384, LiveStates motion storyboard). */
+	.pill-new {
+		display: inline-flex;
+		align-items: center;
+		margin: 0 0.9rem 0.5rem;
+		padding: 0.15rem 0.7rem;
+		font: inherit;
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		color: #ededed;
+		background: #151b2b;
+		border: 1px solid #8fb3ff;
+		border-radius: 999px;
+		cursor: pointer;
+		animation: feed-fade 150ms ease-out;
+	}
+
+	.pill-new:focus-visible {
+		outline: 2px solid #8fb3ff;
+		outline-offset: 2px;
+	}
+
+	li.fresh {
+		background: rgba(143, 179, 255, 0.06);
+		animation: feed-fade 200ms ease-out;
+	}
+
+	.count.bumped {
+		animation: feed-bump 600ms ease-out;
+	}
+
+	@keyframes feed-fade {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@keyframes feed-bump {
+		from {
+			color: #ededed;
+			text-shadow: 0 0 0.6em rgba(143, 179, 255, 0.8);
+		}
+	}
+
+	/* No fades, slides or highlights: the pill still says "N new" and a tap shows the rows at once. */
+	@media (prefers-reduced-motion: reduce) {
+		.pill-new,
+		li.fresh,
+		.count.bumped {
+			animation: none;
+		}
+
+		li.fresh {
+			background: none;
+		}
+	}
+
 	/* The phone row (PhoneHome): one column, the kind and time on one line, then the title. */
 	@media (max-width: 39.99rem) {
 		.feed {
@@ -449,6 +589,11 @@
 			align-items: center;
 			gap: 0.25rem 0.6rem;
 			text-align: left;
+		}
+
+		.pill-new {
+			min-height: 44px;
+			margin: 0 0.8rem 0.5rem;
 		}
 
 		.more {

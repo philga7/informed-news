@@ -6,6 +6,7 @@ import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.j
 import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
 import type { Writer } from '../store/postgres/writer.js';
 import { hashAgentToken, looksLikeAgentToken, sameTokenHash } from './agentToken.js';
+import { changeKindOf, notifyChange, type ChangeKind } from '../stream/changeFeed.js';
 import type { IngestConfig } from './openIngest.js';
 import { IngestInputError, LIMITS, isIngestKind, parseItem, type ParsedItem } from './parse.js';
 
@@ -128,6 +129,18 @@ async function runParsed(
   }
 }
 
+/** The live-push kinds (NEWS-384) of the items that were written and changed something. */
+function changedKinds(results: readonly ItemResult[]): ChangeKind[] {
+  const kinds: ChangeKind[] = [];
+  for (const result of results) {
+    if (result.status !== 200 && result.status !== 201) continue;
+    if (result.outcome === 'unchanged' || result.kind === undefined) continue;
+    const kind = changeKindOf(result.kind);
+    if (kind !== null) kinds.push(kind);
+  }
+  return kinds;
+}
+
 export function createIngestRouter(
   config: IngestConfig | undefined,
   options: { warn?: Logger } = {},
@@ -203,6 +216,7 @@ export function createIngestRouter(
       const result = await runParsed(pool, writer, parseOrFail(body, warn), warn);
       const { status, ...rest } = result;
       res.status(status).json(rest);
+      await notifyChange(pool, changedKinds([result]), warn);
       return;
     }
     const extra = Object.keys(body as object).filter((key) => key !== 'items');
@@ -229,6 +243,8 @@ export function createIngestRouter(
       results.push({ index, ...(await runParsed(pool, writer, item, warn)) });
     }
     res.status(200).json({ results });
+    // Each item committed in its own transaction above; one notify names every kind that changed.
+    await notifyChange(pool, changedKinds(results), warn);
   });
 
   // The list read (NEWS-264): the stories this agent may see, by id, in pages.
@@ -283,6 +299,8 @@ export function createIngestRouter(
         parsed.reason,
       );
       res.status(200).json({ kind, id, outcome: result.outcome });
+      const changed = changeKindOf(kind);
+      if (result.outcome === 'removed' && changed !== null) await notifyChange(config?.pool as Pool, [changed], warn);
     } catch (error) {
       if (error instanceof RemoveForbiddenError) {
         res.status(403).json({ error: error.message, reason: 'forbidden' });

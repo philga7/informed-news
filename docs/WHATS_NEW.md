@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-12
 
+The dashboard now updates live while you have it open. New items wait at the top of What's moving behind "↑ N new · show", so nothing jumps while you read; tap it to put them in. Counts change in place, and nothing you have not read is marked as read. A small chip beside the update times says LIVE, RECONNECTING…, OFF (with the time of the last good read) or PAUSED while the tab is hidden; tap it for a one-line explanation. If live updates can't connect, the page still checks every 5 minutes.
+
 The dashboard's Breaking box is now **What's moving**: one list, newest first, of the last day's Breaking items and every developing story with something new for you. A Breaking row shows how long ago it was next to its time, the headline, its label and source. A story row shows its status, "+N new", the headline, its NOW line and how far you had read. The "ago" times update once a minute, quietly. The list shows 8 rows, then Show all. The note about Telegram pings is gone with the old Breaking box.
 
 With a keyboard or a screen reader, the dashboard now goes in the order you see on a phone: trackers, What's moving, Morning, Developing, My topics, CFP, Quiet.

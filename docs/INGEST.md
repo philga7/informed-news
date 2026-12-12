@@ -375,6 +375,12 @@ A read-back adds `removedAt`, `removedReason`, and `removedBy`. When the item is
 
 What the dashboard and the story page return is in the decision. The shell draws the one-line stub for a removed story, a removed entry, and a removed CFP item ([NEWS-334](https://informedcrew.atlassian.net/browse/NEWS-334)).
 
+## Live push
+
+Since [NEWS-384](https://informedcrew.atlassian.net/browse/NEWS-384), a write that changes something sends a Postgres `NOTIFY` on the channel `informed_news_changes`. It goes out after the write commits, as one notify per request, naming only the kinds that changed, for example `{"kinds":["breaking","cfp"]}` (`cfp_item` and `cfp_day_note` are both `cfp`). An `unchanged` re-post, a refused item and a repeat removal send nothing. A failed notify is logged and never fails the post. Nothing in the contract changes for an agent: the requests, results and statuses are as above.
+
+Signed-in readers' pages listen through `GET /api/stream` (server-sent events, session only). Each event carries the kinds and no content; the page re-reads `/api/dashboard`, which applies the private, hidden and removed rules.
+
 ## Decided, not built yet
 
 Decided in [DECISIONS.md](DECISIONS.md#2026-11-24--agent-contract-user-api-deletes-moving-stories-and-hosting-news-262). Corrections and soft removes are built ([NEWS-265](https://informedcrew.atlassian.net/browse/NEWS-265); see [Corrections and soft removes](#corrections-and-soft-removes)). One token per agent, row 5a, is built (NEWS-263; see [Agents](#agents)), and so is the list read, row 5b (NEWS-264; see the table above). Still not built:

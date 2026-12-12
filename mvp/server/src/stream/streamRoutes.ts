@@ -1,0 +1,79 @@
+import { Router, type Response } from 'express';
+import type { IngestConfig } from '../ingest/openIngest.js';
+import { createChangeFeed, type ChangeFeed } from './changeFeed.js';
+
+/**
+ * `GET /api/stream` (NEWS-384): server-sent events for Home. Mounted after the API session
+ * guard, so a signed-out request gets 401 and the session (and the account behind it) is
+ * checked on connect. Each event names only the kinds that changed; the page re-reads
+ * `/api/dashboard`. A keep-alive comment goes out every 25 s, so a proxy idle timeout longer
+ * than that never closes the stream (NEWS-381). After `maxAgeMs` the server says `bye` and
+ * closes; the page reconnects at once, which checks the session again (logout revocation is
+ * NEWS-371's).
+ */
+
+export const KEEP_ALIVE_MS = 25_000;
+export const STREAM_MAX_AGE_MS = 10 * 60_000;
+
+export type StreamOptions = {
+  keepAliveMs?: number;
+  maxAgeMs?: number;
+  /** A test may pass its own feed. */
+  feed?: ChangeFeed | null;
+};
+
+export function createStreamRouter(ingest: IngestConfig | undefined, options: StreamOptions = {}): Router {
+  const router = Router();
+  const keepAliveMs = options.keepAliveMs ?? KEEP_ALIVE_MS;
+  const maxAgeMs = options.maxAgeMs ?? STREAM_MAX_AGE_MS;
+  const feed: ChangeFeed | null = options.feed !== undefined ? options.feed : ingest?.pool ? createChangeFeed(ingest.pool) : null;
+
+  router.get('/stream', (req, res: Response) => {
+    if (feed === null) {
+      res.status(503).json({ ok: false, error: 'live push needs the database' });
+      return;
+    }
+    res.status(200);
+    res.set({
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      // nginx and similar proxies: pass each event through at once.
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders();
+    req.socket.setKeepAlive(true);
+    req.socket.setNoDelay(true);
+    req.socket.setTimeout(0);
+
+    let open = true;
+    const write = (chunk: string): void => {
+      if (open) res.write(chunk);
+    };
+    // A comment first, so a proxy that waits for the first bytes sends the headers on.
+    write(': connected\n\n');
+
+    const unsubscribe = feed.subscribe((kinds) => {
+      write(`event: change\ndata: ${JSON.stringify({ kinds })}\n\n`);
+    });
+    const keepAlive = setInterval(() => write(': keep-alive\n\n'), keepAliveMs);
+    const maxAge = setTimeout(() => {
+      write('event: bye\ndata: {}\n\n');
+      finish();
+      res.end();
+    }, maxAgeMs);
+
+    function finish(): void {
+      if (!open) return;
+      open = false;
+      clearInterval(keepAlive);
+      clearTimeout(maxAge);
+      unsubscribe();
+    }
+
+    req.on('close', finish);
+    res.on('close', finish);
+  });
+
+  return router;
+}

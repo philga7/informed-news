@@ -228,3 +228,62 @@ describe('MovingFeed labels a new list against the time it arrived', () => {
 		expect(within(rows()[0]).getByText('3 min ago')).toBeVisible();
 	});
 });
+
+describe('live push: new rows wait behind "N new" (NEWS-384)', () => {
+	const first = () => [
+		item('a', { occurredAt: local(0, 14), storyId: 'sa' }),
+		item('b', { occurredAt: local(0, 13), storyId: 'sb' }),
+	];
+
+	it('holds pushed new rows behind the pill, then a tap puts them in at the top', async () => {
+		const { rerender } = renderFeed(first());
+		const a = rows()[0];
+		await rerender({
+			breaking: [item('new', { occurredAt: local(0, 14, 30), storyId: 'sn' }), ...first()],
+			developing: [],
+			pushed: true,
+		});
+		expect(rows().map((row) => row.dataset.key)).toEqual(['b:a', 'b:b']);
+		expect(rows()[0]).toBe(a);
+		const pill = screen.getByRole('button', { name: '↑ 1 new · show' });
+		await fireEvent.click(pill);
+		expect(rows().map((row) => row.dataset.key)).toEqual(['b:new', 'b:a', 'b:b']);
+		expect(rows()[0]).toHaveClass('fresh');
+		expect(screen.queryByRole('button', { name: /new · show/ })).not.toBeInTheDocument();
+		// Focus stays with the reader: on the first row the tap put in.
+		expect(document.activeElement).toBe(within(rows()[0]).getByRole('link', { name: 'Headline new' }));
+	});
+
+	it('puts new rows straight in when the read was not a push', async () => {
+		const { rerender } = renderFeed(first());
+		await rerender({ breaking: [item('new', { occurredAt: local(0, 14, 30) }), ...first()], developing: [], pushed: false });
+		expect(rows().map((row) => row.dataset.key)).toEqual(['b:new', 'b:a', 'b:b']);
+		expect(screen.queryByRole('button', { name: /new · show/ })).not.toBeInTheDocument();
+	});
+
+	it('keeps a shown story in its place with its count updated in place, and counts it in the pill', async () => {
+		const s = (count: number, hour: number) => story('s1', { newCount: count, latestEntryAt: local(0, hour) });
+		const { rerender } = renderFeed([item('a', { occurredAt: local(0, 14) })], [s(2, 12)]);
+		const row = rows()[1];
+		await rerender({ breaking: [item('a', { occurredAt: local(0, 14) })], developing: [s(3, 14, )].map((x) => ({ ...x, latestEntryAt: local(0, 14, 45) })), pushed: true });
+		expect(rows().map((r) => r.dataset.key)).toEqual(['b:a', 's:s1']);
+		expect(rows()[1]).toBe(row);
+		const count = within(row).getByText('+3 new');
+		expect(count).toHaveClass('bumped');
+		expect(screen.getByRole('button', { name: '↑ 1 new · show' })).toBeVisible();
+		await vi.advanceTimersByTimeAsync(600);
+		expect(count).not.toHaveClass('bumped');
+		await fireEvent.click(screen.getByRole('button', { name: '↑ 1 new · show' }));
+		expect(rows().map((r) => r.dataset.key)).toEqual(['s:s1', 'b:a']);
+	});
+
+	it('does not take away a row that has the focus', async () => {
+		const { rerender } = renderFeed(first());
+		within(rows()[1]).getByRole('link', { name: 'Headline b' }).focus();
+		await rerender({ breaking: [first()[0]], developing: [], pushed: true });
+		expect(rows().map((row) => row.dataset.key)).toEqual(['b:a', 'b:b']);
+		// A read that is not a push applies the server's list.
+		await rerender({ breaking: [first()[0]], developing: [], pushed: false });
+		expect(rows().map((row) => row.dataset.key)).toEqual(['b:a']);
+	});
+});

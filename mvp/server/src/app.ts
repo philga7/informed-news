@@ -1,3 +1,4 @@
+import { createStreamRouter, type StreamOptions } from './stream/streamRoutes.js';
 import cors from 'cors';
 import express from 'express';
 import type { Express, RequestHandler, Response } from 'express';
@@ -158,6 +159,8 @@ export type CreateAppDeps = {
   accounts?: Accounts;
   /** The ingest contract's token and database (NEWS-228). Missing means the route answers 503. */
   ingest?: IngestConfig;
+  /** Live push options (NEWS-384); tests shorten the keep-alive and the stream's age. */
+  stream?: StreamOptions;
   /** Case-insensitive admin email for the dashboard (NEWS-225). index.ts passes OPERATOR_EMAIL. */
   operatorEmail?: string;
 };
@@ -414,6 +417,8 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   );
 
   app.use('/api', requireApiSession(deps.accounts));
+  // Live push (NEWS-384): after the session guard, so the stream is signed-in only.
+  app.use('/api', createStreamRouter(deps.ingest, deps.stream));
   app.use('/api', createDashboardRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   app.use('/api', createTopicFollowRouter({ ingest: deps.ingest, readTopics: readTopicList }));
   app.use('/api', createPrivateStoryRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
