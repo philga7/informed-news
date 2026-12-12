@@ -45,6 +45,10 @@
 	const drawn = $derived(displayRows(rows, hold));
 	const shown = $derived(showAll ? drawn : drawn.slice(0, FEED_LIMIT));
 	const more = $derived(drawn.length - FEED_LIMIT);
+	// A list that drops to 8 rows or fewer closes Show all, so a later longer list starts folded.
+	$effect.pre(() => {
+		if (more <= 0 && untrack(() => showAll)) showAll = false;
+	});
 	const waiting = $derived(hold.held.size);
 	/** Rows just put in by a tap: a short fade and a faint blue wash until the next scroll. */
 	let fresh = $state<ReadonlySet<string>>(new Set());
