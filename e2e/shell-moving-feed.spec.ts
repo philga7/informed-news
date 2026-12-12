@@ -84,7 +84,7 @@ for (const width of [1280, 390, 375, 320]) {
 		await page.setViewportSize({ width, height: 900 });
 		await serve(page);
 		await page.goto('/');
-		await expect(feed(page).getByRole('heading', { name: "What's moving · last 24 h" })).toBeVisible();
+		await expect(feed(page).getByRole('heading', { name: "What's moving" })).toBeVisible();
 		await expect(rows(page)).toHaveCount(8);
 		// Newest first, across both kinds: b1 (2 min), story-1 (30 min), b2 (47 min) …
 		await expect(rows(page).nth(0)).toContainText('2 min ago');

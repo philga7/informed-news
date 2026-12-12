@@ -167,7 +167,7 @@ describe('DashboardHome', () => {
 
 		const trackers = await screen.findByText('0 trackers have news');
 		const morning = screen.getByRole('heading', { name: 'Morning' });
-		const breaking = screen.getByRole('heading', { name: "What's moving · last 24 h" });
+		const breaking = screen.getByRole('heading', { name: "What's moving" });
 		const developing = screen.getByRole('heading', { name: 'Developing stories' });
 		const topics = screen.getByRole('heading', { name: 'My topics' });
 		const cfp = screen.getByRole('heading', { name: /^CFP/ });
@@ -181,7 +181,7 @@ describe('DashboardHome', () => {
 		follows(topics, cfp);
 
 		expect(block('Developing stories').getByText('nothing yet')).toBeVisible();
-		expect(block("What's moving · last 24 h").getByText('nothing yet')).toBeVisible();
+		expect(block("What's moving").getByText('nothing yet')).toBeVisible();
 		expect(block(/^CFP/).getByText('nothing yet')).toBeVisible();
 		// No overview here, so the My topics box says it could not load (NEWS-312).
 		expect(await block('My topics').findByText('My topics could not be loaded.')).toBeVisible();
@@ -525,7 +525,7 @@ describe('DashboardHome', () => {
 		render(DashboardHome);
 
 		await screen.findByRole('link', { name: 'Headline b1' });
-		const breaking = block("What's moving · last 24 h");
+		const breaking = block("What's moving");
 		expect(breaking.getByRole('link', { name: 'Headline b1' })).toHaveAttribute(
 			'href',
 			'/shell/story/s1',

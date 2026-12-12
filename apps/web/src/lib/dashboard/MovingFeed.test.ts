@@ -70,7 +70,7 @@ afterEach(() => {
 describe('MovingFeed heading and empty state (NEWS-383)', () => {
 	it('has the heading and says nothing yet with no rows', () => {
 		renderFeed([], [story('quiet', { newCount: 0 })]);
-		expect(screen.getByRole('heading', { name: "What's moving · last 24 h" })).toBeVisible();
+		expect(screen.getByRole('heading', { name: "What's moving" })).toBeVisible();
 		expect(screen.getByText('nothing yet')).toBeVisible();
 		expect(rows()).toHaveLength(0);
 	});
@@ -126,6 +126,13 @@ describe('MovingFeed rows (NEWS-383)', () => {
 		expect(r.getByText('2 h ago')).toBeVisible();
 		expect(r.getByText('12:30 PM')).toBeVisible();
 		expect(r.getByText(/^read up to \w{3} 10:00 PM$/)).toBeVisible();
+	});
+
+	it('names the hub on a branch story row (Phil, Dec 12)', () => {
+		renderFeed([], [story('br', { role: 'branch', hubTitle: 'Iran-US-Israel war', hubId: 'hub1' })]);
+		const row = rows()[0];
+		expect(within(row).getByText('Branch')).toBeVisible();
+		expect(row.textContent).toContain('↳ part of Iran-US-Israel war');
 	});
 
 	it('gives a day-only story its date label and no "ago"', () => {

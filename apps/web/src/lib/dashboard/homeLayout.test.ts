@@ -169,7 +169,7 @@ describe('Home grid areas (NEWS-382)', () => {
 		await screen.findByRole('heading', { name: /Developing stories/ });
 		const moving = container.querySelector<HTMLElement>('[data-area="moving"]');
 		if (!moving) throw new Error('no moving area');
-		expect(within(moving).getByRole('heading', { name: "What's moving · last 24 h" })).toBeVisible();
+		expect(within(moving).getByRole('heading', { name: "What's moving" })).toBeVisible();
 		expect(within(moving).queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
 		const row = within(moving).getByRole('listitem');
 		expect(row).toHaveAttribute('data-kind', 'story');

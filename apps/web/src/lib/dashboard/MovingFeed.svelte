@@ -99,7 +99,7 @@
 
 <div class="feed">
 	<div class="head">
-		<h2>What's moving · last 24 h</h2>
+		<h2>What's moving</h2>
 		{#if rows.length > 0}<p class="note">newest first</p>{/if}
 	</div>
 	{#if nowMs !== null}
@@ -155,6 +155,9 @@
 									<a href="/shell/story/{encodeURIComponent(story.id)}">{story.title}</a>
 									{#if story.private}<span class="private">Private</span>{/if}
 								</span>
+								{#if story.role === 'branch' && story.hubTitle !== null}
+									<span class="hub"><span aria-hidden="true">↳{' '}</span><span class="sr-only">part of{' '}</span>{story.hubTitle}</span>
+								{/if}
 								{#if story.nowSummary !== null}
 									<span class="now"><span class="now-word">NOW</span>{' '}{story.nowSummary}</span>
 								{/if}
@@ -334,6 +337,22 @@
 		font-size: 0.7rem;
 		font-weight: 400;
 		color: #9a9aa2;
+	}
+
+	.hub {
+		font-size: 0.8rem;
+		color: #8b8b93;
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+		border: 0;
 	}
 
 	.now {
