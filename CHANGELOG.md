@@ -1,3 +1,9 @@
+## [0.84.0](https://github.com/philga7/informed-news/compare/v0.83.0...v0.84.0) (2026-12-12)
+
+### Features
+
+* **NEWS-385:** Market sparklines on the Morning card ([#416](https://github.com/philga7/informed-news/issues/416)) ([d7c5f92](https://github.com/philga7/informed-news/commit/d7c5f925484846645ba9086c6f341ec9ff920c2e))
+
 ## [0.83.0](https://github.com/philga7/informed-news/compare/v0.82.1...v0.83.0) (2026-12-12)
 
 ### Features
