@@ -202,6 +202,16 @@ describe('MovingFeed Show all (NEWS-383)', () => {
 		expect(rows()).toHaveLength(8);
 	});
 
+	it('starts folded again after the list drops to 8 rows and grows back', async () => {
+		const items = Array.from({ length: 11 }, (_, i) => item(`b${i}`, { occurredAt: local(0, 14, 50 - i) }));
+		const { rerender } = renderFeed(items);
+		await fireEvent.click(screen.getByRole('button', { name: '3 more · Show all' }));
+		await rerender({ breaking: items.slice(0, 8), developing: [] });
+		await rerender({ breaking: items, developing: [] });
+		expect(rows()).toHaveLength(8);
+		expect(screen.getByRole('button', { name: '3 more · Show all' })).toHaveAttribute('aria-expanded', 'false');
+	});
+
 	it('has no Show all at 8 rows or fewer', () => {
 		renderFeed(Array.from({ length: 8 }, (_, i) => item(`b${i}`, { occurredAt: local(0, 14, 50 - i) })));
 		expect(rows()).toHaveLength(8);

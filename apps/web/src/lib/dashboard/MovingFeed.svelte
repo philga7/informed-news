@@ -5,7 +5,7 @@
 	 * mount and swap text once a minute, on the minute (NEWS-372). The rows are keyed, so a tick
 	 * or a reload with the same rows changes text and never redraws a row.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { breakingHref, type BreakingItem } from './breakingItem';
 	import { cfpTimeLabel, isHttpUrl } from './cfpFormat';
 	import type { DashboardStory, StoryStatus } from './DevelopingList.svelte';
@@ -24,6 +24,10 @@
 	const rows = $derived(nowMs === null ? [] : movingRows(breaking, developing, nowMs));
 	const shown = $derived(showAll ? rows : rows.slice(0, FEED_LIMIT));
 	const more = $derived(rows.length - FEED_LIMIT);
+	// A list that drops to 8 rows or fewer closes Show all, so a later longer list starts folded.
+	$effect.pre(() => {
+		if (more <= 0 && untrack(() => showAll)) showAll = false;
+	});
 
 	/** Not reactive, so the effect below depends only on the lists. */
 	let mounted = false;
