@@ -1,0 +1,210 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BreakingItem } from './breakingItem';
+import type { DashboardStory } from './DevelopingList.svelte';
+import { entryLabelChip } from './entryLabels';
+import MovingFeed from './MovingFeed.svelte';
+
+/** Wed 2 Dec 2026, 3:00:30 PM local. Times are built from local fields, so no zone matters. */
+const NOW = new Date(2026, 11, 2, 15, 0, 30, 0);
+
+function local(dayOffset: number, hour: number, minute = 0): string {
+	return new Date(2026, 11, 2 + dayOffset, hour, minute, 0, 0).toISOString();
+}
+
+function item(id: string, partial: Partial<BreakingItem> = {}): BreakingItem {
+	return {
+		id,
+		occurredAt: local(0, 9),
+		headline: `Headline ${id}`,
+		label: 'reported',
+		sourceName: null,
+		via: null,
+		url: null,
+		storyId: null,
+		entryId: null,
+		private: false,
+		...partial,
+	};
+}
+
+function story(id: string, partial: Partial<DashboardStory> = {}): DashboardStory {
+	return {
+		id,
+		title: `Story ${id}`,
+		role: 'hub',
+		status: 'developing',
+		nowSummary: null,
+		latestEntryAt: local(0, 12),
+		latestEntryPrecision: 'time',
+		newCount: 2,
+		readUpTo: null,
+		categories: [],
+		followState: null,
+		hubTitle: null,
+		hubId: null,
+		private: false,
+		...partial,
+	};
+}
+
+function renderFeed(breaking: BreakingItem[], developing: DashboardStory[] = []) {
+	return render(MovingFeed, { props: { breaking, developing } });
+}
+
+const rows = (): HTMLElement[] => screen.queryAllByRole('listitem');
+
+beforeEach(() => {
+	vi.useFakeTimers({
+		toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+		shouldAdvanceTime: true,
+	});
+	vi.setSystemTime(NOW);
+});
+
+afterEach(() => {
+	cleanup();
+	vi.useRealTimers();
+});
+
+describe('MovingFeed heading and empty state (NEWS-383)', () => {
+	it('has the heading and says nothing yet with no rows', () => {
+		renderFeed([], [story('quiet', { newCount: 0 })]);
+		expect(screen.getByRole('heading', { name: "What's moving · last 24 h" })).toBeVisible();
+		expect(screen.getByText('nothing yet')).toBeVisible();
+		expect(rows()).toHaveLength(0);
+	});
+});
+
+describe('MovingFeed rows (NEWS-383)', () => {
+	it('draws a Breaking row: relative time beside the clock, kind, headline link, chip and source', () => {
+		renderFeed([
+			item('a', {
+				occurredAt: local(0, 14),
+				headline: 'Missile test',
+				label: 'official',
+				sourceName: 'Reuters',
+				via: 'CFP',
+				url: 'https://example.com/x',
+				storyId: 's1',
+				entryId: 'e1',
+			}),
+		]);
+		const r = within(rows()[0]);
+		expect(rows()[0]).toHaveAttribute('data-kind', 'breaking');
+		expect(r.getByText('1 h ago')).toBeVisible();
+		expect(r.getByText('2:00 PM')).toBeVisible();
+		expect(r.getByText('Breaking')).toBeVisible();
+		expect(r.getByRole('link', { name: 'Missile test' })).toHaveAttribute('href', '/shell/story/s1?entry=e1');
+		expect(r.getByText(entryLabelChip('official').text)).toBeVisible();
+		expect(r.getByRole('link', { name: 'Reuters' })).toHaveAttribute('href', 'https://example.com/x');
+		expect(rows()[0].textContent).toContain('via CFP');
+		expect(r.queryByText('Private')).not.toBeInTheDocument();
+	});
+
+	it('draws a story row: status, +N new, title link, NOW line, entry time and read up to', () => {
+		renderFeed(
+			[],
+			[
+				story('s1', {
+					title: 'Iran talks',
+					status: 'active',
+					newCount: 3,
+					nowSummary: 'Talks resume in Doha.',
+					latestEntryAt: local(0, 12, 30),
+					readUpTo: local(-1, 22),
+				}),
+			],
+		);
+		const row = rows()[0];
+		const r = within(row);
+		expect(row).toHaveAttribute('data-kind', 'story');
+		expect(r.getByText('Active')).toBeVisible();
+		expect(r.getByText('+3 new')).toBeVisible();
+		expect(r.getByRole('link', { name: 'Iran talks' })).toHaveAttribute('href', '/shell/story/s1');
+		expect(row.textContent).toContain('NOW Talks resume in Doha.');
+		expect(r.getByText('2 h ago')).toBeVisible();
+		expect(r.getByText('12:30 PM')).toBeVisible();
+		expect(r.getByText(/^read up to \w{3} 10:00 PM$/)).toBeVisible();
+	});
+
+	it('gives a day-only story its date label and no "ago"', () => {
+		renderFeed(
+			[],
+			[story('day', { latestEntryAt: new Date(Date.UTC(2026, 11, 1)).toISOString(), latestEntryPrecision: 'day' })],
+		);
+		expect(within(rows()[0]).getByText('Dec 1')).toBeVisible();
+		expect(rows()[0].textContent).not.toMatch(/ago|just now/);
+	});
+
+	it('keeps the Private mark and the operator removal line', () => {
+		const removed = { ...item('gone'), removed: { text: 'Removed on Dec 2: duplicate' } } as BreakingItem;
+		renderFeed([item('p', { private: true, occurredAt: local(0, 13) }), removed], [story('mine', { private: true })]);
+		expect(screen.getAllByText('Private')).toHaveLength(2);
+		expect(screen.getByText('Removed on Dec 2: duplicate')).toBeVisible();
+	});
+
+	it('merges both kinds newest first and leaves out items dated after now', () => {
+		renderFeed(
+			[item('b-old', { occurredAt: local(0, 9) }), item('b-new', { occurredAt: local(0, 14) }), item('b-soon', { occurredAt: local(0, 15, 30) })],
+			[story('s1', { latestEntryAt: local(0, 12) })],
+		);
+		expect(rows().map((row) => row.dataset.key)).toEqual(['b:b-new', 's:s1', 'b:b-old']);
+	});
+});
+
+describe('MovingFeed times tick after mount (NEWS-383, NEWS-372)', () => {
+	it('swaps the relative text once a minute without replacing the row', async () => {
+		renderFeed([item('a', { occurredAt: local(0, 14, 58) })]);
+		const row = rows()[0];
+		expect(within(row).getByText('2 min ago')).toBeVisible();
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(within(row).getByText('3 min ago')).toBeVisible();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(within(row).getByText('4 min ago')).toBeVisible();
+		// The same element: a tick swaps text and never redraws the row.
+		expect(rows()[0]).toBe(row);
+	});
+
+	it('shows an item once its time comes', async () => {
+		renderFeed([item('soon', { occurredAt: local(0, 15, 1) })]);
+		expect(rows()).toHaveLength(0);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(rows()).toHaveLength(1);
+		expect(within(rows()[0]).getByText('just now')).toBeVisible();
+	});
+
+	it('stops ticking after unmount', async () => {
+		const { unmount } = renderFeed([item('a', { occurredAt: local(0, 14) })]);
+		unmount();
+		expect(vi.getTimerCount()).toBe(0);
+	});
+});
+
+describe('MovingFeed Show all (NEWS-383)', () => {
+	it('shows 8 rows, then Show all and Show fewer', async () => {
+		const items = Array.from({ length: 11 }, (_, i) => item(`b${i}`, { occurredAt: local(0, 14, 50 - i) }));
+		renderFeed(items);
+		expect(rows()).toHaveLength(8);
+		await fireEvent.click(screen.getByRole('button', { name: '3 more · Show all' }));
+		expect(rows()).toHaveLength(11);
+		await fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+		expect(rows()).toHaveLength(8);
+	});
+
+	it('has no Show all at 8 rows or fewer', () => {
+		renderFeed(Array.from({ length: 8 }, (_, i) => item(`b${i}`, { occurredAt: local(0, 14, 50 - i) })));
+		expect(rows()).toHaveLength(8);
+		expect(screen.queryByRole('button', { name: /Show all/ })).not.toBeInTheDocument();
+	});
+});
+
+describe('MovingFeed with a real clock', () => {
+	it('relabels a new list without looping', async () => {
+		vi.useRealTimers();
+		const { rerender } = renderFeed([item('a', { occurredAt: new Date(Date.now() - 5 * 60_000).toISOString() })]);
+		expect(within(rows()[0]).getByText('5 min ago')).toBeVisible();
+		await rerender({ breaking: [item('b', { occurredAt: new Date(Date.now() - 2 * 3_600_000).toISOString() })], developing: [] });
+		expect(within(rows()[0]).getByText('2 h ago')).toBeVisible();
+	});
+});

@@ -1,0 +1,424 @@
+<script lang="ts">
+	/**
+	 * "What's moving" on Home (NEWS-383): Breaking items and one row per developing story with
+	 * news, newest first, in the Round 4 feed slot. Relative times are worked out only after
+	 * mount and swap text once a minute, on the minute (NEWS-372). The rows are keyed, so a tick
+	 * or a reload with the same rows changes text and never redraws a row.
+	 */
+	import { onMount } from 'svelte';
+	import { breakingHref, type BreakingItem } from './breakingItem';
+	import { cfpTimeLabel, isHttpUrl } from './cfpFormat';
+	import type { DashboardStory, StoryStatus } from './DevelopingList.svelte';
+	import { entryLabelChip } from './entryLabels';
+	import { FEED_LIMIT, movingRows, type FeedRow } from './movingFeed';
+	import { readUpToLine, relativePhrase, utcMonthDay } from './relativeTime';
+	import { operatorRemovalText } from './removal';
+
+	let { breaking, developing }: { breaking: BreakingItem[]; developing: DashboardStory[] } = $props();
+
+	/** The browser's clock, null until mount so nothing time-dependent is drawn on the server. */
+	let nowMs = $state<number | null>(null);
+	let showAll = $state(false);
+
+	const rows = $derived(nowMs === null ? [] : movingRows(breaking, developing, nowMs));
+	const shown = $derived(showAll ? rows : rows.slice(0, FEED_LIMIT));
+	const more = $derived(rows.length - FEED_LIMIT);
+
+	/** Not reactive, so the effect below depends only on the lists. */
+	let mounted = false;
+
+	onMount(() => {
+		mounted = true;
+		nowMs = Date.now();
+		let timer: ReturnType<typeof setTimeout>;
+		const tick = (): void => {
+			// The next minute boundary, so every row's text changes together, once.
+			timer = setTimeout(() => {
+				nowMs = Date.now();
+				tick();
+			}, 60_000 - (Date.now() % 60_000));
+		};
+		tick();
+		return () => {
+			mounted = false;
+			clearTimeout(timer);
+		};
+	});
+
+	// A new list (a re-check or a reload) is labelled against the time it arrived.
+	$effect.pre(() => {
+		void breaking;
+		void developing;
+		if (mounted) nowMs = Date.now();
+	});
+
+	const STATUS_WORDS: Record<StoryStatus, string> = {
+		developing: 'Developing',
+		active: 'Active',
+		stalled: 'Stalled',
+		waiting: 'Waiting',
+	};
+
+	type When = { relative: string | null; clock: string } | null;
+
+	function when(row: FeedRow, now: number): When {
+		if (row.kind === 'breaking') {
+			return { relative: relativePhrase(row.item.occurredAt, now), clock: cfpTimeLabel(row.item.occurredAt, new Date(now), true) };
+		}
+		const { latestEntryAt, latestEntryPrecision } = row.story;
+		if (latestEntryAt === null) return null;
+		// A day-only entry keeps its date label and gets no "ago".
+		if (latestEntryPrecision === 'day') return { relative: null, clock: utcMonthDay(latestEntryAt) };
+		if (latestEntryPrecision === 'time') {
+			return { relative: relativePhrase(latestEntryAt, now), clock: cfpTimeLabel(latestEntryAt, new Date(now), true) };
+		}
+		return null;
+	}
+</script>
+
+<div class="feed">
+	<div class="head">
+		<h2>What's moving · last 24 h</h2>
+		{#if rows.length > 0}<p class="note">newest first</p>{/if}
+	</div>
+	{#if nowMs !== null}
+		{#if rows.length === 0}
+			<p class="nothing">nothing yet</p>
+		{:else}
+			<ul>
+				{#each shown as row (row.key)}
+					{@const time = when(row, nowMs)}
+					<li data-kind={row.kind} data-key={row.key}>
+						{#if row.kind === 'breaking'}
+							{@const entry = row.item}
+							{@const href = breakingHref(entry)}
+							{@const chip = entryLabelChip(entry.label)}
+							{@const linked = isHttpUrl(entry.url)}
+							{@const mark = operatorRemovalText(entry)}
+							{#if mark !== null}<span class="removal-mark">{mark}</span>{/if}
+							<span class="when">
+								{#if time?.relative}<span class="rel">{time.relative}</span>{/if}
+								{#if time}<span class="clock">{time.clock}</span>{/if}
+							</span>
+							<span class="body">
+								<span class="kind breaking-kind">Breaking</span>
+								<span class="headline">
+									{#if href}<a {href}>{entry.headline}</a>{:else}{entry.headline}{/if}
+									{#if entry.private}<span class="private">Private</span>{/if}
+								</span>
+							</span>
+							<span class="meta">
+								<span class="chip" class:long={chip.text.length > 16} data-tone={chip.tone}>{chip.text}</span>
+								{#if entry.sourceName || entry.via || (linked && !entry.sourceName)}
+									<span class="source" data-source
+										>{#if entry.sourceName}{#if linked}<a href={entry.url}>{entry.sourceName}</a>{:else}{entry.sourceName}{/if}{/if}{#if entry.sourceName && entry.via}{' '}{/if}{#if entry.via}via {entry.via}{/if}{#if linked && !entry.sourceName}{entry.via ? ' ' : ''}<a href={entry.url} aria-label="Open source">↗</a>{/if}</span
+									>
+								{/if}
+							</span>
+						{:else}
+							{@const story = row.story}
+							{@const mark = operatorRemovalText(story)}
+							{#if mark !== null}<span class="removal-mark">{mark}</span>{/if}
+							<span class="when">
+								{#if time?.relative}<span class="rel">{time.relative}</span>{/if}
+								{#if time}<span class="clock">{time.clock}</span>{/if}
+							</span>
+							<span class="body">
+								<span class="kind"
+									>{#if story.role === 'branch'}<span class="status">Branch</span>{:else}<span
+											class="status"
+											data-status={story.status}>{STATUS_WORDS[story.status]}</span
+										>{/if}<span aria-hidden="true">{' · '}</span><span class="count">+{story.newCount} new</span></span
+								>
+								<span class="headline">
+									<a href="/shell/story/{encodeURIComponent(story.id)}">{story.title}</a>
+									{#if story.private}<span class="private">Private</span>{/if}
+								</span>
+								{#if story.nowSummary !== null}
+									<span class="now"><span class="now-word">NOW</span>{' '}{story.nowSummary}</span>
+								{/if}
+							</span>
+							<span class="meta">
+								{#if story.readUpTo !== null}<span class="read">{readUpToLine(story.readUpTo)}</span>{/if}
+							</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if more > 0}
+				<button type="button" class="more" onclick={() => (showAll = !showAll)}>
+					{showAll ? 'Show fewer' : `${more} more · Show all`}
+				</button>
+			{/if}
+		{/if}
+	{/if}
+</div>
+
+<style>
+	.feed {
+		box-sizing: border-box;
+		background: #111113;
+		border: 1px solid #242428;
+		border-radius: 10px;
+		padding: 0.75rem 0 0.25rem;
+		overflow-wrap: anywhere;
+		min-width: 0;
+	}
+
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+		padding: 0 0.9rem;
+	}
+
+	h2 {
+		margin: 0 0 0.5rem;
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		font-weight: 500;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: #8b8b93;
+	}
+
+	.note {
+		margin: 0;
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		color: #8b8b93;
+	}
+
+	.nothing {
+		margin: 0.2rem 0 0.6rem;
+		padding: 0 0.9rem;
+		color: #8b8b93;
+	}
+
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	li {
+		display: grid;
+		grid-template-columns: 5.25rem minmax(0, 1fr) fit-content(11rem);
+		grid-template-areas:
+			'mark mark mark'
+			'when body meta';
+		column-gap: 0.75rem;
+		padding: 0.65rem 0.9rem 0.65rem 0.75rem;
+		border-top: 1px solid #1d1d21;
+	}
+
+	/* Breaking rows carry a thin red edge, as the Round 4 drawing. */
+	li[data-kind='breaking'] {
+		box-shadow: inset 2px 0 0 #f0585d;
+	}
+
+	.removal-mark {
+		grid-area: mark;
+		margin: 0 0 0.25rem;
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		color: #8b8b93;
+	}
+
+	.when {
+		grid-area: when;
+		display: flex;
+		flex-direction: column;
+		font-family: var(--font-mono);
+		font-variant-numeric: tabular-nums;
+		overflow-wrap: normal;
+	}
+
+	.rel {
+		font-size: 0.75rem;
+		color: #ededed;
+	}
+
+	.clock {
+		font-size: 0.7rem;
+		color: #8b8b93;
+	}
+
+	.body {
+		grid-area: body;
+		display: flex;
+		flex-direction: column;
+		gap: 0.1rem;
+		min-width: 0;
+	}
+
+	.kind {
+		font-family: var(--font-mono);
+		font-size: 0.64rem;
+		letter-spacing: 0.07em;
+		text-transform: uppercase;
+		color: #8b8b93;
+	}
+
+	.breaking-kind {
+		color: #f0585d;
+	}
+
+	.status[data-status='developing'] {
+		color: #e5a53d;
+	}
+
+	.status[data-status='active'] {
+		color: #f87171;
+	}
+
+	.count {
+		color: #8fb3ff;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.headline {
+		font-weight: 500;
+		color: #ededed;
+	}
+
+	.headline a {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	.headline a:hover {
+		text-decoration: underline;
+	}
+
+	a:focus-visible,
+	.more:focus-visible {
+		outline: 2px solid #8fb3ff;
+		outline-offset: 2px;
+	}
+
+	.private {
+		margin-left: 0.4em;
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		font-weight: 400;
+		color: #9a9aa2;
+	}
+
+	.now {
+		font-size: 0.85rem;
+		color: #b4b4bb;
+	}
+
+	.now-word {
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		color: #8b8b93;
+	}
+
+	.meta {
+		grid-area: meta;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.25rem;
+		text-align: right;
+		min-width: 0;
+	}
+
+	.chip {
+		font-family: var(--font-mono);
+		font-size: 0.64rem;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		border: 1px solid #3f3f46;
+		border-radius: 4px;
+		padding: 0 0.35rem;
+		color: #a6a6ad;
+		white-space: nowrap;
+	}
+
+	.chip[data-tone='green'] {
+		color: #3fcf8e;
+		border-color: #2b6b50;
+	}
+
+	.chip[data-tone='amber'] {
+		color: #e5a53d;
+		border-color: #6b5226;
+	}
+
+	.source,
+	.source a,
+	.read {
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		color: #8b8b93;
+		text-decoration: none;
+	}
+
+	.more {
+		display: block;
+		width: 100%;
+		margin: 0;
+		padding: 0.5rem 0.9rem;
+		border: 0;
+		border-top: 1px solid #1d1d21;
+		background: none;
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		color: #8b8b93;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	.more:hover {
+		color: #ededed;
+	}
+
+	/* The phone row (PhoneHome): one column, the kind and time on one line, then the title. */
+	@media (max-width: 39.99rem) {
+		.feed {
+			padding-top: 0.65rem;
+		}
+
+		.head {
+			padding: 0 0.8rem;
+		}
+
+		li {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas:
+				'mark'
+				'when'
+				'body'
+				'meta';
+			row-gap: 0.15rem;
+			padding: 0.6rem 0.8rem;
+		}
+
+		.when {
+			flex-direction: row;
+			gap: 0.5rem;
+		}
+
+		.meta {
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 0.25rem 0.6rem;
+			text-align: left;
+		}
+
+		.chip.long {
+			white-space: normal;
+		}
+
+		.more {
+			min-height: 44px;
+			padding: 0 0.8rem;
+		}
+	}
+</style>

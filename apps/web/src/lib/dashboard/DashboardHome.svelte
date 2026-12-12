@@ -8,7 +8,8 @@
 		type DashboardStory,
 		type HiddenStory,
 	} from './DevelopingList.svelte';
-	import BreakingList, { isBreakingList, type BreakingItem } from './BreakingList.svelte';
+	import { isBreakingList, type BreakingItem } from './breakingItem';
+	import MovingFeed from './MovingFeed.svelte';
 	import CfpList, { isCfpBlock, type CfpBlock } from './CfpList.svelte';
 	import MorningCards, { type MorningDeck } from './MorningCards.svelte';
 	import RefreshHeader from '$lib/shell/RefreshHeader.svelte';
@@ -356,9 +357,10 @@
 					onToggle={setOnlyWithNews}
 				/>
 			</div>
-			<!-- The "What's moving" slot: Breaking as today until the feed ticket (NEWS-383). -->
+			<!-- "What's moving" (NEWS-383): Breaking items and the stories with news, newest first. A failed
+			     background re-check keeps the last dashboard, so the feed keeps its last list. -->
 			<section class="area moving" data-area="moving">
-				<BreakingList breaking={view.dashboard.breaking} />
+				<MovingFeed breaking={view.dashboard.breaking} developing={view.dashboard.developing} />
 			</section>
 			<section class="area morning" data-area="morning">
 				<!-- No hours: the cards carry their own times, which are right in any zone (NEWS-344, Dec 8). -->

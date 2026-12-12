@@ -163,12 +163,19 @@ describe('Home grid areas (NEWS-382)', () => {
 		expect(within(row).queryByText(/read up to/)).not.toBeInTheDocument();
 	});
 
-	it('keeps the Breaking list in the feed slot until the feed ticket lands', async () => {
-		serve();
+	it('puts the What\'s moving feed in the feed slot, with the story that has news (NEWS-383)', async () => {
+		serve({ ...dashboard, developing: [{ ...story, latestEntryAt: '2026-11-12T02:00:00.000Z', latestEntryPrecision: 'time' }] });
 		const { container } = render(DashboardHome);
 		await screen.findByRole('heading', { name: /Developing stories/ });
 		const moving = container.querySelector<HTMLElement>('[data-area="moving"]');
-		expect(moving && within(moving).getByRole('heading', { name: /^Breaking/ })).toBeTruthy();
+		if (!moving) throw new Error('no moving area');
+		expect(within(moving).getByRole('heading', { name: "What's moving · last 24 h" })).toBeVisible();
+		expect(within(moving).queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
+		const row = within(moving).getByRole('listitem');
+		expect(row).toHaveAttribute('data-kind', 'story');
+		expect(within(row).getByRole('link', { name: 'Iran talks' })).toBeVisible();
+		expect(within(row).getByText('+2 new')).toBeVisible();
+		expect(row.textContent).toContain('NOW Talks resume in Doha.');
 	});
 
 	it('marks the Morning cards as the slim strip', async () => {

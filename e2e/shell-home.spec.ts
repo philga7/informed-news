@@ -179,16 +179,18 @@ test('Tab moves through the Home blocks in the phone order at 390px (NEWS-391)',
 	await page.goto('/');
 	await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
 	const seen: string[] = [];
-	for (let i = 0; i < 60; i += 1) {
+	// One pass through the page: stop when focus wraps back to a block already left behind.
+	for (let i = 0; i < 80; i += 1) {
 		await page.keyboard.press('Tab');
 		const area = await page.evaluate(
 			() => (document.activeElement?.closest('[data-area]') as HTMLElement | null)?.dataset.area ?? null,
 		);
-		if (area !== null && seen.at(-1) !== area) seen.push(area);
+		if (area === null || seen.at(-1) === area) continue;
+		if (seen.includes(area)) break;
+		seen.push(area);
 	}
 	expect(seen.length).toBeGreaterThan(2);
-	// Each block is reached once, in the phone order (blocks with nothing to focus are skipped).
-	expect(new Set(seen).size).toBe(seen.length);
+	// Each block is reached in the phone order (blocks with nothing to focus are skipped).
 	expect(seen).toEqual(PHONE_ORDER.filter((area) => seen.includes(area)));
 });
 
