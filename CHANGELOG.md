@@ -1,3 +1,9 @@
+## [0.81.0](https://github.com/philga7/informed-news/compare/v0.80.0...v0.81.0) (2026-12-12)
+
+### Features
+
+* **NEWS-383, NEWS-391:** "What's moving" feed on Home ([#411](https://github.com/philga7/informed-news/issues/411)) ([4735713](https://github.com/philga7/informed-news/commit/4735713c5798688460c46d017798115d8c026237))
+
 ## [0.80.0](https://github.com/philga7/informed-news/compare/v0.79.0...v0.80.0) (2026-12-12)
 
 ### Features
