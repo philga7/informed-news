@@ -284,9 +284,9 @@
 				return;
 			}
 			const wasReady = view.kind === 'ready';
-			// While live, a background re-check holds new rows like a push, so nothing jumps in
+			// While live, a background re-check holds new rows like a push (when OFF it puts them in, as before), so nothing jumps in
 			// above the reader without a tap. A Follow, Hide or first load shows the list as read.
-			fromPush = pushed || (background && stream !== null);
+			fromPush = pushed || (background && stream?.state === 'live');
 			lastGoodAt = Date.now();
 			if (live !== null) live = { ...live, asOf: lastGoodAt };
 			view = { kind: 'ready', dashboard: body, hasAccount: account };

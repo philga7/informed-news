@@ -216,6 +216,21 @@ describe('Home live push with the 5-minute re-check (NEWS-384)', () => {
 		expect(screen.getByRole('button', { name: 'Show 1 new row' })).toBeVisible();
 	});
 
+	it('puts new rows straight in on a re-check while the stream is off', async () => {
+		await ready();
+		latest().onopen?.(new Event('open'));
+		latest().onerror?.(new Event('error'));
+		for (const wait of LIVE_BACKOFF_MS) {
+			await vi.advanceTimersByTimeAsync(wait);
+			latest().onerror?.(new Event('error'));
+		}
+		await vi.advanceTimersByTimeAsync(0);
+		served = dashboard([breaking('later', 1), itemA]);
+		await vi.advanceTimersByTimeAsync(5 * 60_000);
+		expect(feedRows()).toEqual(['b:later', 'b:a']);
+		expect(screen.queryByRole('button', { name: /^Show \d+ new row/ })).not.toBeInTheDocument();
+	});
+
 	it('tries live again after a good re-check once the stream has given up', async () => {
 		await ready();
 		latest().onopen?.(new Event('open'));
