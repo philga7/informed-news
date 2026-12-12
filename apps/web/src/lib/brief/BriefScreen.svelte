@@ -78,6 +78,8 @@
 	 * one topic's section; otherwise `hiddenTopicIds` leaves the reader's hidden
 	 * topics out. `openStoryId` opens and scrolls to one story (`?story=`).
 	 * `sectionActions` draws Follow and Hide beside each section heading.
+	 * NEWS-363: `placeholder` is drawn where the stories go until the first read lands, and
+	 * `onLoaded` runs once when it has, so the topic pages keep one skeleton until the cards land.
 	 */
 	let {
 		topicId = null,
@@ -85,12 +87,16 @@
 		embedded = false,
 		openStoryId = null,
 		sectionActions,
+		placeholder,
+		onLoaded,
 	}: {
 		topicId?: string | null;
 		hiddenTopicIds?: ReadonlySet<string>;
 		embedded?: boolean;
 		openStoryId?: string | null;
 		sectionActions?: Snippet<[{ topicId: string; name: string; level: 'core' | 'watch' }]>;
+		placeholder?: Snippet;
+		onLoaded?: () => void;
 	} = $props();
 
 	const VERDICT_VIEWS = ['approved', 'filtered', 'all'] as const;
@@ -594,7 +600,9 @@
 		// A failed overview read must not hide Refresh or its failure message.
 		status = data.status ?? status;
 		categoryName = data.categoryName;
+		const first = !loaded;
 		loaded = true;
+		if (first) onLoaded?.();
 		expandedStories = survivingExpandedStories(previous, data.stories);
 		// Clear the one-shot latch here, not from a render effect. Fetch again
 		// only when Filtered or All is already showing.
@@ -1165,6 +1173,8 @@
 				unauthenticated={filteredUnauthenticated}
 			/>
 		{/if}
+	{:else if !loaded && placeholder}
+		{@render placeholder()}
 	{:else if loaded}
 		{#if flatShown.length === 0 && flatHiddenCount > 0 && contentFilter.filterMode === 'hide'}
 			<p>All stories in this category were filtered</p>

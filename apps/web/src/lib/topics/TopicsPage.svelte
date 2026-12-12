@@ -3,7 +3,9 @@
 	import { onMount } from 'svelte';
 	import BriefScreen from '$lib/brief/BriefScreen.svelte';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
+	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
+	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import MyTopics from './MyTopics.svelte';
 	import {
@@ -31,6 +33,12 @@
 	let data = $state<MyTopicsData | null>(null);
 	let loaded = $state(false);
 	let saveError = $state<string | null>(null);
+	/**
+	 * The topic whose Brief has finished its first read (NEWS-363). The Brief is keyed by topic,
+	 * so a pill to another topic starts a new read, and the wait starts over.
+	 */
+	let briefReadyFor = $state<{ topicId: string | null } | null>(null);
+	const briefReady = $derived(briefReadyFor !== null && briefReadyFor.topicId === topicId);
 
 	const ordered = $derived(data ? orderMyTopics(data.summaries, data.states) : { visible: [], hidden: [] });
 	const hiddenIds = $derived(new Set(ordered.hidden.map((t) => t.topicId)));
@@ -40,6 +48,8 @@
 	const openStoryId = $derived(page.url.searchParams.get('story'));
 	const returnHref = $derived(signInHref(page.url.pathname + page.url.search));
 	const notFound = $derived(topicId !== null && loaded && data !== null && current === null);
+	/** One "Loading…" line from the first paint until the Brief's cards land (NEWS-363). */
+	const waiting = $derived(!loaded || (!notFound && !briefReady));
 
 	async function setState(id: string, state: TopicState | null): Promise<void> {
 		if (!data) return;
@@ -95,6 +105,23 @@
 	{@render followButtons(section.topicId, section.name)}
 {/snippet}
 
+<!-- NEWS-363: neutral Brief cards, with no topic names, where the Brief's sections land. Drawn
+     by this page until the reader's topic states load, then by the Brief until its read lands. -->
+{#snippet cardsSkeleton()}
+	<div class="sk-cards" aria-hidden="true">
+		{#each [['82%', '70%'], ['70%', null], ['76%', '88%']] as [title, line], card (card)}
+			<Skeleton kind="box">
+				<div class="sk-card" data-skeleton-part="card">
+					<Skeleton width="30%" />
+					<Skeleton kind="title" width={title ?? undefined} />
+					<Skeleton />
+					{#if line}<Skeleton width={line} />{/if}
+				</div>
+			</Skeleton>
+		{/each}
+	</div>
+{/snippet}
+
 <svelte:head>
 	<title>{current ? `${current.name} · Topics · Informed News` : 'Topics · Informed News'}</title>
 </svelte:head>
@@ -102,6 +129,38 @@
 <ShellFrame current="topics">
 	<div class="layout">
 		<div class="main">
+			{#if waiting}<LoadingStatus />{/if}
+			{#if !loaded}
+				<!-- NEWS-363: static and neutral until the reader's topic states load, so a hidden topic
+				     never flashes. Follow and Hide stay out until then. -->
+				{#if topicId === null}
+					<header class="page-head">
+						<h2 class="title">All topics</h2>
+						<p class="sub" aria-hidden="true"><span class="sk-inline" style:width="150px"></span></p>
+					</header>
+				{/if}
+				<div class="skeleton" data-skeleton-page={topicId === null ? 'topics' : 'topic'} aria-hidden="true">
+					{#if topicId !== null}
+						<!-- The loaded header's own text boxes, so the pills land where they are drawn. -->
+						<div class="page-head" data-skeleton-part="title">
+							<div class="title"><span class="sk-inline sk-title" style:width="200px"></span></div>
+							<p class="sub"><span class="sk-inline" style:width="150px"></span></p>
+							<div class="actions"><span class="sk-act"></span><span class="sk-act"></span></div>
+						</div>
+					{/if}
+					<div class="sk-pills" data-skeleton-part="pills">
+						{#each [60, 84, 72, 96, 64] as width, pill (pill)}
+							<span class="sk-pill" style:width="{width}px"></span>
+						{/each}
+					</div>
+					{#if topicId !== null}
+						<p class="stories-head"><span class="sk-inline" style:width="180px"></span></p>
+						<p class="stories-sub"><span class="sk-inline" style:width="220px"></span></p>
+					{/if}
+					<div class="sk-tools"><span class="sk-tool"></span><span class="sk-tool"></span></div>
+					{@render cardsSkeleton()}
+				</div>
+			{:else}
 			<header class="page-head">
 				{#if topicId === null}
 					<h2 class="title">All topics</h2>
@@ -151,8 +210,11 @@
 						hiddenTopicIds={topicId === null ? hiddenIds : new Set()}
 						{openStoryId}
 						sectionActions={topicId === null && data?.canFollow ? sectionActions : undefined}
+						placeholder={cardsSkeleton}
+						onLoaded={() => (briefReadyFor = { topicId })}
 					/>
 				{/key}
+			{/if}
 			{/if}
 		</div>
 
@@ -167,6 +229,15 @@
 				/>
 			{:else if loaded}
 				<p class="sub">My topics could not be loaded.</p>
+			{:else}
+				<div class="sk-side" data-skeleton-part="side" aria-hidden="true">
+					<Skeleton kind="box">
+						<Skeleton width="50%" />
+						<Skeleton />
+						<Skeleton width="70%" />
+						<Skeleton />
+					</Skeleton>
+				</div>
 			{/if}
 		</aside>
 	</div>
@@ -286,6 +357,67 @@
 		color: #8b8b93;
 	}
 
+	/* NEWS-363: the loading skeleton, drawn from the loaded page (SkeletonPages, PhoneSkeletons). */
+	.sk-inline {
+		display: inline-block;
+		vertical-align: middle;
+		height: 10px;
+		border-radius: 4px;
+		background: #1c1c20;
+	}
+
+	.sk-title {
+		height: 22px;
+	}
+
+	/* The size of a Follow or Hide button, which the loaded header has once states load. */
+	.sk-act {
+		width: 4.5rem;
+		height: calc(0.8rem * 1.45 + 0.5rem + 2px);
+		border-radius: 6px;
+		background: #18181c;
+	}
+
+	.sk-pills {
+		display: flex;
+		gap: 0.4rem;
+		overflow: hidden;
+		margin: 0 0 1rem;
+	}
+
+	.sk-pill {
+		flex: none;
+		height: 1.75rem;
+		border-radius: 999px;
+		background: #18181c;
+	}
+
+	.sk-tools {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.75rem;
+	}
+
+	.sk-tool {
+		width: 4.5rem;
+		height: 1.5rem;
+		border-radius: 6px;
+		background: #18181c;
+	}
+
+	.sk-cards {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		margin-top: 1.25rem;
+	}
+
+	.sk-card {
+		display: flex;
+		flex-direction: column;
+		gap: 9px;
+	}
+
 	/* One column, stories first and My topics below them, until two columns fit (NEWS-344). */
 	@media (max-width: 60rem) {
 		.layout {
@@ -314,6 +446,15 @@
 
 		.layout :global(button) {
 			min-height: 44px;
+		}
+
+		.sk-pill {
+			height: 44px;
+		}
+
+		.sk-tool,
+		.sk-act {
+			height: 44px;
 		}
 	}
 </style>
