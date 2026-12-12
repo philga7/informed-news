@@ -8,6 +8,7 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-12
 
+
 **No user-visible change** from the Market series read: the dashboard can now ask the server for each Market quote's recent values. The sparklines that use it come next.
 The dashboard now updates live while you have it open. New items wait at the top of What's moving behind "↑ N new · show", so nothing jumps while you read; tap it to put them in. Counts change in place, and nothing you have not read is marked as read. A small chip beside the update times says LIVE, RECONNECTING…, OFF (with the time of the last good read) or PAUSED while the tab is hidden; tap it for a one-line explanation, and press Escape to close it. If live updates can't connect, the page still checks every 5 minutes.
 
