@@ -53,7 +53,7 @@ afterEach(() => {
 describe('feed heading and empty state', () => {
 	it('has the heading and says nothing yet with no items', () => {
 		renderList([]);
-		expect(screen.getByRole('heading', { name: "What's moving · last 24 h" })).toBeVisible();
+		expect(screen.getByRole('heading', { name: "What's moving" })).toBeVisible();
 		expect(screen.getByText('nothing yet')).toBeVisible();
 		expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
 		expect(screen.queryByText(/Telegram/)).not.toBeInTheDocument();
