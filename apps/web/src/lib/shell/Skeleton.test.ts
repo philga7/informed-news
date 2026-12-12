@@ -64,8 +64,9 @@ describe('Home while it loads (NEWS-362)', () => {
 		expect(skeleton).not.toBeNull();
 		expect(skeleton).toHaveAttribute('aria-hidden', 'true');
 		const areas = [...(skeleton?.querySelectorAll<HTMLElement>('[data-area]') ?? [])].map((el) => el.dataset.area);
-		expect(areas).toEqual(['trackers', 'morning', 'moving', 'developing', 'topics', 'cfp', 'quiet']);
-		expect(skeleton?.querySelector('[data-column="left"]')).not.toBeNull();
+		// NEWS-391: the same DOM order as the loaded Home, which is the phone's visual order.
+		expect(areas).toEqual(['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet']);
+		expect(skeleton?.querySelector('[data-column="left"]')).toBeNull();
 		expect(skeleton?.querySelector('[data-column="right"]')).not.toBeNull();
 		// Topic tiles are neutral: no names, so a hidden topic never flashes.
 		expect(skeleton?.querySelector('[data-area="topics"]')?.textContent?.trim()).toBe('');
@@ -94,7 +95,7 @@ describe('Home while it loads (NEWS-362)', () => {
 			expect(area.classList.contains('area')).toBe(true);
 			expect(area.classList.contains(area.dataset.area ?? '')).toBe(true);
 		}
-		expect(skeleton?.querySelector('[data-column="left"]')?.classList.contains('column')).toBe(true);
+		expect(skeleton?.querySelector('[data-column="right"]')?.classList.contains('column')).toBe(true);
 		release();
 	});
 });

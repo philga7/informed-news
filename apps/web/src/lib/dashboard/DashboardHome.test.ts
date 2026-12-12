@@ -94,7 +94,7 @@ describe('DashboardHome', () => {
 		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
 		expect(signIn).toHaveAttribute('href', '/shell/sign-in');
 		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^What's moving/ })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Refreshing…' })).not.toBeInTheDocument();
 		expect(screen.queryByText('No fetch yet')).not.toBeInTheDocument();
@@ -137,7 +137,7 @@ describe('DashboardHome', () => {
 
 		expect(await screen.findByText('data unavailable')).toBeVisible();
 		expect(screen.getAllByText('data unavailable')).toHaveLength(1);
-		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^What's moving/ })).not.toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: 'Sign in to see the dashboard' })).not.toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Home' })).toBeVisible();
 	});
@@ -152,7 +152,7 @@ describe('DashboardHome', () => {
 		render(DashboardHome);
 
 		expect(await screen.findByText('data unavailable')).toBeVisible();
-		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^What's moving/ })).not.toBeInTheDocument();
 		expect(screen.queryByText('nope')).not.toBeInTheDocument();
 	});
 
@@ -167,20 +167,21 @@ describe('DashboardHome', () => {
 
 		const trackers = await screen.findByText('0 trackers have news');
 		const morning = screen.getByRole('heading', { name: 'Morning' });
-		const breaking = screen.getByRole('heading', { name: 'Breaking · last 24 h' });
+		const breaking = screen.getByRole('heading', { name: "What's moving" });
 		const developing = screen.getByRole('heading', { name: 'Developing stories' });
 		const topics = screen.getByRole('heading', { name: 'My topics' });
 		const cfp = screen.getByRole('heading', { name: /^CFP/ });
 
-		// The Round 4 order (NEWS-382): trackers, Morning strip, feed and Developing, then the rail.
-		follows(trackers, morning);
-		follows(morning, breaking);
-		follows(breaking, developing);
+		// The DOM order is the phone's visual order (NEWS-391): trackers, feed, Morning, Developing,
+		// then the rail.
+		follows(trackers, breaking);
+		follows(breaking, morning);
+		follows(morning, developing);
 		follows(developing, topics);
 		follows(topics, cfp);
 
 		expect(block('Developing stories').getByText('nothing yet')).toBeVisible();
-		expect(block('Breaking · last 24 h').getByText('nothing yet')).toBeVisible();
+		expect(block("What's moving").getByText('nothing yet')).toBeVisible();
 		expect(block(/^CFP/).getByText('nothing yet')).toBeVisible();
 		// No overview here, so the My topics box says it could not load (NEWS-312).
 		expect(await block('My topics').findByText('My topics could not be loaded.')).toBeVisible();
@@ -471,7 +472,7 @@ describe('DashboardHome', () => {
 		render(DashboardHome);
 
 		expect(await screen.findByText('data unavailable')).toBeVisible();
-		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^What's moving/ })).not.toBeInTheDocument();
 	});
 
 	it('shows data unavailable when breaking is missing', async () => {
@@ -524,7 +525,7 @@ describe('DashboardHome', () => {
 		render(DashboardHome);
 
 		await screen.findByRole('link', { name: 'Headline b1' });
-		const breaking = block('Breaking · last 24 h');
+		const breaking = block("What's moving");
 		expect(breaking.getByRole('link', { name: 'Headline b1' })).toHaveAttribute(
 			'href',
 			'/shell/story/s1',
@@ -619,7 +620,7 @@ describe('DashboardHome', () => {
 		const nav = screen.getByRole('navigation', { name: 'Main' });
 		expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Stories', 'Topics', 'Sources']);
 		expect(screen.queryByRole('link', { name: 'Brief' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^What's moving/ })).not.toBeInTheDocument();
 		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
 	});
 });
@@ -914,11 +915,26 @@ describe('DashboardHome refresh status', () => {
 	it('keeps the last good dashboard when a 5-minute re-check fails, and signs out on a 401 (NEWS-366)', async () => {
 		vi.useFakeTimers();
 		let dashboardStatus = 200;
+		// NEWS-383: the feed keeps its last list through a failed re-check.
+		const item = {
+			id: 'b-keep',
+			occurredAt: new Date(Date.now() - 60_000).toISOString(),
+			headline: 'Kept headline',
+			label: 'reported',
+			sourceName: null,
+			via: null,
+			url: null,
+			storyId: null,
+			entryId: null,
+			private: false,
+		};
 		try {
 			install(({ url }) => {
 				if (url === '/api/me') return jsonResponse(200, signedIn);
 				if (url === '/api/dashboard') {
-					return dashboardStatus === 200 ? jsonResponse(200, emptyDashboard) : jsonResponse(dashboardStatus, { ok: false });
+					return dashboardStatus === 200
+						? jsonResponse(200, { ...emptyDashboard, breaking: [item] })
+						: jsonResponse(dashboardStatus, { ok: false });
 				}
 				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
 				return jsonResponse(404, { ok: false });
@@ -926,9 +942,11 @@ describe('DashboardHome refresh status', () => {
 			render(DashboardHome);
 			await vi.advanceTimersByTimeAsync(0);
 			expect(await screen.findByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(screen.getByText('Kept headline')).toBeVisible();
 			dashboardStatus = 503;
 			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
 			expect(screen.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(screen.getByText('Kept headline')).toBeVisible();
 			expect(screen.queryByText('data unavailable')).toBeNull();
 			dashboardStatus = 401;
 			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);

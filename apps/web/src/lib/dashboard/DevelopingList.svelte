@@ -3,6 +3,7 @@
 	 * Developing and quiet rows for the home shell, plus category chips,
 	 * follow / hide, and the hidden foot.
 	 */
+	import { localTime, readUpToLine, relativePhrase, utcMonthDay } from './relativeTime';
 
 	export type StoryRole = 'hub' | 'branch';
 	export type StoryStatus = 'developing' | 'active' | 'stalled' | 'waiting';
@@ -103,37 +104,6 @@
 				return unexpected;
 			}
 		}
-	}
-
-	function localTime(iso: string): string {
-		return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-	}
-
-	function utcMonthDay(iso: string): string {
-		return new Date(iso).toLocaleDateString('en-US', {
-			month: 'short',
-			day: 'numeric',
-			timeZone: 'UTC',
-		});
-	}
-
-	/** Relative phrase for a timed entry. A day-precision entry does not use this. */
-	function relativePhrase(iso: string, nowMs: number): string {
-		const delta = nowMs - new Date(iso).getTime();
-		const minute = 60_000;
-		const hour = 60 * minute;
-		const day = 24 * hour;
-		if (delta < minute) return 'just now';
-		if (delta < hour) return `${Math.floor(delta / minute)} min ago`;
-		if (delta < day) return `${Math.floor(delta / hour)} h ago`;
-		const days = Math.floor(delta / day);
-		if (days === 1) return '1 day ago';
-		return `${days} days ago`;
-	}
-
-	function readUpToLine(iso: string): string {
-		const weekday = new Date(iso).toLocaleDateString(undefined, { weekday: 'short' });
-		return `read up to ${weekday} ${localTime(iso)}`;
 	}
 
 	type EntryLine = { kind: 'time'; clock: string; relative: string } | { kind: 'day'; label: string };

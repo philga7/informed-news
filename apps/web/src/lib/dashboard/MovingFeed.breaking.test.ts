@@ -1,7 +1,13 @@
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import BreakingList, { isBreakingList, type BreakingItem } from './BreakingList.svelte';
+import { isBreakingList, type BreakingItem } from './breakingItem';
+import MovingFeed from './MovingFeed.svelte';
 import { ENTRY_LABELS, entryLabelChip } from './entryLabels';
+
+/**
+ * The Breaking rows of the "What's moving" feed (NEWS-383): the Breaking block's rules, carried over
+ * from BreakingList (NEWS-323, NEWS-338).
+ */
 
 /** Wed 2 Dec 2026, 3 PM local. Times are built from local fields, so no zone matters. */
 const NOW = new Date(2026, 11, 2, 15, 0, 0, 0);
@@ -27,7 +33,7 @@ function item(id: string, partial: Partial<BreakingItem> = {}): BreakingItem {
 }
 
 function renderList(items: BreakingItem[]) {
-	return render(BreakingList, { props: { breaking: items } });
+	return render(MovingFeed, { props: { breaking: items, developing: [] } });
 }
 
 function row(index = 0): HTMLElement {
@@ -44,21 +50,22 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-describe('BreakingList heading and empty state', () => {
+describe('feed heading and empty state', () => {
 	it('has the heading and says nothing yet with no items', () => {
 		renderList([]);
-		expect(screen.getByRole('heading', { name: 'Breaking · last 24 h' })).toBeVisible();
+		expect(screen.getByRole('heading', { name: "What's moving" })).toBeVisible();
 		expect(screen.getByText('nothing yet')).toBeVisible();
 		expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
 		expect(screen.queryByText(/Telegram/)).not.toBeInTheDocument();
 	});
 });
 
-describe('BreakingList rows', () => {
+describe('feed Breaking rows', () => {
 	it('shows all fields of a row', () => {
 		renderList([
 			item('a', {
-				occurredAt: local(0, 21),
+				// 9 PM would be after now (3 PM), so the feed would leave it out until then.
+				occurredAt: local(0, 13),
 				headline: 'Missile test',
 				label: 'official',
 				sourceName: 'Reuters',
@@ -68,25 +75,13 @@ describe('BreakingList rows', () => {
 			}),
 		]);
 		const r = within(row());
-		expect(r.getByText('9:00 PM')).toBeVisible();
+		expect(r.getByText('1:00 PM')).toBeVisible();
+		expect(r.getByText('2 h ago')).toBeVisible();
 		expect(r.getByRole('link', { name: 'Missile test' })).toHaveAttribute('href', '/shell/story/s1');
 		expect(r.getByText('OFFICIAL')).toBeVisible();
 		expect(r.getByRole('link', { name: 'Reuters' })).toHaveAttribute('href', 'https://example.com/x');
 		expect(row().textContent).toContain('via Grok Bot');
 		expect(r.queryByText('Private')).not.toBeInTheDocument();
-	});
-
-	it('keeps the order served and shows more than 10 items with no Show all', () => {
-		const items = Array.from({ length: 12 }, (_, i) =>
-			item(`i${i}`, { occurredAt: local(0, i % 2 === 0 ? 8 : 14, i) }),
-		);
-		renderList(items);
-		const rows = screen.getAllByRole('listitem');
-		expect(rows).toHaveLength(12);
-		expect(rows.map((r) => within(r).getByText(/^Headline/).textContent?.trim())).toEqual(
-			items.map((i) => i.headline),
-		);
-		expect(screen.queryByRole('button')).not.toBeInTheDocument();
 	});
 
 	it('shows today as a clock time and another day with the weekday', () => {
@@ -113,7 +108,7 @@ describe('BreakingList rows', () => {
 	});
 });
 
-describe('BreakingList headline links', () => {
+describe('feed Breaking headline links', () => {
 	it('links to the story', () => {
 		renderList([item('a', { storyId: 's1' })]);
 		expect(screen.getByRole('link', { name: 'Headline a' })).toHaveAttribute('href', '/shell/story/s1');
@@ -142,7 +137,7 @@ describe('BreakingList headline links', () => {
 	});
 });
 
-describe('BreakingList source', () => {
+describe('feed Breaking source', () => {
 	it('shows source via, source only, via only, and neither', () => {
 		renderList([
 			item('a', { sourceName: 'Reuters', via: 'Grok Bot' }),
@@ -219,19 +214,5 @@ describe('operator removal mark (NEWS-338)', () => {
 		expect(mark.compareDocumentPosition(headline) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(row(0)).toContainElement(mark);
 		expect(row(1).textContent).not.toContain('Removed on');
-	});
-});
-
-describe('Telegram note (NEWS-333)', () => {
-	const NOTE = 'Telegram pings open the story at the new entry';
-
-	it('shows the note when Breaking has items', () => {
-		renderList([item('a')]);
-		expect(screen.getByText(NOTE)).toBeVisible();
-	});
-
-	it('leaves the note off an empty block', () => {
-		renderList([]);
-		expect(screen.queryByText(NOTE)).toBeNull();
 	});
 });

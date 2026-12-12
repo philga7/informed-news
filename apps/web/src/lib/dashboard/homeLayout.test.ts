@@ -102,20 +102,17 @@ afterEach(() => {
 const PHONE_ORDER = ['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet'];
 
 describe('Home grid areas (NEWS-382)', () => {
-	it('draws the areas, with the feed and Developing on the left and Topics, CFP and Quiet on the right', async () => {
+	it('draws the areas in the phone order in the DOM, with Topics, CFP and Quiet in the rail (NEWS-391)', async () => {
 		serve();
 		const { container } = render(DashboardHome);
 		await screen.findByRole('heading', { name: /Developing stories/ });
 
+		// NEWS-391: DOM order (tab and screen-reader order) equals the phone's visual order.
 		const areas = [...container.querySelectorAll<HTMLElement>('[data-area]')].map((el) => el.dataset.area);
-		expect(areas).toEqual(['trackers', 'morning', 'moving', 'developing', 'topics', 'cfp', 'quiet']);
+		expect(areas).toEqual(PHONE_ORDER);
 
-		const left = container.querySelector('[data-column="left"]');
+		expect(container.querySelector('[data-column="left"]')).toBeNull();
 		const right = container.querySelector('[data-column="right"]');
-		expect([...(left?.querySelectorAll<HTMLElement>('[data-area]') ?? [])].map((el) => el.dataset.area)).toEqual([
-			'moving',
-			'developing',
-		]);
 		expect([...(right?.querySelectorAll<HTMLElement>('[data-area]') ?? [])].map((el) => el.dataset.area)).toEqual([
 			'topics',
 			'cfp',
@@ -123,12 +120,14 @@ describe('Home grid areas (NEWS-382)', () => {
 		]);
 	});
 
-	it('lays out 1280 as trackers, the Morning strip, then two columns of 1.65fr and 1fr', () => {
+	it('lays out 1280 as trackers, the Morning strip, then the feed and Developing beside the rail', () => {
 		const pieces = topLevel(styleOf('lib/dashboard/DashboardHome.svelte'));
 		const base = pieces.filter((piece) => !piece.prelude.startsWith('@')).map((p) => `${p.prelude}{${p.body}}`).join('\n');
 		const grid = ruleBody(base, '.grid');
 		expect(grid).toMatch(/grid-template-columns:\s*minmax\(0,\s*1\.65fr\)\s+minmax\(0,\s*1fr\)/);
-		expect(areasOf(grid)).toEqual(['trackers trackers', 'morning morning', 'left right']);
+		expect(areasOf(grid)).toEqual(['trackers trackers', 'morning morning', 'moving right', 'developing right']);
+		// The last row takes any extra height, so a tall rail never opens a gap between the feed and Developing.
+		expect(grid).toMatch(/grid-template-rows:\s*auto\s+auto\s+auto\s+1fr/);
 	});
 
 	it('takes the phone order in one column below 960px: trackers, feed, Morning, Developing, Topics, CFP, Quiet', () => {
@@ -164,12 +163,19 @@ describe('Home grid areas (NEWS-382)', () => {
 		expect(within(row).queryByText(/read up to/)).not.toBeInTheDocument();
 	});
 
-	it('keeps the Breaking list in the feed slot until the feed ticket lands', async () => {
-		serve();
+	it('puts the What\'s moving feed in the feed slot, with the story that has news (NEWS-383)', async () => {
+		serve({ ...dashboard, developing: [{ ...story, latestEntryAt: '2026-11-12T02:00:00.000Z', latestEntryPrecision: 'time' }] });
 		const { container } = render(DashboardHome);
 		await screen.findByRole('heading', { name: /Developing stories/ });
 		const moving = container.querySelector<HTMLElement>('[data-area="moving"]');
-		expect(moving && within(moving).getByRole('heading', { name: /^Breaking/ })).toBeTruthy();
+		if (!moving) throw new Error('no moving area');
+		expect(within(moving).getByRole('heading', { name: "What's moving" })).toBeVisible();
+		expect(within(moving).queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
+		const row = within(moving).getByRole('listitem');
+		expect(row).toHaveAttribute('data-kind', 'story');
+		expect(within(row).getByRole('link', { name: 'Iran talks' })).toBeVisible();
+		expect(within(row).getByText('+2 new')).toBeVisible();
+		expect(row.textContent).toContain('NOW Talks resume in Doha.');
 	});
 
 	it('marks the Morning cards as the slim strip', async () => {

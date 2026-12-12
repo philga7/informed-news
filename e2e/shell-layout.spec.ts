@@ -212,7 +212,7 @@ for (const width of [375, 390]) {
 			await page.goto('/');
 			const top = async (name: RegExp) => (await box(page.getByRole('heading', { name }).first())).y;
 			// The Round 4 phone order (NEWS-382): trackers, feed, Morning, Developing, Topics, CFP, Quiet.
-			const order = [/^Breaking/, /^Morning/, /^Developing stories/, /^My topics/, /^CFP/, /^Quiet/];
+			const order = [/^Breaking|^What's moving/, /^Morning/, /^Developing stories/, /^My topics/, /^CFP/, /^Quiet/];
 			let previous = -1;
 			for (const name of order) {
 				const y = await top(name);
@@ -246,9 +246,14 @@ for (const width of [375, 390]) {
 		test('story rows: status, +N and time on top, the headline below at full width', async ({ page }) => {
 			for (const path of ['/', '/shell/stories']) {
 				await page.goto(path);
-				const headline = page.getByText(`${LONG_HEADLINE} ${path === '/' ? 's1' : 'a'}`, { exact: true });
+				// On Home the story with news is also a row of What's moving (NEWS-383); this checks Developing.
+				const text = `${LONG_HEADLINE} ${path === '/' ? 's1' : 'a'}`;
+				const rowEl = page
+					.locator('[data-story-row]')
+					.filter({ has: page.getByText(text, { exact: true }) })
+					.first();
+				const headline = rowEl.getByText(text, { exact: true });
 				await expect(headline).toBeVisible();
-				const rowEl = page.locator('[data-story-row]').filter({ has: headline }).first();
 				const status = await box(rowEl.getByText('Developing', { exact: true }).first());
 				const plus = await box(rowEl.getByText('+2 new'));
 				const h = await box(headline);
