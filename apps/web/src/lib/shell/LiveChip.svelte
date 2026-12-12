@@ -40,6 +40,7 @@
 					? `Live updates: connected. ${fallback}`
 					: `Live updates: connected since ${clock(status.since)}. ${fallback}`;
 			case 'connecting':
+				return 'Live updates: connecting. Nothing on the page is cleared meanwhile.';
 			case 'reconnecting':
 				return 'Live updates: the connection dropped. Retrying; nothing on the page is cleared.';
 			case 'off':
@@ -87,6 +88,8 @@
 		<span class="ldot" aria-hidden="true"></span>
 		<span class="word" aria-hidden="true">{label}</span>
 	</button>
+	<!-- A change of state is announced once, politely; the first connect says nothing. -->
+	<span class="sr-only" aria-live="polite">{settled ? `Live updates: ${label}` : ''}</span>
 	{#if open}
 		<span class="line" id="{uid}-line" role="status">{liveLine(status)}</span>
 	{/if}
@@ -96,6 +99,17 @@
 	.live {
 		position: relative;
 		display: inline-flex;
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+		border: 0;
 	}
 
 	.pending {

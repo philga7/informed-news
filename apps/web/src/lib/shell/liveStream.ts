@@ -34,6 +34,8 @@ export type LiveStreamOptions = {
 
 export type LiveStream = {
 	start: () => void;
+	/** After OFF: try again now (the page calls it after a good read). */
+	retry: () => void;
 	stop: () => void;
 	readonly state: LiveState;
 };
@@ -126,7 +128,9 @@ export function createLiveStream(options: LiveStreamOptions): LiveStream {
 		});
 		next.addEventListener('bye', () => {
 			if (source !== next) return;
-			// The server ended the stream on purpose; reconnect now, staying live.
+			// The server ended the stream on purpose; reconnect now, staying live, and read once
+			// on reopen for anything sent in the gap.
+			missed = true;
 			connect();
 		});
 	}
@@ -156,6 +160,12 @@ export function createLiveStream(options: LiveStreamOptions): LiveStream {
 			document.addEventListener('visibilitychange', onVisibility);
 			if (hidden()) set('paused');
 			else connect();
+		},
+		retry() {
+			if (!running || state !== 'off' || hidden()) return;
+			failures = 0;
+			set('connecting');
+			connect();
 		},
 		stop() {
 			running = false;

@@ -81,6 +81,7 @@
 			mounted = false;
 			clearTimeout(timer);
 			if (bumpTimer !== null) clearTimeout(bumpTimer);
+			clearFresh?.();
 			document.removeEventListener('visibilitychange', onVisible);
 		};
 	});
@@ -99,8 +100,9 @@
 	/** The rows on screen after the last render: what the reader sees when a push lands. */
 	let lastShown: readonly FeedRow[] = [];
 	$effect(() => {
-		lastShown = shown;
+		lastShown = drawn;
 	});
+	let clearFresh: (() => void) | null = null;
 
 	// A new list (a re-check, a reload or a push) is labelled against the time it arrived. Before
 	// the DOM changes, a push decides which rows wait and which shown row stays (NEWS-384).
@@ -137,7 +139,21 @@
 		const first = added.length > 0 ? listEl?.querySelector<HTMLElement>(`[data-key="${CSS.escape(added[0] ?? '')}"] a`) : null;
 		(first ?? listEl?.querySelector<HTMLElement>('a'))?.focus({ preventScroll: true });
 		if (added.length > 0) {
-			window.addEventListener('scroll', () => (fresh = new Set()), { once: true, passive: true });
+			clearFresh?.();
+			// After the frame, so the scroll this tap just made (or the browser's anchoring) does not
+			// clear the wash at once.
+			requestAnimationFrame(() => {
+				if (!mounted) return;
+				const onScroll = (): void => {
+					fresh = new Set();
+					clearFresh?.();
+				};
+				window.addEventListener('scroll', onScroll, { passive: true });
+				clearFresh = () => {
+					window.removeEventListener('scroll', onScroll);
+					clearFresh = null;
+				};
+			});
 		}
 	}
 
@@ -180,7 +196,12 @@
 	{#if nowMs !== null}
 		{#if waiting > 0}
 			<!-- LiveStates: the pill sits at the top of the feed, not over the page. -->
-			<button type="button" class="pill-new" onclick={() => void showWaiting()}>↑ {waiting} new · show</button>
+			<button
+				type="button"
+				class="pill-new"
+				aria-label="Show {waiting} new {waiting === 1 ? 'row' : 'rows'}"
+				onclick={() => void showWaiting()}><span aria-hidden="true">↑ {waiting} new · show</span></button
+			>
 		{/if}
 		{#if drawn.length === 0}
 			<p class="nothing">nothing yet</p>

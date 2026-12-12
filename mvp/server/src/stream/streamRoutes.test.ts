@@ -282,3 +282,39 @@ test('payloads carry kinds only', () => {
   assert.equal(changeKindOf('cfp_day_note'), 'cfp');
   assert.equal(changeKindOf('agent'), null);
 });
+
+test('a page that subscribes while the last one is leaving still gets events', async (t) => {
+  const pool = await scratch(t);
+  const feed = createChangeFeed(pool, { warn: () => undefined });
+  onCleanup(t, () => feed.close(), true);
+  const got: string[][] = [];
+  const offA = feed.subscribe(() => undefined);
+  offA();
+  const offB = feed.subscribe((kinds) => got.push(kinds));
+  onCleanup(t, () => offB(), true);
+  await new Promise((r) => setTimeout(r, 200));
+  await pool.query('SELECT pg_notify($1, $2)', ['informed_news_changes', changePayload(['entry'])]);
+  const start = Date.now();
+  while (got.length === 0 && Date.now() - start < 2_000) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(got, [['entry']]);
+});
+
+test('after the listener loses its connection, it listens again and tells pages to read everything', async (t) => {
+  const pool = await scratch(t);
+  const feed = createChangeFeed(pool, { warn: () => undefined, retryMs: [50] });
+  onCleanup(t, () => feed.close(), true);
+  const got: string[][] = [];
+  const off = feed.subscribe((kinds) => got.push(kinds));
+  onCleanup(t, () => off(), true);
+  await new Promise((r) => setTimeout(r, 200));
+  // End the listener's backend, as a Postgres restart would.
+  await pool.query(
+    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query = 'LISTEN informed_news_changes' AND pid <> pg_backend_pid()",
+  );
+  const start = Date.now();
+  while (got.length === 0 && Date.now() - start < 3_000) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(got, [['breaking', 'cfp', 'entry', 'morning', 'story']]);
+  await pool.query('SELECT pg_notify($1, $2)', ['informed_news_changes', changePayload(['story'])]);
+  while (got.length < 2 && Date.now() - start < 5_000) await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(got.at(-1), ['story']);
+});

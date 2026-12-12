@@ -76,7 +76,8 @@ export function nextHold(
 	if (!pushed || previous.known.size === 0) return releaseHold(rows);
 	const present = new Set(rows.map((row) => row.key));
 	// A row the reader already sees (one that came due on a minute tick, say) is not new.
-	const known = new Map(previous.known);
+	// Only rows still on the list are remembered.
+	const known = new Map([...previous.known].filter(([key]) => present.has(key)));
 	for (const row of shownBefore) if (!known.has(row.key) && !previous.kept.has(row.key)) known.set(row.key, row.at);
 	const held = new Set([...previous.held].filter((key) => present.has(key)));
 	for (const row of rows) {

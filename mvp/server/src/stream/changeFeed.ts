@@ -135,7 +135,10 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
           return;
         }
         client = held;
+        // After a lost connection, notifications in the gap were missed: tell every page to read.
+        const recovered = failures > 0;
         failures = 0;
+        if (recovered) onNotification({ channel: CHANGE_CHANNEL, payload: changePayload(CHANGE_KINDS), processId: 0 });
       } catch (error) {
         warn(`Live push listener could not start (${pgErrorCode(error) ?? (error instanceof Error ? error.name : 'error')})`);
         if (held !== null) drop(held, error instanceof Error ? error : new Error(String(error)));
@@ -153,6 +156,8 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
       retryTimer = null;
     }
     await opening;
+    // A page subscribed while the connect was finishing: keep listening for it.
+    if (listeners.size > 0 && !closed) return;
     const held = client;
     client = null;
     if (held === null) return;

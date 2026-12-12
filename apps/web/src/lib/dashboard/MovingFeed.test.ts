@@ -245,11 +245,11 @@ describe('live push: new rows wait behind "N new" (NEWS-384)', () => {
 		});
 		expect(rows().map((row) => row.dataset.key)).toEqual(['b:a', 'b:b']);
 		expect(rows()[0]).toBe(a);
-		const pill = screen.getByRole('button', { name: '↑ 1 new · show' });
+		const pill = screen.getByRole('button', { name: 'Show 1 new row' });
 		await fireEvent.click(pill);
 		expect(rows().map((row) => row.dataset.key)).toEqual(['b:new', 'b:a', 'b:b']);
 		expect(rows()[0]).toHaveClass('fresh');
-		expect(screen.queryByRole('button', { name: /new · show/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /^Show \d+ new row/ })).not.toBeInTheDocument();
 		// Focus stays with the reader: on the first row the tap put in.
 		expect(document.activeElement).toBe(within(rows()[0]).getByRole('link', { name: 'Headline new' }));
 	});
@@ -258,7 +258,7 @@ describe('live push: new rows wait behind "N new" (NEWS-384)', () => {
 		const { rerender } = renderFeed(first());
 		await rerender({ breaking: [item('new', { occurredAt: local(0, 14, 30) }), ...first()], developing: [], pushed: false });
 		expect(rows().map((row) => row.dataset.key)).toEqual(['b:new', 'b:a', 'b:b']);
-		expect(screen.queryByRole('button', { name: /new · show/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /^Show \d+ new row/ })).not.toBeInTheDocument();
 	});
 
 	it('keeps a shown story in its place with its count updated in place, and counts it in the pill', async () => {
@@ -270,10 +270,10 @@ describe('live push: new rows wait behind "N new" (NEWS-384)', () => {
 		expect(rows()[1]).toBe(row);
 		const count = within(row).getByText('+3 new');
 		expect(count).toHaveClass('bumped');
-		expect(screen.getByRole('button', { name: '↑ 1 new · show' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Show 1 new row' })).toBeVisible();
 		await vi.advanceTimersByTimeAsync(600);
 		expect(count).not.toHaveClass('bumped');
-		await fireEvent.click(screen.getByRole('button', { name: '↑ 1 new · show' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 1 new row' }));
 		expect(rows().map((r) => r.dataset.key)).toEqual(['s:s1', 'b:a']);
 	});
 

@@ -130,7 +130,7 @@ test('a push waits behind "N new"; a tap puts it in at the top and keeps the fee
 	await expect(first).toContainText('Headline b0');
 	state.breaking = [item('pushed', 1), ...base];
 	await push(page, ['breaking']);
-	const pill = feed.getByRole('button', { name: '↑ 1 new · show' });
+	const pill = feed.getByRole('button', { name: 'Show 1 new row' });
 	await expect(pill).toBeVisible();
 	await expect(first).toContainText('Headline b0');
 	const before = await feed.boundingBox();
@@ -150,7 +150,7 @@ test('under reduced motion the pill and the new rows do not fade (NEWS-384)', as
 	await expect(chip(page)).toHaveAccessibleName('Live updates: LIVE');
 	state.breaking = [item('pushed', 1), ...base];
 	await push(page, ['breaking']);
-	const pill = page.getByRole('button', { name: '↑ 1 new · show' });
+	const pill = page.getByRole('button', { name: 'Show 1 new row' });
 	await expect(pill).toBeVisible();
 	expect(await pill.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
 	await pill.click();

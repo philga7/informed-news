@@ -277,12 +277,22 @@
 				return;
 			}
 			if (generation !== loadGeneration || !alive) return;
+			// A push read that lands while a Follow or Hide is in flight would show data from before
+			// the write: drop it and read again once the action is done.
+			if (pushed && (pendingActions > 0 || foregroundLoads > 0)) {
+				schedulePush();
+				return;
+			}
 			const wasReady = view.kind === 'ready';
-			fromPush = pushed;
+			// While live, a background re-check holds new rows like a push, so nothing jumps in
+			// above the reader without a tap. A Follow, Hide or first load shows the list as read.
+			fromPush = pushed || (background && stream !== null);
 			lastGoodAt = Date.now();
 			if (live !== null) live = { ...live, asOf: lastGoodAt };
 			view = { kind: 'ready', dashboard: body, hasAccount: account };
 			startLive();
+			// A good read after the stream gave up: try live again (a deploy can outlast the backoff).
+			if (stream?.state === 'off') stream.retry();
 			// A later load reads the overview again; My topics follows the read that lands.
 			if (wasReady) {
 				topicsPending = true;

@@ -139,6 +139,26 @@ describe('live stream states (NEWS-384)', () => {
 		stream.stop();
 	});
 
+	it('tries again from off when the page asks, after a good read', async () => {
+		const { stream, states } = setup();
+		stream.start();
+		latest().open();
+		for (const wait of [0, ...LIVE_BACKOFF_MS]) {
+			await vi.advanceTimersByTimeAsync(wait);
+			latest().fail();
+		}
+		expect(states.at(-1)).toBe('off');
+		const count = FakeSource.all.length;
+		stream.retry();
+		expect(FakeSource.all).toHaveLength(count + 1);
+		latest().open();
+		expect(states.at(-1)).toBe('live');
+		// Not off: retry does nothing.
+		stream.retry();
+		expect(FakeSource.all).toHaveLength(count + 1);
+		stream.stop();
+	});
+
 	it('closes while the tab is hidden (paused) and reconnects on return', () => {
 		const { stream, states, resyncs } = setup();
 		stream.start();
@@ -174,7 +194,8 @@ describe('live stream states (NEWS-384)', () => {
 		expect(FakeSource.all).toHaveLength(2);
 		latest().open();
 		expect(states).toEqual(['live']);
-		expect(resyncs).toHaveLength(0);
+		// One read for anything sent while it reconnected.
+		expect(resyncs).toHaveLength(1);
 		stream.stop();
 	});
 

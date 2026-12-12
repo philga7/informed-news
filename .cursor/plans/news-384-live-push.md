@@ -43,3 +43,6 @@ Delete this file before the PR opens.
 | 6 | done | MovingFeed hold model (movingFeed.ts nextHold/displayRows); Home wiring |
 | 7 | done | RUNBOOK "Live push stream (NEWS-381)"; QA run is Phil's |
 | 8 | done | PRODUCT_SPEC, WHATS_NEW, INGEST, RUNBOOK |
+
+
+Review (fresh sub-agent): fixed the LISTEN stop race, OFF never recovering (retry after a good read), re-checks releasing the hold, a push landing on a Follow/Hide, missed events after a lost LISTEN, the fresh wash cleared by its own scroll, the phone grid on pages with no chip, and the chip and pill announcements.

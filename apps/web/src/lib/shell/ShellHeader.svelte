@@ -338,7 +338,7 @@
 			grid-template-areas:
 				'brand fetch'
 				'nav nav'
-				'toggle live'
+				'toggle toggle'
 				'times times';
 			align-items: center;
 			gap: 0;
@@ -368,7 +368,16 @@
 			display: none;
 		}
 
-		/* PhoneStates (NEWS-384): the live chip sits at the end of the folded times line. */
+		/* PhoneStates (NEWS-384): the live chip sits at the end of the folded times line. Only a
+		   page with the chip gives up the toggle's second column. */
+		.top:has(.slot-live.filled) {
+			grid-template-areas:
+				'brand fetch'
+				'nav nav'
+				'toggle live'
+				'times times';
+		}
+
 		.slot-live.filled {
 			display: block;
 			grid-area: live;

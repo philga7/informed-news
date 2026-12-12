@@ -163,7 +163,7 @@ describe('Home live push (NEWS-384)', () => {
 		// Counts update in place: CFP's +N shows, and the push wrote nothing (no read place moved).
 		expect(screen.getByRole('heading', { name: /^CFP/ }).textContent).toMatch(/\+2/);
 		expect(calls.filter((call) => call.method !== 'GET')).toEqual([]);
-		await fireEvent.click(screen.getByRole('button', { name: '↑ 1 new · show' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 1 new row' }));
 		expect(feedRows()).toEqual(['b:new', 'b:a']);
 	});
 
@@ -203,5 +203,34 @@ describe('Home live push (NEWS-384)', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		cleanup();
 		expect(latest().closed).toBe(true);
+	});
+});
+
+describe('Home live push with the 5-minute re-check (NEWS-384)', () => {
+	it('holds new rows on a background re-check while live, instead of putting them in', async () => {
+		await ready();
+		latest().onopen?.(new Event('open'));
+		served = dashboard([breaking('later', 1), itemA]);
+		await vi.advanceTimersByTimeAsync(5 * 60_000);
+		expect(feedRows()).toEqual(['b:a']);
+		expect(screen.getByRole('button', { name: 'Show 1 new row' })).toBeVisible();
+	});
+
+	it('tries live again after a good re-check once the stream has given up', async () => {
+		await ready();
+		latest().onopen?.(new Event('open'));
+		latest().onerror?.(new Event('error'));
+		for (const wait of LIVE_BACKOFF_MS) {
+			await vi.advanceTimersByTimeAsync(wait);
+			latest().onerror?.(new Event('error'));
+		}
+		await vi.advanceTimersByTimeAsync(0);
+		expect(chip()?.textContent).toMatch(/OFF/);
+		const opened = FakeSource.all.length;
+		await vi.advanceTimersByTimeAsync(5 * 60_000);
+		expect(FakeSource.all.length).toBe(opened + 1);
+		latest().onopen?.(new Event('open'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(within(chip() as HTMLElement).getByRole('button', { name: 'Live updates: LIVE' })).toBeVisible();
 	});
 });
