@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-11
 
+**No user-visible change** from the test speed-up: the story timeline's tests now run their five-second timer on a fake clock instead of waiting it out.
+
 Stories, Sources, All topics and each topic page now show grey placeholder shapes while they first load, instead of a blank page under the header: filter pills and list rows on Stories, outlet rows on Sources, and topic pills, story cards and the My topics column on the topic pages. The topic placeholders show no topic names, so a topic you hid never flashes. Switching the range on Sources still keeps the old list until the new one arrives.
 
 The dashboard has a new layout. Under the trackers line, the four Morning cards sit in one slim row: BLUF and OSINT show their first two sentences, Weather shows three places with the temperature now and today's high and low plus any alert, and Market shows just its figures; each card's full page still has everything. Below that, Breaking and Developing stories fill the wide left column, and My topics, CFP and Quiet sit in a narrower column on the right. Each Developing story is now one line (status, headline, new count or age, Follow and Hide); the NOW line is on the story page. CFP opens with 5 rows (plus every new one), and Quiet is folded until you open it. On a phone the order is trackers, Breaking, Morning, Developing, My topics, CFP, Quiet.

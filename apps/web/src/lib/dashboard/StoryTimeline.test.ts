@@ -1132,8 +1132,61 @@ const NEWEST_AT = '2026-11-26T14:00:00.000Z';
 const MID_AT = '2026-11-26T13:00:00.000Z';
 const MARK_AT = '2026-11-26T12:00:00.000Z';
 
-function wait(ms: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * NEWS-392: the read-place tests below run their timers on a fake clock, so the five-second
+ * timer and the write gap are advanced, not waited out. A block opts in with fakeClockTimers().
+ */
+let timersFaked = false;
+
+function fakeClockTimers(): void {
+	beforeEach(() => {
+		// Frames too: the gesture check runs in requestAnimationFrame, and a real frame may not
+		// arrive while the fake clock steps. shouldAdvanceTime keeps the fake clock moving with
+		// real time, so waits for a frame or a fetch still settle; wait() and withinMs() jump it.
+		vi.useFakeTimers({
+			toFake: ['Date', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+			shouldAdvanceTime: true,
+		});
+		vi.setSystemTime(NOW);
+		timersFaked = true;
+	});
+	afterEach(async () => {
+		// Unmount, then let any timer still pending run, as it would on a real clock between tests.
+		cleanup();
+		await vi.runOnlyPendingTimersAsync();
+		timersFaked = false;
+	});
+}
+
+/** Let `ms` pass: on the fake clock in an opted-in block, otherwise in real time. */
+async function wait(ms: number): Promise<void> {
+	if (timersFaked) {
+		await vi.advanceTimersByTimeAsync(ms);
+		return;
+	}
+	await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * The assertion holds within `ms`. On the fake clock this steps time 50ms at a time and fails
+ * once `ms` has passed, so "within 3 s" still means within 3 s, without waiting for it.
+ */
+async function withinMs(assertion: () => void, ms: number): Promise<void> {
+	if (!timersFaked) {
+		await vi.waitFor(assertion, { timeout: ms });
+		return;
+	}
+	// Date is faked, so this measures the fake time that has really passed, real-time drift included.
+	const start = Date.now();
+	for (;;) {
+		try {
+			assertion();
+			return;
+		} catch (error) {
+			if (Date.now() - start >= ms) throw error;
+		}
+		await vi.advanceTimersByTimeAsync(50);
+	}
 }
 
 function installGeometry(
@@ -1178,6 +1231,8 @@ async function wheel(): Promise<void> {
 }
 
 describe('Story timeline scroll clearing', () => {
+	fakeClockTimers();
+
 	const block = () =>
 		timeline({
 			hasAccount: true,
@@ -1246,7 +1301,7 @@ describe('Story timeline scroll clearing', () => {
 			await expectOpenedAtOnly(mock);
 			bottoms.set('n2', -8);
 			await wheel();
-			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+			await withinMs(() => expect(readMarkerCalls(mock)).toHaveLength(2), 3000);
 			await wait(50);
 			expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
 			expect(screen.queryByText(CAUGHT_UP)).not.toBeInTheDocument();
@@ -1368,7 +1423,7 @@ describe('Story timeline scroll clearing', () => {
 			expect(readMarkerCalls(mock)).toHaveLength(1);
 			bottoms.set('n2', 0);
 			window.dispatchEvent(new Event('scroll'));
-			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+			await withinMs(() => expect(readMarkerCalls(mock)).toHaveLength(2), 3000);
 			expect(readMarkerCalls(mock)[1]?.body).toEqual({ readUpTo: NEWEST_AT });
 		} finally {
 			restore();
@@ -1413,7 +1468,7 @@ describe('Story timeline scroll clearing', () => {
 			await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
 			bottoms.set('n2', -2);
 			await wheel();
-			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+			await withinMs(() => expect(readMarkerCalls(mock)).toHaveLength(2), 3000);
 			expect(readMarkerCalls(mock)[1]?.body).toEqual({ readUpTo: NEWEST_AT });
 		} finally {
 			restore();
@@ -1443,6 +1498,8 @@ function touchMoveEvent(clientX: number, clientY: number): Event {
 }
 
 describe('Story timeline short page', () => {
+	fakeClockTimers();
+
 	const shortPage = (readUpTo: string | null) =>
 		timeline({
 			hasAccount: true,
@@ -1479,7 +1536,7 @@ describe('Story timeline short page', () => {
 				await wait(1500);
 				expect(readMarkerCalls(mock)).toHaveLength(1);
 				expect(screen.queryByText(/cleared/)).not.toBeInTheDocument();
-				await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 8000 });
+				await withinMs(() => expect(readMarkerCalls(mock)).toHaveLength(2), 8000);
 				expect(readMarkerCalls(mock)[1]?.body).toEqual({ readUpTo: NEWEST_AT });
 				expect(await screen.findByText(CLEARED_TWO)).toBeVisible();
 			} finally {
@@ -1587,7 +1644,7 @@ describe('Story timeline short page', () => {
 			await expectOpenedAtOnly(mock);
 			await fireEvent(window, pointerEvent('pointerdown', 'touch', 100, 300));
 			await fireEvent(window, pointerEvent('pointermove', 'touch', 100, 320, 0, 20));
-			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+			await withinMs(() => expect(readMarkerCalls(mock)).toHaveLength(2), 3000);
 		} finally {
 			restore();
 		}
@@ -1622,7 +1679,7 @@ describe('Story timeline short page', () => {
 			await expectOpenedAtOnly(mock);
 			await fireEvent(window, pointerEvent('pointerdown', 'touch', 100, 300));
 			await fireEvent(window, touchMoveEvent(100, 320));
-			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+			await withinMs(() => expect(readMarkerCalls(mock)).toHaveLength(2), 3000);
 		} finally {
 			restore();
 		}
@@ -1640,7 +1697,7 @@ describe('Story timeline short page', () => {
 			expect(screen.queryByText(/not found/i)).not.toBeInTheDocument();
 			await expectOpenedAtOnly(mock);
 			await fireEvent(window, new WheelEvent('wheel', { deltaY: 100 }));
-			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+			await withinMs(() => expect(readMarkerCalls(mock)).toHaveLength(2), 3000);
 		} finally {
 			restore();
 		}
@@ -1655,7 +1712,7 @@ describe('Story timeline short page', () => {
 			expect(await screen.findByText('Newer two')).toBeVisible();
 			await expectOpenedAtOnly(mock);
 			await fireEvent(window, new WheelEvent('wheel', { deltaY: 100 }));
-			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 3000 });
+			await withinMs(() => expect(readMarkerCalls(mock)).toHaveLength(2), 3000);
 		} finally {
 			restore();
 		}
@@ -1663,6 +1720,8 @@ describe('Story timeline short page', () => {
 });
 
 describe('What changed digest (NEWS-299)', () => {
+	fakeClockTimers();
+
 	const HEADING = 'What changed since you last opened this story';
 	const OPENED_AT = '2026-11-25T03:00:00.000Z';
 	const box = () => screen.queryByRole('region', { name: HEADING });
@@ -1774,7 +1833,7 @@ describe('What changed digest (NEWS-299)', () => {
 			);
 			expect(await screen.findByRole('region', { name: HEADING })).toBeVisible();
 			expect(within(entryEl('n1')).queryByText('A1')).not.toBeInTheDocument();
-			await vi.waitFor(() => expect(readMarkerCalls(mock)).toHaveLength(2), { timeout: 8000 });
+			await withinMs(() => expect(readMarkerCalls(mock)).toHaveLength(2), 8000);
 			expect(await screen.findByText(CLEARED_TWO)).toBeVisible();
 			expect(box()).toBeInTheDocument();
 		} finally {
@@ -1999,6 +2058,8 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 	});
 
 	describe('clearing', () => {
+		fakeClockTimers();
+
 		/** n1 and n2 are new; only n1 and old carry the tag, so that chip hides a new entry. */
 		const data = () =>
 			timeline({
@@ -2042,7 +2103,7 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 				expect(reads(mock)).toHaveLength(0);
 				at.set('n2', -8);
 				await wheel();
-				await vi.waitFor(() => expect(reads(mock)).toHaveLength(1), { timeout: 3000 });
+				await withinMs(() => expect(reads(mock)).toHaveLength(1), 3000);
 			} finally {
 				restore();
 			}
@@ -2060,7 +2121,7 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 				await fireEvent.click(chip('All'));
 				await wait(FIT_OPEN_MS - 1500);
 				expect(reads(mock)).toHaveLength(0);
-				await vi.waitFor(() => expect(reads(mock)).toHaveLength(1), { timeout: 4000 });
+				await withinMs(() => expect(reads(mock)).toHaveLength(1), 4000);
 				expect(await screen.findByText(CLEARED_TWO)).toBeVisible();
 			} finally {
 				restore();
@@ -2077,7 +2138,7 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 				await fireEvent.click(newOnly());
 				await wait(1000);
 				expect(reads(mock)).toHaveLength(0);
-				await vi.waitFor(() => expect(reads(mock)).toHaveLength(1), { timeout: 8000 });
+				await withinMs(() => expect(reads(mock)).toHaveLength(1), 8000);
 			} finally {
 				restore();
 			}
@@ -2138,7 +2199,7 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 					room.scrollTop = 1000;
 					at.set('n2', -8);
 					await fireEvent(window, new Event('scroll'));
-					await vi.waitFor(() => expect(reads(mock)).toHaveLength(1), { timeout: WRITE_GAP_MS + 1000 });
+					await withinMs(() => expect(reads(mock)).toHaveLength(1), WRITE_GAP_MS + 1000);
 				} finally {
 					restore();
 				}
@@ -2179,7 +2240,7 @@ describe('Story timeline filters, New only and paging (NEWS-280)', () => {
 				room.scrollTop = 1000;
 				at.set('n2', -8);
 				await fireEvent(window, new Event('scroll'));
-				await vi.waitFor(() => expect(reads(mock)).toHaveLength(1), { timeout: WRITE_GAP_MS + 1000 });
+				await withinMs(() => expect(reads(mock)).toHaveLength(1), WRITE_GAP_MS + 1000);
 			} finally {
 				restore();
 			}
