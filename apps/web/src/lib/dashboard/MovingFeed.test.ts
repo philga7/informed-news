@@ -144,6 +144,12 @@ describe('MovingFeed rows (NEWS-383)', () => {
 		expect(screen.getByText('Removed on Dec 2: duplicate')).toBeVisible();
 	});
 
+	it('shows the operator removal line on a removed story row', () => {
+		const gone = { ...story('gone'), removed: { text: 'Removed on Dec 2: wrong story' } } as DashboardStory;
+		renderFeed([], [gone]);
+		expect(within(rows()[0]).getByText('Removed on Dec 2: wrong story')).toBeVisible();
+	});
+
 	it('merges both kinds newest first and leaves out items dated after now', () => {
 		renderFeed(
 			[item('b-old', { occurredAt: local(0, 9) }), item('b-new', { occurredAt: local(0, 14) }), item('b-soon', { occurredAt: local(0, 15, 30) })],
@@ -186,8 +192,12 @@ describe('MovingFeed Show all (NEWS-383)', () => {
 		const items = Array.from({ length: 11 }, (_, i) => item(`b${i}`, { occurredAt: local(0, 14, 50 - i) }));
 		renderFeed(items);
 		expect(rows()).toHaveLength(8);
-		await fireEvent.click(screen.getByRole('button', { name: '3 more · Show all' }));
+		const more = screen.getByRole('button', { name: '3 more · Show all' });
+		expect(more).toHaveAttribute('aria-expanded', 'false');
+		expect(document.getElementById(more.getAttribute('aria-controls') ?? '')).toBe(screen.getByRole('list'));
+		await fireEvent.click(more);
 		expect(rows()).toHaveLength(11);
+		expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
 		await fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
 		expect(rows()).toHaveLength(8);
 	});
@@ -199,12 +209,22 @@ describe('MovingFeed Show all (NEWS-383)', () => {
 	});
 });
 
-describe('MovingFeed with a real clock', () => {
-	it('relabels a new list without looping', async () => {
-		vi.useRealTimers();
-		const { rerender } = renderFeed([item('a', { occurredAt: new Date(Date.now() - 5 * 60_000).toISOString() })]);
-		expect(within(rows()[0]).getByText('5 min ago')).toBeVisible();
-		await rerender({ breaking: [item('b', { occurredAt: new Date(Date.now() - 2 * 3_600_000).toISOString() })], developing: [] });
-		expect(within(rows()[0]).getByText('2 h ago')).toBeVisible();
+describe('MovingFeed labels a new list against the time it arrived', () => {
+	it('relabels on a new list before any minute tick', async () => {
+		const at = local(0, 14, 58);
+		const { rerender } = renderFeed([item('a', { occurredAt: at })]);
+		expect(within(rows()[0]).getByText('2 min ago')).toBeVisible();
+		// The clock moves on, but no timer has fired yet.
+		vi.setSystemTime(NOW.getTime() + 40_000);
+		await rerender({ breaking: [item('a', { occurredAt: at })], developing: [] });
+		expect(within(rows()[0]).getByText('3 min ago')).toBeVisible();
+	});
+
+	it('catches up when a hidden tab is shown again', async () => {
+		renderFeed([item('a', { occurredAt: local(0, 14, 58) })]);
+		vi.setSystemTime(NOW.getTime() + 40_000);
+		document.dispatchEvent(new Event('visibilitychange'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(within(rows()[0]).getByText('3 min ago')).toBeVisible();
 	});
 });

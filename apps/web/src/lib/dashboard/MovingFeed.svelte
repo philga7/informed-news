@@ -18,6 +18,7 @@
 
 	/** The browser's clock, null until mount so nothing time-dependent is drawn on the server. */
 	let nowMs = $state<number | null>(null);
+	const uid = $props.id();
 	let showAll = $state(false);
 
 	const rows = $derived(nowMs === null ? [] : movingRows(breaking, developing, nowMs));
@@ -39,9 +40,18 @@
 			}, 60_000 - (Date.now() % 60_000));
 		};
 		tick();
+		// A hidden tab's timers are slowed; catch the text up as soon as it is shown again.
+		const onVisible = (): void => {
+			if (document.visibilityState !== 'visible') return;
+			clearTimeout(timer);
+			nowMs = Date.now();
+			tick();
+		};
+		document.addEventListener('visibilitychange', onVisible);
 		return () => {
 			mounted = false;
 			clearTimeout(timer);
+			document.removeEventListener('visibilitychange', onVisible);
 		};
 	});
 
@@ -59,18 +69,25 @@
 		waiting: 'Waiting',
 	};
 
-	type When = { relative: string | null; clock: string } | null;
+	type When = { relative: string | null; clock: string; iso: string } | null;
 
 	function when(row: FeedRow, now: number): When {
 		if (row.kind === 'breaking') {
-			return { relative: relativePhrase(row.item.occurredAt, now), clock: cfpTimeLabel(row.item.occurredAt, new Date(now), true) };
+			const iso = row.item.occurredAt;
+			return { relative: relativePhrase(iso, now), clock: cfpTimeLabel(iso, new Date(now), true), iso };
 		}
 		const { latestEntryAt, latestEntryPrecision } = row.story;
 		if (latestEntryAt === null) return null;
 		// A day-only entry keeps its date label and gets no "ago".
-		if (latestEntryPrecision === 'day') return { relative: null, clock: utcMonthDay(latestEntryAt) };
+		if (latestEntryPrecision === 'day') {
+			return { relative: null, clock: utcMonthDay(latestEntryAt), iso: latestEntryAt.slice(0, 10) };
+		}
 		if (latestEntryPrecision === 'time') {
-			return { relative: relativePhrase(latestEntryAt, now), clock: cfpTimeLabel(latestEntryAt, new Date(now), true) };
+			return {
+				relative: relativePhrase(latestEntryAt, now),
+				clock: cfpTimeLabel(latestEntryAt, new Date(now), true),
+				iso: latestEntryAt,
+			};
 		}
 		return null;
 	}
@@ -85,7 +102,7 @@
 		{#if rows.length === 0}
 			<p class="nothing">nothing yet</p>
 		{:else}
-			<ul>
+			<ul id="{uid}-rows">
 				{#each shown as row (row.key)}
 					{@const time = when(row, nowMs)}
 					<li data-kind={row.kind} data-key={row.key}>
@@ -98,7 +115,7 @@
 							{#if mark !== null}<span class="removal-mark">{mark}</span>{/if}
 							<span class="when">
 								{#if time?.relative}<span class="rel">{time.relative}</span>{/if}
-								{#if time}<span class="clock">{time.clock}</span>{/if}
+								{#if time}<time class="clock" datetime={time.iso}>{time.clock}</time>{/if}
 							</span>
 							<span class="body">
 								<span class="kind breaking-kind">Breaking</span>
@@ -121,14 +138,14 @@
 							{#if mark !== null}<span class="removal-mark">{mark}</span>{/if}
 							<span class="when">
 								{#if time?.relative}<span class="rel">{time.relative}</span>{/if}
-								{#if time}<span class="clock">{time.clock}</span>{/if}
+								{#if time}<time class="clock" datetime={time.iso}>{time.clock}</time>{/if}
 							</span>
 							<span class="body">
 								<span class="kind"
 									>{#if story.role === 'branch'}<span class="status">Branch</span>{:else}<span
 											class="status"
 											data-status={story.status}>{STATUS_WORDS[story.status]}</span
-										>{/if}<span aria-hidden="true">{' · '}</span><span class="count">+{story.newCount} new</span></span
+										>{/if}<span class="sep">{' · '}</span><span class="count">+{story.newCount} new</span></span
 								>
 								<span class="headline">
 									<a href="/shell/story/{encodeURIComponent(story.id)}">{story.title}</a>
@@ -146,7 +163,13 @@
 				{/each}
 			</ul>
 			{#if more > 0}
-				<button type="button" class="more" onclick={() => (showAll = !showAll)}>
+				<button
+					type="button"
+					class="more"
+					aria-expanded={showAll}
+					aria-controls="{uid}-rows"
+					onclick={() => (showAll = !showAll)}
+				>
 					{showAll ? 'Show fewer' : `${more} more · Show all`}
 				</button>
 			{/if}
@@ -209,6 +232,8 @@
 		grid-template-areas:
 			'mark mark mark'
 			'when body meta';
+		/* The mark row is empty on most rows; its own margin spaces it, so no row gap. */
+		row-gap: 0;
 		column-gap: 0.75rem;
 		padding: 0.65rem 0.9rem 0.65rem 0.75rem;
 		border-top: 1px solid #1d1d21;
@@ -340,6 +365,11 @@
 		white-space: nowrap;
 	}
 
+	/* A long label ("Claim · no evidence shown") wraps rather than spill out of the column. */
+	.chip.long {
+		white-space: normal;
+	}
+
 	.chip[data-tone='green'] {
 		color: #3fcf8e;
 		border-color: #2b6b50;
@@ -395,25 +425,30 @@
 				'when'
 				'body'
 				'meta';
-			row-gap: 0.15rem;
 			padding: 0.6rem 0.8rem;
 		}
 
 		.when {
 			flex-direction: row;
 			gap: 0.5rem;
+			margin-bottom: 0.15rem;
+		}
+
+		/* A 44px target, as Developing's title link (NEWS-369). */
+		.headline a {
+			display: inline-flex;
+			align-items: center;
+			min-height: 44px;
+			box-sizing: border-box;
 		}
 
 		.meta {
+			margin-top: 0.15rem;
 			flex-direction: row;
 			flex-wrap: wrap;
 			align-items: center;
 			gap: 0.25rem 0.6rem;
 			text-align: left;
-		}
-
-		.chip.long {
-			white-space: normal;
 		}
 
 		.more {

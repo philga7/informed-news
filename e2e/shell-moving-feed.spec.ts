@@ -95,6 +95,8 @@ for (const width of [1280, 390, 375, 320]) {
 		await feed(page).getByRole('button', { name: '3 more · Show all' }).click();
 		await expect(rows(page)).toHaveCount(11);
 		if (width < 640) {
+			const link = await rows(page).nth(1).getByRole('link').first().boundingBox();
+			expect(link?.height ?? 0).toBeGreaterThanOrEqual(44);
 			const more = await feed(page).getByRole('button', { name: 'Show fewer' }).boundingBox();
 			expect(more?.height ?? 0).toBeGreaterThanOrEqual(44);
 		}

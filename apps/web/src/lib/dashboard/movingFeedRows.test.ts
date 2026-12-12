@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BreakingItem } from './breakingItem';
 import type { DashboardStory } from './DevelopingList.svelte';
-import { FEED_LIMIT, movingRows } from './movingFeed';
+import { movingRows } from './movingFeed';
 import { relativePhrase } from './relativeTime';
 
 /** Wed 2 Dec 2026, 3 PM UTC. */
@@ -92,10 +92,6 @@ describe('movingRows (NEWS-383)', () => {
 			expect.objectContaining({ id: 'p', private: true }),
 			expect.objectContaining({ id: 'mine', private: true }),
 		]);
-	});
-
-	it('shows 8 rows before Show all', () => {
-		expect(FEED_LIMIT).toBe(8);
 	});
 });
 
