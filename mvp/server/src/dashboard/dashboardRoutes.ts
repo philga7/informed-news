@@ -16,7 +16,7 @@ import {
 import { isStoryRemoved, readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
 import { markOpened, markRead, markReadAndOpened, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
-import { isMorningCard, isMorningDate, readMorningDay } from '../store/postgres/morningRead.js';
+import { isMorningCard, isMorningDate, readMarketSeries, readMorningDay } from '../store/postgres/morningRead.js';
 import { readStoryRail } from '../store/postgres/storyRailRead.js';
 import { readNewestEntryTime, readStoryTimeline } from '../store/postgres/storyTimelineRead.js';
 import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/storeSupport.js';
@@ -35,6 +35,8 @@ import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/s
  * PUT /api/stories/:id/read-marker records how far the reader has got.
  * PUT /api/cfp/read-marker does the same for the CFP block (NEWS-227).
  * PUT /api/weather/read-marker does the same for the Weather card (NEWS-347).
+ * GET /api/morning/market/series?days=N reads the Market quote series for the Home
+ * sparklines (NEWS-380). It is registered before the dated read. It writes nothing.
  * GET /api/morning/:card/:date reads one Morning card's post for one ET day,
  * for its detail page (NEWS-367). It writes nothing.
  * A missing database, a rejected ready(), or a failed query is 503 with no
@@ -55,8 +57,12 @@ const OPENED_TOO_AHEAD = { ok: false, error: 'openedAt is too far ahead' } as co
 
 const UNKNOWN_CARD = { ok: false, error: 'unknown card' } as const;
 const BAD_MORNING_DATE = { ok: false, error: 'date must be YYYY-MM-DD' } as const;
+const BAD_SERIES_DAYS = { ok: false, error: 'days must be a whole number' } as const;
 const MORNING_NOT_FOUND = { ok: false, error: 'no morning post on or before that date' } as const;
 
+const SERIES_DEFAULT_DAYS = 7;
+const SERIES_MIN_DAYS = 2;
+const SERIES_MAX_DAYS = 30;
 const OPENED_AHEAD_MS = 5 * 60 * 1000;
 
 type FollowWrite = 'set' | 'clear';
@@ -175,6 +181,37 @@ export function createDashboardRouter(deps: {
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
       console.error(`Dashboard read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+    }
+  }
+
+  router.get('/morning/market/series', (req, res) => {
+    void respondMarketSeries(req, res);
+  });
+
+  async function respondMarketSeries(req: Request, res: Response): Promise<void> {
+    const raw = req.query.days;
+    let requested = SERIES_DEFAULT_DAYS;
+    if (raw !== undefined) {
+      if (typeof raw !== 'string' || !/^\d+$/.test(raw)) {
+        res.status(400).json(BAD_SERIES_DAYS);
+        return;
+      }
+      requested = Number(raw);
+    }
+    const days = Math.min(SERIES_MAX_DAYS, Math.max(SERIES_MIN_DAYS, requested));
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    try {
+      await config.ready();
+      const series = await readMarketSeries(config.pool, days);
+      if (!res.headersSent) res.json({ ok: true, limit: days, ...series });
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Market series read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
       if (!res.headersSent) res.status(503).json(UNAVAILABLE);
     }
   }
