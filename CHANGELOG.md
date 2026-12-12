@@ -1,3 +1,9 @@
+## [0.82.1](https://github.com/philga7/informed-news/compare/v0.82.0...v0.82.1) (2026-12-12)
+
+### Bug Fixes
+
+* **NEWS-394:** live chip closes on Escape ([#414](https://github.com/philga7/informed-news/issues/414)) ([7b2379f](https://github.com/philga7/informed-news/commit/7b2379f1d99657f31ba32b6172f06ccd4ee7d3a1)), closes [#413](https://github.com/philga7/informed-news/issues/413)
+
 ## [0.82.0](https://github.com/philga7/informed-news/compare/v0.81.0...v0.82.0) (2026-12-12)
 
 ### Features
