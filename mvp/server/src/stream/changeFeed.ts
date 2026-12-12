@@ -106,9 +106,13 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
     }
   };
 
+  /** Our own error handler on the held client, so release removes only ours (pg-pool keeps its own). */
+  let onError: ((error: Error) => void) | null = null;
+
   function drop(held: PoolClient, broken?: Error): void {
     held.removeListener('notification', onNotification);
-    held.removeAllListeners('error');
+    if (onError !== null) held.removeListener('error', onError);
+    onError = null;
     held.release(broken);
   }
 
@@ -130,14 +134,16 @@ export function createChangeFeed(pool: Pool, options: { warn?: Log; retryMs?: re
       try {
         held = await pool.connect();
         held.on('notification', onNotification);
-        held.on('error', (error: Error) => {
+        const current = held;
+        onError = (error: Error) => {
           warn(`Live push listener lost its connection (${pgErrorCode(error) ?? error.name})`);
-          if (client === held && held !== null) {
+          if (client === current) {
             client = null;
-            drop(held, error);
+            drop(current, error);
           }
           scheduleRetry();
-        });
+        };
+        held.on('error', onError);
         await held.query(`LISTEN ${channel}`);
         if (closed || listeners.size === 0) {
           await held.query(`UNLISTEN ${channel}`).catch(() => undefined);
