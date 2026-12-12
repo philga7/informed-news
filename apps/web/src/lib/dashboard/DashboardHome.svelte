@@ -278,6 +278,17 @@
 					<Skeleton width="70px" />
 					<Skeleton width="110px" />
 				</div>
+				<div class="area moving" data-area="moving">
+					<Skeleton kind="box">
+						<Skeleton width="30%" />
+						{#each ['88%', '70%', '80%', '64%'] as width, row (row)}
+							<div class="sk-row">
+								<Skeleton width="60px" />
+								<div class="sk-lines"><Skeleton width="22%" /><Skeleton kind="title" {width} /></div>
+							</div>
+						{/each}
+					</Skeleton>
+				</div>
 				<div class="area morning" data-area="morning">
 					<Skeleton width="72px" />
 					<div class="sk-cards">
@@ -291,26 +302,13 @@
 						{/each}
 					</div>
 				</div>
-				<div class="column left" data-column="left">
-					<div class="area moving" data-area="moving">
-						<Skeleton kind="box">
-							<Skeleton width="30%" />
-							{#each ['88%', '70%', '80%', '64%'] as width, row (row)}
-								<div class="sk-row">
-									<Skeleton width="60px" />
-									<div class="sk-lines"><Skeleton width="22%" /><Skeleton kind="title" {width} /></div>
-								</div>
-							{/each}
-						</Skeleton>
-					</div>
-					<div class="area developing" data-area="developing">
-						<Skeleton kind="box">
-							<Skeleton width="35%" />
-							{#each ['70%', '62%', '76%', '58%'] as width, row (row)}
-								<div class="sk-line"><Skeleton width="72px" /><Skeleton {width} /></div>
-							{/each}
-						</Skeleton>
-					</div>
+				<div class="area developing" data-area="developing">
+					<Skeleton kind="box">
+						<Skeleton width="35%" />
+						{#each ['70%', '62%', '76%', '58%'] as width, row (row)}
+							<div class="sk-line"><Skeleton width="72px" /><Skeleton {width} /></div>
+						{/each}
+					</Skeleton>
 				</div>
 				<div class="column right" data-column="right">
 					<div class="area topics" data-area="topics">
@@ -343,8 +341,9 @@
 	{:else if view.kind === 'unavailable'}
 		<p class="notice">data unavailable</p>
 	{:else if view.kind === 'ready'}
-		<!-- The Round 4 feed-first layout (NEWS-382). Two column wrappers at 960px and up; below that
-		     they are `display: contents` and the areas take the phone order. -->
+		<!-- The Round 4 feed-first layout (NEWS-382). The DOM order is the phone's visual order
+		     (NEWS-391): trackers, feed, Morning, Developing, then the rail. At 960px and up the grid
+		     puts Morning above the feed; below that the rail wrapper is `display: contents`. -->
 		<div class="grid">
 			<div class="area trackers" data-area="trackers">
 				<TrackersLine
@@ -357,6 +356,10 @@
 					onToggle={setOnlyWithNews}
 				/>
 			</div>
+			<!-- The "What's moving" slot: Breaking as today until the feed ticket (NEWS-383). -->
+			<section class="area moving" data-area="moving">
+				<BreakingList breaking={view.dashboard.breaking} />
+			</section>
 			<section class="area morning" data-area="morning">
 				<!-- No hours: the cards carry their own times, which are right in any zone (NEWS-344, Dec 8). -->
 				<h2>Morning</h2>
@@ -370,32 +373,26 @@
 					}}
 				/>
 			</section>
-			<div class="column left" data-column="left">
-				<!-- The "What's moving" slot: Breaking as today until the feed ticket (NEWS-383). -->
-				<section class="area moving" data-area="moving">
-					<BreakingList breaking={view.dashboard.breaking} />
-				</section>
-				<section class="area box developing" data-area="developing">
-					<div class="box-head">
-						<h2>Developing stories</h2>
-						<p class="hint">+N clears once you scroll past the new entries</p>
-					</div>
-					<DevelopingList
-						part="developing"
-						layout="line"
-						developing={view.dashboard.developing}
-						quiet={view.dashboard.quiet}
-						categories={view.dashboard.categories}
-						hidden={view.dashboard.hidden}
-						hasAccount={view.hasAccount}
-						onlyWithNews={view.hasAccount && onlyWithNews}
-						{actionSeq}
-						onAction={nextAction}
-						onReload={load}
-						onPending={setPending}
-					/>
-				</section>
-			</div>
+			<section class="area box developing" data-area="developing">
+				<div class="box-head">
+					<h2>Developing stories</h2>
+					<p class="hint">+N clears once you scroll past the new entries</p>
+				</div>
+				<DevelopingList
+					part="developing"
+					layout="line"
+					developing={view.dashboard.developing}
+					quiet={view.dashboard.quiet}
+					categories={view.dashboard.categories}
+					hidden={view.dashboard.hidden}
+					hasAccount={view.hasAccount}
+					onlyWithNews={view.hasAccount && onlyWithNews}
+					{actionSeq}
+					onAction={nextAction}
+					onReload={load}
+					onPending={setPending}
+				/>
+			</section>
 			<div class="column right" data-column="right">
 				<!-- The My topics slot: the current box until the heatmap ticket (NEWS-386). -->
 				<!-- MyTopics draws its own panel; the area boxes only its fallback lines. -->
@@ -467,21 +464,21 @@
 		grid-template-areas:
 			'trackers trackers'
 			'morning morning'
-			'left right';
+			'moving right'
+			'developing right';
+		/* The last row takes any extra height, so a tall rail never opens a gap between the feed
+		   and Developing (NEWS-391). */
+		grid-template-rows: auto auto auto 1fr;
 		gap: 1rem;
 		align-items: start;
 	}
 
-	/* Each column stacks its boxes, so a tall feed never stretches a rail row (NEWS-382). */
+	/* The rail stacks its boxes, so a tall feed never stretches a rail row (NEWS-382). */
 	.column {
 		display: flex;
 		flex-direction: column;
 		gap: 1rem;
 		min-width: 0;
-	}
-
-	.left {
-		grid-area: left;
 	}
 
 	.right {
@@ -652,6 +649,7 @@
 				'topics'
 				'cfp'
 				'quiet';
+			grid-template-rows: none;
 		}
 
 		.column {

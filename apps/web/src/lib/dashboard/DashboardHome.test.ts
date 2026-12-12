@@ -172,10 +172,11 @@ describe('DashboardHome', () => {
 		const topics = screen.getByRole('heading', { name: 'My topics' });
 		const cfp = screen.getByRole('heading', { name: /^CFP/ });
 
-		// The Round 4 order (NEWS-382): trackers, Morning strip, feed and Developing, then the rail.
-		follows(trackers, morning);
-		follows(morning, breaking);
-		follows(breaking, developing);
+		// The DOM order is the phone's visual order (NEWS-391): trackers, feed, Morning, Developing,
+		// then the rail.
+		follows(trackers, breaking);
+		follows(breaking, morning);
+		follows(morning, developing);
 		follows(developing, topics);
 		follows(topics, cfp);
 

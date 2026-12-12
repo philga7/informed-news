@@ -167,9 +167,30 @@ for (const width of [959, 640, 390, 375, 320]) {
 		const boxes = await areaBoxes(page);
 		const byTop = [...boxes].sort((a, b) => a.y - b.y).map((box) => box.area);
 		expect(byTop).toEqual(PHONE_ORDER);
+		// NEWS-391: the DOM (tab and screen-reader) order is the visual order.
+		expect(boxes.map((box) => box.area)).toEqual(PHONE_ORDER);
 		expect(await sideways(page)).toBe(false);
 	});
 }
+
+test('Tab moves through the Home blocks in the phone order at 390px (NEWS-391)', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 900 });
+	await serveHome(page);
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+	const seen: string[] = [];
+	for (let i = 0; i < 60; i += 1) {
+		await page.keyboard.press('Tab');
+		const area = await page.evaluate(
+			() => (document.activeElement?.closest('[data-area]') as HTMLElement | null)?.dataset.area ?? null,
+		);
+		if (area !== null && seen.at(-1) !== area) seen.push(area);
+	}
+	expect(seen.length).toBeGreaterThan(2);
+	// Each block is reached once, in the phone order (blocks with nothing to focus are skipped).
+	expect(new Set(seen).size).toBe(seen.length);
+	expect(seen).toEqual(PHONE_ORDER.filter((area) => seen.includes(area)));
+});
 
 test('the skeleton gives way to the data without moving the header (NEWS-362)', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
