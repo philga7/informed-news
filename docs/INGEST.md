@@ -350,6 +350,16 @@ The site keeps each story's check schedule, so an agent no longer has to keep it
 - **Marking a check done:** post the story again with `lastCheckedAt` set to when it was checked and the next `nextCheckAt`, plus any new entries. With nothing new, the story post alone says "checked, nothing new". A post with no `nextCheckAt` clears it, and the story is not due again until one is set. The site does not read `cadence`. It stays free text for readers, and the agent sets `nextCheckAt` from it.
 - **The server log** has one line per due read, naming the agent and how many stories are due, late and missed. It never names the stories.
 
+The operator sees and steers checks with `npm run checks --prefix mvp/server -- <command>` ([NEWS-400](https://informedcrew.atlassian.net/browse/NEWS-400)). Run it the same way as `npm run agents` (see [Agents](#agents)): `docker exec -w /app <container>` in the image, or `checks:dev` in a local checkout with no build.
+
+| Command | What it does |
+|---|---|
+| `list` | Prints each story that is not removed and has a next check, the oldest first, one per line: id, next check, last check (or `never`), the agent that created it (or `no agent`), the state (`upcoming`, `due`, `late` or `missed`) and the title |
+| `now <story id>` | Sets the story's next check to now, so it is on its agent's next due read |
+| `skip <story id>` | Clears the story's next check. It is not checked again until an agent posts a new `nextCheckAt` |
+
+Neither `now` nor `skip` changes who wrote the story, and neither sends a live push. An unknown or removed story exits with code 1 and changes nothing.
+
 ## Corrections and soft removes
 
 Decided in [DECISIONS.md](DECISIONS.md#2026-12-03--corrections-and-soft-removes-news-265). Dashboard schema version is 7. Soft-remove columns are on stories, entries, Breaking items, CFP items, CFP footers, and Morning items. `corrects` is on `story_entries`. The migration applies on a database at version 6. The ingest path stays version 1. There is no story-search read.

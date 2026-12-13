@@ -12,8 +12,8 @@ Grill answered by Phil on 2026-12-13, about 4:57 PM ET ("Go with recommendations
 
 | Task | Status | Commit | Tests |
 |---|---|---|---|
-| 1 | built | — | ingestDue 8/8, with ingestList and ingestRoutes 54/54 |
-| 2 | to do | — | — |
+| 1 | done | 74a7a26 | ingestDue 8/8, with ingestList and ingestRoutes 54/54 |
+| 2 | done | (next) | checksCli 5/5 |
 | 3 | to do | — | — |
 
 No schema change (stays v7). No web change.
