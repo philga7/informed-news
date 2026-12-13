@@ -34,8 +34,8 @@ describe('MyTopics', () => {
 		expect(details).toHaveLength(3);
 		expect([...details].every((d) => !d.open)).toBe(true);
 		expect(details[0]?.textContent).toContain('Core · keywords Knesset, Eisenkot');
-		// The box heading opens All topics; Edit topics is there signed in.
-		expect(within(box).getByRole('link', { name: 'My topics' }).getAttribute('href')).toBe('/shell/topics');
+		// The heading is plain text (NEWS-397: the box's heading link went with it); Edit topics is there signed in.
+		expect(within(box).getByRole('heading', { name: 'My topics' }).querySelector('a')).toBeNull();
 		expect(within(box).getByRole('link', { name: 'Edit topics' }).getAttribute('href')).toBe('/shell/topics/edit');
 	});
 
@@ -45,7 +45,7 @@ describe('MyTopics', () => {
 			['fed', 'follow'],
 			['iran', 'hide'],
 		]);
-		render(MyTopics, { props: { data: data({ states }), variant: 'side', onState } });
+		render(MyTopics, { props: { data: data({ states }), onState } });
 		const names = screen.getAllByRole('link').filter((a) => a.getAttribute('href')?.startsWith('/shell/topics/') && !a.getAttribute('href')?.endsWith('/edit'));
 		expect(names.map((a) => a.textContent)).toEqual(['Fed & rates', 'Israel politics']);
 		expect(screen.getByText('Following')).toBeTruthy();
@@ -60,7 +60,7 @@ describe('MyTopics', () => {
 	});
 
 	it('marks the current topic', () => {
-		render(MyTopics, { props: { data: data(), variant: 'side', currentTopicId: 'iran' } });
+		render(MyTopics, { props: { data: data(), currentTopicId: 'iran' } });
 		expect(screen.getByRole('link', { name: 'Iran war' }).getAttribute('aria-current')).toBe('page');
 	});
 
@@ -68,7 +68,6 @@ describe('MyTopics', () => {
 		render(MyTopics, {
 			props: {
 				data: data({ signedIn: false, canFollow: false }),
-				variant: 'side',
 				signInHref: '/shell/sign-in?next=%2Fshell%2Ftopics%2Firan',
 			},
 		});
@@ -84,38 +83,33 @@ describe('MyTopics', () => {
 		expect(screen.getByText('No topics yet.')).toBeTruthy();
 	});
 
-	describe('dashboard box (NEWS-350)', () => {
+	// NEWS-397: the side column is the only layout; the dashboard box (NEWS-350) went with NEWS-386's heatmap.
+	describe('side column', () => {
 		function many(n: number): TopicSummary[] {
 			return Array.from({ length: n }, (_, i) => summary(`t${i}`, { name: `Topic ${i}`, shown: i + 1, filteredOut: 2 }));
 		}
 
-		it('caps at 4 rows, followed first, with a link to All topics', () => {
+		it('is the side card, not the dashboard panel', () => {
+			render(MyTopics, { props: { data: data() } });
+			const box = screen.getByTestId('my-topics');
+			expect(box.classList.contains('side')).toBe(true);
+			expect(box.classList.contains('panel')).toBe(false);
+		});
+
+		it('lists every topic, followed first, with no cap and no All topics link', () => {
 			const states = new Map<string, TopicState>([['t6', 'follow']]);
 			render(MyTopics, { props: { data: data({ summaries: many(8), states }) } });
 			const box = screen.getByTestId('my-topics');
-			expect(box.querySelectorAll('li.row')).toHaveLength(4);
-			const names = [...box.querySelectorAll('a.name')].map((a) => a.textContent);
-			expect(names).toEqual(['Topic 6', 'Topic 0', 'Topic 1', 'Topic 2']);
-			const all = within(box).getByRole('link', { name: /All topics/ });
-			expect(all.getAttribute('href')).toBe('/shell/topics');
+			expect(box.querySelectorAll('li.row')).toHaveLength(8);
+			expect(box.querySelector('a.name')?.textContent).toBe('Topic 6');
+			expect(within(box).queryByRole('link', { name: /All topics/ })).toBeNull();
 		});
 
-		it('has no All topics footer link when nothing is omitted', () => {
-			render(MyTopics, { props: { data: data() } });
-			expect(screen.queryByRole('link', { name: /All topics/ })).toBeNull();
-		});
-
-		it('the side variant keeps the full list', () => {
-			render(MyTopics, { props: { data: data({ summaries: many(8) }), variant: 'side' } });
-			expect(screen.getByTestId('my-topics').querySelectorAll('li.row')).toHaveLength(8);
-		});
-
-		it('puts counts on the name line with the shown number emphasized', () => {
+		it('puts counts under the name line with the shown number emphasized', () => {
 			render(MyTopics, { props: { data: data() } });
 			const row = screen.getByTestId('my-topics').querySelector('li.row') as HTMLElement;
-			const line = row.querySelector('.line') as HTMLElement;
-			expect(line.querySelector('a.name')?.textContent).toBe('Israel politics');
-			const counts = line.querySelector('.counts') as HTMLElement;
+			expect(row.querySelector('.line .counts')).toBeNull();
+			const counts = row.querySelector(':scope > .counts') as HTMLElement;
 			expect(counts.textContent?.replace(/\s+/g, ' ').trim()).toBe('6 shown · 41 filtered out');
 			expect(counts.querySelector('.shown-n.strong')?.textContent).toBe('6');
 		});
@@ -127,14 +121,6 @@ describe('MyTopics', () => {
 			const fed = rows[2] as HTMLElement;
 			expect(fed.classList.contains('quiet')).toBe(true);
 			expect(fed.querySelector('.shown-n')?.classList.contains('strong')).toBe(false);
-		});
-
-		it('is a rounded tinted panel, without flat row dividers', () => {
-			render(MyTopics, { props: { data: data() } });
-			const box = screen.getByTestId('my-topics');
-			expect(box.classList.contains('panel')).toBe(true);
-			expect(box.classList.contains('side')).toBe(false);
-			expect(box.querySelector('.list')?.classList.contains('divided')).toBe(false);
 		});
 
 		it('keeps why shown closed, Edit topics and the Following tag', () => {

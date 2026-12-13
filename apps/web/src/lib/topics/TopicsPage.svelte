@@ -222,7 +222,6 @@
 			{#if data}
 				<MyTopics
 					{data}
-					variant="side"
 					currentTopicId={topicId}
 					signInHref={data.signedIn ? null : returnHref}
 					onState={(id, state) => void setState(id, state)}
