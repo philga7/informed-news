@@ -534,15 +534,14 @@ describe('NEWS-165 vision and decisions', () => {
 			roadmap.indexOf('Builder and approach:'),
 		);
 		assert.ok(section.length > 0, 'Next order section missing');
-		// NEWS-388: the Round 4 keys (step 3: NEWS-379; step 5: NEWS-380 to NEWS-387, with NEWS-362) are pinned too.
-		const round4 = ['NEWS-379', 'NEWS-380', 'NEWS-381', 'NEWS-382', 'NEWS-383', 'NEWS-384', 'NEWS-385', 'NEWS-386', 'NEWS-387'];
-		for (const key of ['NEWS-377', 'NEWS-356', 'NEWS-363', 'NEWS-362', 'NEWS-378', 'NEWS-354', 'NEWS-62', 'NEWS-63', 'NEWS-34', 'NEWS-35', ...round4]) {
-			assert.match(section, new RegExp(`\\[${key}\\]\\(https://informedcrew\\.atlassian\\.net/browse/${key}\\)`));
+		// NEWS-388: the Round 4 keys are pinned too, each in its own row (step 3: NEWS-379; step 5: NEWS-380 to NEWS-387, with NEWS-362).
+		const link = (key) => new RegExp(`\\[${key}\\]\\(https://informedcrew\\.atlassian\\.net/browse/${key}\\)`);
+		for (const key of ['NEWS-377', 'NEWS-356', 'NEWS-363', 'NEWS-378', 'NEWS-354', 'NEWS-62', 'NEWS-63', 'NEWS-34', 'NEWS-35']) {
+			assert.match(section, link(key));
 		}
 		const stepRow = (step) => section.split('\n').find((line) => line.startsWith(`| ${step} |`)) ?? '';
-		const link = (key) => new RegExp(`\\[${key}\\]\\(https://informedcrew\\.atlassian\\.net/browse/${key}\\)`);
-		assert.match(stepRow(3), link('NEWS-379'));
-		for (const key of [...round4.slice(1), 'NEWS-362']) {
+		assert.match(stepRow(3), link('NEWS-379'), 'NEWS-379 missing from Next order step 3');
+		for (const key of ['NEWS-380', 'NEWS-381', 'NEWS-382', 'NEWS-383', 'NEWS-384', 'NEWS-385', 'NEWS-386', 'NEWS-387', 'NEWS-362']) {
 			assert.match(stepRow(5), link(key), `${key} missing from Next order step 5`);
 		}
 		assert.match(section, /\| 1 \| \*\*Done\*\* \(PR #402\)/);
