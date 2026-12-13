@@ -12,6 +12,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 **Search** is here. Press ⌘K on a Mac (Ctrl-K on Windows and Linux) on any page, or use the Search button in the header, to find stories you can see by title or NOW line, your topics by name or keyword, and the outlets cited in the last 30 days. An empty box offers quick links to Home, Stories, Topics, Sources and today's four Morning pages. Use the arrow keys and Enter to open a result, ⌘-Enter or Ctrl-Enter for a new tab, and Esc to close. On a phone, the magnifier beside Refresh opens it as a full-width sheet. Hidden stories and topics are never searched, and neither are private stories you can't see.
 
+**No user-visible change** from removing the dashboard's old My topics box layout, which the Topics heatmap replaced; All topics and topic pages keep their My topics column as it was.
+
 The header's update times use shorter words on a computer screen, "Updated 9:00 PM · CFP 9:02 PM · alerts 9:59 PM · next 9:00 AM", so the row has room for Search and the live chip. The header also keeps its height while it loads, so the page no longer moves down a few pixels when the times and Refresh appear. On a phone the times line is unchanged.
 
 **No user-visible change** from the builder notes: `CLAUDE.md` now spells out the PR title rule (ticket keys in the scope, never in the subject).
