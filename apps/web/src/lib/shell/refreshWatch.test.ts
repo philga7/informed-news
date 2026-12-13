@@ -163,6 +163,30 @@ describe('createRefreshWatch (NEWS-345)', () => {
 		watch.stop();
 	});
 
+	it('never lets a slow first times read overwrite newer times (NEWS-390)', async () => {
+		vi.useFakeTimers();
+		let release: (() => void) | null = null;
+		const NEWER = { ...UPDATES, storiesAt: '2026-12-06T22:00:00.000Z' };
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/brief/overview') return jsonResponse(200, overview({}));
+			if (url === '/api/dashboard/updates')
+				return new Promise<Response>((resolve) => {
+					release = () => resolve(jsonResponse(200, { ok: true, updates: UPDATES }));
+				});
+			return jsonResponse(404, { ok: false });
+		});
+		restore = mock.restore;
+		const watch = createRefreshWatch({ onChange: () => {} });
+		const loading = watch.load();
+		await vi.advanceTimersByTimeAsync(FIRST_TIMES_WAIT_MS);
+		await loading;
+		watch.setUpdates(NEWER);
+		(release as unknown as () => void)();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(watch.state.updates).toEqual(NEWER);
+		watch.stop();
+	});
+
 	it('keeps page-supplied times and does not read them on load', async () => {
 		const mock = installBriefFetchMock(({ url }) => {
 			if (url === '/api/brief/overview') return jsonResponse(200, overview({}));

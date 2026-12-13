@@ -124,9 +124,15 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 		}
 	}
 
+	/** Bumped by every times write, so a slow first read never overwrites newer times. */
+	let updatesWrites = 0;
+
 	async function readUpdates(): Promise<void> {
 		const updates = await fetchHeaderUpdates();
-		if (updates !== null) set({ updates });
+		if (updates !== null) {
+			updatesWrites += 1;
+			set({ updates });
+		}
 	}
 
 	function clearWatch(): void {
@@ -203,8 +209,10 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 				if (waited !== null) clearTimeout(waited);
 				if (!alive) return;
 				if (first === late) {
+					const writesBefore = updatesWrites;
 					void reading.then((updates) => {
-						if (updates !== null) set({ updates });
+						// Newer times (a refresh, a re-check, the page's own) win over this slow first read.
+						if (updates !== null && updatesWrites === writesBefore) set({ updates });
 					});
 				}
 				const updates = first === late ? null : first;
@@ -301,6 +309,7 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 		load,
 		refresh,
 		setUpdates(updates) {
+			updatesWrites += 1;
 			set({ updates });
 		},
 		start() {
