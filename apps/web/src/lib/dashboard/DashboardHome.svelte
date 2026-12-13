@@ -705,7 +705,10 @@
 			grid-template-columns: minmax(0, 1fr);
 			gap: 0.75rem;
 		}
+	}
 
+	/* The Topics heatmap's own breakpoint (TopicsHeatmap.svelte): two tiles across on a phone. */
+	@media (max-width: 39.99rem) {
 		.sk-tiles {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
