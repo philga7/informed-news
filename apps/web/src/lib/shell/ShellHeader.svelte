@@ -64,7 +64,7 @@
 	}
 
 	/** On a Mac only ⌘K: Ctrl-K there deletes to the end of the line in a text field. */
-	let mac = false;
+	let mac = $state(false);
 
 	function onWindowKeydown(event: KeyboardEvent): void {
 		if (!signedIn || event.defaultPrevented || event.altKey || event.shiftKey) return;
@@ -178,7 +178,7 @@
 					bind:this={searchButton}
 					aria-haspopup="dialog"
 					aria-expanded={searchOpen ? 'true' : 'false'}
-					aria-keyshortcuts="Meta+K Control+K"
+					aria-keyshortcuts={shortcut === '' ? undefined : mac ? 'Meta+K' : 'Control+K'}
 					onclick={openSearch}
 				>
 					<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"
