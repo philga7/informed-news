@@ -534,8 +534,17 @@ describe('NEWS-165 vision and decisions', () => {
 			roadmap.indexOf('Builder and approach:'),
 		);
 		assert.ok(section.length > 0, 'Next order section missing');
-		for (const key of ['NEWS-377', 'NEWS-356', 'NEWS-363', 'NEWS-362', 'NEWS-378', 'NEWS-354', 'NEWS-62', 'NEWS-63', 'NEWS-34', 'NEWS-35']) {
-			assert.match(section, new RegExp(`\\[${key}\\]\\(https://informedcrew\\.atlassian\\.net/browse/${key}\\)`));
+		// NEWS-388: the Round 4 keys are pinned too, each in its own row (step 3: NEWS-379; step 5: NEWS-380 to NEWS-387, with NEWS-362).
+		const link = (key) => new RegExp(`\\[${key}\\]\\(https://informedcrew\\.atlassian\\.net/browse/${key}\\)`);
+		for (const key of ['NEWS-377', 'NEWS-356', 'NEWS-363', 'NEWS-378', 'NEWS-354', 'NEWS-62', 'NEWS-63', 'NEWS-34', 'NEWS-35']) {
+			assert.match(section, link(key), `${key} missing from Next order`);
+		}
+		const stepRow = (step) => section.split('\n').find((line) => line.startsWith(`| ${step} |`)) ?? '';
+		assert.ok(stepRow(3), 'Next order step 3 row missing');
+		assert.ok(stepRow(5), 'Next order step 5 row missing');
+		assert.match(stepRow(3), link('NEWS-379'), 'NEWS-379 missing from Next order step 3');
+		for (const key of ['NEWS-380', 'NEWS-381', 'NEWS-382', 'NEWS-383', 'NEWS-384', 'NEWS-385', 'NEWS-386', 'NEWS-387', 'NEWS-362']) {
+			assert.match(stepRow(5), link(key), `${key} missing from Next order step 5`);
 		}
 		assert.match(section, /\| 1 \| \*\*Done\*\* \(PR #402\)/);
 		assert.match(section, /\| 3 \| \*\*Done\*\* \(\[decision\]\(DECISIONS\.md#2026-12-11--round-4-dynamic-home-drawings-approved-news-379\)\)/);
