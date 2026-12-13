@@ -40,7 +40,9 @@
 
 	const trimmed = $derived(q.trim());
 	/** Rows for the query that is answered; while a new query waits, the last answer stays drawn. */
-	const rows = $derived<SearchRow[]>(failed ? [] : searchRows(trimmed === '' ? '' : answered, trimmed === '' ? null : answer, now));
+	const rows = $derived<SearchRow[]>(
+		failed ? searchRows(trimmed, null, now) : searchRows(trimmed === '' ? '' : answered, trimmed === '' ? null : answer, now),
+	);
 	const groups = $derived(groupRows(rows));
 	const none = $derived(trimmed !== '' && !failed && answer !== null && answered === trimmed && rows.length === 0);
 	const activeRow = $derived(rows[Math.min(active, rows.length - 1)] ?? null);

@@ -332,6 +332,12 @@ describe('Cmd-K search overlay (NEWS-387)', () => {
 		await typeQuery('iran');
 		expect(screen.getByText('Search failed. Try again.')).toBeInTheDocument();
 		expect(screen.queryAllByRole('option')).toHaveLength(0);
+		// Go to needs no read, so its matching pages stay.
+		await fireEvent.input(box(), { target: { value: 'sources' } });
+		await vi.advanceTimersByTimeAsync(150);
+		await flush();
+		expect(screen.getByText('Search failed. Try again.')).toBeInTheDocument();
+		expect(screen.getAllByRole('option').map((o) => o.getAttribute('href'))).toEqual(['/shell/sources']);
 	});
 
 	it('Go to keeps the pages whose name matches the query', async () => {

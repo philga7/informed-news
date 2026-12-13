@@ -137,14 +137,16 @@ export function goToRows(now: Date): SearchRow[] {
 
 /**
  * Every row the palette draws, in its order: Stories, Topics, Sources, Go to. An empty box is
- * Go to alone; with a query, Go to keeps the pages whose name matches.
+ * Go to alone; with a query, Go to keeps the pages whose name matches, and a failed read
+ * keeps those too (they need no read).
  */
 export function searchRows(q: string, answer: SearchAnswer | null, now: Date): SearchRow[] {
 	const needle = q.trim().toLowerCase();
 	const pages = goToRows(now).filter(
 		(row) => needle === '' || row.title.toLowerCase().includes(needle) || row.meta.toLowerCase().includes(needle),
 	);
-	if (needle === '' || answer === null) return needle === '' ? pages : [];
+	// No answer (an empty box, or a failed read): Go to alone, still filtered by the query.
+	if (needle === '' || answer === null) return pages;
 	const rows: SearchRow[] = [
 		...answer.stories.map((story) => ({
 			key: `story:${story.id}`,
