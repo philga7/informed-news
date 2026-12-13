@@ -540,6 +540,8 @@ describe('NEWS-165 vision and decisions', () => {
 			assert.match(section, link(key), `${key} missing from Next order`);
 		}
 		const stepRow = (step) => section.split('\n').find((line) => line.startsWith(`| ${step} |`)) ?? '';
+		assert.ok(stepRow(3), 'Next order step 3 row missing');
+		assert.ok(stepRow(5), 'Next order step 5 row missing');
 		assert.match(stepRow(3), link('NEWS-379'), 'NEWS-379 missing from Next order step 3');
 		for (const key of ['NEWS-380', 'NEWS-381', 'NEWS-382', 'NEWS-383', 'NEWS-384', 'NEWS-385', 'NEWS-386', 'NEWS-387', 'NEWS-362']) {
 			assert.match(stepRow(5), link(key), `${key} missing from Next order step 5`);
