@@ -355,7 +355,7 @@ The operator sees and steers checks with `npm run checks --prefix mvp/server -- 
 | Command | What it does |
 |---|---|
 | `list` | Prints each story that is not removed and has a next check, the oldest first, one per line: id, next check, last check (or `never`), the agent that created it (or `no agent`), the state (`upcoming`, `due`, `late` or `missed`) and the title |
-| `now <story id>` | Sets the story's next check to now, so it is on its agent's next due read |
+| `now <story id>` | Sets the story's next check to now, so it is on its agent's next due read. For a story with no agent, it says that no agent will check it |
 | `skip <story id>` | Clears the story's next check. It is not checked again until an agent posts a new `nextCheckAt` |
 
 Neither `now` nor `skip` changes who wrote the story, and neither sends a live push. An unknown or removed story exits with code 1 and changes nothing.

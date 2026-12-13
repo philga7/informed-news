@@ -54,7 +54,7 @@ export async function runChecksCli(argv: string[], pool: Pool, io: ChecksCliIo):
               `last ${check.lastCheckedAt ?? 'never'}`,
               check.agentName ?? 'no agent',
               check.state,
-              check.title,
+              check.title.replace(/\s+/g, ' '),
             ].join('\t'),
           );
         }
@@ -64,15 +64,20 @@ export async function runChecksCli(argv: string[], pool: Pool, io: ChecksCliIo):
       case 'skip': {
         const id = oneId(positionals);
         const outcome = await setNextCheck(pool, id, command === 'now' ? clock() : null);
-        if (outcome === 'missing') {
+        if (outcome.result === 'missing') {
           io.err(`No story ${id}`);
           return 1;
         }
-        if (outcome === 'removed') {
+        if (outcome.result === 'removed') {
           io.err(`Story ${id} was removed`);
           return 1;
         }
-        io.out(command === 'now' ? `${id} is due now` : `${id} has no next check; it is not checked until an agent sets one`);
+        if (command === 'skip') {
+          io.out(`${id} has no next check; it is not checked until an agent sets one`);
+        } else {
+          io.out(`${id} is due now`);
+          if (!outcome.hasAgent) io.out(`${id} has no agent, so no agent will check it`);
+        }
         return 0;
       }
       default:

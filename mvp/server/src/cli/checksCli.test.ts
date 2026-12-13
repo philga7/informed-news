@@ -61,6 +61,18 @@ test('list prints every story with a next check, oldest first, with its agent an
   ]);
 });
 
+test('now on a story with no agent says no agent will check it; list puts a title on one line', async (t) => {
+  const { pool } = await scratch(t);
+  await story(pool, 'orphan', at(HOUR), null);
+  await pool.query("UPDATE stories SET title = 'Two\tline\ntitle' WHERE id = 'orphan'");
+  const out = io();
+  assert.equal(await runChecksCli(['now', 'orphan'], pool, out), 0);
+  assert.deepEqual(out.lines, ['orphan is due now', 'orphan has no agent, so no agent will check it']);
+  const listed = io();
+  assert.equal(await runChecksCli(['list'], pool, listed), 0);
+  assert.match(listed.lines[0] ?? '', /\tTwo line title$/);
+});
+
 test('list with no scheduled checks says so', async (t) => {
   const { pool } = await scratch(t);
   const out = io();

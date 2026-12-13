@@ -117,23 +117,25 @@ export async function listScheduledChecks(pool: Pool, now: Date): Promise<Schedu
   }));
 }
 
-export type SetCheckOutcome = 'set' | 'missing' | 'removed';
+export type SetCheckOutcome = { result: 'set' | 'missing' | 'removed'; hasAgent: boolean };
 
 /**
  * Sets a story's next check to `at`, or clears it with null. Who wrote the
  * story is left as it was: the next check is scheduling, not content.
  */
 export async function setNextCheck(pool: Pool, id: string, at: Date | null): Promise<SetCheckOutcome> {
-  const result = await pool.query<{ removed: boolean }>(
-    `WITH found AS (SELECT id, removed_at IS NOT NULL AS removed FROM stories WHERE id = $1 FOR UPDATE),
+  const result = await pool.query<{ removed: boolean; has_agent: boolean }>(
+    `WITH found AS (
+       SELECT id, removed_at IS NOT NULL AS removed, created_by_agent_id IS NOT NULL AS has_agent
+       FROM stories WHERE id = $1 FOR UPDATE),
           changed AS (
             UPDATE stories s SET next_check_at = $2
             FROM found WHERE s.id = found.id AND NOT found.removed
             RETURNING s.id)
-     SELECT removed FROM found`,
+     SELECT removed, has_agent FROM found`,
     [id, at],
   );
   const row = result.rows[0];
-  if (row === undefined) return 'missing';
-  return row.removed ? 'removed' : 'set';
+  if (row === undefined) return { result: 'missing', hasAgent: false };
+  return { result: row.removed ? 'removed' : 'set', hasAgent: row.has_agent };
 }

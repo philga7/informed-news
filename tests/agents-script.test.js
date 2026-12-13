@@ -26,3 +26,12 @@ test('tsx stays a devDependency (the production image omits it)', () => {
   assert.ok(pkg.devDependencies.tsx);
   assert.ok(!pkg.dependencies.tsx);
 });
+
+test('`npm run checks` runs compiled JS, so it works where tsx is not installed (NEWS-400)', () => {
+  assert.equal(pkg.scripts.checks, 'node dist/cli/checks.js');
+  assert.ok(!/\btsx\b/.test(pkg.scripts.checks));
+});
+
+test('`checks:dev` runs the TypeScript source without a build (NEWS-400)', () => {
+  assert.equal(pkg.scripts['checks:dev'], 'tsx src/cli/checks.ts');
+});
