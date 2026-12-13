@@ -75,5 +75,7 @@ describe('Topics heatmap tiles (NEWS-386)', () => {
 		expect(heatmapIsQuiet([])).toBe(true);
 		expect(heatmapIsQuiet([summary('fed', { filteredOut: 12 })])).toBe(true);
 		expect(heatmapIsQuiet([summary('fed'), summary('iran', { shown: 1 })])).toBe(false);
+		// The same rule as the shade: a bad count is no tint and does not count as news.
+		expect(heatmapIsQuiet([summary('fed', { shown: Number.NaN }), summary('x', { shown: -1 })])).toBe(true);
 	});
 });

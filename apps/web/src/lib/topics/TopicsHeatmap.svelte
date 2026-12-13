@@ -23,7 +23,7 @@
 		loaded,
 		now,
 	}: {
-		/** Null while loading, or when the read failed (`loaded`). */
+		/** Null while loading, or when the read failed (`loaded`). Unknown states count as failed. */
 		data: MyTopicsData | null;
 		loaded: boolean;
 		/** For tests; the why-shown line otherwise reads the clock when it opens. */
@@ -56,7 +56,7 @@
 		<a class="all" href={TOPICS_HREF}>All topics ›</a>
 	</div>
 
-	{#if !data}
+	{#if !data || data.statesUnknown}
 		{#if loaded}
 			<p class="note">My topics could not be loaded.</p>
 		{:else}

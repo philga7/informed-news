@@ -112,6 +112,17 @@ describe('TopicsHeatmap (NEWS-386)', () => {
 		expect(screen.queryByRole('list', { name: 'Topics' })).toBeNull();
 	});
 
+	it('says My topics could not be loaded when the reader topic states are unknown, so hidden topics stay out', () => {
+		const { container } = render(TopicsHeatmap, { props: { data: data({ canFollow: false, statesUnknown: true }), loaded: true, now: NOW } });
+		expect(screen.getByText('My topics could not be loaded.')).toBeVisible();
+		expect(container.textContent).not.toMatch(/Israel|Iran|Fed/);
+	});
+
+	it('shows tiles with no account (no states to read), as before', () => {
+		render(TopicsHeatmap, { props: { data: data({ canFollow: false }), loaded: true, now: NOW } });
+		expect(tiles()).toHaveLength(3);
+	});
+
 	it('draws neutral tiles with no names while it loads', () => {
 		const { container } = render(TopicsHeatmap, { props: { data: null, loaded: false, now: NOW } });
 		expect(container.querySelectorAll('[data-skeleton="tile"]').length).toBeGreaterThan(0);

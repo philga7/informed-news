@@ -25,6 +25,11 @@ export type MyTopicsData = {
 	signedIn: boolean;
 	/** False when the reader has no account (password-only session): no follow or hide. */
 	canFollow: boolean;
+	/**
+	 * True when a signed-in reader's states read failed (not the no-account 403): their hidden
+	 * topics are unknown, so a view that must never show one (the Home heatmap) holds back.
+	 */
+	statesUnknown?: boolean;
 };
 
 /** The Brief's window: shown and filtered-out counts cover the last two days. */
@@ -154,7 +159,9 @@ export async function myTopicsFromOverview(body: unknown): Promise<MyTopicsData>
 	const states = await readJson('/api/topic-states');
 	if (!states || states.status !== 200) {
 		// Without the reader's states, hidden topics would reappear and writes would fail: no controls.
-		return { summaries, states: new Map(), signedIn, canFollow: false };
+		// A 403 is a session with no account, which has no states; anything else is a failed read.
+		const statesUnknown = !states || states.status !== 403;
+		return { summaries, states: new Map(), signedIn, canFollow: false, statesUnknown };
 	}
 	return { summaries, states: parseTopicStates(states.body), signedIn, canFollow: true };
 }

@@ -39,7 +39,7 @@ export function heatmapTopics(
 
 /** Nothing to shade: no visible topic showed an item in the window (or there are none). */
 export function heatmapIsQuiet(visible: readonly Pick<TopicSummary, 'shown'>[]): boolean {
-	return visible.every((topic) => topic.shown === 0);
+	return visible.every((topic) => heatStep(topic.shown) === 0);
 }
 
 export function tileCounts(topic: Pick<TopicSummary, 'shown' | 'filteredOut'>): string {
