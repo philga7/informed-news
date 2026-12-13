@@ -182,6 +182,23 @@ describe('loadMyTopics and writeTopicState', () => {
 		expect((await loadMyTopics())?.canFollow).toBe(false);
 	});
 
+	it('marks the states unknown only when a signed-in states read fails, not for no account (NEWS-386)', async () => {
+		const read = async (states: { status: number; body?: unknown } | Error, signedIn = true) => {
+			stubFetch({
+				'/api/brief/overview': { status: 200, body: { signedIn, topics: [] } },
+				'/api/topic-states': states,
+			});
+			return (await loadMyTopics())?.statesUnknown ?? false;
+		};
+		expect(await read({ status: 200, body: { states: [] } })).toBe(false);
+		expect(await read({ status: 403, body: { ok: false } })).toBe(false);
+		// A lapsed session (401) is a failed read too: hidden topics are unknown.
+		expect(await read({ status: 401, body: { ok: false } })).toBe(true);
+		expect(await read({ status: 503, body: { ok: false } })).toBe(true);
+		expect(await read(new Error('offline'))).toBe(true);
+		expect(await read({ status: 503 }, false)).toBe(false);
+	});
+
 	it('a failed overview is null', async () => {
 		stubFetch({ '/api/brief/overview': { status: 500 } });
 		expect(await loadMyTopics()).toBeNull();
