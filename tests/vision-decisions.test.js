@@ -537,7 +537,7 @@ describe('NEWS-165 vision and decisions', () => {
 		// NEWS-388: the Round 4 keys are pinned too, each in its own row (step 3: NEWS-379; step 5: NEWS-380 to NEWS-387, with NEWS-362).
 		const link = (key) => new RegExp(`\\[${key}\\]\\(https://informedcrew\\.atlassian\\.net/browse/${key}\\)`);
 		for (const key of ['NEWS-377', 'NEWS-356', 'NEWS-363', 'NEWS-378', 'NEWS-354', 'NEWS-62', 'NEWS-63', 'NEWS-34', 'NEWS-35']) {
-			assert.match(section, link(key));
+			assert.match(section, link(key), `${key} missing from Next order`);
 		}
 		const stepRow = (step) => section.split('\n').find((line) => line.startsWith(`| ${step} |`)) ?? '';
 		assert.match(stepRow(3), link('NEWS-379'), 'NEWS-379 missing from Next order step 3');
