@@ -2,6 +2,22 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-13 — Due checks for tracked stories (NEWS-378, NEWS-400)
+
+**Decision:** The site keeps each tracked story's check schedule. Phil took every recommended answer on Sun Dec 13, 2026, about 4:57 PM ET ("Go with recommendations"):
+
+- **Pull, not push.** An agent asks `GET /api/ingest/due` with its own token ([INGEST.md](INGEST.md#due-checks)). The server calls no agent: it would have to reach agents on the tailnet and keep a callback secret for each one.
+- **Whose check it is.** A due story belongs to the agent that created it ([NEWS-263](https://informedcrew.atlassian.net/browse/NEWS-263)), shared or private. A story with no creator agent is due to no agent.
+- **What marks a check done.** The agent re-posts the story with a new `lastCheckedAt` and a later `nextCheckAt`, or with none. A story post with no entries is "checked, nothing new". No new item kind is added.
+- **Late, missed and retries.** A story is due at `nextCheckAt`, late an hour after it and missed a day after it. Nothing backs off or gives up: a missed story stays first on the due list.
+- **What the admin sees.** One server log line per due read, and `npm run checks` ([NEWS-400](https://informedcrew.atlassian.net/browse/NEWS-400)): `list`, `now <story id>` (due at once) and `skip <story id>` (clears the next check). Neither changes who wrote the story. An admin page in the site is left for later, because it is an undrawn screen.
+- **Cadence** stays free text, and the agent sets `nextCheckAt`. **No queue table:** the due list is a query on `stories.next_check_at`, and the schema stays at v7. `refreshScheduler.ts` ([NEWS-88](https://informedcrew.atlassian.net/browse/NEWS-88)) stays Brief-only, since a pull needs no worker.
+- It was built before Next order step 6 (Story Desk routines posting to ingest). The due read changes nothing until a routine calls it. This replaces the last clause of the 2026-12-10 entry's "What it rules out" (no server due-check before the bot routines post to ingest).
+
+**Why:** The schedule moves to the server with the least new surface. No outbound calls, no new table and no new write path.
+
+**What it rules out:** A webhook or per-agent callback URL, a lease or claim on a due story, any agent other than its creator checking a story, the server parsing `cadence`, and a server-side worker for story checks, all until a later decision.
+
 ## 2026-12-11 — NEWS-382 and NEWS-362 run before NEWS-363 (NEWS-382)
 
 **Decision:** The first item of Next order step 5, [NEWS-382](https://informedcrew.atlassian.net/browse/NEWS-382) with [NEWS-362](https://informedcrew.atlassian.net/browse/NEWS-362) folded in, is built before step 4, [NEWS-363](https://informedcrew.atlassian.net/browse/NEWS-363). The step numbers stay as they are.
@@ -48,7 +64,7 @@ Story tracking starts with the bot routines posting to ingest (step 6). The serv
 
 **Why:** Phil's go of Dec 10, 2026, about 4:42 PM ET, after the UI-first order and the Morning detail pages are Done.
 
-**What it rules out:** Starting [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) or [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222), building the Home skeleton before the panel layout, opening more data before the UI steps, and a server due-check before the bot routines post to ingest.
+**What it rules out:** Starting [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) or [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222), building the Home skeleton before the panel layout, opening more data before the UI steps, and a server due-check before the bot routines post to ingest (replaced on 2026-12-13 by [the due-checks entry](#2026-12-13--due-checks-for-tracked-stories-news-378-news-400)).
 
 ## 2026-12-10 — The header clock draws only in the browser
 

@@ -1,6 +1,6 @@
 # Ingest contract
 
-How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, CFP items, the CFP footer, and Morning items. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275, 2026-12-03 NEWS-265, 2026-12-09 NEWS-367). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
+How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, CFP items, the CFP footer, and Morning items. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275, 2026-12-03 NEWS-265, 2026-12-09 NEWS-367, 2026-12-13 NEWS-378). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
 
 Users do not use this route. They read and write through session routes in the site, which share the same store and field rules (built with the UI steps in [ROADMAP.md](ROADMAP.md#ui-build-sequence-2026-11-16)).
 
@@ -44,6 +44,7 @@ Every request sends `Authorization: Bearer <token>`, the agent's own token (the 
 | `POST /api/ingest` with `{ "items": [ … ] }` | Stores 1 to 100 items in order, each in its own transaction. An entry can follow its story in the same batch. One request writes up to 2,000 rows, nested rows included; a larger batch is refused whole with **422** |
 | `GET /api/ingest/<kind>/<id>` | Reads back what the site holds for one item as `{ "kind", "item" }`. The item uses the same field names as the post, so a Morning item's card is `card`. The CFP footer's id is its day. The item also says who wrote it, in `writtenBy`, and a story who created it, in `createdBy` (see [Who wrote what](#who-wrote-what)). It also carries `removedAt`, `removedReason`, and `removedBy`, and an entry carries `corrects` and `correctedBy` (see [Corrections and soft removes](#corrections-and-soft-removes)). A private story reads back only for the agent that created it (see [Private stories](#private-stories)) |
 | `GET /api/ingest/story` | Lists the stories the calling agent may see, by story id, as `{ "items": [ … ], "nextCursor": … }`: every shared story, plus the private stories that agent created, including removed ones. A private story with no creator (written before agents) is listed for no agent. Each item has `id`, `role`, `hubId`, `title`, `status`, `lastCheckedAt`, `nextCheckAt`, `removed` (`true` or `false`), and `latestEntry` (`id`, `headline`, `occurredAt`, `precision`, in the read-back's forms) or `null` when the story has no unremoved entries. The latest entry is the newest one that is not removed: the greatest `occurredAt`, then the greatest id. There is no story-search read. Use it to see a story's state before posting. Paged: `?limit=` is an integer from 1 to 200 (default 50), and `?cursor=` is the opaque `nextCursor` of the page before; `nextCursor` is `null` on the last page. A limit that is not such an integer, or a cursor this route did not issue, answers **422** `invalid`. Full entries and `ownerUserId` are in the read-back, not here |
+| `GET /api/ingest/due` | Lists the calling agent's stories whose next check has come, as `{ "items": [ … ], "more": … }`. See [Due checks](#due-checks) |
 | `POST /api/ingest/<kind>/<id>/remove` | Soft-removes one item this agent owns. Body `{ "reason": "<text>" }`. See [Corrections and soft removes](#corrections-and-soft-removes) |
 
 The body may be up to 1 MB. A larger body answers **413**; send a smaller batch. A body that is not JSON answers **400**, and one that cannot be read (such as an unsupported charset) answers with its own 4xx status. A JSON `null` body is **400** from the shared ingest parser (`the body is not valid JSON`), not **422**.
@@ -338,6 +339,26 @@ A story moves from Grok Bot's page into the site one story at a time, and only w
 4. From then on, the agent posts new updates to the site and stops updating the page. Marking the page as moved is done on the agent's side.
 
 The site keeps no "moved" flag: a story that is in the site has moved. Posting a page's data as a fixture, to check the contract or build the UI against, is not a move.
+
+## Due checks
+
+The site keeps each story's check schedule, so an agent no longer has to keep it in its own timing ([DECISIONS.md](DECISIONS.md#2026-12-13--due-checks-for-tracked-stories-news-378-news-400)). There is no queue to join: a story is **due** once its `nextCheckAt` has come.
+
+- **Who checks it:** the agent that created the story, whether the story is shared or private. A story written before agents and not claimed is due to no agent. A private story a user wrote in the site has no agent and is never due.
+- **Asking:** `GET /api/ingest/due` answers `{ "items": [ … ], "more": … }` with the calling agent's due stories that are not removed, the oldest `nextCheckAt` first, then by id. Each item has `id`, `role`, `hubId`, `title`, `status`, `cadence`, `lastCheckedAt`, `nextCheckAt` and `state`. `?limit=` is an integer from 1 to 200 (default 50), and `more` is `true` when more stories are due than were listed. Any other parameter, or a limit that is not such an integer, answers **422** `invalid`. There is no cursor: checking a story takes it off the list.
+- **State:** `due` from `nextCheckAt`, `late` 1 hour after it, and `missed` 24 hours after it. The site never backs off or gives up. A missed story stays first until it is checked, or until the operator skips it.
+- **Marking a check done:** post the story again with `lastCheckedAt` set to when it was checked and the next `nextCheckAt`, plus any new entries. With nothing new, the story post alone says "checked, nothing new". A post with no `nextCheckAt` clears it, and the story is not due again until one is set. The site does not read `cadence`. It stays free text for readers, and the agent sets `nextCheckAt` from it.
+- **The server log** has one line per due read, naming the agent and how many stories are due, late and missed. It never names the stories.
+
+The operator sees and steers checks with `npm run checks --prefix mvp/server -- <command>` ([NEWS-400](https://informedcrew.atlassian.net/browse/NEWS-400)). Run it the same way as `npm run agents` (see [Agents](#agents)): `docker exec -w /app <container>` in the image, or `checks:dev` in a local checkout with no build.
+
+| Command | What it does |
+|---|---|
+| `list` | Prints each story that is not removed and has a next check, the oldest first, one per line: id, next check, last check (or `never`), the agent that created it (or `no agent`), the state (`upcoming`, `due`, `late` or `missed`) and the title |
+| `now <story id>` | Sets the story's next check to now, so it is on its agent's next due read. For a story with no agent, it says that no agent will check it |
+| `skip <story id>` | Clears the story's next check. It is not checked again until an agent posts a new `nextCheckAt` |
+
+Neither `now` nor `skip` changes who wrote the story, and neither sends a live push. An unknown or removed story exits with code 1 and changes nothing.
 
 ## Corrections and soft removes
 
