@@ -90,7 +90,8 @@ Rules for `claude-build`:
   - Keys go in the scope. A key (`NEWS-123`) in the subject always fails: write `docs(NEWS-379): …`, not `docs: … (NEWS-379)`.
   - `feat`, `fix`, `perf`, `refactor` and `revert`, and any title with `!`, need a key in the scope. `docs`, `chore`, `ci`, `test`, `style` and `build` may leave the scope out.
   - A scope with keys lists only keys, comma-separated: `feat(NEWS-382, NEWS-362): …`. A word such as `shell` cannot sit beside them.
-  - Two things are left to the builder, because the check can't see them. List every key the pull request completes, not just one. And take the title from the Jira ticket's "Conventional Commit / PR title" section, so tickets are written in this form.
+  - The check can't see the rest, so it is left to the builder. List every key the pull request completes, not just one, and use the highest bump type in the batch (`!`, then `feat`, then `fix` or `perf`, then the types that cut no release).
+  - The title comes from the Jira ticket's "Conventional Commit / PR title" section, so tickets are written in this form. Claude cannot read Jira, so the `@claude` issue or comment quotes that title. When none is quoted, write it from the rules above with the keys the mention names.
 - CI green.
 - Update PRODUCT_SPEC and WHATS_NEW when the change is user-visible.
 - Follow the work-hours hold: on weekdays 9 AM–6 PM ET, do not commit, push, open or update pull requests, merge, or write to Jira. A GitHub run cannot queue work. On a weekday from 9 AM–6 PM ET, if the mention is not from Phil (`@philga7`, the repo owner), comment that the hold applies and stop. Mention `@claude` again after 6 PM ET. Phil's own mention counts as do it now. The workflow does not enforce the clock. Only an `@claude` mention starts a run.
