@@ -1,3 +1,9 @@
+## [0.85.0](https://github.com/philga7/informed-news/compare/v0.84.0...v0.85.0) (2026-12-13)
+
+### Features
+
+* **NEWS-386:** Topics heatmap in place of the My topics list on Home ([#417](https://github.com/philga7/informed-news/issues/417)) ([2959fb2](https://github.com/philga7/informed-news/commit/2959fb20eb16b90d98a9c86b7dfaae03afcbfe6b))
+
 ## [0.84.0](https://github.com/philga7/informed-news/compare/v0.83.0...v0.84.0) (2026-12-12)
 
 ### Features
