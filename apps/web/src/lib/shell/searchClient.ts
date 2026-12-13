@@ -147,7 +147,7 @@ export function searchRows(q: string, answer: SearchAnswer | null, now: Date): S
 		(row) =>
 			needle === '' ||
 			row.title.toLowerCase().includes(needle) ||
-			(row.key.startsWith('morning:') && 'morning'.includes(needle) && needle.length >= 3),
+			(row.key.startsWith('morning:') && needle.length >= 3 && 'morning'.startsWith(needle)),
 	);
 	// No answer (an empty box, or a failed read): Go to alone, still filtered by the query.
 	if (needle === '' || answer === null) return pages;

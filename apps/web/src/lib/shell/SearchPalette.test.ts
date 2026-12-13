@@ -350,6 +350,7 @@ describe('Cmd-K search overlay (NEWS-387)', () => {
 		expect(options[0]).toHaveTextContent('Weather · Sat Dec 12 Morning page');
 		// By name, not by the "Page" label; "morning" finds the four Morning pages.
 		expect(searchRows('page', { stories: [], topics: [], sources: [] }, NOW)).toEqual([]);
+		expect(searchRows('ing', { stories: [], topics: [], sources: [] }, NOW)).toEqual([]);
 		expect(searchRows('morning', { stories: [], topics: [], sources: [] }, NOW).map((row) => row.key)).toEqual([
 			'morning:bluf',
 			'morning:weather',
