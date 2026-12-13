@@ -1,3 +1,9 @@
+## [0.87.0](https://github.com/philga7/informed-news/compare/v0.86.0...v0.87.0) (2026-12-13)
+
+### Features
+
+* **NEWS-378, NEWS-400:** due read and npm run checks for tracked story checks ([#422](https://github.com/philga7/informed-news/issues/422)) ([1f914d1](https://github.com/philga7/informed-news/commit/1f914d11862076711243230068ac895bb7e04aec))
+
 ## [0.86.0](https://github.com/philga7/informed-news/compare/v0.85.0...v0.86.0) (2026-12-13)
 
 ### Features
