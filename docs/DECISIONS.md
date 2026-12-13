@@ -12,7 +12,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 - **Late, missed and retries.** A story is due at `nextCheckAt`, late an hour after it and missed a day after it. Nothing backs off or gives up: a missed story stays first on the due list.
 - **What the admin sees.** One server log line per due read, and `npm run checks` ([NEWS-400](https://informedcrew.atlassian.net/browse/NEWS-400)): `list`, `now <story id>` (due at once) and `skip <story id>` (clears the next check). Neither changes who wrote the story. An admin page in the site is left for later, because it is an undrawn screen.
 - **Cadence** stays free text, and the agent sets `nextCheckAt`. **No queue table:** the due list is a query on `stories.next_check_at`, and the schema stays at v7. `refreshScheduler.ts` ([NEWS-88](https://informedcrew.atlassian.net/browse/NEWS-88)) stays Brief-only, since a pull needs no worker.
-- It was built before Next order step 6 (Story Desk routines posting to ingest). The due read changes nothing until a routine calls it.
+- It was built before Next order step 6 (Story Desk routines posting to ingest). The due read changes nothing until a routine calls it. This replaces the last clause of the 2026-12-10 entry's "What it rules out" (no server due-check before the bot routines post to ingest).
 
 **Why:** The schedule moves to the server with the least new surface. No outbound calls, no new table and no new write path.
 
@@ -64,7 +64,7 @@ Story tracking starts with the bot routines posting to ingest (step 6). The serv
 
 **Why:** Phil's go of Dec 10, 2026, about 4:42 PM ET, after the UI-first order and the Morning detail pages are Done.
 
-**What it rules out:** Starting [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) or [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222), building the Home skeleton before the panel layout, opening more data before the UI steps, and a server due-check before the bot routines post to ingest.
+**What it rules out:** Starting [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) or [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222), building the Home skeleton before the panel layout, opening more data before the UI steps, and a server due-check before the bot routines post to ingest (replaced on 2026-12-13 by [the due-checks entry](#2026-12-13--due-checks-for-tracked-stories-news-378-news-400)).
 
 ## 2026-12-10 — The header clock draws only in the browser
 

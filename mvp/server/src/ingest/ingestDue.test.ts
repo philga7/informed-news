@@ -149,11 +149,12 @@ test('a removed story is never due', async (t) => {
 });
 
 test('limit caps the list and says there is more; a bad limit or any other parameter answers 422', async (t) => {
-  const { api } = await setup(t);
+  const { api, logs } = await setup(t);
   for (const n of [1, 2, 3]) await post(api, story(`s${n}`, { nextCheckAt: at(-n * MIN) }));
   const page = await due(api, '?limit=2');
   assert.deepEqual(page.items.map((i) => i.id), ['s3', 's2']);
   assert.equal(page.more, true);
+  assert.match(logs.at(-1) ?? '', /: 2\+ due \(0 late, 0 missed\)$/);
   assert.equal((await due(api, '?limit=3')).more, false);
 
   for (const query of ['?limit=0', '?limit=201', '?limit=abc', '?limit=1&limit=2', '?cursor=x']) {
