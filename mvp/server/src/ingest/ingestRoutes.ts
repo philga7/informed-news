@@ -1,6 +1,7 @@
 import express, { Router, type ErrorRequestHandler, type Request, type RequestHandler } from 'express';
 import type { Pool } from 'pg';
 import { findAgentByTokenHash } from '../store/postgres/agentStore.js';
+import { DUE_LIMIT, listDueStories } from '../store/postgres/dueChecks.js';
 import { LIST_LIMIT, listIngestedStories, readIngested } from '../store/postgres/ingestStore.js';
 import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.js';
 import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
@@ -143,9 +144,11 @@ function changedKinds(results: readonly ItemResult[]): ChangeKind[] {
 
 export function createIngestRouter(
   config: IngestConfig | undefined,
-  options: { warn?: Logger } = {},
+  options: { warn?: Logger; log?: Logger; now?: () => Date } = {},
 ): Router {
   const warn = options.warn ?? ((message) => console.error(message));
+  const log = options.log ?? ((message) => console.log(message));
+  const now = options.now ?? (() => new Date());
   const router = Router();
   const refuse: (res: express.Response) => void = (res) => {
     res.status(401).set('WWW-Authenticate', 'Bearer').json({ error: 'a valid ingest token is required' });
@@ -275,6 +278,35 @@ export function createIngestRouter(
       res.json({ items: page.items, nextCursor: page.next === null ? null : makeCursor(page.next) });
     } catch (error) {
       const { status, ...rest } = failure(error, warn, 'story list');
+      res.status(status).json(rest);
+    }
+  });
+
+  // The due read (NEWS-378): this agent's stories whose next check has come.
+  router.get('/due', async (req, res) => {
+    const extra = Object.keys(req.query).filter((key) => key !== 'limit');
+    if (extra.length > 0) {
+      res.status(422).json({ error: `the due read takes only limit; unknown parameter ${extra[0]}`, reason: 'invalid' });
+      return;
+    }
+    const { limit } = req.query;
+    let size: number = DUE_LIMIT.default;
+    if (limit !== undefined) {
+      if (typeof limit !== 'string' || !/^[1-9]\d{0,2}$/.test(limit) || Number(limit) > DUE_LIMIT.max) {
+        res.status(422).json({ error: `limit must be an integer from 1 to ${DUE_LIMIT.max}`, reason: 'invalid' });
+        return;
+      }
+      size = Number(limit);
+    }
+    const agentId = res.locals.ingestAgentId as string;
+    try {
+      const page = await listDueStories(config?.pool as Pool, { agentId }, { now: now(), limit: size });
+      const late = page.items.filter((item) => item.state === 'late').length;
+      const missed = page.items.filter((item) => item.state === 'missed').length;
+      log(`Ingest: due read by agent ${agentId}: ${page.items.length}${page.more ? '+' : ''} due (${late} late, ${missed} missed)`);
+      res.json({ items: page.items, more: page.more });
+    } catch (error) {
+      const { status, ...rest } = failure(error, warn, 'due read');
       res.status(status).json(rest);
     }
   });
