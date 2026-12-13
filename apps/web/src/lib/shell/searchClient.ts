@@ -142,8 +142,12 @@ export function goToRows(now: Date): SearchRow[] {
  */
 export function searchRows(q: string, answer: SearchAnswer | null, now: Date): SearchRow[] {
 	const needle = q.trim().toLowerCase();
+	// By name; "morning" also finds the four Morning pages.
 	const pages = goToRows(now).filter(
-		(row) => needle === '' || row.title.toLowerCase().includes(needle) || row.meta.toLowerCase().includes(needle),
+		(row) =>
+			needle === '' ||
+			row.title.toLowerCase().includes(needle) ||
+			(row.key.startsWith('morning:') && 'morning'.includes(needle) && needle.length >= 3),
 	);
 	// No answer (an empty box, or a failed read): Go to alone, still filtered by the query.
 	if (needle === '' || answer === null) return pages;
