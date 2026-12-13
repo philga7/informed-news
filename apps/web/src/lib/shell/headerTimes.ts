@@ -1,7 +1,8 @@
 /**
  * The shell header's update times (NEWS-340): "Stories updated 9:00 PM · CFP 9:02 PM ·
  * weather alerts 9:59 PM · next 9:00 AM", in the viewer's local time. A part with no
- * value is left out.
+ * value is left out. From 640px up the header uses the short labels, "Updated 9:00 PM ·
+ * CFP 9:02 PM · alerts 9:59 PM · next 9:00 AM" (NEWS-390); the phone keeps the long ones.
  */
 
 /** What `/api/dashboard` and `/api/dashboard/updates` send as `updates`. */
@@ -14,13 +15,14 @@ export type HeaderUpdates = {
 /** The updates plus the next scheduled run from the Brief overview. */
 export type HeaderTimes = HeaderUpdates & { nextAt: string | null };
 
-export type HeaderPart = { label: string; iso: string; text: string };
+/** `short` is the wide-screen label (NEWS-390): the 1280 row also holds Search and the live chip. */
+export type HeaderPart = { label: string; short: string; iso: string; text: string };
 
-const LABELS: [keyof HeaderTimes, string][] = [
-	['storiesAt', 'Stories updated'],
-	['cfpAt', 'CFP'],
-	['alertsAt', 'weather alerts'],
-	['nextAt', 'next'],
+const LABELS: [keyof HeaderTimes, string, string][] = [
+	['storiesAt', 'Stories updated', 'Updated'],
+	['cfpAt', 'CFP', 'CFP'],
+	['alertsAt', 'weather alerts', 'alerts'],
+	['nextAt', 'next', 'next'],
 ];
 
 function timeOrNull(value: unknown): value is string | null {
@@ -47,10 +49,10 @@ export function shortClock(iso: string, now: Date): string {
 
 export function headerParts(times: HeaderTimes, now: Date): HeaderPart[] {
 	const parts: HeaderPart[] = [];
-	for (const [key, label] of LABELS) {
+	for (const [key, label, short] of LABELS) {
 		const iso = times[key];
 		if (iso === null || Number.isNaN(Date.parse(iso))) continue;
-		parts.push({ label, iso, text: shortClock(iso, now) });
+		parts.push({ label, short, iso, text: shortClock(iso, now) });
 	}
 	return parts;
 }

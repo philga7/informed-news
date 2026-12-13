@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REFRESH_ERROR, REFRESH_LOGIN, REFRESH_POLL_MAX_MS, REFRESH_POLL_MS } from '$lib/brief/briefClient';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import { beginWrite, endWrite } from './pendingWrites';
-import { createRefreshWatch, REFRESH_RECHECK_MS, type RefreshWatchState } from './refreshWatch';
+import { createRefreshWatch, FIRST_TIMES_WAIT_MS, REFRESH_RECHECK_MS, type RefreshWatchState } from './refreshWatch';
 
 type Last = { ok: boolean; completedAt: string } | null;
 
@@ -107,6 +107,59 @@ describe('createRefreshWatch (NEWS-345)', () => {
 		await watch.load();
 		expect(last().status).toBeNull();
 		expect(mock.calls.some((call) => call.url === '/api/fetch')).toBe(false);
+		watch.stop();
+	});
+
+	it('sets the status and the first times together, so the header row is drawn once at its width (NEWS-390)', async () => {
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/brief/overview') return jsonResponse(200, overview({}));
+			if (url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: UPDATES });
+			return jsonResponse(404, { ok: false });
+		});
+		restore = mock.restore;
+		const seen: RefreshWatchState[] = [];
+		const watch = createRefreshWatch({ onChange: (state) => seen.push(state) });
+		await watch.load();
+		expect(seen.some((state) => state.status !== null && state.updates === null)).toBe(false);
+		expect(watch.state.status).not.toBeNull();
+		expect(watch.state.updates).toEqual(UPDATES);
+		watch.stop();
+	});
+
+	it('still sets the status when the first times read fails (NEWS-390)', async () => {
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/brief/overview') return jsonResponse(200, overview({}));
+			return jsonResponse(500, { ok: false });
+		});
+		restore = mock.restore;
+		const watch = createRefreshWatch({ onChange: () => {} });
+		await watch.load();
+		expect(watch.state.status).not.toBeNull();
+		expect(watch.state.updates).toBeNull();
+		watch.stop();
+	});
+
+	it('does not hold the status back for a slow first times read, and fills the times in when it lands (NEWS-390)', async () => {
+		vi.useFakeTimers();
+		let release: (() => void) | null = null;
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/brief/overview') return jsonResponse(200, overview({}));
+			if (url === '/api/dashboard/updates')
+				return new Promise<Response>((resolve) => {
+					release = () => resolve(jsonResponse(200, { ok: true, updates: UPDATES }));
+				});
+			return jsonResponse(404, { ok: false });
+		});
+		restore = mock.restore;
+		const watch = createRefreshWatch({ onChange: () => {} });
+		const loading = watch.load();
+		await vi.advanceTimersByTimeAsync(FIRST_TIMES_WAIT_MS);
+		await loading;
+		expect(watch.state.status).not.toBeNull();
+		expect(watch.state.updates).toBeNull();
+		(release as unknown as () => void)();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(watch.state.updates).toEqual(UPDATES);
 		watch.stop();
 	});
 

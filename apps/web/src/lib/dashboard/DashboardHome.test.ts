@@ -1378,11 +1378,13 @@ describe('dashboard layout pieces (NEWS-340)', () => {
 	it('shows the update times, the next run and a green dot after a successful run', async () => {
 		serveHome(true);
 		render(DashboardHome);
-		const stories = await screen.findByText('Stories updated');
+		const stories = (await screen.findByText('Stories updated')).closest('.part') as HTMLElement;
 		const time = within(stories).getByText(localTime(updates.storiesAt));
+		// NEWS-390: the wide-screen label rides beside it; CSS shows one of the two.
+		expect(within(stories).getByText('Updated')).toHaveClass('lbl-short');
 		expect(time).toHaveAttribute('datetime', updates.storiesAt);
-		expect(within(header()).getByText('CFP')).toBeVisible();
-		expect(within(header()).getByText('next')).toBeVisible();
+		expect(within(header()).getByText('CFP', { selector: '.lbl-long' })).toBeVisible();
+		expect(within(header()).getByText('next', { selector: '.lbl-long' })).toBeVisible();
 		expect(within(header()).queryByText('weather alerts')).toBeNull();
 		expect(header().querySelector('.dot')).toHaveAttribute('data-state', 'ok');
 	});

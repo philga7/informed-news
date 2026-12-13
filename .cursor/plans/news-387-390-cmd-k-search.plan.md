@@ -35,14 +35,14 @@ Drawings (approved Dec 11): artifact `20e7303b-6bb2-4a12-bd46-250b975c0fb6`, art
 ## Tasks (ledger: `[ ]` to do, `[x]` done with the commit)
 
 ### NEWS-390 (commit 1)
-- [ ] T1. Failing Playwright first: at 1280 with the Search slot filled to its drawn width (about 110px) and the chip
+- [x] T1. Failing Playwright first: at 1280 with the Search slot filled to its drawn width (about 110px) and the chip
       at `OFF · AS OF 10:42 PM`, the header row is one line (measure after `document.fonts.ready`) on Home.
-- [ ] T2. Failing Playwright first: on Topics and Filtered at 1280, the header's layout shift from first paint to the
+- [x] T2. Failing Playwright first: on Topics and Filtered at 1280, the header's layout shift from first paint to the
       status row landing is under 0.001 and its height does not change (hold the status read with `page.route`).
-- [ ] T3. `ShellHeader.svelte`: drawing sizes; reserve the status row's room from first paint (a fixed-height `.status`
+- [x] T3. `ShellHeader.svelte`: drawing sizes; reserve the status row's room from first paint (a fixed-height `.status`
       placeholder with the dot, times and Refresh boxes before `status` arrives; signed out unchanged); short labels if T1
       still fails. `headerTimes.ts` gets the short label set for wide screens only if needed. No change below 640px.
-- [ ] T4. PRODUCT_SPEC (Shell) and WHATS_NEW if the times wording changes. Three-zone unit runs of the header tests.
+- [x] T4. PRODUCT_SPEC (Shell) and WHATS_NEW if the times wording changes. Three-zone unit runs of the header tests.
 
 ### NEWS-387 (commit 2)
 - [ ] T5. Server, failing tests first (`mvp/server/src/search/searchRoutes.test.ts`, in the server `test` list):
@@ -71,3 +71,13 @@ Drawings (approved Dec 11): artifact `20e7303b-6bb2-4a12-bd46-250b975c0fb6`, art
 - [ ] One fresh sub-agent review. Delete this plan. Open the PR; answer every claude-review comment; CI link.
 - [ ] On "Ship <n>": squash, NEWS-387 and NEWS-390 Done, ROADMAP Next order step 5 marked Done in this PR's docs
       (it is the last item).
+
+## Builder's calls made while building (NEWS-390)
+
+- Short labels were needed: with the drawing's sizes the widest real row (two-digit hours, a weekday on "next",
+  OFF · AS OF 10:42 PM) was about 30px over at 1280. Also took the drawing's 13px brand and links, a 16px row gap
+  (not the drawn 20px) and an 8px gap inside the status row. About 3px spare in the worst case.
+- The header row is 32px tall from the first paint on desktop, signed in or out (the Sign in page's header is a few
+  px taller than before; nothing else changes signed out).
+- The header's first times read now lands with the status (refreshWatch), so the status row is drawn once at full
+  width; a failed times read still shows the status.

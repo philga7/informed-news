@@ -135,7 +135,9 @@
 					<p class="times" id="shell-header-times">
 						{#each parts as part, index (part.label)}
 							<span class="part" data-short={part.label in SHORT_LABELS ? 'true' : undefined}
-								>{#if index > 0}<span class="sep" aria-hidden="true">{' · '}</span>{/if}{part.label}{' '}<time
+								>{#if index > 0}<span class="sep" aria-hidden="true">{' · '}</span>{/if}<span class="lbl-long"
+										>{part.label}</span
+									><span class="lbl-short">{part.short}</span>{' '}<time
 									datetime={part.iso}>{part.text}</time
 								></span
 							>
@@ -171,11 +173,17 @@
 		border-bottom: 1px solid #242428;
 	}
 
+	/* NEWS-390: the Round 4 Main artboard's 13px brand and links, and 14px between the row's parts
+	   (the drawing's 20px leaves the widest real row, with the weekday on "next",
+	   OFF · AS OF 10:42 PM in the chip and "Ctrl K" on Search, about 50px short at 1280). The row is as tall as the drawn
+	   32px buttons from the first paint, so the status row landing later neither grows the header
+	   nor moves the nav. */
 	.top {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem 1.4rem;
+		gap: 0.5rem 0.875rem;
+		min-height: 2rem;
 	}
 
 	.top,
@@ -202,7 +210,7 @@
 	.brand {
 		margin: 0;
 		font-family: var(--font-mono);
-		font-size: 0.85rem;
+		font-size: 0.8125rem;
 		font-weight: 600;
 		color: #ededed;
 	}
@@ -235,7 +243,7 @@
 	nav a {
 		color: #8b8b93;
 		text-decoration: none;
-		font-size: 0.85rem;
+		font-size: 0.8125rem;
 	}
 
 	nav a[aria-current='page'],
@@ -247,7 +255,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.4rem 0.75rem;
+		gap: 0.4rem 0.375rem;
 		min-width: 0;
 		font-family: var(--font-mono);
 		font-size: 0.75rem;
@@ -288,6 +296,11 @@
 		color: #a1a1aa;
 	}
 
+	/* NEWS-390: short labels from 640px up, so Search and the live chip share the 1280 row. */
+	.lbl-long {
+		display: none;
+	}
+
 	.fetch :global(button) {
 		font: inherit;
 		font-family: var(--font-mono);
@@ -295,7 +308,8 @@
 		background: transparent;
 		border: 1px solid #3f3f46;
 		border-radius: 6px;
-		padding: 0.25rem 0.75rem;
+		min-height: 2rem;
+		padding: 0 0.625rem;
 		cursor: pointer;
 	}
 
@@ -443,6 +457,14 @@
 		}
 
 		.times .part[data-short] {
+			display: none;
+		}
+
+		.lbl-long {
+			display: inline;
+		}
+
+		.lbl-short {
 			display: none;
 		}
 

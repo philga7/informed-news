@@ -20,6 +20,8 @@ describe('header times (NEWS-340)', () => {
 			now,
 		);
 		expect(parts.map((part) => part.label)).toEqual(['Stories updated', 'CFP', 'weather alerts', 'next']);
+		// NEWS-390: the wide-screen labels.
+		expect(parts.map((part) => part.short)).toEqual(['Updated', 'CFP', 'alerts', 'next']);
 		expect(parts[0].text).toBe(clock(local(0, 21)));
 		expect(parts[0].iso).toBe(local(0, 21));
 		expect(parts[3].text).toBe(`${new Date(local(1, 9)).toLocaleDateString(undefined, { weekday: 'short' })} ${clock(local(1, 9))}`);

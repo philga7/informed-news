@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-13
+
+The header's update times use shorter words on a computer screen, "Updated 9:00 PM · CFP 9:02 PM · alerts 9:59 PM · next 9:00 AM", so the row has room for Search and the live chip. The header also keeps its height while it loads, so the page no longer moves down a few pixels when the times and Refresh appear. On a phone the times line is unchanged.
+
 ## 2026-12-12
 
 The dashboard's My topics list is now a **Topics heatmap**: one tile for each topic you have not hidden, the ones you follow first, each showing "N shown · M out" and shaded a deeper blue the more stories it showed in the last two days (no tint at 0). Tap a tile to see its counts and why it is shown on one line under the grid; tap again to close it. The › on each tile opens the topic's page, and All topics › opens the full list. When nothing has shown a story in two days it says so. Hidden topics never appear, not even while it loads. Follow, Hide and Unhide are on All topics and the topic pages.
