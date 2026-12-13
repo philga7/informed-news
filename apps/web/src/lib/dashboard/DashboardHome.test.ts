@@ -169,7 +169,7 @@ describe('DashboardHome', () => {
 		const morning = screen.getByRole('heading', { name: 'Morning' });
 		const breaking = screen.getByRole('heading', { name: "What's moving" });
 		const developing = screen.getByRole('heading', { name: 'Developing stories' });
-		const topics = screen.getByRole('heading', { name: 'My topics' });
+		const topics = screen.getByRole('heading', { name: /^Topics/ });
 		const cfp = screen.getByRole('heading', { name: /^CFP/ });
 
 		// The DOM order is the phone's visual order (NEWS-391): trackers, feed, Morning, Developing,
@@ -183,8 +183,8 @@ describe('DashboardHome', () => {
 		expect(block('Developing stories').getByText('nothing yet')).toBeVisible();
 		expect(block("What's moving").getByText('nothing yet')).toBeVisible();
 		expect(block(/^CFP/).getByText('nothing yet')).toBeVisible();
-		// No overview here, so the My topics box says it could not load (NEWS-312).
-		expect(await block('My topics').findByText('My topics could not be loaded.')).toBeVisible();
+		// No overview here, so the Topics heatmap says My topics could not load (NEWS-312, NEWS-386).
+		expect(await block(/^Topics/).findByText('My topics could not be loaded.')).toBeVisible();
 		expect(screen.queryByText('Not on this page yet')).not.toBeInTheDocument();
 
 		const cards = ['BLUF', 'Weather', 'Market brief', 'OSINT brief'] as const;
@@ -1221,9 +1221,8 @@ describe('DashboardHome refresh status', () => {
 		});
 	});
 
-	it('fills My topics from the overview and the reader topic states, and Unhide clears a hide (NEWS-312)', async () => {
-		const writes: { url: string; method: string }[] = [];
-		install(({ url, method }) => {
+	it('fills the Topics heatmap from the overview and the reader topic states, hidden topics left out (NEWS-386)', async () => {
+		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
 			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
 			if (url === '/api/brief/overview') {
@@ -1232,27 +1231,56 @@ describe('DashboardHome refresh status', () => {
 					topics: [
 						{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 6, filteredOut: 41, lastNewAt: null, keywords: [] },
 						{ topicId: 'fed', name: 'Fed & rates', level: 'watch', shown: 0, filteredOut: 12, lastNewAt: null, keywords: [] },
+						{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, filteredOut: 63, lastNewAt: null, keywords: [] },
 					],
 				});
 			}
-			if (url === '/api/topic-states') return jsonResponse(200, { ok: true, states: [{ topicId: 'fed', state: 'hide' }] });
-			if (url === '/api/topics/fed/follow-state') {
-				writes.push({ url, method });
-				return new Response(null, { status: 204 });
+			if (url === '/api/topic-states') {
+				return jsonResponse(200, { ok: true, states: [{ topicId: 'iran', state: 'hide' }, { topicId: 'fed', state: 'follow' }] });
 			}
 			return jsonResponse(404, { ok: false });
 		});
 
 		render(DashboardHome);
-		const link = await screen.findByRole('link', { name: 'Israel politics' });
-		expect(link).toHaveAttribute('href', '/shell/topics/israel');
-		expect(screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === '6 shown · 41 filtered out')).toBeVisible();
-		expect(screen.getByRole('link', { name: 'My topics' })).toHaveAttribute('href', '/shell/topics');
-		expect(screen.queryByRole('link', { name: 'Fed & rates' })).not.toBeInTheDocument();
-		await fireEvent.click(screen.getByRole('button', { name: 'Show' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Unhide Fed & rates' }));
-		expect(await screen.findByText((_, el) => el?.tagName === 'P' && el.textContent === '0 shown · 12 filtered out')).toBeVisible();
-		expect(writes).toEqual([{ url: '/api/topics/fed/follow-state', method: 'DELETE' }]);
+		const list = await screen.findByRole('list', { name: 'Topics' });
+		const names = [...list.querySelectorAll('.name')].map((el) => el.textContent);
+		expect(names).toEqual(['Fed & rates', 'Israel politics']);
+		expect(block(/^Topics/).getByText('6 shown · 41 out')).toBeVisible();
+		expect(screen.getByRole('link', { name: 'Open Israel politics' })).toHaveAttribute('href', '/shell/topics/israel');
+		expect(screen.getByRole('link', { name: 'All topics ›' })).toHaveAttribute('href', '/shell/topics');
+		expect(screen.queryByText('Iran war')).not.toBeInTheDocument();
+		// The old list's hidden line and Unhide stay on All topics.
+		expect(screen.queryByRole('button', { name: 'Show' })).not.toBeInTheDocument();
+	});
+
+	it('keeps the Topics heatmap to neutral tiles until the reader topic states land (NEWS-386)', async () => {
+		let releaseStates: (() => void) | null = null;
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
+			if (url === '/api/brief/overview') {
+				return jsonResponse(200, {
+					...overviewBody({ keysOn: false, running: false }),
+					topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, filteredOut: 63, lastNewAt: null, keywords: [] }],
+				});
+			}
+			if (url === '/api/topic-states') {
+				return new Promise<Response>((resolve) => {
+					releaseStates = () => resolve(jsonResponse(200, { ok: true, states: [{ topicId: 'iran', state: 'hide' }] }));
+				});
+			}
+			return jsonResponse(404, { ok: false });
+		});
+
+		const { container } = render(DashboardHome);
+		await screen.findByRole('heading', { name: /^Topics/ });
+		await vi.waitFor(() => expect(releaseStates).not.toBeNull());
+		const topics = container.querySelector('[data-area="topics"]');
+		expect(topics?.querySelectorAll('[data-skeleton="tile"]').length).toBeGreaterThan(0);
+		expect(topics?.textContent).not.toContain('Iran war');
+		(releaseStates as unknown as () => void)();
+		expect(await block(/^Topics/).findByText('Nothing new: no topic shown an item in 2 days.')).toBeVisible();
+		expect(container.textContent).not.toContain('Iran war');
 	});
 
 	it('shows the login line, not Refresh failed, when the refresh POST is 401', async () => {

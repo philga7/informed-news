@@ -16,19 +16,12 @@
 	import RefreshHeader from '$lib/shell/RefreshHeader.svelte';
 	import { isHeaderUpdates, type HeaderUpdates } from '$lib/shell/headerTimes';
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
-	import MyTopics from '$lib/topics/MyTopics.svelte';
+	import TopicsHeatmap from '$lib/topics/TopicsHeatmap.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import type { LiveStatus } from '$lib/shell/LiveChip.svelte';
 	import { createLiveStream, type LiveStream } from '$lib/shell/liveStream';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
-	import {
-		myTopicsFromOverview,
-		TOPIC_STATE_ERROR,
-		withTopicState,
-		writeTopicState,
-		type MyTopicsData,
-		type TopicState,
-	} from '$lib/topics/myTopics';
+	import { myTopicsFromOverview, type MyTopicsData } from '$lib/topics/myTopics';
 
 	/**
 	 * Home at / and /shell. The nav is in the first render. Block headings appear
@@ -56,10 +49,9 @@
 		| { kind: 'ready'; dashboard: DashboardOk; hasAccount: boolean };
 
 	let view = $state<View>({ kind: 'loading' });
-	/** The My topics box (NEWS-312), read after the dashboard is ready. */
+	/** The Topics heatmap's data (My topics, NEWS-312 and NEWS-386), read after the dashboard is ready. */
 	let myTopics = $state<MyTopicsData | null>(null);
 	let myTopicsLoaded = $state(false);
-	let myTopicsError = $state<string | null>(null);
 
 	/** The last overview body read, for the My topics counts. */
 	let overviewBody: unknown = null;
@@ -85,28 +77,6 @@
 		myTopicsLoaded = true;
 	}
 
-	async function setTopicState(topicId: string, state: TopicState | null): Promise<void> {
-		if (!myTopics) return;
-		setPending(true);
-		try {
-			await applyTopicState(topicId, state);
-		} finally {
-			setPending(false);
-		}
-	}
-
-	async function applyTopicState(topicId: string, state: TopicState | null): Promise<void> {
-		if (!myTopics) return;
-		const before = myTopics.states.get(topicId) ?? null;
-		myTopicsError = null;
-		myTopics = { ...myTopics, states: withTopicState(myTopics.states, topicId, state) };
-		if (!(await writeTopicState(topicId, state))) {
-			if (myTopics && (myTopics.states.get(topicId) ?? null) === state) {
-				myTopics = { ...myTopics, states: withTopicState(myTopics.states, topicId, before) };
-			}
-			myTopicsError = TOPIC_STATE_ERROR;
-		}
-	}
 	/** "Only trackers with news" (NEWS-340): off at first, then remembered in this browser. */
 	const ONLY_NEWS_KEY = 'informed-news:only-trackers-with-news';
 	let onlyWithNews = $state(false);
@@ -502,17 +472,10 @@
 				/>
 			</section>
 			<div class="column right" data-column="right">
-				<!-- The My topics slot: the current box until the heatmap ticket (NEWS-386). -->
-				<!-- MyTopics draws its own panel; the area boxes only its fallback lines. -->
-				<section class="area topics" class:box={!myTopics} data-area="topics">
-					{#if myTopics}
-						<MyTopics data={myTopics} onState={(id, state) => void setTopicState(id, state)} />
-						{#if myTopicsError}<p class="notice" role="alert">{myTopicsError}</p>{/if}
-					{:else}
-						<h2>My topics</h2>
-						<p class="empty">{myTopicsLoaded ? 'My topics could not be loaded.' : 'Loading…'}</p>
-					{/if}
-				</section>
+				<!-- The Topics heatmap (NEWS-386) draws its own box, with neutral tiles until My topics loads. -->
+				<div class="area topics" data-area="topics">
+					<TopicsHeatmap data={myTopics} loaded={myTopicsLoaded} />
+				</div>
 				<!-- CfpList draws its own box. -->
 				<section class="area cfp" id="cfp" data-area="cfp">
 					<!-- A reload with new CFP data remounts the block, so its clearing starts afresh. -->
@@ -672,7 +635,6 @@
 		color: #8b8b93;
 	}
 
-	.empty,
 	.notice {
 		margin: 0.4rem 0 1rem;
 		color: #8b8b93;
@@ -724,6 +686,11 @@
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 6px;
+	}
+
+	/* The Topics heatmap's tile height (NEWS-386). */
+	.sk-tiles :global([data-skeleton='tile']) {
+		height: 72px;
 	}
 
 	/* The Morning cards' own breakpoints (MorningCards.svelte). */

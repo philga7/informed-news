@@ -8,13 +8,15 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-12
 
+The dashboard's My topics list is now a **Topics heatmap**: one tile for each topic you have not hidden, the ones you follow first, each showing "N shown · M out" and shaded a deeper blue the more stories it showed in the last two days (no tint at 0). Tap a tile to see its counts and why it is shown on one line under the grid; tap again to close it. The › on each tile opens the topic's page, and All topics › opens the full list. When nothing has shown a story in two days it says so. Hidden topics never appear, not even while it loads. Follow, Hide and Unhide are on All topics and the topic pages.
+
 The Market card on the dashboard now shows a small line beside S&P, Nasdaq and VIX: how each has moved over the last 7 days with a Market brief. A day with no brief (a weekend, say) shows as a dashed grey gap. The figures are unchanged: a fall is still red with a minus sign. If the lines can't load, the figures show on their own and the card does not move.
 
 The dashboard now updates live while you have it open. New items wait at the top of What's moving behind "↑ N new · show", so nothing jumps while you read; tap it to put them in. Counts change in place, and nothing you have not read is marked as read. A small chip beside the update times says LIVE, RECONNECTING…, OFF (with the time of the last good read) or PAUSED while the tab is hidden; tap it for a one-line explanation, and press Escape to close it. If live updates can't connect, the page still checks every 5 minutes.
 
 The dashboard's Breaking box is now **What's moving**: one list, newest first, of the last day's Breaking items and every developing story with something new for you. A Breaking row shows how long ago it was next to its time, the headline, its label and source. A story row shows its status, "+N new", the headline, its NOW line and how far you had read. The "ago" times update once a minute, quietly. The list shows 8 rows, then Show all. The note about Telegram pings is gone with the old Breaking box.
 
-With a keyboard or a screen reader, the dashboard now goes in the order you see on a phone: trackers, What's moving, Morning, Developing, My topics, CFP, Quiet.
+With a keyboard or a screen reader, the dashboard now goes in the order you see on a phone: trackers, What's moving, Morning, Developing, My topics (now the Topics heatmap), CFP, Quiet.
 
 ## 2026-12-11
 
@@ -22,7 +24,7 @@ With a keyboard or a screen reader, the dashboard now goes in the order you see 
 
 Stories, Sources, All topics and each topic page now show grey placeholder shapes while they first load, instead of a blank page under the header: filter pills and list rows on Stories, outlet rows on Sources, and topic pills, story cards and the My topics column on the topic pages. The topic placeholders show no topic names, so a topic you hid never flashes. Switching the range on Sources still keeps the old list until the new one arrives.
 
-The dashboard has a new layout. Under the trackers line, the four Morning cards sit in one slim row: BLUF and OSINT show their first two sentences, Weather shows three places with the temperature now and today's high and low plus any alert, and Market shows just its figures; each card's full page still has everything. Below that, Breaking (now What's moving) and Developing stories fill the wide left column, and My topics, CFP and Quiet sit in a narrower column on the right. Each Developing story is now one line (status, headline, new count or age, Follow and Hide); the NOW line is on the story page. CFP opens with 5 rows (plus every new one), and Quiet is folded until you open it. On a phone the order is trackers, Breaking (now What's moving), Morning, Developing, My topics, CFP, Quiet.
+The dashboard has a new layout. Under the trackers line, the four Morning cards sit in one slim row: BLUF and OSINT show their first two sentences, Weather shows three places with the temperature now and today's high and low plus any alert, and Market shows just its figures; each card's full page still has everything. Below that, Breaking (now What's moving) and Developing stories fill the wide left column, and My topics (now the Topics heatmap), CFP and Quiet sit in a narrower column on the right. Each Developing story is now one line (status, headline, new count or age, Follow and Hide); the NOW line is on the story page. CFP opens with 5 rows (plus every new one), and Quiet is folded until you open it. On a phone the order is trackers, Breaking (now What's moving), Morning, Developing, My topics (now the Topics heatmap), CFP, Quiet.
 
 While the dashboard or a story page loads, grey placeholder shapes now hold each block's place, so the page no longer sits blank under the header and the blocks don't jump when the data arrives.
 
