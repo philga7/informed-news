@@ -44,7 +44,7 @@
 		if (openId !== null && !visible.some((topic) => topic.topicId === openId)) openId = null;
 	});
 
-		function toggle(topicId: string): void {
+	function toggle(topicId: string): void {
 		openId = openId === topicId ? null : topicId;
 	}
 </script>
