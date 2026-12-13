@@ -192,6 +192,8 @@ describe('loadMyTopics and writeTopicState', () => {
 		};
 		expect(await read({ status: 200, body: { states: [] } })).toBe(false);
 		expect(await read({ status: 403, body: { ok: false } })).toBe(false);
+		// A lapsed session (401) is a failed read too: hidden topics are unknown.
+		expect(await read({ status: 401, body: { ok: false } })).toBe(true);
 		expect(await read({ status: 503, body: { ok: false } })).toBe(true);
 		expect(await read(new Error('offline'))).toBe(true);
 		expect(await read({ status: 503 }, false)).toBe(false);

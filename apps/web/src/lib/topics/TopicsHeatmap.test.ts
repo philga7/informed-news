@@ -87,6 +87,21 @@ describe('TopicsHeatmap (NEWS-386)', () => {
 		expect(screen.queryByTestId('topics-why')).toBeNull();
 	});
 
+	it('announces the line politely and forgets an open tile whose topic drops out', async () => {
+		const { rerender } = render(TopicsHeatmap, { props: { data: data(), loaded: true, now: NOW } });
+		expect(screen.getByTestId('topics-why-live')).toHaveAttribute('aria-live', 'polite');
+		await fireEvent.click(screen.getByRole('button', { name: /^Israel politics/ }));
+		expect(screen.getByTestId('topics-why-live').textContent).toContain('Israel politics');
+
+		const hidden = data({ states: new Map<string, TopicState>([['israel', 'hide']]) });
+		await rerender({ data: hidden, loaded: true, now: NOW });
+		expect(screen.queryByTestId('topics-why')).toBeNull();
+		// Shown again later: it comes back closed.
+		await rerender({ data: data(), loaded: true, now: NOW });
+		expect(screen.getByRole('button', { name: /^Israel politics/ })).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByTestId('topics-why')).toBeNull();
+	});
+
 	it('says nothing new when no visible topic has shown an item in 2 days', () => {
 		const quiet = data({ summaries: [summary('fed', { name: 'Fed & rates', filteredOut: 12 })] });
 		render(TopicsHeatmap, { props: { data: quiet, loaded: true, now: NOW } });

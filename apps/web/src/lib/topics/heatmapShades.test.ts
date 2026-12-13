@@ -32,7 +32,7 @@ describe('Topics heatmap shading (NEWS-386)', () => {
 		expect(heatStep(Number.NaN)).toBe(0);
 	});
 
-	it('gets darker blue at each step', () => {
+	it('gets lighter, a deeper blue, at each step', () => {
 		const lum = HEAT_STEPS.map((bg) => contrastRatio(bg, '#000000'));
 		for (let i = 1; i < lum.length; i += 1) expect(lum[i]).toBeGreaterThan(lum[i - 1] ?? 0);
 	});

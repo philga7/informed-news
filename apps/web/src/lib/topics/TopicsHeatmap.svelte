@@ -38,7 +38,13 @@
 	const quiet = $derived(heatmapIsQuiet(visible));
 	const open = $derived(visible.find((topic) => topic.topicId === openId) ?? null);
 
-	function toggle(topicId: string): void {
+	// An open tile whose topic drops out (hidden elsewhere, a reload, the grid going quiet) is
+	// forgotten, so it does not come back open on its own.
+	$effect(() => {
+		if (openId !== null && !visible.some((topic) => topic.topicId === openId)) openId = null;
+	});
+
+		function toggle(topicId: string): void {
 		openId = openId === topicId ? null : topicId;
 	}
 </script>
@@ -95,12 +101,15 @@
 				</li>
 			{/each}
 		</ul>
-		{#if open}
-			<div class="why" id="topics-why" data-testid="topics-why">
-				<p class="why-head"><span class="why-name">{open.name}</span> · {countsLabel(open)} · why shown</p>
-				<p class="why-rules">{whyShown(open, now ?? new Date())}</p>
-			</div>
-		{/if}
+		<!-- Always present, so a screen reader hears the line when a tile opens it. -->
+		<div aria-live="polite" data-testid="topics-why-live">
+			{#if open}
+				<div class="why" id="topics-why" data-testid="topics-why">
+					<p class="why-head"><span class="why-name">{open.name}</span> · {countsLabel(open)} · why shown</p>
+					<p class="why-rules">{whyShown(open, now ?? new Date())}</p>
+				</div>
+			{/if}
+		</div>
 		<p class="key">{KEY}</p>
 	{/if}
 </section>

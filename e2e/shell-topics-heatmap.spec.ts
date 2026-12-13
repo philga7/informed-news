@@ -102,6 +102,8 @@ test('a tile link opens its topic page (NEWS-386)', async ({ page }) => {
 	await expect(heatmap(page).getByRole('link', { name: 'All topics ›' })).toHaveAttribute('href', '/shell/topics');
 });
 
+// Six visible topics, the same count as the six loading tiles: the usual case, held exactly. Another
+// count changes the row count (and the quiet or failed note is one line), an accepted shift.
 for (const width of [1280, 390]) {
 	test(`Home has no layout shift when the topic tiles land at ${width}px (NEWS-386)`, async ({ page }) => {
 		await page.addInitScript(() => {
