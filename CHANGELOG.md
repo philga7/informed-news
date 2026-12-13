@@ -1,3 +1,9 @@
+## [0.86.0](https://github.com/philga7/informed-news/compare/v0.85.0...v0.86.0) (2026-12-13)
+
+### Features
+
+* **NEWS-387, NEWS-390:** Cmd-K search over stories, topics and sources ([#418](https://github.com/philga7/informed-news/issues/418)) ([461e5f1](https://github.com/philga7/informed-news/commit/461e5f1d9dfdf51732c730b10910a2a04a11b8ae))
+
 ## [0.85.0](https://github.com/philga7/informed-news/compare/v0.84.0...v0.85.0) (2026-12-13)
 
 ### Features
