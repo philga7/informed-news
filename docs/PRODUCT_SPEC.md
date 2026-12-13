@@ -576,13 +576,34 @@ There is no About page and no public Transparency page. Both went away with Kite
 
 **Scenario:** Given you open `/shell/deep`, when you reload, then you are still on that shell page.
 
-On a phone (below 640px wide) every shell page keeps to one column with no sideways scrolling. The header puts the name and Refresh on one line and Home, Stories, Topics and Sources on the next; the update times fold to one short line ("Updated 9:00 PM · next 9:00 AM") that you tap to see CFP, weather alerts and the date. Rows of pills (the trackers line, categories, statuses, topics, timeline filters) scroll sideways inside their own strip. Story rows show the status, +N and time on top, then the headline and summary. On a story page the side panels sit under the timeline, each folded until you tap it. On Sources each outlet is two lines: the outlet and its group, then citations, stories and the last date. On a private story's writing screen, the optional fields (what changed, tags, sources) fold under **More**; a closed **More** shows a ▾ at any width. Every button, pill and standalone link is at least 44px tall.
+On a phone (below 640px wide) every shell page keeps to one column with no sideways scrolling. The header puts the name, the Search button and Refresh on one line and Home, Stories, Topics and Sources on the next; the update times fold to one short line ("Updated 9:00 PM · next 9:00 AM") that you tap to see CFP, weather alerts and the date. Rows of pills (the trackers line, categories, statuses, topics, timeline filters) scroll sideways inside their own strip. Story rows show the status, +N and time on top, then the headline and summary. On a story page the side panels sit under the timeline, each folded until you tap it. On Sources each outlet is two lines: the outlet and its group, then citations, stories and the last date. On a private story's writing screen, the optional fields (what changed, tags, sources) fold under **More**; a closed **More** shows a ▾ at any width. Every button, pill and standalone link is at least 44px tall.
 
 **Scenario:** Given a 390px-wide phone, when you open any shell page, then the page does not scroll sideways, the name and Refresh share the top line, and tapping the short "Updated" line shows the rest of the times.
 
 The shell is set in Geist Sans, with Geist Mono for times, kickers, uppercase labels, counts, badges and every control button (headlines and the trackers sentence stay sans, as do the "part of" and latest-change lines in developing stories). The fonts are served from the app itself, not from a font service.
 
 **Scenario:** Given you open `/` or `/shell`, when the page loads, then body text and headings are in Geist Sans and times, kickers, uppercase labels, counts, badges and buttons are in Geist Mono, with no request to another site for fonts.
+
+## Search
+
+When you are signed in, every shell page has a **Search** button in the header (on a phone, a magnifier beside Refresh), and ⌘K on a Mac or Ctrl-K elsewhere opens the same search box from anywhere on the page, even while you are typing in another box (on a Mac, Ctrl-K is left to the text field). Signed out there is no button and the shortcut does nothing.
+
+An empty box lists **Go to**: Home, Stories, Topics, Sources, and today's BLUF, Weather, Market brief and OSINT brief pages ("today" in New York time; a card not posted yet opens its page's not-posted state). Type and, a moment after you stop, the box shows up to five matches in each group:
+
+- **Stories** you can see, by title or NOW line, newest first, each with its status (or "Branch"), "+N new" when you have unread entries, and how long ago its latest entry was. Hidden stories, removed stories and other people's private stories are never searched; the admin sees private stories, as everywhere.
+- **Topics** you have not hidden, by name or keyword, the ones you follow first, each with how many stories the Brief shows for it ("Topic · 9 shown").
+- **Sources**: cited outlets from the last 30 days, by name, with their citation count.
+- **Go to**: the pages above whose name matches.
+
+↑ and ↓ move through every group, Enter opens the row, ⌘-Enter or Ctrl-Enter opens it in a new tab, and Esc closes the box and puts you back where you were. A story opens its page, a topic its topic page, an outlet opens Sources with that outlet's row open, and a Morning row its Morning page. While a new search is being read the last results stay, but Enter waits for the new ones. With no matches it says "No matches for “…”" and what it searches; if the search can't be read it says "Search failed. Try again." It searches no entry text, CFP or Breaking, ranks nothing with AI and summarizes nothing. On a phone the box is a full-width sheet from the top with tall rows and a Close button. The box fades in quickly, and not at all if you have asked your device for reduced motion.
+
+**Scenario:** Given you are signed in on any shell page, when you press Ctrl-K (or ⌘K), then the search box opens with the cursor in it, listing Go to.
+
+**Scenario:** Given the search box, when you type "iran", then you see matching stories, topics and outlets, and Enter opens the first story's page.
+
+**Scenario:** Given you hid a story or a topic, when you search for it, then it is not listed.
+
+**Scenario:** Given you are signed out, when you press Ctrl-K, then nothing opens and there is no Search button.
 
 ## Posts from Grok Bot
 

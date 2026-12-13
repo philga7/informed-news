@@ -69,7 +69,7 @@ type FollowWrite = 'set' | 'clear';
 
 type CheckedUser = { user: { email: string } | null } | undefined;
 
-function viewerFrom(req: Request, res: Response, operatorEmail: string | undefined): DashboardViewer {
+export function viewerFrom(req: Request, res: Response, operatorEmail: string | undefined): DashboardViewer {
   const rawId = req.session?.userId;
   const userId = typeof rawId === 'string' && rawId.trim() !== '' ? rawId : null;
   const checked = res.locals.checkedUser as CheckedUser;

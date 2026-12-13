@@ -1,5 +1,6 @@
 <script lang="ts">
 	import LiveChip, { type LiveStatus } from './LiveChip.svelte';
+	import SearchPalette from './SearchPalette.svelte';
 	import { onMount, type Snippet } from 'svelte';
 	import type { BriefStatus } from '$lib/brief/briefClient';
 	import FetchStatus from '$lib/dashboard/FetchStatus.svelte';
@@ -20,6 +21,8 @@
 		onRefresh?: () => void;
 		/** Home's live-push chip (NEWS-384). Other pages pass nothing and keep the slot empty. */
 		live?: LiveStatus | null;
+		/** Signed in: the Search button and ⌘K / Ctrl-K (NEWS-387). Signed out has neither. */
+		signedIn?: boolean;
 		children?: Snippet;
 	}
 
@@ -30,8 +33,55 @@
 		running = false,
 		onRefresh = () => {},
 		live = null,
+		signedIn = false,
 		children,
 	}: Props = $props();
+
+	/**
+	 * NEWS-387: the Search button opens the search overlay, as does ⌘K on a Mac or Ctrl-K
+	 * elsewhere, on any shell page. The handler acts on that chord only, even in a text field
+	 * (it is not a typing key), and never on any other key. Closing puts focus back where it was, or on the button.
+	 */
+	let searchOpen = $state(false);
+	let searchButton: HTMLButtonElement | null = $state(null);
+	let returnFocus: HTMLElement | null = null;
+	/** "⌘K" on a Mac, "Ctrl K" elsewhere; drawn after mount. */
+	let shortcut = $state('');
+
+	function openSearch(): void {
+		if (searchOpen) return;
+		const focused = document.activeElement;
+		returnFocus = focused instanceof HTMLElement && focused !== document.body ? focused : searchButton;
+		searchOpen = true;
+	}
+
+	function closeSearch(): void {
+		if (!searchOpen) return;
+		searchOpen = false;
+		const target = returnFocus?.isConnected ? returnFocus : searchButton;
+		returnFocus = null;
+		target?.focus();
+	}
+
+	/** On a Mac only ⌘K: Ctrl-K there deletes to the end of the line in a text field. */
+	let mac = false;
+
+	function onWindowKeydown(event: KeyboardEvent): void {
+		if (!signedIn || event.defaultPrevented || event.altKey || event.shiftKey) return;
+		const chord = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+		// `code` too, so the chord works on a keyboard layout whose K key types another letter.
+		if (!chord || (event.key.toLowerCase() !== 'k' && event.code !== 'KeyK')) return;
+		event.preventDefault();
+		openSearch();
+	}
+
+	$effect(() => {
+		// Signing out (or a page that loses its status) closes the overlay.
+		if (!signedIn && searchOpen) {
+			searchOpen = false;
+			returnFocus = null;
+		}
+	});
 
 	/**
 	 * The clock ticks on the minute boundary (not 60s after mount), so the date line never
@@ -46,6 +96,8 @@
 	onMount(() => {
 		now = new Date();
 		mounted = true;
+		mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+		shortcut = mac ? '⌘K' : 'Ctrl K';
 		let timer: ReturnType<typeof setTimeout> | null = null;
 		const tick = (): void => {
 			now = new Date();
@@ -104,6 +156,8 @@
 	);
 </script>
 
+<svelte:window onkeydown={onWindowKeydown} />
+
 <header class="shell-header" data-times-open={timesOpen ? 'true' : 'false'}>
 	<div class="top">
 		<!-- Bare on purpose: CI's container check looks for exactly <h1>Informed News</h1>. -->
@@ -114,8 +168,27 @@
 				<a href={link.href} aria-current={current === link.page ? 'page' : undefined}>{link.label}</a>
 			{/each}
 		</nav>
-		<!-- NEWS-382: room for the Search button (NEWS-387). Empty until that ticket fills it. -->
-		<span class="slot slot-search" data-header-slot="search" aria-hidden="true"></span>
+		<!-- NEWS-382 left this slot; NEWS-387 fills it with the Search button when signed in. -->
+		{#if signedIn}
+			<span class="slot slot-search filled" data-header-slot="search">
+				<button
+					type="button"
+					class="search-btn"
+					aria-label="Search"
+					bind:this={searchButton}
+					aria-haspopup="dialog"
+					aria-expanded={searchOpen ? 'true' : 'false'}
+					aria-keyshortcuts="Meta+K Control+K"
+					onclick={openSearch}
+				>
+					<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"
+						><circle cx="7" cy="7" r="5"></circle><path d="M11 11l3.5 3.5"></path></svg
+					><span class="search-word">Search</span>{#if shortcut}<kbd aria-hidden="true">{shortcut}</kbd>{/if}
+				</button>
+			</span>
+		{:else}
+			<span class="slot slot-search" data-header-slot="search" aria-hidden="true"></span>
+		{/if}
 		{#if status}
 			<div class="status">
 				<span class="dot" data-state={dot} title={dotLabel} aria-hidden="true"></span>
@@ -166,6 +239,10 @@
 	<p class="date">{mounted ? dateLine(now) : '\u00a0'}</p>
 	{@render children?.()}
 </header>
+
+{#if searchOpen && signedIn}
+	<SearchPalette onClose={closeSearch} />
+{/if}
 
 <style>
 	.shell-header {
@@ -236,7 +313,36 @@
 		flex: none;
 	}
 
-	/* The slots are empty and take no width yet: at 1280 the header row already uses about
+	/* NEWS-387: the Main artboard's Search button, 32px like Refresh. */
+	.search-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		min-height: 2rem;
+		padding: 0 0.625rem;
+		font: inherit;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: #a6a6ad;
+		background: transparent;
+		border: 1px solid #3f3f46;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+
+	.search-btn:hover {
+		color: #ededed;
+	}
+
+	.search-btn kbd {
+		font: inherit;
+		font-size: 0.6875rem;
+		border: 1px solid #34343a;
+		border-radius: 4px;
+		padding: 0 0.25rem;
+	}
+
+	/* The slots were empty and took no width before NEWS-387 and NEWS-384: at 1280 the header row already uses about
 	   1130px of 1232, so reserving the button and chip now would wrap the times line. NEWS-387
 	   and NEWS-384 fill them in place and shorten the times line to fit (NEWS-382 plan). */
 
@@ -348,12 +454,12 @@
 
 		.top {
 			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
+			grid-template-columns: minmax(0, 1fr) auto auto;
 			grid-template-areas:
-				'brand fetch'
-				'nav nav'
-				'toggle toggle'
-				'times times';
+				'brand search fetch'
+				'nav nav nav'
+				'toggle toggle toggle'
+				'times times times';
 			align-items: center;
 			gap: 0;
 		}
@@ -386,10 +492,31 @@
 		   page with the chip gives up the toggle's second column. */
 		.top:has(.slot-live.filled) {
 			grid-template-areas:
-				'brand fetch'
-				'nav nav'
-				'toggle live'
-				'times times';
+				'brand search fetch'
+				'nav nav nav'
+				'toggle toggle live'
+				'times times times';
+		}
+
+		/* PhoneHome: a 44px search icon beside Refresh (NEWS-387). */
+		.slot-search.filled {
+			display: block;
+			grid-area: search;
+			justify-self: end;
+			margin-right: 0.375rem;
+		}
+
+		.search-btn {
+			justify-content: center;
+			min-width: 44px;
+			min-height: 44px;
+			padding: 0;
+			border-radius: 8px;
+		}
+
+		.search-btn .search-word,
+		.search-btn kbd {
+			display: none;
 		}
 
 		.slot-live.filled {

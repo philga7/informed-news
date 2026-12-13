@@ -15,7 +15,6 @@ const STATUS = {
 	ok: true,
 	signedIn: true,
 	keysOn: true,
-	// The next run tomorrow: the widest times line, since a day other than today adds the weekday.
 	refresh: { running: false, runningSince: null, nextAt: ahead(20 * 60), last: { ok: true, completedAt: ago(60) } },
 };
 
@@ -33,17 +32,6 @@ function dashboard() {
 		// The longest times line the header draws: stories, CFP, weather alerts and next.
 		updates: { storiesAt: ago(60), cfpAt: ago(58), alertsAt: ago(30) },
 	};
-}
-
-async function serveHome(page: Page) {
-	await page.route('**/api/me', (route) =>
-		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
-	);
-	await page.route('**/api/dashboard', (route) => route.fulfill({ json: dashboard() }));
-	await page.route('**/api/dashboard/updates', (route) =>
-		route.fulfill({ json: { ok: true, updates: dashboard().updates } }),
-	);
-	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: STATUS }));
 }
 
 /** The seeded stack's overview, marked signed in with a run, and held back so it lands after the first paint. */
@@ -79,39 +67,85 @@ async function watchShifts(page: Page) {
 	});
 }
 
-test('at 1280 the header row holds Search and the widest live chip on one line (NEWS-390)', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 900 });
-	await serveHome(page);
-	await page.goto('/');
-	await expect(page.locator('#shell-header-times time')).toHaveCount(4);
-	await page.evaluate(() => document.fonts.ready);
-	// Both slots at their drawn widths: the Search button (Main artboard, about 122px) and the widest
-	// chip the header draws, written in place of whatever the page put there.
-	await page.evaluate(() => {
-		const fill = (name: string, html: string) => {
-			const slot = document.querySelector(`[data-header-slot="${name}"]`);
-			if (!slot) throw new Error(`no ${name} slot`);
-			slot.innerHTML = html;
+/**
+ * Two widest rows, on a fixed clock in the browser's zone (two-digit hours throughout):
+ * - the grill's case: every time from today but the next run (tomorrow, so "Sun"), and the
+ *   widest chip, OFF · AS OF 10:42 PM;
+ * - just after midnight: every time from yesterday, each with its weekday, and the LIVE chip.
+ * The rarer mix of both (the stream off just after midnight) may fold the times under the row.
+ */
+const ROWS = [
+	{
+		name: 'today\'s times and OFF · AS OF 10:42 PM',
+		now: '2026-12-12T22:50:00',
+		times: { storiesAt: '2026-12-12T22:00:00', cfpAt: '2026-12-12T22:02:00', alertsAt: '2026-12-12T21:59:00', nextAt: '2026-12-13T09:00:00' },
+		chip: 'OFF · AS OF 10:42 PM',
+		weekdays: 1,
+	},
+	{
+		name: "yesterday's times and LIVE",
+		now: '2026-12-13T00:30:00',
+		times: { storiesAt: '2026-12-12T22:00:00', cfpAt: '2026-12-12T22:02:00', alertsAt: '2026-12-12T21:59:00', nextAt: '2026-12-13T09:00:00' },
+		chip: 'LIVE',
+		weekdays: 3,
+	},
+];
+
+for (const row of ROWS) {
+	test(`at 1280 the header row holds Search and the chip on one line: ${row.name} (NEWS-390)`, async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 900 });
+		// Local wall-clock times in the browser's zone.
+		await page.clock.setFixedTime(new Date(row.now));
+		const local = (wall: string) => page.evaluate((w) => new Date(w).toISOString(), wall);
+		const times = {
+			storiesAt: await local(row.times.storiesAt),
+			cfpAt: await local(row.times.cfpAt),
+			alertsAt: await local(row.times.alertsAt),
 		};
-		fill('search', '<span style="display:inline-block;width:122px;height:32px"></span>');
-		fill(
-			'live',
-			'<button type="button" style="font-family:var(--font-mono);font-size:11px;padding:2px 7px;border:1px solid">OFF · AS OF 10:42 PM</button>',
+		await page.route('**/api/me', (route) =>
+			route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
 		);
+		await page.route('**/api/dashboard', (route) => route.fulfill({ json: { ...dashboard(), updates: times } }));
+		await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: times } }));
+		const nextAt = await local(row.times.nextAt);
+		await page.route('**/api/brief/overview', (route) =>
+			route.fulfill({ json: { ...STATUS, refresh: { ...STATUS.refresh, nextAt } } }),
+		);
+		await page.goto('/');
+		await expect(page.locator('#shell-header-times time')).toHaveCount(4);
+		await expect(page.locator('#shell-header-times')).toContainText(/(Sun|Sat)/);
+		await page.evaluate(() => document.fonts.ready);
+		// The real Search button (on Linux its hint reads "Ctrl K", wider than the Mac's "⌘K") and the chip.
+		await expect(page.locator('[data-header-slot="search"] button')).toContainText('Ctrl K');
+		await page.evaluate((chip) => {
+			const fill = (name: string, html: string) => {
+				const slot = document.querySelector(`[data-header-slot="${name}"]`);
+				if (!slot) throw new Error(`no ${name} slot`);
+				slot.innerHTML = html;
+			};
+			fill(
+				'live',
+				`<button type="button" style="font-family:var(--font-mono);font-size:11px;padding:2px 7px;border:1px solid">${chip}</button>`,
+			);
+		}, row.chip);
+		const weekdays = await page.locator('#shell-header-times time').evaluateAll((els) =>
+			els.filter((el) => /^[A-Z][a-z]{2} /.test(el.textContent ?? '')).length,
+		);
+		expect(weekdays).toBe(row.weekdays);
+		const tops = await page.evaluate(() => {
+			const top = document.querySelector('header .top');
+			if (!top) throw new Error('no header row');
+			return Array.from(top.children)
+				.filter((el) => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0)
+				.flatMap((el) => (getComputedStyle(el).display === 'contents' ? Array.from(el.children) : [el]))
+				.map((el) => Math.round(el.getBoundingClientRect().top));
+		});
+		expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(12);
+		const line = page.locator('#shell-header-times');
+		const height = await line.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight) || 18);
+		expect((await line.boundingBox())?.height ?? 0).toBeLessThan(height * 1.6);
 	});
-	const tops = await page.evaluate(() => {
-		const row = document.querySelector('header .top');
-		if (!row) throw new Error('no header row');
-		return Array.from(row.children)
-			.filter((el) => getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0)
-			.flatMap((el) => (getComputedStyle(el).display === 'contents' ? Array.from(el.children) : [el]))
-			.map((el) => Math.round(el.getBoundingClientRect().top));
-	});
-	expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(12);
-	const times = page.locator('#shell-header-times');
-	const line = await times.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight) || 18);
-	expect((await times.boundingBox())?.height ?? 0).toBeLessThan(line * 1.6);
-});
+}
 
 for (const path of ['/shell/topics', '/shell/filtered']) {
 	test(`on ${path} at 1280 the header does not grow or shift when its status row lands (NEWS-390)`, async ({ page }) => {
