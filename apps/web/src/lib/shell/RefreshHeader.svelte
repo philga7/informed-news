@@ -63,6 +63,7 @@
 	updates={view.updates}
 	running={view.refreshing}
 	live={active ? live : null}
+	signedIn={view.status !== null}
 	onRefresh={() => void watch.refresh()}
 >
 	{#if active && view.message === REFRESH_LOGIN}

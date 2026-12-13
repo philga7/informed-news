@@ -23,6 +23,9 @@ import { writesPending } from './pendingWrites';
 /** How often the watch re-reads the overview and the times on a page left open (NEWS-366). */
 export const REFRESH_RECHECK_MS = 5 * 60 * 1000;
 
+/** How long the first status waits for the first times read, so they land together (NEWS-390). */
+export const FIRST_TIMES_WAIT_MS = 1500;
+
 export type RefreshWatchState = {
 	status: BriefStatus | null;
 	updates: HeaderUpdates | null;
@@ -121,9 +124,15 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 		}
 	}
 
+	/** Bumped by every times write, so a slow first read never overwrites newer times. */
+	let updatesWrites = 0;
+
 	async function readUpdates(): Promise<void> {
 		const updates = await fetchHeaderUpdates();
-		if (updates !== null) set({ updates });
+		if (updates !== null) {
+			updatesWrites += 1;
+			set({ updates });
+		}
 	}
 
 	function clearWatch(): void {
@@ -180,12 +189,44 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 			return;
 		}
 		// An unreadable overview keeps the line we had; a signed-out one has no status.
-		if (read || state.status === null) setStatus(status);
-		options.onLoaded?.();
-		if (!loadedUpdates && state.status !== null) {
-			loadedUpdates = true;
-			await readUpdates();
+		if (read || state.status === null) {
+			if (status !== null && !loadedUpdates) {
+				// NEWS-390: the first times read lands with the status, so the header's status row is
+				// drawn once at its full width instead of growing when the times arrive.
+				// A times read slower than FIRST_TIMES_WAIT_MS does not hold the status back: the row is
+				// drawn without the times, and they fill in when the read lands.
+				loadedUpdates = true;
+				const applied = newestApplied;
+				const reading = fetchHeaderUpdates();
+				let waited: ReturnType<typeof setTimeout> | null = null;
+				const late = Symbol('late');
+				const first = await Promise.race([
+					reading,
+					new Promise<typeof late>((resolve) => {
+						waited = setTimeout(() => resolve(late), FIRST_TIMES_WAIT_MS);
+					}),
+				]);
+				if (waited !== null) clearTimeout(waited);
+				if (!alive) return;
+				if (first === late) {
+					const writesBefore = updatesWrites;
+					void reading.then((updates) => {
+						// Newer times (a refresh, a re-check, the page's own) win over this slow first read.
+						if (updates !== null && updatesWrites === writesBefore) set({ updates });
+					});
+				}
+				const updates = first === late ? null : first;
+				if (newestApplied !== applied) {
+					// A newer overview read landed meanwhile and set the status.
+					if (updates !== null) set({ updates });
+					options.onLoaded?.();
+					return;
+				}
+				if (updates !== null) state = { ...state, updates };
+			}
+			setStatus(status);
 		}
+		options.onLoaded?.();
 		watchRunning();
 	}
 
@@ -268,6 +309,7 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 		load,
 		refresh,
 		setUpdates(updates) {
+			updatesWrites += 1;
 			set({ updates });
 		},
 		start() {

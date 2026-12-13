@@ -12,6 +12,7 @@ import {
   classifyArticleById,
   classifyUnclassifiedArticles,
   createKiteBriefRouter,
+  createTopicSummaryReader,
   createManualSeed,
   enrichAcceptedClaims,
   enrichUnenrichedClusters,
@@ -87,6 +88,8 @@ import type { Article } from './types/article.js';
 import { createDashboardRouter } from './dashboard/dashboardRoutes.js';
 import { createTopicFollowRouter } from './dashboard/topicFollowRoutes.js';
 import { createPrivateStoryRouter } from './dashboard/privateStoryRoutes.js';
+import { createSearchRouter } from './dashboard/searchRoutes.js';
+import type { TopicSummary } from './services/topicSummaries.js';
 import { createIngestRouter } from './ingest/ingestRoutes.js';
 import type { IngestConfig } from './ingest/openIngest.js';
 
@@ -118,6 +121,8 @@ export type CreateAppDeps = {
   addMuteRule?: typeof addMuteRule;
   removeMuteRule?: typeof removeMuteRule;
   readTopics?: typeof readTopics;
+  /** The topic rows the search route matches (NEWS-387). Default: built from the Brief. */
+  readTopicSummaries?: () => Promise<TopicSummary[]>;
   createTopic?: typeof createTopic;
   updateTopic?: typeof updateTopic;
   removeTopic?: typeof removeTopic;
@@ -422,6 +427,28 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   app.use('/api', createDashboardRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   app.use('/api', createTopicFollowRouter({ ingest: deps.ingest, readTopics: readTopicList }));
   app.use('/api', createPrivateStoryRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  // Cmd-K search (NEWS-387): signed in only, so after the session guard.
+  app.use(
+    '/api',
+    createSearchRouter({
+      ingest: deps.ingest,
+      operatorEmail: deps.operatorEmail,
+      readTopicSummaries:
+        deps.readTopicSummaries ??
+        createTopicSummaryReader({
+          readArticles: readAllArticles,
+          readTriage: readTriageStore,
+          readTopics: readTopicList,
+          readMuteRules: readMutes,
+          readBriefSeen: readSeen,
+          readBriefSummaries: readSummaries,
+          readBriefFullStories: readFullStories,
+          readMeta: readServerMeta,
+          readBriefMembership: readMembership,
+          now,
+        }),
+    }),
+  );
   app.use('/api', createAuthRouter(deps.accounts));
 
   /**

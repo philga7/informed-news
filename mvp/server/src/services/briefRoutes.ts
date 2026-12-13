@@ -1,4 +1,4 @@
-import { buildTopicSummaries } from './topicSummaries.js';
+import { buildTopicSummaries, type TopicSummary } from './topicSummaries.js';
 import type { Topic } from '../types/topic.js';
 import type { TriageStore } from '../types/triage.js';
 import { Router } from 'express';
@@ -93,13 +93,10 @@ function errorMessage(err: unknown): string {
 }
 
 /**
- * Public Kite-shaped brief endpoints (no session).
- * Called by the shell, same origin as this server's /api.
+ * Loads the owned Brief the brief routes answer from (lifted out of `createKiteBriefRouter` for
+ * NEWS-387's search route, with no change in behaviour).
  */
-export function createKiteBriefRouter(
-  deps: CreateKiteBriefRouterDeps = {},
-): Router {
-  const loadClaims = deps.loadBriefClaims ?? loadBriefClaims;
+export function createOwnedBriefLoader(deps: CreateKiteBriefRouterDeps = {}): (at: Date) => Promise<OwnedBrief> {
   const readAllArticles = deps.readArticles ?? readArticles;
   const readTriageStore = deps.readTriage ?? readTriage;
   const readTopicList = deps.readTopics ?? readTopics;
@@ -110,14 +107,8 @@ export function createKiteBriefRouter(
   const readCheckLogs = deps.readCitationCheckLogs ?? readCitationCheckLogs;
   const readServerMeta = deps.readMeta ?? readMeta;
   const readMembership = deps.readBriefMembership ?? readBriefMembership;
-  const readEnrichments = deps.readClusterEnrichments ?? readClusterEnrichments;
-  const now = deps.now ?? (() => new Date());
-  const isRefreshRunning = deps.isRefreshRunning ?? (() => getRefreshRunner().isRunning());
-  const refreshRunningSince =
-    deps.refreshRunningSince ?? (() => getRefreshRunner().runningSince());
-  const router = Router();
 
-  async function loadOwnedBrief(at: Date): Promise<OwnedBrief> {
+  return async function loadOwnedBrief(at: Date): Promise<OwnedBrief> {
     const stored = await readAllArticles();
     if (stored.length === 0) {
       const [membership, mutes] = await Promise.all([readMembership(), readMutes()]);
@@ -164,7 +155,57 @@ export function createKiteBriefRouter(
       now: at,
     });
     return { fixture: false, brief, fullStories, citationCheckLogs, meta, degraded, triage, topics: topics.topics };
-  }
+  };
+}
+
+/**
+ * The My topics rows for a signed-in reader (keywords included), from the same Brief the
+ * overview answers with: what the search route (NEWS-387) matches topics against.
+ */
+export function createTopicSummaryReader(deps: CreateKiteBriefRouterDeps = {}): () => Promise<TopicSummary[]> {
+  const loadOwnedBrief = createOwnedBriefLoader(deps);
+  const now = deps.now ?? (() => new Date());
+  return async () => {
+    const at = now();
+    const owned = await loadOwnedBrief(at);
+    if (owned.fixture) return [];
+    const overview = buildBriefOverview({
+      brief: owned.brief,
+      meta: owned.meta,
+      intervalHours: resolveRefreshIntervalHours(deps.env ?? process.env),
+      running: false,
+      runningSince: null,
+      degraded: owned.degraded,
+      providers: currentProviderConfig(deps.env ?? process.env),
+    });
+    return buildTopicSummaries({
+      topics: owned.topics,
+      sections: overview.sections,
+      quiet: overview.quiet,
+      triage: owned.triage,
+      signedIn: true,
+      now: at,
+    });
+  };
+}
+
+/**
+ * Public Kite-shaped brief endpoints (no session).
+ * Called by the shell, same origin as this server's /api.
+ */
+export function createKiteBriefRouter(
+  deps: CreateKiteBriefRouterDeps = {},
+): Router {
+  const loadClaims = deps.loadBriefClaims ?? loadBriefClaims;
+  const readServerMeta = deps.readMeta ?? readMeta;
+  const readEnrichments = deps.readClusterEnrichments ?? readClusterEnrichments;
+  const now = deps.now ?? (() => new Date());
+  const isRefreshRunning = deps.isRefreshRunning ?? (() => getRefreshRunner().isRunning());
+  const refreshRunningSince =
+    deps.refreshRunningSince ?? (() => getRefreshRunner().runningSince());
+  const router = Router();
+
+  const loadOwnedBrief = createOwnedBriefLoader(deps);
 
   async function loadEnrichments() {
     const records = await readEnrichments();
