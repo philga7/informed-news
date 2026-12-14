@@ -25,6 +25,8 @@ An agent is added, listed, turned off and given a new token with `npm run agents
 | `rotate --name <name>` | Prints a new token once; the old one answers **401** at once. It does not turn a disabled agent back on |
 | `claim --name <name>` | Gives an existing agent every row written before agents existed, as `add --claim-unattributed` does, and prints how many |
 
+The feeders in `feeders/` ([RUNBOOK.md](RUNBOOK.md#feeders)) are agents too, one per feeder, such as "Weather feeder" ([NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)). Each posts with its own token, read from the VPS feeders env file.
+
 ### Moving from `INGEST_TOKEN` (once per instance, QA first, then live)
 
 Rows written under `INGEST_TOKEN` have no writer. The first agent claims them, so Grok Bot keeps the stories it already posted, including reading back its private ones.

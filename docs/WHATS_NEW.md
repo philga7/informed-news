@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-14
 
+**No user-visible change** from the feeder base and the Weather card feeder (NEWS-414): the Weather card can now be posted by a script on the VPS instead of Grok Bot. It stays with Weather Bot until the switch.
+
 Home's Developing chips now show only the categories that hold stories, instead of all 24 with most at 0. The Stories page still lists every category.
 
 **No user-visible change** from reading a story's close date with the story itself (NEWS-409): a story page reads its story, close date and removal in one query.

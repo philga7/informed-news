@@ -9,7 +9,7 @@ Claims spine plan: [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](../.
 
 ## Current next
 
-The [UI build sequence (2026-11-16)](#ui-build-sequence-2026-11-16), the [UI-first order (2026-12-03)](#ui-first-order-2026-12-03), and the [Morning detail pages (2026-12-09)](#morning-detail-pages-2026-12-09) are all **Done**. [Next order (2026-12-10)](#next-order-2026-12-10) decides what is next. Each step starts on Phil's go. The 2026-11-12 next-wave note still holds: [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) and [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222) stay paused. They stay To Do in Jira on purpose. This note overrides the Jira-wins rule for them: do not start them from To Do, and do not rewrite this note to match Jira. [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) is absorbed, and [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded, as already recorded. [NEWS-128](https://informedcrew.atlassian.net/browse/NEWS-128) is **Done**. See [DECISIONS.md](DECISIONS.md) and [VISION.md](VISION.md).
+The [UI build sequence (2026-11-16)](#ui-build-sequence-2026-11-16), the [UI-first order (2026-12-03)](#ui-first-order-2026-12-03), and the [Morning detail pages (2026-12-09)](#morning-detail-pages-2026-12-09) are all **Done**. [Next order (2026-12-10)](#next-order-2026-12-10) decides what is next, and [Feeds off Grok Bot (2026-12-14)](#feeds-off-grok-bot-2026-12-14) runs beside it. Each step starts on Phil's go. The 2026-11-12 next-wave note still holds: [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) and [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222) stay paused. They stay To Do in Jira on purpose. This note overrides the Jira-wins rule for them: do not start them from To Do, and do not rewrite this note to match Jira. [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) is absorbed, and [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded, as already recorded. [NEWS-128](https://informedcrew.atlassian.net/browse/NEWS-128) is **Done**. See [DECISIONS.md](DECISIONS.md) and [VISION.md](VISION.md).
 
 [NEWS-224](https://informedcrew.atlassian.net/browse/NEWS-224) is the Postgres store for stories and entries, Morning items, and CFP roundups. It does not become current next, and it does not lift the pause above.
 
@@ -125,6 +125,19 @@ What the UI build sequence (2026-11-16) does to the tickets paused on 2026-11-12
 Dev tooling: [NEWS-139](https://informedcrew.atlassian.net/browse/NEWS-139) documents the Kite fork, so it is not worth doing now. [NEWS-128](https://informedcrew.atlassian.net/browse/NEWS-128) is **Done**. It stayed on the dev-tooling queue and did not wait on this sequence. Step 15 later deletes `e2e/kite-smoke.spec.ts`, and the check covers the specs that remain. [NEWS-121](https://informedcrew.atlassian.net/browse/NEWS-121) can run at any time. Other lines in this file and in `CLAUDE.md` still list NEWS-139 as unpaused dev tooling. Until a follow-up corrects them, ask Phil before starting it.
 
 The Stories index page ([NEWS-341](https://informedcrew.atlassian.net/browse/NEWS-341)), the Sources page ([NEWS-342](https://informedcrew.atlassian.net/browse/NEWS-342)) and the narrow mobile layout ([NEWS-344](https://informedcrew.atlassian.net/browse/NEWS-344)) were filed on 2026-12-03. Not ticketed anywhere yet: the Grok Bot skill that formats and labels posts, which sits outside this repo.
+
+### Feeds off Grok Bot (2026-12-14)
+
+On Phil's go of Mon Dec 14, 2026 (about 5:59 PM ET): the site's feeds move from Grok Bot to feeders in `feeders/`, run by cron on the VPS ([DECISIONS.md](DECISIONS.md#2026-12-14--site-feeds-move-off-grok-bot-to-feeders-on-the-vps-news-414)). Each step is its own PR, stacked because nothing merges during the build: step 1 first, then steps 2 to 4 (on step 1), then steps 5 and 6 (on step 4). Cutover for each feeder is ops after merge, on Phil's go, with the old bot's site post switched off at the same time.
+
+| Step | Status | Work | Ticket | Builder |
+|---|---|---|---|---|
+| 1 | **In review** | Feeder base and the Weather card feeder | [NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414) | Session, TDD |
+| 2 | **To Do** | Market card feeder | [NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415) | Session, TDD |
+| 3 | **To Do** | CFP plain-list feeder | [NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416) | Session, TDD |
+| 4 | **To Do** | Claude runner for due story checks, and `docs/STORY_DESK.md` | [NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417) | Session, SDD |
+| 5 | **To Do** | BLUF card job on the runner | [NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418) | Session, TDD |
+| 6 | **To Do** | OSINT card job on the runner (its source list is agreed with Phil first) | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) | Session, TDD |
 
 ### Combined order (Oct 23, 2026; citation guard added Oct 26)
 

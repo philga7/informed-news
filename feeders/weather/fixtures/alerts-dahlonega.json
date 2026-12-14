@@ -1,0 +1,47 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "b1",
+   "type": "Feature",
+   "properties": {
+    "id": "b1",
+    "event": "Winter Weather Advisory",
+    "status": "Actual",
+    "messageType": "Alert",
+    "severity": "Minor",
+    "onset": "2026-12-15T02:00:00-05:00",
+    "ends": "2026-12-15T09:00:00-05:00",
+    "description": "* WHAT...Snow up to an inch.\n\n* WHEN...From 4 AM to 10 AM EST Tuesday.\n\n* IMPACTS...Slick roads."
+   }
+  },
+  {
+   "id": "b2",
+   "type": "Feature",
+   "properties": {
+    "id": "b2",
+    "event": "Freeze Warning",
+    "status": "Actual",
+    "messageType": "Update",
+    "severity": "Moderate",
+    "onset": "2026-12-15T02:00:00-05:00",
+    "ends": "2026-12-15T09:00:00-05:00",
+    "description": "* WHAT...Lows of 24.\n\n* WHEN...From 1 AM to 9 AM EST Tuesday.\n\n* IMPACTS...Pipes."
+   }
+  },
+  {
+   "id": "b3",
+   "type": "Feature",
+   "properties": {
+    "id": "b3",
+    "event": "Hazardous Weather Outlook",
+    "status": "Actual",
+    "messageType": "Alert",
+    "severity": "Minor",
+    "onset": "2026-12-15T02:00:00-05:00",
+    "ends": "2026-12-15T09:00:00-05:00",
+    "description": "* WHAT...Something.\n\n* WHERE...Somewhere.\n\n* WHEN...From 2 AM to 9 AM\nEST Monday.\n\n* IMPACTS...Things."
+   }
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "properties": {
+  "updated": "2026-12-14T05:58:00+00:00",
+  "periods": [
+   {
+    "number": 1,
+    "name": "Today",
+    "detailedForecast": "Sunny, with a high near 57. Light west wind."
+   },
+   {
+    "number": 2,
+    "name": "Tonight",
+    "detailedForecast": "Mostly clear, with a low around 31. Calm wind."
+   },
+   {
+    "number": 3,
+    "name": "Monday",
+    "detailedForecast": "Rain likely."
+   }
+  ]
+ }
+}

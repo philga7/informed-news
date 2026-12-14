@@ -12,7 +12,7 @@ The shape of the target follows the [Menon Lab stack](https://themenonlab.blog/b
 
 **Scoring.** The triage verdict and the Filtered view ([NEWS-167](https://informedcrew.atlassian.net/browse/NEWS-167)), then Story Desk context over time. Jev does this scoring.
 
-**Output.** Briefs in the app. Telegram delivery stays with the bots. Ollama writes Brief verbiage for stories that are shown.
+**Output.** Briefs in the app. Telegram delivery stays with the bots. The site's own feeds (the Morning cards, CFP and tracked-story checks) come from feeders in `feeders/`, run on the VPS, each as its own ingest agent, not from Grok Bot ([DECISIONS.md](DECISIONS.md#2026-12-14--site-feeds-move-off-grok-bot-to-feeders-on-the-vps-news-414)). Ollama writes Brief verbiage for stories that are shown.
 
 ## One API and one MCP
 
