@@ -10,6 +10,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 Reloading Home no longer moves CFP and Quiet. Home now waits a moment for your topics, so the Topics heatmap appears with its tiles already in place instead of growing or shrinking after the page shows.
 
+**No user-visible change** for readers from handing a tracked story to another agent (NEWS-411): the operator can now move a story, with its branches, from one bot to another with `npm run checks -- reassign`.
+
 Reloading Home or a story page while signed in no longer moves the header. Search now appears together with Refresh and the update times once the page has loaded, instead of first and then sliding over, and the browser now keeps the shell's fonts, so a reload uses them straight away instead of checking them again.
 
 A corrected Morning post keeps its day: a correction to Friday's Market brief posted on Saturday still shows "latest on file: Fri" and links Friday's page, instead of reading as today's.
