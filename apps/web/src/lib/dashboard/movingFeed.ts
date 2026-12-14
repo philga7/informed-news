@@ -31,7 +31,11 @@ export function movingRows(breaking: readonly BreakingItem[], developing: readon
 		if (at > nowMs) continue;
 		rows.push({ kind: 'breaking', key: `b:${item.id}`, at, item });
 	}
-	for (const story of developing) {
+	// Developing arrives followed first (NEWS-405); the feed is by time, so a tie falls back to title, then id.
+	const byTitle = [...developing].sort((a, b) =>
+		a.title === b.title ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.title < b.title ? -1 : 1,
+	);
+	for (const story of byTitle) {
 		if (story.newCount <= 0) continue;
 		const at = timeOf(story.latestEntryAt);
 		if (at > nowMs) continue;

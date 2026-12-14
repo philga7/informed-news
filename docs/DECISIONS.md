@@ -8,13 +8,13 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 - **Where.** Home's Developing list and the Stories page (`GET /api/stories`). Followed stories come first, then the rest; each group keeps the order it had: latest entry first (no entry last), then title, then id.
 - **Filters first.** The category, status and Only with news filters narrow the list and still never reorder it.
-- **What stays the same.** The trackers line keeps plain recency, Quiet keeps its order, and search keeps newest first. No alert, Telegram ping or badge changes. Hide is unchanged. A Story Desk story behaves like any other.
-- **When it moves.** Following or unfollowing re-sorts on the next read (a reload or the 5-minute re-check), as before; the row's button flips at once.
+- **What stays the same.** The trackers line keeps plain recency, Quiet keeps its order (a followed quiet story stays in Quiet), search keeps newest first, and What's moving stays by time (a tie between stories falls back to title, then id). No alert, Telegram ping or badge changes. Hide is unchanged. A Story Desk story behaves like any other.
+- **When it moves.** The list re-reads after a Follow or Unfollow succeeds, as it already did, so the story moves to the top (or back to its place) at once. There is no separate re-sort in the page.
 - This settles the story half of the question NEWS-252 left open. What following a topic changes is as before.
 
 **Why:** Follow only saved the choice and flipped the button, so readers saw nothing change.
 
-**What it rules out:** Following changing the trackers line, Quiet, search, alerts or badges; filters reordering the list; and re-sorting the page the moment Follow is pressed.
+**What it rules out:** Following changing the trackers line, Quiet, search, What's moving, alerts or badges; and filters reordering the list.
 
 ## 2026-12-13 — Due checks for tracked stories (NEWS-378, NEWS-400)
 
@@ -788,7 +788,7 @@ This supersedes the parts of three entries that left these questions open. Each 
 
 **Why:** Phil decided on 2026-11-23. Refusing private branches keeps a private story one self-contained thread with nothing to hide or reveal inside it, and it is what is already built. One admin account, the operator's, lets Phil check anything on the site without a role system. Keeping follow separate from hide keeps each action's effect to one thing, so a reader can follow a story without the list changing under them. Naming the step for each control lets each UI ticket build what it needs and no more.
 
-**What it rules out:** A private story with branches, a private branch (under a shared hub or any other), a branch under a private hub, an admin role beyond the `OPERATOR_EMAIL` account, the admin seeing only the private stories Grok Bot writes, following that filters, reorders, or notifies, a hide control that is not built in its named step, and treating any per-user question as still open.
+**What it rules out:** A private story with branches, a private branch (under a shared hub or any other), a branch under a private hub, an admin role beyond the `OPERATOR_EMAIL` account, the admin seeing only the private stories Grok Bot writes, following that filters, reorders, or notifies (superseded for stories on 2026-12-13: a followed story sorts first, [NEWS-405](#2026-12-13--followed-stories-sort-first-news-405)), a hide control that is not built in its named step, and treating any per-user question as still open.
 
 ## 2026-11-23 — The ingest contract: retries, private stories, and the Morning cards (NEWS-228)
 

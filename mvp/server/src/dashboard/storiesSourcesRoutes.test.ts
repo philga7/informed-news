@@ -12,7 +12,7 @@ import {
   ensureDashboardSchema,
   type StoryRecord,
 } from '../store/postgres/dashboardStore.js';
-import { readDashboard, readStoryList, storiesNewestFirst } from '../store/postgres/dashboardRead.js';
+import { readDashboard, readStoryList } from '../store/postgres/dashboardRead.js';
 import { setFollowState } from '../store/postgres/followStore.js';
 import { markRead } from '../store/postgres/readMarkerStore.js';
 import { softRemove } from '../store/postgres/softRemove.js';
@@ -345,7 +345,7 @@ test('GET /api/sources: a non-http link becomes no link, and a future-dated entr
   }
 });
 
-test('GET /api/stories: followed stories come first, quiet ones included, each group newest first; search keeps plain recency (NEWS-405)', async (t) => {
+test('GET /api/stories: followed stories come first, quiet ones included, each group newest first (NEWS-405)', async (t) => {
   const pool = await scratch(t);
   const reader = await user(pool, 'reader');
   const fresh = await story(pool, 'Fresh');
@@ -366,6 +366,8 @@ test('GET /api/stories: followed stories come first, quiet ones included, each g
     body.stories.map((row: { title: string }) => row.title),
     ['Mid', 'Old', 'Fresh'],
   );
+  // On Home, a followed quiet story stays in Quiet, which keeps plain recency.
   const read = await readStoryList(pool, { userId: reader.id, admin: false });
-  assert.deepEqual(storiesNewestFirst(read).map((row) => row.title), ['Fresh', 'Mid', 'Old']);
+  assert.deepEqual(read.developing.map((row) => row.title), ['Mid', 'Fresh']);
+  assert.deepEqual(read.quiet.map((row) => row.title), ['Old']);
 });
