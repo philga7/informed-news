@@ -21,7 +21,7 @@ function timeOf(iso: string | null): number {
 
 /**
  * Merge and sort. Anything dated after `nowMs` stays out until its time (DECISIONS
- * 2026-12-08). On a tie the Breaking item comes first; otherwise the served order holds.
+ * 2026-12-08). On a tie the Breaking item comes first; a story tie falls back to title, then id (NEWS-405).
  * A story with news but no entry time goes last.
  */
 export function movingRows(breaking: readonly BreakingItem[], developing: readonly DashboardStory[], nowMs: number): FeedRow[] {
