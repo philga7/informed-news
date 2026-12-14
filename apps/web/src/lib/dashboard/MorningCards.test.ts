@@ -819,3 +819,31 @@ describe('the slim Morning strip on Home (NEWS-382)', () => {
 		expect(block('Market brief').getByText('Markets closed for the holiday. Back Monday.')).toBeVisible();
 	});
 });
+
+describe('a correction keeps the market day its post covers (NEWS-396)', () => {
+	/** A YYYY-MM-DD day in ET, `offset` days from today. */
+	function etDay(offset: number): string {
+		const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+		const date = new Date(`${today}T12:00:00.000Z`);
+		date.setUTCDate(date.getUTCDate() + offset);
+		return date.toISOString().slice(0, 10);
+	}
+
+	it("a correction posted today for yesterday's market says latest on file and links that day", () => {
+		const day = etDay(-1);
+		renderCards({
+			market: item({ id: `grok:morning:market:${day}:c1`, body: 'Corrected close', postedAt: new Date().toISOString() }),
+		});
+		expect(block('Market brief').getByText(`latest on file: ${utcWeekday(day)}`)).toBeVisible();
+		const link = block('Market brief').getByRole('link', { name: /Full page/ });
+		expect(link).toHaveAttribute('href', `/shell/morning/market/${day}`);
+		expect(link.textContent).toContain(utcWeekday(day));
+	});
+
+	it("a correction for today's market is not stale", () => {
+		renderCards({
+			market: item({ id: `grok:morning:market:${etDay(0)}:c2`, body: 'Corrected', postedAt: new Date().toISOString() }),
+		});
+		expect(screen.queryByText(/latest on file/)).not.toBeInTheDocument();
+	});
+});
