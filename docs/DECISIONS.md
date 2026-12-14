@@ -12,6 +12,22 @@ This supersedes "Category chips list every category, zeros included, in stored o
 
 **What it rules out:** A top-N cap or More link on Home, dimmed zero chips, and hiding zero pills on Stories.
 
+## 2026-12-14 — The operator can hand a tracked story to another agent (NEWS-411)
+
+**Decision:** The operator may move a tracked story from one agent to another with `npm run checks -- reassign <story id> --to <agent name> [--dry-run] [--reason "…"]` ([INGEST.md](INGEST.md#handing-a-story-to-another-agent)). Phil decided the design on Mon Dec 14, 2026, and the one open point (branches) that afternoon (about 3:10 PM ET):
+
+- **What moves.** The story's creator agent (`created_by_agent_id`). The due read, soft removes and a private story's visibility follow it, as they already follow the creator. Who wrote the story, its nested rows and its entries, its next check, status and content are unchanged.
+- **Branches.** A hub's branches that its old creator made move with it, in the same transaction. Any other branch (another agent's, a user's, one with no creator, a removed one) stays where it is and is printed as skipped. It never takes a story from an agent that did not hand it over.
+- **Refused.** An unknown or removed story; an unknown or disabled agent; a story a user created or with no creator. The current creator prints "already owned".
+- **Record.** Schema v9 adds `story_owner_changes`: one row per story moved, with the story, from and to agents, the time, and an optional reason.
+- **CLI only.** No API route, so agents can't take stories from each other. The old agent may still re-post a shared story (any agent may); handing over stops its routine for that story.
+
+This updates the 2026-12-13 due-checks entry: "Whose check it is" stays the creator agent, and its "What it rules out" no longer rules out the creator changing. Any agent other than its current creator checking a story is still ruled out.
+
+**Why:** Phil is moving story tracking from Story Desk (Grok Bot) to a Claude agent. Without this, the only way was sharing a token, which merges two writers into one, and `agents claim` fills only empty writers.
+
+**What it rules out:** Agents reassigning stories themselves, changing who wrote past rows, moving a branch away from an agent that did not create the hub, and an operator undo other than reassigning back.
+
 ## 2026-12-13 — Closed stories and the due-read index, schema v8 (NEWS-404, NEWS-402)
 
 **Decision:** A finished story is closed: it leaves the daily views, stays findable, and loses nothing. Phil decided the ticket on Dec 13, 2026, and answered its schema and screen questions that night (about 11:00 PM ET; the drawing approved about 11:10 PM ET, https://claude.ai/artifact/7VCkYKbUdszE1XiCYfgH1Y):
@@ -71,7 +87,7 @@ This supersedes "Category chips list every category, zeros included, in stored o
 
 **Why:** The schedule moves to the server with the least new surface. No outbound calls, no new table and no new write path.
 
-**What it rules out:** A webhook or per-agent callback URL, a lease or claim on a due story, any agent other than its creator checking a story, the server parsing `cadence`, and a server-side worker for story checks, all until a later decision.
+**What it rules out:** A webhook or per-agent callback URL, a lease or claim on a due story, any agent other than its creator checking a story (the operator can change the creator since 2026-12-14, [NEWS-411](https://informedcrew.atlassian.net/browse/NEWS-411)), the server parsing `cadence`, and a server-side worker for story checks, all until a later decision.
 
 ## 2026-12-11 — NEWS-382 and NEWS-362 run before NEWS-363 (NEWS-382)
 

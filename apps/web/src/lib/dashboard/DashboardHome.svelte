@@ -67,14 +67,50 @@
 
 	function onLoaded(): void {
 		headerLoaded = true;
+		// The first view waits for My topics (NEWS-410), so its read starts as soon as the overview is in.
+		if (view.kind === 'loading' && !firstTopicsStarted) {
+			firstTopicsStarted = true;
+			void loadTopics().finally(firstTopicsSettled);
+			return;
+		}
 		if (!topicsPending) return;
 		topicsPending = false;
 		void loadTopics();
 	}
 
+	/** The newest My topics read; an older read that lands later is dropped. */
+	let topicsGeneration = 0;
 	async function loadTopics(): Promise<void> {
-		myTopics = overviewBody === null ? null : await myTopicsFromOverview(overviewBody);
+		const generation = ++topicsGeneration;
+		let data: MyTopicsData | null = null;
+		try {
+			data = overviewBody === null ? null : await myTopicsFromOverview(overviewBody);
+		} catch {
+			data = null;
+		}
+		if (!alive || generation !== topicsGeneration) return;
+		myTopics = data;
 		myTopicsLoaded = true;
+	}
+
+	/**
+	 * NEWS-410: the first view paints with My topics in, so the Topics heatmap takes its final room
+	 * (its tiles, or the one-line note) at once and nothing below it (CFP, Quiet) moves when it lands.
+	 * The wait is capped at TOPICS_WAIT_MS after the dashboard read; a slower read lands as before.
+	 */
+	const TOPICS_WAIT_MS = 1500;
+	let firstTopicsStarted = false;
+	let firstTopicsSettled: () => void = () => {};
+	const firstTopics = new Promise<void>((resolve) => {
+		firstTopicsSettled = resolve;
+	});
+	async function firstTopicsOrTimeout(): Promise<void> {
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		try {
+			await Promise.race([firstTopics, new Promise<void>((resolve) => (timer = setTimeout(resolve, TOPICS_WAIT_MS)))]);
+		} finally {
+			if (timer !== null) clearTimeout(timer);
+		}
 	}
 
 	/** "Only trackers with news" (NEWS-340): off at first, then remembered in this browser. */
@@ -282,6 +318,11 @@
 				return;
 			}
 			const wasReady = view.kind === 'ready';
+			// Nothing to wait for when the overview came while no first view was loading (a failed first read).
+			if (!wasReady && !background && !pushed && !(headerLoaded && !firstTopicsStarted)) {
+				await firstTopicsOrTimeout();
+				if (generation !== loadGeneration || !alive) return;
+			}
 			// While live, a background re-check holds new rows like a push (when OFF it puts them in, as before), so nothing jumps in
 			// above the reader without a tap. A Follow, Hide or first load shows the list as read.
 			fromPush = pushed || (background && stream?.state === 'live');
@@ -297,6 +338,8 @@
 				topicsPending = true;
 				// The background re-check awaits the header read itself (see recheck).
 				if (!background) void header?.reload();
+			} else if (firstTopicsStarted) {
+				// The first My topics read is in, or still on its way (past the wait); it fills the heatmap.
 			} else if (headerLoaded) void loadTopics();
 			else topicsPending = true;
 		} catch {

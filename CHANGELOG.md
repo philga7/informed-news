@@ -1,3 +1,9 @@
+## [0.91.0](https://github.com/philga7/informed-news/compare/v0.90.4...v0.91.0) (2026-12-14)
+
+### Features
+
+* **NEWS-411:** operator command to reassign a tracked story to another agent ([#431](https://github.com/philga7/informed-news/issues/431)) ([827d9f2](https://github.com/philga7/informed-news/commit/827d9f20cf3ceb919d441bb053ce1b45363ea86d))
+
 ## [0.90.4](https://github.com/philga7/informed-news/compare/v0.90.3...v0.90.4) (2026-12-14)
 
 ### Bug Fixes
