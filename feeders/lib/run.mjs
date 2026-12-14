@@ -87,6 +87,7 @@ export async function runFeeder(spec, deps = {}) {
 		built = await spec.build(ctx);
 	} catch (err) {
 		if (err instanceof DataError) return fail(EXIT.DATA, err.message);
+		if (err instanceof ConfigError) return fail(EXIT.CONFIG, err.message);
 		return fail(EXIT.ERROR, `unexpected error while building (${err?.message ?? 'unknown'})`);
 	}
 
