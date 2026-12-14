@@ -97,7 +97,8 @@ export function createSearchRouter(deps: {
     try {
       await config.ready();
       const [list, outlets, topics] = await Promise.all([
-        readStoryList(config.pool, viewer),
+        // A closed story stays findable (NEWS-404).
+        readStoryList(config.pool, viewer, new Date(), { includeClosed: true }),
         readSources(config.pool, viewer, '30d'),
         readTopics(config.pool),
       ]);

@@ -24,7 +24,7 @@ export type BreakingLabel = EntryLabel;
 export const CFP_STATUSES = ['working', 'unconfirmed', 'confirmed'] as const;
 export type CfpStatus = (typeof CFP_STATUSES)[number];
 
-export const STORY_STATUSES = ['developing', 'active', 'stalled', 'waiting'] as const;
+export const STORY_STATUSES = ['developing', 'active', 'stalled', 'waiting', 'closed'] as const;
 export type StoryStatus = (typeof STORY_STATUSES)[number];
 
 export const STORY_ROLES = ['hub', 'branch'] as const;

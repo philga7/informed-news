@@ -43,7 +43,13 @@ export function categoryFromSearch(search: string, categories: readonly Dashboar
 	return categories.some((category) => category.id === id) ? id : null;
 }
 
-/** The Stories page, with a category chosen when one is given. */
-export function storiesHref(categoryId: string | null): string {
-	return categoryId === null ? STORIES_HREF : `${STORIES_HREF}?category=${encodeURIComponent(categoryId)}`;
+/**
+ * The Stories page, with a category chosen when one is given, and with closed stories
+ * included when `closed` (a closed story's breadcrumb, NEWS-404).
+ */
+export function storiesHref(categoryId: string | null, closed = false): string {
+	const parts: string[] = [];
+	if (categoryId !== null) parts.push(`category=${encodeURIComponent(categoryId)}`);
+	if (closed) parts.push('closed=1');
+	return parts.length === 0 ? STORIES_HREF : `${STORIES_HREF}?${parts.join('&')}`;
 }

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { replaceState } from '$app/navigation';
 import { page } from '$app/state';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
@@ -191,3 +192,55 @@ describe('Stories page: writing private stories (NEWS-343)', () => {
 		expect(screen.queryByRole('checkbox', { name: 'Mine' })).toBeNull();
 	});
 });
+
+describe('Stories page: closed stories (NEWS-404)', () => {
+	const CLOSED = story('z', {
+		status: 'closed',
+		closedAt: '2026-12-12T12:00:00.000Z',
+		latestEntryAt: '2026-12-11T12:00:00.000Z',
+		nowSummary: 'Talks ended without a signed text.',
+	});
+
+	function installClosed() {
+		return installBriefFetchMock(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'u1' } });
+			if (url === '/api/stories') return jsonResponse(200, { ...STORIES, closedCount: 1 });
+			if (url === '/api/stories?closed=1') {
+				return jsonResponse(200, { ...STORIES, stories: [...STORIES.stories, CLOSED], closedCount: 1 });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+	}
+
+	it('leaves closed stories out until Include closed is checked, which keeps ?closed=1 in the address', async () => {
+		at('/shell/stories');
+		const mock = installClosed();
+		render(StoriesPage);
+		const toggle = await screen.findByRole('checkbox', { name: 'Include closed (1)' });
+		expect(toggle).not.toBeChecked();
+		expect(screen.queryByText('Story z')).toBeNull();
+
+		await fireEvent.click(toggle);
+		expect(await screen.findByText('Story z')).toBeVisible();
+		expect(mock.calls.map((call) => call.url)).toContain('/api/stories?closed=1');
+		expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('/shell/stories?closed=1', {});
+
+		const row = screen.getByText('Story z').closest('article') as HTMLElement;
+		expect(within(row).getByText('Closed', { selector: '.badge' })).toHaveAttribute('data-status', 'closed');
+		expect(within(row).getByText('Closed Sat Dec 12')).toBeVisible();
+		expect(row).toHaveTextContent('FINAL Talks ended without a signed text.');
+
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Include closed (1)' }));
+		expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('/shell/stories', {});
+	});
+
+	it('opens with Include closed checked from ?closed=1', async () => {
+		at('/shell/stories?closed=1');
+		const mock = installClosed();
+		render(StoriesPage);
+		expect(await screen.findByText('Story z')).toBeVisible();
+		expect(screen.getByRole('checkbox', { name: 'Include closed (1)' })).toBeChecked();
+		expect(mock.calls.map((call) => call.url)).not.toContain('/api/stories');
+	});
+});
+

@@ -262,9 +262,19 @@ export function createDashboardRouter(deps: {
     }
     try {
       await config.ready();
-      const read = await readStoryList(config.pool, viewerFrom(req, res, deps.operatorEmail));
+      // NEWS-404: closed stories only with ?closed=1 (the Stories page's "Include closed").
+      const includeClosed = req.query.closed === '1';
+      const read = await readStoryList(config.pool, viewerFrom(req, res, deps.operatorEmail), new Date(), {
+        includeClosed,
+      });
       if (!res.headersSent) {
-        res.json({ ok: true, stories: storiesFollowedFirst(read), hidden: read.hidden, categories: read.categories });
+        res.json({
+          ok: true,
+          stories: storiesFollowedFirst(read),
+          hidden: read.hidden,
+          categories: read.categories,
+          closedCount: read.closedCount,
+        });
       }
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;

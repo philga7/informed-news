@@ -166,6 +166,7 @@
 		active: 'Active',
 		stalled: 'Stalled',
 		waiting: 'Waiting',
+		closed: 'Closed',
 	};
 
 	type When = { relative: string | null; clock: string; iso: string } | null;

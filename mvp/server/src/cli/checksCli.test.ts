@@ -120,3 +120,58 @@ test('a missing or unknown command, or a missing or extra argument, prints usage
     assert.match(out.errors.at(-1) ?? '', /^Usage: npm run checks/);
   }
 });
+
+test('close closes a story with its NOW line or --summary, clears its next check, and keeps its writer (NEWS-404)', async (t) => {
+  const { pool, agentId } = await scratch(t);
+  await story(pool, 'a', at(HOUR), agentId);
+  await pool.query(`UPDATE stories SET now_summary = 'Talks ended.' WHERE id = 'a'`);
+  const out = io();
+  assert.equal(await runChecksCli(['close', 'a'], pool, out), 0);
+  assert.deepEqual(out.lines, ['a is closed; its final summary is its NOW line']);
+  const row = await pool.query(
+    `SELECT status, now_summary, next_check_at, closed_at IS NOT NULL AS closed, written_by_agent_id FROM stories WHERE id = 'a'`,
+  );
+  assert.deepEqual(row.rows, [
+    { status: 'closed', now_summary: 'Talks ended.', next_check_at: null, closed: true, written_by_agent_id: agentId },
+  ]);
+
+  await story(pool, 'b', null, agentId);
+  const withSummary = io();
+  assert.equal(await runChecksCli(['close', 'b', '--summary', '  Funding  signed. '], pool, withSummary), 0);
+  assert.deepEqual(withSummary.lines, ['b is closed with the summary given']);
+  const b = await pool.query(`SELECT status, now_summary, now_updated_at IS NOT NULL AS dated FROM stories WHERE id = 'b'`);
+  assert.deepEqual(b.rows, [{ status: 'closed', now_summary: 'Funding signed.', dated: true }]);
+});
+
+test('close refuses a story with no NOW line and no --summary, an unknown or a removed story; now refuses a closed story (NEWS-404)', async (t) => {
+  const { pool, agentId } = await scratch(t);
+  await story(pool, 'bare', at(HOUR), agentId);
+  await story(pool, 'gone', null, agentId, true);
+  const cases: [string[], string][] = [
+    [['close', 'bare'], 'Story bare has no NOW line: pass --summary "…"'],
+    [['close', 'nope'], 'No story nope'],
+    [['close', 'gone', '--summary', 'x'], 'Story gone was removed'],
+  ];
+  for (const [argv, error] of cases) {
+    const out = io();
+    assert.equal(await runChecksCli(argv, pool, out), 1, argv.join(' '));
+    assert.deepEqual(out.errors, [error]);
+  }
+  const bare = await pool.query(`SELECT status, next_check_at FROM stories WHERE id = 'bare'`);
+  assert.deepEqual(bare.rows, [{ status: 'developing', next_check_at: new Date(at(HOUR)) }]);
+
+  assert.equal(await runChecksCli(['close', 'bare', '--summary', 'Over.'], pool, io()), 0);
+  const now = io();
+  assert.equal(await runChecksCli(['now', 'bare'], pool, now), 1);
+  assert.deepEqual(now.errors, ['Story bare is closed; re-post it with an open status to check it again']);
+  const skip = io();
+  assert.equal(await runChecksCli(['skip', 'bare'], pool, skip), 0);
+  assert.deepEqual(skip.lines, ['bare is closed; it has no next check']);
+  const after = await pool.query(`SELECT status, next_check_at FROM stories WHERE id = 'bare'`);
+  assert.deepEqual(after.rows, [{ status: 'closed', next_check_at: null }]);
+
+  for (const argv of [['close'], ['close', 'a', 'b'], ['close', 'a', '--summary']]) {
+    const out = io();
+    assert.equal(await runChecksCli(argv, pool, out), 2, JSON.stringify(argv));
+  }
+});
