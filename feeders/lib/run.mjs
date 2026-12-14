@@ -7,6 +7,7 @@
 //   3 source data missing after one retry          4 an item breaks the ingest rules: the feeder's own
 //                                                    check, or the site's 422 after the feeder's one fix
 //   5 the site refused the token (401)              6 the site unavailable (5xx or network) after one retry
+//   7 the Claude call failed (the runner's jobs, NEWS-417)
 import { loadEnv, ConfigError, redact } from './env.mjs';
 import { DataError } from './http.mjs';
 import { postItems, IngestError } from './ingest.mjs';
@@ -17,7 +18,7 @@ import { etIso } from './time.mjs';
 export { DataError } from './http.mjs';
 export { ConfigError } from './env.mjs';
 
-export const EXIT = Object.freeze({ OK: 0, ERROR: 1, CONFIG: 2, DATA: 3, INVALID: 4, AUTH: 5, UNAVAILABLE: 6 });
+export const EXIT = Object.freeze({ OK: 0, ERROR: 1, CONFIG: 2, DATA: 3, INVALID: 4, AUTH: 5, UNAVAILABLE: 6, CLAUDE: 7 });
 
 const INGEST_EXIT = { auth: EXIT.AUTH, invalid: EXIT.INVALID, unavailable: EXIT.UNAVAILABLE, error: EXIT.ERROR };
 

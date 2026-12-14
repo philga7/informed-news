@@ -425,6 +425,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 | Feeder | Script | Agent name | Cron (server time, UTC) | Ticket |
 |---|---|---|---|---|
 | Weather card | `feeders/weather/post.mjs` | Weather feeder | `5 10 * * *` (5:05 AM EST, 6:05 AM EDT), daily | [NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414) |
+| Due story checks (Claude runner) | `feeders/runner/run-checks.mjs` | Claude runner | `*/15 * * * *`, every 15 minutes | [NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417) |
 
 **Node.** The host runs the scripts with its own Node, which must be 22 or later: `node --version`. They use only Node's standard library, so there is nothing to install.
 
@@ -440,6 +441,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 
 ```cron
 5 10 * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/weather/post.mjs >> /var/log/informed-news-feeders/weather.log 2>&1
+*/15 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-checks.mjs >> /var/log/informed-news-feeders/runner.log 2>&1
 ```
 
 Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders`.
@@ -459,6 +461,17 @@ Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders
 | 4 | An item breaks the ingest rules: the feeder's own check before posting (a dry run included), or the site's 422 after the feeder's one fix, where it has one | Yes (not on a dry run) |
 | 5 | The site refused the token (401): check the token, or whether the agent is disabled | Yes |
 | 6 | The site unavailable (5xx or network) after one retry | Yes |
+| 7 | The Claude call failed (runner jobs only) | Yes |
+
+**The Claude runner** ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417)) checks the stories due to its own agent ("Claude runner") with Claude and web search, following [STORY_DESK.md](STORY_DESK.md). Each run reads `GET /api/ingest/due`; with nothing due it exits without calling Claude. For each due story (at most `RUNNER_MAX_STORIES` a run, default 4) it reads the story back, asks Claude, checks the reply against the ingest rules, posts the story with its new `lastCheckedAt` and `nextCheckAt` plus any new entries, and reads the story back again to check the post landed. A reply that breaks the rules is not posted.
+
+- **Settings** (in the feeders env file): `RUNNER_TOKEN`, `ANTHROPIC_API_KEY` (Phil's key, placed on the VPS only on his yes), `RUNNER_MODEL`, `RUNNER_DAILY_CAP_USD`, and the model's prices `RUNNER_PRICE_INPUT_PER_MTOK`, `RUNNER_PRICE_OUTPUT_PER_MTOK` and `RUNNER_PRICE_SEARCH_PER_1K` from Anthropic's pricing page. It also needs `FEEDERS_STATE_DIR`. A missing one exits 2 before anything is fetched.
+- **Spend cap.** Each Claude answer's cost (from its token and search counts and those prices) is added to `runner.json` in the state directory, by ET day. Once the day's spend reaches `RUNNER_DAILY_CAP_USD`, no more Claude calls are made that day: due stories wait, and one Telegram line says so (once a day). One call can take the day a little past the cap. To see today's spend: `cat /var/lib/informed-news-feeders/runner.json`.
+- **One run at a time.** A run holds `runner.lock` in the state directory; a run that finds it (less than 30 minutes old) is skipped.
+- **Dry run** calls Claude (and counts its spend), prints the story post and entries it would make, and posts nothing.
+- **A failure** (Claude, a refused reply, the site, or a read-back that doesn't show the new check) skips that story, the other due stories still go, and the run sends one Telegram line naming each failed story and exits non-zero. A failed story stays due and is tried again on the next run.
+- **Handing stories over.** Mint the agent (`npm run agents -- add --name "Claude runner"`, as above), then move each story with `checks reassign` ([Story checks](#story-checks-news-400-news-404-news-411)): `--dry-run` first, then with `--reason`. Pilot: `us-borders` first; watch its due checks in `runner.log` and on the site, then reassign the other three. At each story's reassign, switch off Story Desk Bot's site post for that story (clean cut, no parallel running).
+- **The runner never closes a story.** The operator closes one with `npm run checks -- close`.
 
 **Turning a feeder off.** Comment out its cron line. To stop it posting at all, also disable its agent: `docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- disable --name "<agent name>"`.
 
