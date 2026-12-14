@@ -172,3 +172,19 @@ test('the shell fonts are cached for a year; shell pages are not (NEWS-403)', as
     await close();
   }
 });
+
+test('a shell font the build lacks gets no year-long cache on its 404 (NEWS-403)', async () => {
+  process.env.SESSION_SECRET = 'test-secret';
+  process.env.MVP_PASSWORD = 'pw';
+  delete process.env.MVP_PASSWORD_HASH;
+  const shellHandler: RequestHandler = (_req, _res, next) => next();
+  const { baseUrl, close } = await startServer(createApp({ refreshRunner: makeRefreshRunner(), shellHandler }));
+  try {
+    const font = await fetch(`${baseUrl}/shell/fonts/Geist-Variable.woff2?v=1`);
+    assert.equal(font.status, 404);
+    assert.equal(font.headers.get('cache-control'), null);
+    await font.text();
+  } finally {
+    await close();
+  }
+});

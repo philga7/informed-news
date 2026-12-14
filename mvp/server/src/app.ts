@@ -316,6 +316,19 @@ function countMembersForClusterId(
 /** NEWS-403: shell font files served with a year-long immutable cache. */
 const CACHED_SHELL_FONTS = new Set(['/shell/fonts/Geist-Variable.woff2', '/shell/fonts/GeistMono-Variable.woff2']);
 
+/**
+ * NEWS-403: add the year-long cache header just before the font response's headers go out, and only
+ * when the font was found (200) or still current (304), so a missing font is never cached.
+ */
+function cacheFontWhenFound(res: Response): void {
+  const writeHead = res.writeHead;
+  res.writeHead = function (this: Response, ...args: Parameters<typeof writeHead>) {
+    const status = typeof args[0] === 'number' ? args[0] : res.statusCode;
+    if (status === 200 || status === 304) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    return writeHead.apply(this, args);
+  } as typeof writeHead;
+}
+
 export function createApp(deps: CreateAppDeps = {}): Express {
   const readAllArticles = deps.readArticles ?? readArticles;
   const readServerMeta = deps.readMeta ?? readMeta;
@@ -1578,9 +1591,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
       // NEWS-403: the two self-hosted fonts are cached for a year so a reload uses them instead of
       // re-checking them. The shell asks for them with a ?v= version (fonts.css, app.html); a
       // repo test pins their bytes, so a new font file must bump it. Other paths are left alone.
-      if (CACHED_SHELL_FONTS.has(req.path)) {
-        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      }
+      if (CACHED_SHELL_FONTS.has(req.path)) cacheFontWhenFound(res);
       shellHandler(req, res, (err?: unknown) => {
         if (err) {
           next(err);
