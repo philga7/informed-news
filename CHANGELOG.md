@@ -1,3 +1,9 @@
+## [0.90.3](https://github.com/philga7/informed-news/compare/v0.90.2...v0.90.3) (2026-12-14)
+
+### Bug Fixes
+
+* **NEWS-396:** a corrected Market post keeps its market day ([#429](https://github.com/philga7/informed-news/issues/429)) ([90de825](https://github.com/philga7/informed-news/commit/90de8259e9551bea227246f947fe21c6a2e16ff4))
+
 ## [0.90.2](https://github.com/philga7/informed-news/compare/v0.90.1...v0.90.2) (2026-12-14)
 
 ### Bug Fixes
