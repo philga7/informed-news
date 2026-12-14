@@ -28,8 +28,8 @@ describe('shell fonts (NEWS-283)', () => {
 	});
 
 	it('declares variable @font-face rules served from the shell origin path', () => {
-		expect(css).toContain("url('/shell/fonts/Geist-Variable.woff2')");
-		expect(css).toContain("url('/shell/fonts/GeistMono-Variable.woff2')");
+		expect(css).toContain("url('/shell/fonts/Geist-Variable.woff2?v=1')");
+		expect(css).toContain("url('/shell/fonts/GeistMono-Variable.woff2?v=1')");
 		expect(css).toMatch(/font-weight:\s*100 900/);
 		expect(css).not.toMatch(/https?:\/\//);
 	});
@@ -106,7 +106,7 @@ describe('font preload (NEWS-403)', () => {
 		const html = read(join(webRoot, 'src/app.html'));
 		for (const file of ['Geist-Variable.woff2', 'GeistMono-Variable.woff2']) {
 			expect(html).toMatch(
-				new RegExp(`<link rel="preload" href="/shell/fonts/${file.replace('.', '\\.')}" as="font" type="font/woff2" crossorigin`),
+				new RegExp(`<link rel="preload" href="/shell/fonts/${file.replace('.', '\\.')}\\?v=1" as="font" type="font/woff2" crossorigin`),
 			);
 		}
 	});

@@ -313,6 +313,9 @@ function countMembersForClusterId(
   return count;
 }
 
+/** NEWS-403: shell font files served with a year-long immutable cache. */
+const CACHED_SHELL_FONTS = new Set(['/shell/fonts/Geist-Variable.woff2', '/shell/fonts/GeistMono-Variable.woff2']);
+
 export function createApp(deps: CreateAppDeps = {}): Express {
   const readAllArticles = deps.readArticles ?? readArticles;
   const readServerMeta = deps.readMeta ?? readMeta;
@@ -1571,6 +1574,12 @@ export function createApp(deps: CreateAppDeps = {}): Express {
       if (!shellOwnsPath(req.path)) {
         next();
         return;
+      }
+      // NEWS-403: the two self-hosted fonts are cached for a year so a reload uses them instead of
+      // re-checking them. The shell asks for them with a ?v= version (fonts.css, app.html); a
+      // repo test pins their bytes, so a new font file must bump it. Other paths are left alone.
+      if (CACHED_SHELL_FONTS.has(req.path)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       }
       shellHandler(req, res, (err?: unknown) => {
         if (err) {

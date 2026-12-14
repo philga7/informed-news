@@ -40,6 +40,9 @@
 	let read = $state(false);
 	/** A status row is on its way: the first read is out, or it's in and the page is still loading. */
 	const reserveStatus = $derived(!read || (view.status !== null && !active && pending));
+	// NEWS-403: while the page's own read is loading, Search waits with Refresh and the status, so
+	// it lands with them instead of sliding over when they join it. A page that fails still gets it.
+	const showSearch = $derived(view.status !== null && (active || !pending));
 	const watch = createRefreshWatch({
 		onChange: (next) => {
 			view = next;
@@ -74,7 +77,7 @@
 	updates={view.updates}
 	running={view.refreshing}
 	live={active ? live : null}
-	signedIn={view.status !== null}
+	signedIn={showSearch}
 	{reserveStatus}
 	onRefresh={() => void watch.refresh()}
 >

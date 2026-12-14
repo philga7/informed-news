@@ -146,3 +146,29 @@ test('shell next() with no error on /shell/missing is 404', async () => {
     await close();
   }
 });
+
+test('the shell fonts are cached for a year; shell pages are not (NEWS-403)', async () => {
+  process.env.SESSION_SECRET = 'test-secret';
+  process.env.MVP_PASSWORD = 'pw';
+  delete process.env.MVP_PASSWORD_HASH;
+  const shellHandler: RequestHandler = (_req, res) => {
+    res.status(200).send('shell');
+  };
+  const { baseUrl, close } = await startServer(createApp({ refreshRunner: makeRefreshRunner(), shellHandler }));
+  try {
+    const font = await fetch(`${baseUrl}/shell/fonts/Geist-Variable.woff2`);
+    assert.equal(font.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    await font.text();
+    const versioned = await fetch(`${baseUrl}/shell/fonts/GeistMono-Variable.woff2?v=1`);
+    assert.equal(versioned.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    await versioned.text();
+    const stray = await fetch(`${baseUrl}/shell/fonts/Missing.woff2`);
+    assert.equal(stray.headers.get('cache-control'), null);
+    await stray.text();
+    const page = await fetch(`${baseUrl}/shell`);
+    assert.equal(page.headers.get('cache-control'), null);
+    await page.text();
+  } finally {
+    await close();
+  }
+});

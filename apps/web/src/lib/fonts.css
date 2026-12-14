@@ -2,7 +2,7 @@
    The server hands only /, /latest… and /shell… to the shell, so URLs live under /shell/fonts/. */
 @font-face {
 	font-family: 'Geist';
-	src: url('/shell/fonts/Geist-Variable.woff2') format('woff2');
+	src: url('/shell/fonts/Geist-Variable.woff2?v=1') format('woff2');
 	font-weight: 100 900;
 	font-style: normal;
 	font-display: swap;
@@ -10,7 +10,7 @@
 
 @font-face {
 	font-family: 'Geist Mono';
-	src: url('/shell/fonts/GeistMono-Variable.woff2') format('woff2');
+	src: url('/shell/fonts/GeistMono-Variable.woff2?v=1') format('woff2');
 	font-weight: 100 900;
 	font-style: normal;
 	font-display: swap;

@@ -243,4 +243,84 @@ test('a Home that fails to load at 390 drops the reserved row, so no empty row s
 	await page.waitForTimeout(HOLD_MS + 500);
 	await expect(header.locator('[data-status-reserve]')).toHaveCount(0);
 	await expect(header.locator('.date')).toBeVisible();
+	// Search waits for the page read only while it loads; a failed Home still offers it.
+	await expect(header.locator('.slot-search')).toBeVisible();
 });
+
+/**
+ * NEWS-403 round 2 (QA, signed-in reload): the overview lands before the page's own read, which
+ * is the usual order on a reload. Search used to show on the overview alone and then slide left
+ * when Refresh joined it with the status. Any header layout shift at all fails here, not a sum.
+ */
+const STORY = {
+	ok: true,
+	id: 'story-1',
+	role: 'hub',
+	status: 'developing',
+	title: 'Iran talks',
+	nowSummary: 'Envoy is in Muscat',
+	nowUpdatedAt: ago(30),
+	cadence: null,
+	hubId: null,
+	hubTitle: null,
+	categories: [],
+	private: false,
+	hasAccount: true,
+	followState: null,
+	readUpTo: null,
+	lastOpenedAt: null,
+	unchangedNote: null,
+	earlierSummary: null,
+	entries: [],
+};
+const LATE_READ = [
+	{ path: '/', name: 'Home', read: '**/api/dashboard', body: () => dashboard() },
+	{ path: '/shell/story/story-1', name: 'a story page', read: '**/api/stories/*/timeline', body: () => STORY },
+];
+for (const width of [1280, 390]) {
+	for (const target of LATE_READ) {
+		test(`${target.name} at ${width}, signed in: nothing in the header moves when the page read lands after the overview (NEWS-403)`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await watchShifts(page);
+			// A stream that connects and stays up, so the chip holds LIVE through the window.
+			await page.addInitScript(() => {
+				class StandIn {
+					onopen: ((event: Event) => void) | null = null;
+					onerror: ((event: Event) => void) | null = null;
+					onmessage: ((event: MessageEvent) => void) | null = null;
+					readyState = 0;
+					constructor() {
+						setTimeout(() => {
+							this.readyState = 1;
+							this.onopen?.(new Event('open'));
+						}, 50);
+					}
+					addEventListener() {}
+					removeEventListener() {}
+					close() {
+						this.readyState = 2;
+					}
+				}
+				(window as unknown as { EventSource: unknown }).EventSource = StandIn;
+			});
+			await page.route('**/api/me', (route) =>
+				route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+			);
+			await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { version: 'test', ...STATUS } }));
+			await page.route('**/api/dashboard/updates', (route) =>
+				route.fulfill({ json: { ok: true, updates: dashboard().updates } }),
+			);
+			await page.route('**/api/stories/*/rail', (route) => route.fulfill({ json: { ok: true, items: [] } }));
+			await page.route('**/api/stories/*/read-marker', (route) => route.fulfill({ json: { ok: true } }));
+			await page.route(target.read, async (route) => {
+				await delay(HOLD_MS);
+				await route.fulfill({ json: target.body() });
+			});
+			await page.goto(target.path);
+			await expect(page.locator('header .fetch button')).toBeVisible({ timeout: 10_000 });
+			await page.waitForTimeout(400);
+			const shifts = await page.evaluate(() => (window as unknown as { __headerShift: number[] }).__headerShift);
+			expect(shifts).toEqual([]);
+		});
+	}
+}
