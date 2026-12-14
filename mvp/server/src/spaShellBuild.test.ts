@@ -172,6 +172,15 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
     const contentType = asset.headers.get('content-type') ?? '';
     assert.match(contentType, /javascript/i);
     await asset.arrayBuffer();
+
+    // NEWS-403: the shell fonts are cached for a year, so a reload paints in Geist without
+    // re-checking them first (a late swap reflowed the header).
+    for (const file of ['Geist-Variable.woff2', 'GeistMono-Variable.woff2']) {
+      const font = await fetch(`${baseUrl}/shell/fonts/${file}?v=1`);
+      assert.equal(font.status, 200, file);
+      assert.equal(font.headers.get('cache-control'), 'public, max-age=31536000, immutable', file);
+      await font.arrayBuffer();
+    }
   } finally {
     await close();
   }
