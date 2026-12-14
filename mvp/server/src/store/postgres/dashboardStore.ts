@@ -480,7 +480,32 @@ export async function readStory(db: Queryable, id: string): Promise<StoryRecord 
     [id],
   );
   const row = result.rows[0];
+  return row ? storyRecord(row) : null;
+}
+
+/** A story with the state a page shows around it: its close date and its soft removal. */
+export type StoryWithState = {
+  story: StoryRecord;
+  closedAt: Date | null;
+  removedAt: Date | null;
+  removedReason: string | null;
+};
+
+/**
+ * The story, its close date (NEWS-404) and its removal (NEWS-265) from one row, so
+ * they are from the same moment (NEWS-409). The story timeline reads it this way.
+ */
+export async function readStoryWithState(db: Queryable, id: string): Promise<StoryWithState | null> {
+  const result = await db.query<StoryRow & { closed_at: Date | null; removed_at: Date | null; removed_reason: string | null }>(
+    `SELECT ${STORY_COLUMNS}, closed_at, removed_at, removed_reason FROM stories WHERE id = $1`,
+    [id],
+  );
+  const row = result.rows[0];
   if (!row) return null;
+  return { story: storyRecord(row), closedAt: row.closed_at, removedAt: row.removed_at, removedReason: row.removed_reason };
+}
+
+function storyRecord(row: StoryRow): StoryRecord {
   return {
     id: row.id,
     role: storyRole(row.role),

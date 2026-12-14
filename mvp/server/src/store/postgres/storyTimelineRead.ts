@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 import { mayAddressStory } from '../../dashboard/storyAccess.js';
 import type { DashboardViewer } from './dashboardRead.js';
-import { readStory } from './dashboardStore.js';
+import { readStoryWithState } from './dashboardStore.js';
 import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
 import {
   entryLabel,
@@ -72,16 +72,6 @@ export type StoryTimeline = {
 
 /** A reader sees this instead of a removed story: no title, no entries. */
 export type RemovedStoryStub = { removed: true; text: string };
-
-type RemovalRow = { removed_at: Date | string | null; removed_reason: string | null };
-
-async function storyRemoval(db: Pick<Pool, 'query'>, storyId: string): Promise<RemovalRow | null> {
-  const result = await db.query<RemovalRow>(
-    `SELECT removed_at, removed_reason FROM stories WHERE id = $1`,
-    [storyId],
-  );
-  return result.rows[0] ?? null;
-}
 
 function hasAccount(viewer: DashboardViewer): boolean {
   return typeof viewer.userId === 'string' && viewer.userId.trim() !== '';
@@ -191,10 +181,11 @@ export async function readStoryTimeline(
   viewer: DashboardViewer,
   options: { now?: Date } = {},
 ): Promise<StoryTimeline | RemovedStoryStub | null> {
-  const story = await readStory(pool, storyId);
-  if (!story || !mayAddressStory(story.ownerUserId, viewer)) return null;
-  const removal = await storyRemoval(pool, storyId);
-  const detail = removedDetail(removal?.removed_at, removal?.removed_reason ?? null);
+  // One story query for the row, its close date and its removal (NEWS-409).
+  const read = await readStoryWithState(pool, storyId);
+  if (!read || !mayAddressStory(read.story.ownerUserId, viewer)) return null;
+  const { story } = read;
+  const detail = removedDetail(read.removedAt, read.removedReason);
   if (detail !== undefined && !viewer.admin) return { removed: true, text: detail.text };
 
   const categories = (await listStoryCategories(pool, storyId)).map(({ id, name }) => ({
@@ -226,12 +217,7 @@ export async function readStoryTimeline(
 
   const entries = await listStoryTimelineEntries(pool, storyId, viewer.admin, options.now ?? new Date());
 
-  let closedAt: string | undefined;
-  if (story.status === 'closed') {
-    const closed = await pool.query<{ closed_at: Date | null }>('SELECT closed_at FROM stories WHERE id = $1', [storyId]);
-    const at = closed.rows[0]?.closed_at;
-    if (at instanceof Date) closedAt = at.toISOString();
-  }
+  const closedAt = story.status === 'closed' && read.closedAt instanceof Date ? read.closedAt.toISOString() : undefined;
 
   const account = hasAccount(viewer);
   let follow: 'follow' | 'hide' | null = null;

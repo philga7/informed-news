@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-14
 
+**No user-visible change** from reading a story's close date with the story itself (NEWS-409): a story page reads its story, close date and removal in one query.
+
 Reloading Home or a story page while signed in no longer moves the header. Search now appears together with Refresh and the update times once the page has loaded, instead of first and then sliding over, and the browser now keeps the shell's fonts, so a reload uses them straight away instead of checking them again.
 
 A corrected Morning post keeps its day: a correction to Friday's Market brief posted on Saturday still shows "latest on file: Fri" and links Friday's page, instead of reading as today's.
