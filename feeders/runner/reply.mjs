@@ -81,22 +81,51 @@ export function parseReply(text, now) {
  * (`…:<n>`), the next numbers; otherwise the story id with `:story:` as `:entry:` (or `<story id>:entry`)
  * plus the ET minute and a count.
  */
-export function nextEntryIds(story, recent, n, now) {
+export function nextEntryIds(story, recent, n, now, skip = 0) {
+	const gen = entryIdCandidates(story, recent, now);
+	for (let i = 0; i < skip; i += 1) gen.next();
+	return Array.from({ length: n }, () => gen.next().value);
+}
+
+/** Candidate ids, in order, without end. A caller skips any that the site already holds. */
+export function* entryIdCandidates(story, recent, now) {
 	const numbered = (recent ?? []).map((e) => /^(.*:)(\d{1,9})$/.exec(e?.id ?? '')).filter(Boolean);
 	if (numbered.length) {
 		const prefix = numbered[0][1];
-		const max = Math.max(...numbered.filter((m) => m[1] === prefix).map((m) => Number(m[2])));
-		const ids = Array.from({ length: n }, (_, k) => `${prefix}${max + k + 1}`);
-		if (ids.every(isId)) return ids;
+		const same = numbered.filter((m) => m[1] === prefix);
+		const width = Math.max(...same.map((m) => m[2].length));
+		let n = Math.max(...same.map((m) => Number(m[2])));
+		for (let k = 0; k < 1000; k += 1) {
+			n += 1;
+			const id = `${prefix}${String(n).padStart(width, '0')}`;
+			if (isId(id)) yield id;
+		}
 	}
 	const base = story.id.includes(':story:') ? story.id.replace(':story:', ':entry:') : `${story.id}:entry`;
 	const p = etParts(now);
 	const stamp = `${p.year}${String(p.month).padStart(2, '0')}${String(p.day).padStart(2, '0')}${String(p.hour).padStart(2, '0')}${String(p.minute).padStart(2, '0')}`;
-	return Array.from({ length: n }, (_, k) => `${base}:${stamp}-${k + 1}`);
+	for (let k = 1; ; k += 1) {
+		const id = `${base}:${stamp}-${k}`;
+		if (!isId(id)) throw new Error(`no valid entry id for ${story.id} (the story id is too long)`);
+		yield id;
+	}
+}
+
+/** `n` ids the site doesn't hold yet: `exists(id)` is asked for each candidate. */
+export async function allocateEntryIds(story, recent, n, now, exists) {
+	const ids = [];
+	const gen = entryIdCandidates(story, recent, now);
+	let tries = 0;
+	while (ids.length < n) {
+		const { value } = gen.next();
+		if (++tries > n + 50) throw new Error(`could not find free entry ids for ${story.id}`);
+		if (!(await exists(value))) ids.push(value);
+	}
+	return ids;
 }
 
 /** The story re-post (its own fields from the read-back, plus the check) and the new entries. */
-export function buildPosts({ story, recent, reply, now }) {
+export function buildPosts({ story, recent, reply, now, ids }) {
 	const nowIso = etIso(now);
 	const post = { kind: 'story', id: story.id, role: story.role };
 	if (story.role === 'branch' && story.hubId) post.hubId = story.hubId;
@@ -109,9 +138,9 @@ export function buildPosts({ story, recent, reply, now }) {
 		post.nowUpdatedAt = nowIso;
 	}
 	post.lastCheckedAt = nowIso;
-	post.nextCheckAt = nextCheckAt(story.cadence, now);
+	post.nextCheckAt = nextCheckAt(story.cadence, now, story.nextCheckAt);
 
-	const ids = nextEntryIds(story, recent, reply.entries.length, now);
+	ids ??= nextEntryIds(story, recent, reply.entries.length, now);
 	const entries = reply.entries.map((e, i) => {
 		const entry = { kind: 'entry', id: ids[i], storyId: story.id, precision: e.precision, occurredAt: e.occurredAt, headline: e.headline.trim(), label: e.label };
 		if (e.changes?.length) entry.changes = e.changes.map((c) => c.trim());

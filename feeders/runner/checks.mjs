@@ -4,12 +4,13 @@ import { postItems } from '../lib/ingest.mjs';
 import { etIso } from '../lib/time.mjs';
 import { askClaude, costUsd, pricesFrom } from './claude.mjs';
 import { buildPrompt } from './prompt.mjs';
-import { parseReply, buildPosts } from './reply.mjs';
+import { parseReply, buildPosts, allocateEntryIds } from './reply.mjs';
 import { siteClient } from './site.mjs';
-import { addSpend, capReached, spentToday, takeCapNotice } from './spend.mjs';
 import { runJob, exitFor } from './job.mjs';
 
 const RECENT_KEEP = 10;
+/** No new story is started this long after the run began, so a slow run ends well inside the lock. */
+const RUN_BUDGET_MS = 20 * 60_000;
 
 function sameInstant(a, b) {
 	return a != null && b != null && Date.parse(a) === Date.parse(b);
@@ -17,7 +18,7 @@ function sameInstant(a, b) {
 
 /** One due check. Returns the posts made (or that a dry run would make). Throws on any failure. */
 async function checkStory(due, job, site) {
-	const { env, d, state, save, dryRun } = job;
+	const { env, d, state, dryRun, spend } = job;
 	const now = d.now();
 	const story = await site.story(due.id);
 	if (!story) throw new Error(`${due.id} could not be read back`);
@@ -37,8 +38,7 @@ async function checkStory(due, job, site) {
 		fetch: d.fetch,
 		sleep: d.sleep,
 		onUsage: async (usage) => {
-			addSpend(state, costUsd(usage, prices), now);
-			await save();
+			await spend.add(costUsd(usage, prices), d.now());
 		}
 	});
 
@@ -48,10 +48,20 @@ async function checkStory(due, job, site) {
 		err.exit = EXIT.INVALID;
 		throw err;
 	}
-	const { story: storyPost, entries } = buildPosts({ story, recent, reply: parsed.reply, now });
+	// New ids in the story's pattern, skipping any the site already holds.
+	const ids = await allocateEntryIds(story, recent, parsed.reply.entries.length, now, (id) => site.entryExists(id));
+	const { story: storyPost, entries } = buildPosts({ story, recent, reply: parsed.reply, now, ids });
 	if (dryRun) return { storyPost, entries };
 
-	await postItems([storyPost, ...entries], { baseUrl: env.INGEST_BASE_URL, token: job.token, fetch: d.fetch, sleep: d.sleep });
+	// Entries first: the story's new check is posted only once every entry has landed, so a failed
+	// entry leaves the story due and its developments are looked for again.
+	const post = (items) => postItems(items, { baseUrl: env.INGEST_BASE_URL, token: job.token, fetch: d.fetch, sleep: d.sleep });
+	if (entries.length) {
+		const results = await post(entries);
+		const taken = results.find((r) => r.status === 409);
+		if (taken) throw new Error(`entry ${taken.id} is already taken (409); the story stays due`);
+	}
+	await post([storyPost]);
 
 	// Read back: the check landed, and so did each entry.
 	const back = await site.story(storyPost.id);
@@ -86,15 +96,21 @@ export function runChecks(deps = {}) {
 
 			const failures = [];
 			let done = 0;
+			const startedAt = d.now().getTime();
 			for (const [i, item] of due.entries()) {
-				if (capReached(state, cap, d.now())) {
+				if (d.now().getTime() - startedAt > RUN_BUDGET_MS) {
+					log(`run time budget used; ${due.length - i} due stories wait for the next run`);
+					break;
+				}
+				if (await job.spend.capReached(cap, d.now())) {
 					const waiting = due.length - i;
 					log(`daily spend cap reached; ${waiting} due ${waiting === 1 ? 'story waits' : 'stories wait'}`);
-					if (!dryRun && takeCapNotice(state, d.now())) {
-						await notify(`informed-news runner: the daily spend cap is reached ($${spentToday(state, d.now()).toFixed(2)} of $${cap.toFixed(2)}); ${waiting} due ${waiting === 1 ? 'story waits' : 'stories wait'} until tomorrow (ET)`);
+					if (!dryRun && (await job.spend.takeCapNotice(d.now()))) {
+						await notify(`informed-news runner: the daily spend cap is reached ($${(await job.spend.spent(d.now())).toFixed(2)} of $${cap.toFixed(2)}); ${waiting} due ${waiting === 1 ? 'story waits' : 'stories wait'} until tomorrow (ET)`);
 					}
 					break;
 				}
+				await job.touch();
 				try {
 					const { storyPost, entries } = await checkStory(item, job, site);
 					done += 1;

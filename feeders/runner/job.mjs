@@ -1,5 +1,5 @@
 // What every runner job shares (NEWS-417): settings, the lock, the state file (spend), the failure line.
-import { open, readFile, rm, mkdir } from 'node:fs/promises';
+import { open, readFile, rm, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { loadEnv, ConfigError, redact } from '../lib/env.mjs';
 import { sendFailureLine } from '../lib/telegram.mjs';
@@ -7,6 +7,7 @@ import { stateStore } from '../lib/state.mjs';
 import { EXIT } from '../lib/run.mjs';
 import { IngestError } from '../lib/ingest.mjs';
 import { ClaudeError } from './claude.mjs';
+import { spendLedger } from './spend.mjs';
 
 export const RUNNER_KEYS = [
 	'INGEST_BASE_URL',
@@ -45,7 +46,8 @@ export function exitFor(err) {
 
 /**
  * Run `body(job)` as the runner job `name` (its state file is `<name>.json`, its lock `<name>.lock`).
- * `tokenKey` is the job's ingest token. job: { env, d, dryRun, log, state, save(), notify(text) }.
+ * `tokenKey` is the job's ingest token. job: { env, d, dryRun, log, state, save(), notify(text), touch(),
+ * spend (the shared ledger, spend.mjs), token }.
  * `body` returns an exit code. Settings problems exit 2 before anything is fetched.
  */
 export async function runJob(name, tokenKey, body, deps = {}) {
@@ -77,23 +79,35 @@ export async function runJob(name, tokenKey, body, deps = {}) {
 	}
 
 	// One run at a time: cron starts a run every few minutes, and a check with web search can be slow.
+	// The lock holds the time it was last touched; a run touches it before each step (`touch`).
 	const dir = env.FEEDERS_STATE_DIR;
 	const lockFile = join(dir, `${name}.lock`);
-	await mkdir(dir, { recursive: true, mode: 0o700 });
-	let lock;
+	const touch = () => writeFile(lockFile, String(d.now().getTime()), { mode: 0o600 });
 	try {
-		lock = await open(lockFile, 'wx', 0o600);
-	} catch {
-		const since = Number(await readFile(lockFile, 'utf8').catch(() => '0'));
-		if (d.now().getTime() - since < LOCK_STALE_MS) {
-			log('already running; this run is skipped');
-			return EXIT.OK;
+		await mkdir(dir, { recursive: true, mode: 0o700 });
+		let lock;
+		try {
+			lock = await open(lockFile, 'wx', 0o600);
+		} catch {
+			const since = Number(await readFile(lockFile, 'utf8').catch(() => '0'));
+			if (d.now().getTime() - since < LOCK_STALE_MS) {
+				log('already running; this run is skipped');
+				return EXIT.OK;
+			}
+			await rm(lockFile, { force: true });
+			try {
+				lock = await open(lockFile, 'wx', 0o600);
+			} catch {
+				log('already running (another run took the stale lock); this run is skipped');
+				return EXIT.OK;
+			}
 		}
-		await rm(lockFile, { force: true });
-		lock = await open(lockFile, 'wx', 0o600);
+		await lock.writeFile(String(d.now().getTime()));
+		await lock.close();
+	} catch {
+		await notify(`informed-news ${name} failed: the state directory or its lock could not be used`);
+		return EXIT.ERROR;
 	}
-	await lock.writeFile(String(d.now().getTime()));
-	await lock.close();
 
 	const store = stateStore(dir, name);
 	const state = await store.read();
@@ -105,7 +119,7 @@ export async function runJob(name, tokenKey, body, deps = {}) {
 		}
 	};
 	try {
-		return await body({ env, d, dryRun, log, state, save, notify, token: env[tokenKey] });
+		return await body({ env, d, dryRun, log, state, save, notify, touch, spend: spendLedger(dir), token: env[tokenKey] });
 	} catch (err) {
 		await notify(`informed-news ${name} failed: ${err?.message ?? 'unexpected error'}`);
 		return exitFor(err);

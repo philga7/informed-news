@@ -57,7 +57,7 @@ A story's status is one of `developing`, `active`, `stalled` or `waiting`. Chang
 The next check comes from the story's `cadence`, worked out by the runner, not by the checker:
 
 - named times win: "twice daily, 9 AM and 9 PM" checks next at the next of those times (Eastern), and "weekly, Mondays 9 AM" at the next Monday 9 AM;
-- otherwise "twice daily" is 12 hours after this check, "daily" 24 hours, "weekly" 7 days, and "every N hours" N hours;
+- otherwise the interval is "hourly" (or "every hour") 1 hour, "every N hours" N hours, "twice daily" 12 hours, "daily" 24 hours and "weekly" 7 days. It steps on from the story's last scheduled check, so a daily 9 AM check stays at 9 AM instead of drifting later with each run, and it is never less than half an interval from now;
 - no cadence, or one it can't read, is 24 hours.
 
 ## What never goes in an entry

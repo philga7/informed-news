@@ -28,12 +28,17 @@ function namedTimes(text) {
 
 function namedDays(text) {
 	const out = new Set();
-	for (const m of text.matchAll(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/g)) out.add(DAYS[m[1]]);
+	// Whole day words only ("mon", "monday", "mondays"), so "monthly" or "saturation" don't count.
+	for (const m of text.matchAll(/\b(sun|mon|tue|tues|wed|thu|thur|thurs|fri|sat)(?:day|nesday|urday|sday|rsday)?s?\b/g)) out.add(DAYS[m[1].slice(0, 3)]);
 	return out;
 }
 
-/** The next check after `now` (a Date), as an ISO time with the ET offset. */
-export function nextCheckAt(cadence, now) {
+/**
+ * The next check after `now` (a Date), as an ISO time with the ET offset. Without named times, the
+ * interval steps on from `previous` (the story's last nextCheckAt) when there is one, so a daily check
+ * keeps its time of day instead of drifting later with each run.
+ */
+export function nextCheckAt(cadence, now, previous = null) {
 	const text = String(cadence ?? '').toLowerCase();
 	const weekly = /\bweek(ly)?\b/.test(text);
 	const times = namedTimes(text);
@@ -56,7 +61,16 @@ export function nextCheckAt(cadence, now) {
 	let hours = 24;
 	const every = /\bevery\s+(\d{1,3})\s*(?:h|hr|hrs|hour|hours)\b/.exec(text);
 	if (every && Number(every[1]) > 0) hours = Number(every[1]);
+	else if (/\bhourly\b|\bevery hour\b/.test(text)) hours = 1;
 	else if (weekly) hours = 24 * 7;
 	else if (/\btwice\b/.test(text)) hours = 12;
-	return etIso(new Date(now.getTime() + hours * HOUR));
+	const step = hours * HOUR;
+	const prev = previous ? Date.parse(previous) : NaN;
+	// Step on from the last scheduled check, but never to less than half an interval from now.
+	if (Number.isFinite(prev) && prev <= now.getTime() && now.getTime() - prev < 7 * 24 * HOUR) {
+		let t = prev + step;
+		while (t - now.getTime() < step / 2) t += step;
+		return etIso(new Date(t));
+	}
+	return etIso(new Date(now.getTime() + step));
 }
