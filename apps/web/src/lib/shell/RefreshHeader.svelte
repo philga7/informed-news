@@ -31,6 +31,10 @@
 	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, live = null, children }: Props = $props();
 
 	let view = $state<RefreshWatchState>({ status: null, updates: null, refreshing: false, message: null });
+	/** NEWS-403: false until the first overview read is back, signed in or not. */
+	let read = $state(false);
+	/** A status row is on its way: the first read is out, or it's in and the page isn't ready yet. */
+	const reserveStatus = $derived(!read || (view.status !== null && !active));
 	const watch = createRefreshWatch({
 		onChange: (next) => {
 			view = next;
@@ -51,7 +55,9 @@
 	});
 
 	onMount(() => {
-		void watch.load();
+		void watch.load().finally(() => {
+			read = true;
+		});
 		watch.start();
 		return () => watch.stop();
 	});
@@ -64,6 +70,7 @@
 	running={view.refreshing}
 	live={active ? live : null}
 	signedIn={view.status !== null}
+	{reserveStatus}
 	onRefresh={() => void watch.refresh()}
 >
 	{#if active && view.message === REFRESH_LOGIN}

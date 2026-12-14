@@ -10,6 +10,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 **No user-visible change** for readers from due checks: an agent can now ask the site which of its tracked stories are due a check (`GET /api/ingest/due`).
 
+On a phone, the header no longer grows when its update times arrive: the times line's room is kept from the first paint. The shell's fonts also load at once, so a reload no longer reflows the header when they arrive.
+
 **No user-visible change** for readers from `npm run checks`: the operator can list the tracked stories' next checks, make one due now, or skip one.
 
 **No user-visible change** from the roadmap test: the Next order check now also pins the Round 4 ticket links (NEWS-379 to NEWS-387).

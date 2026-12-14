@@ -112,3 +112,39 @@ describe('ShellHeader room for Search and the live chip (NEWS-382)', () => {
 		expect(css).not.toMatch(/\.slot-(search|live)\s*\{[^}]*min-width/);
 	});
 });
+
+describe('ShellHeader keeps the status row\'s room before it lands (NEWS-403)', () => {
+	const STATUS = {
+		version: '1.0.0',
+		signedIn: true,
+		keysOn: true,
+		running: false,
+		runningSince: null,
+		lastFetchAt: '2026-12-13T20:00:00.000Z',
+		lastFetchOk: true,
+		nextAt: '2026-12-14T14:00:00.000Z',
+	};
+
+	it('draws a placeholder for the status row while one is coming', () => {
+		const { container } = render(ShellHeader, { props: { reserveStatus: true } });
+		const reserve = container.querySelector('[data-status-reserve]');
+		expect(reserve).not.toBeNull();
+		expect(reserve?.getAttribute('aria-hidden')).toBe('true');
+		expect(container.querySelector('.status')).toBeNull();
+	});
+
+	it('drops the placeholder once the status is there, and has none by default', () => {
+		const withStatus = render(ShellHeader, { props: { reserveStatus: true, status: STATUS } });
+		expect(withStatus.container.querySelector('[data-status-reserve]')).toBeNull();
+		expect(withStatus.container.querySelector('.status')).not.toBeNull();
+		cleanup();
+		const plain = render(ShellHeader);
+		expect(plain.container.querySelector('[data-status-reserve]')).toBeNull();
+	});
+
+	it('gives the placeholder the folded times line\'s 44px on a phone, and no room on a wide screen', () => {
+		const css = readFileSync(join(process.cwd(), 'src/lib/shell/ShellHeader.svelte'), 'utf8');
+		expect(css).toMatch(/\.status-reserve\s*\{\s*display:\s*none;/);
+		expect(css).toMatch(/\.status-reserve\s*\{\s*display:\s*block;\s*grid-area:\s*toggle;\s*min-height:\s*44px;/);
+	});
+});

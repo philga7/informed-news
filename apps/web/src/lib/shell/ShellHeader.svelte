@@ -23,6 +23,12 @@
 		live?: LiveStatus | null;
 		/** Signed in: the Search button and ⌘K / Ctrl-K (NEWS-387). Signed out has neither. */
 		signedIn?: boolean;
+		/**
+		 * NEWS-403: a status row is on its way (the watch hasn't read yet, or the page's own read
+		 * isn't ready). On a phone its folded times line gets its room now, so the header doesn't
+		 * grow when it lands.
+		 */
+		reserveStatus?: boolean;
 		children?: Snippet;
 	}
 
@@ -34,6 +40,7 @@
 		onRefresh = () => {},
 		live = null,
 		signedIn = false,
+		reserveStatus = false,
 		children,
 	}: Props = $props();
 
@@ -234,6 +241,8 @@
 					/>
 				</span>
 			</div>
+		{:else if reserveStatus}
+			<span class="status-reserve" data-status-reserve aria-hidden="true"></span>
 		{/if}
 	</div>
 	<p class="date">{mounted ? dateLine(now) : '\u00a0'}</p>
@@ -445,6 +454,11 @@
 		display: none;
 	}
 
+	/* NEWS-403: the wide row already keeps its 32px from the first paint (NEWS-390). */
+	.status-reserve {
+		display: none;
+	}
+
 	/* NEWS-344 phone header (PhoneHome): name and Refresh, then the four links, then the
 	   update times as one short line that opens. No menu button. */
 	@media (max-width: 39.99rem) {
@@ -537,6 +551,13 @@
 			display: contents;
 		}
 
+		/* NEWS-403: the folded times line's row, held until the status lands. */
+		.status-reserve {
+			display: block;
+			grid-area: toggle;
+			min-height: 44px;
+		}
+
 		.status > .dot {
 			display: none;
 		}
@@ -617,7 +638,8 @@
 			display: block;
 		}
 
-		.shell-header:not(:has(.times-toggle)) .date {
+		/* A page with no status row shows the date; one whose row is still coming (NEWS-403) doesn't. */
+		.shell-header:not(:has(.times-toggle)):not(:has(.status-reserve)) .date {
 			display: block;
 		}
 	}
