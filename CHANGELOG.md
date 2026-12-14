@@ -1,3 +1,9 @@
+## [0.90.4](https://github.com/philga7/informed-news/compare/v0.90.3...v0.90.4) (2026-12-14)
+
+### Bug Fixes
+
+* **NEWS-403:** land Search with Refresh and cache the shell fonts ([#430](https://github.com/philga7/informed-news/issues/430)) ([b0bada3](https://github.com/philga7/informed-news/commit/b0bada34ef906c47c75ba52bc373099115670beb))
+
 ## [0.90.3](https://github.com/philga7/informed-news/compare/v0.90.2...v0.90.3) (2026-12-14)
 
 ### Bug Fixes
