@@ -1253,9 +1253,38 @@ describe('DashboardHome refresh status', () => {
 		expect(screen.queryByRole('button', { name: 'Show' })).not.toBeInTheDocument();
 	});
 
-	it('keeps the Topics heatmap to neutral tiles until the reader topic states land (NEWS-386)', async () => {
-		let releaseStates: (() => void) | null = null;
+	it('paints the first view with My topics in when the topic states land within the wait: no neutral tiles (NEWS-410)', async () => {
+		let tilesSeen = 0;
 		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
+			if (url === '/api/brief/overview') {
+				return jsonResponse(200, {
+					...overviewBody({ keysOn: false, running: false }),
+					topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, filteredOut: 63, lastNewAt: null, keywords: [] }],
+				});
+			}
+			if (url === '/api/topic-states') {
+				return new Promise<Response>((resolve) =>
+					setTimeout(() => resolve(jsonResponse(200, { ok: true, states: [] })), 200),
+				);
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		const { container } = render(DashboardHome);
+		const observer = new MutationObserver(() => {
+			tilesSeen += container.querySelectorAll('[data-testid="topics-heatmap"] [data-skeleton="tile"]').length;
+		});
+		observer.observe(container, { childList: true, subtree: true });
+		await screen.findByRole('heading', { name: /^Topics/ });
+		expect(await block(/^Topics/).findByTitle('Iran war')).toBeVisible();
+		observer.disconnect();
+		expect(tilesSeen).toBe(0);
+	});
+
+	it('keeps the Topics heatmap to neutral tiles until the reader topic states land, past the first view\'s wait (NEWS-386, NEWS-410)', async () => {
+		let releaseStates: (() => void) | null = null;
+		const mock = install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
 			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
 			if (url === '/api/brief/overview') {
@@ -1273,7 +1302,8 @@ describe('DashboardHome refresh status', () => {
 		});
 
 		const { container } = render(DashboardHome);
-		await screen.findByRole('heading', { name: /^Topics/ });
+		// The first view waits up to 1.5 s for the states (NEWS-410), then paints with neutral tiles.
+		await screen.findByRole('heading', { name: /^Topics/ }, { timeout: 3000 });
 		await vi.waitFor(() => expect(releaseStates).not.toBeNull());
 		const topics = container.querySelector('[data-area="topics"]');
 		expect(topics?.querySelectorAll('[data-skeleton="tile"]').length).toBeGreaterThan(0);
@@ -1281,6 +1311,42 @@ describe('DashboardHome refresh status', () => {
 		(releaseStates as unknown as () => void)();
 		expect(await block(/^Topics/).findByText('Nothing new: no topic shown an item in 2 days.')).toBeVisible();
 		expect(container.textContent).not.toContain('Iran war');
+		// The first read, past the wait, fills the heatmap: the states are read once.
+		expect(mock.calls.filter((call) => call.url === '/api/topic-states')).toHaveLength(1);
+	});
+
+	it('waits for My topics when the overview lands after the dashboard, as on a real reload (NEWS-410)', async () => {
+		let tilesSeen = 0;
+		const mock = install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
+			if (url === '/api/brief/overview') {
+				return new Promise<Response>((resolve) =>
+					setTimeout(
+						() =>
+							resolve(
+								jsonResponse(200, {
+									...overviewBody({ keysOn: false, running: false }),
+									topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, filteredOut: 63, lastNewAt: null, keywords: [] }],
+								}),
+							),
+						300,
+					),
+				);
+			}
+			if (url === '/api/topic-states') return jsonResponse(200, { ok: true, states: [] });
+			return jsonResponse(404, { ok: false });
+		});
+		const { container } = render(DashboardHome);
+		const observer = new MutationObserver(() => {
+			tilesSeen += container.querySelectorAll('[data-testid="topics-heatmap"] [data-skeleton="tile"]').length;
+		});
+		observer.observe(container, { childList: true, subtree: true });
+		await screen.findByRole('heading', { name: /^Topics/ }, { timeout: 3000 });
+		expect(await block(/^Topics/).findByTitle('Iran war')).toBeVisible();
+		observer.disconnect();
+		expect(tilesSeen).toBe(0);
+		expect(mock.calls.filter((call) => call.url === '/api/topic-states')).toHaveLength(1);
 	});
 
 	it('shows the login line, not Refresh failed, when the refresh POST is 401', async () => {

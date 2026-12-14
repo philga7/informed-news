@@ -102,8 +102,10 @@ test('a tile link opens its topic page (NEWS-386)', async ({ page }) => {
 	await expect(heatmap(page).getByRole('link', { name: 'All topics ›' })).toHaveAttribute('href', '/shell/topics');
 });
 
-// Six visible topics, the same count as the six loading tiles: the usual case, held exactly. Another
-// count changes the row count (and the quiet or failed note is one line), an accepted shift.
+// Home's first view waits up to 1.5 s for the topic states (NEWS-410), so on a usual reload the tiles
+// paint with the page. Here the states come after that wait, so the six loading tiles show first.
+// Six visible topics, the same count as the six loading tiles, are held exactly. Another count
+// changes the row count (and the quiet or failed note is one line), an accepted shift on that slow path.
 for (const width of [1280, 390]) {
 	test(`Home has no layout shift when the topic tiles land at ${width}px (NEWS-386)`, async ({ page }) => {
 		await page.addInitScript(() => {
@@ -116,9 +118,9 @@ for (const width of [1280, 390]) {
 			}).observe({ type: 'layout-shift', buffered: true });
 		});
 		await page.setViewportSize({ width, height: 900 });
-		await serve(page, 400);
+		await serve(page, 2500);
 		await page.goto('/');
-		await expect(heatmap(page).locator('[data-skeleton="tile"]').first()).toBeVisible();
+		await expect(heatmap(page).locator('[data-skeleton="tile"]').first()).toBeVisible({ timeout: 4000 });
 		await expect(heatmap(page)).not.toContainText('Secret topic');
 		await expect(tiles(page)).toHaveCount(6);
 		await page.waitForTimeout(300);
