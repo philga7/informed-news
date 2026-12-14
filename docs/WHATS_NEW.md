@@ -6,9 +6,11 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
-## 2026-12-13
+## 2026-12-14
 
 **Story categories** are set up: World and one for each topic (Iran, Israel, Government Shutdown and the rest). They appear as category pills on Stories and as chips over Developing on Home, each with how many stories it holds, so stories that bots tag with them can be filtered by them. The operator can add more with `npm run categories`.
+
+## 2026-12-13
 
 **No user-visible change** for readers from due checks: an agent can now ask the site which of its tracked stories are due a check (`GET /api/ingest/due`).
 
