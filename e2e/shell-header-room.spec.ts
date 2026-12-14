@@ -169,3 +169,78 @@ for (const path of ['/shell/topics', '/shell/filtered']) {
 		expect(shift).toBeLessThan(0.001);
 	});
 }
+
+/**
+ * NEWS-403: on a normal reload the header's status lines (the times row, and on a phone the
+ * folded times line) must not move anything. Home shows its status only once its own read is
+ * ready, so it is held back too.
+ */
+const PAGES_403 = [
+	{ path: '/', name: 'Home' },
+	{ path: '/shell/topics', name: 'All topics' },
+];
+for (const width of [1280, 390]) {
+	for (const target of PAGES_403) {
+		test(`${target.name} at ${width}: the header does not grow or shift when its status lines land (NEWS-403)`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await watchShifts(page);
+			await holdOverview(page);
+			await page.route('**/api/me', (route) =>
+				route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+			);
+			await page.route('**/api/dashboard', async (route) => {
+				await delay(HOLD_MS);
+				await route.fulfill({ json: dashboard() });
+			});
+			await page.goto(target.path);
+			const header = page.locator('header.shell-header');
+			await expect(header).toBeVisible();
+			// Only the status lines landing counts here: drop anything from the fonts arriving.
+			await page.evaluate(async () => {
+				await document.fonts.ready;
+				(window as unknown as { __headerShift: number[] }).__headerShift.length = 0;
+			});
+			const before = await header.boundingBox();
+			await expect(page.locator('header .fetch button')).toBeVisible({ timeout: 10_000 });
+			await page.waitForTimeout(300);
+			const after = await header.boundingBox();
+			expect(Math.abs((after?.height ?? 0) - (before?.height ?? 0))).toBeLessThan(0.5);
+			const shift = await page.evaluate(() =>
+				(window as unknown as { __headerShift: number[] }).__headerShift.reduce((a, b) => a + b, 0),
+			);
+			expect(shift).toBeLessThan(0.001);
+		});
+	}
+}
+
+test('signed out at 390: the reserved row becomes the date line without the header changing height (NEWS-403)', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 900 });
+	await page.route('**/api/brief/overview', async (route) => {
+		const response = await route.fetch();
+		const body = (await response.json()) as Record<string, unknown>;
+		await delay(HOLD_MS);
+		await route.fulfill({ response, json: { ...body, signedIn: false } });
+	});
+	await page.goto('/shell/topics');
+	const header = page.locator('header.shell-header');
+	await expect(header.locator('[data-status-reserve]')).toBeAttached();
+	const before = await header.boundingBox();
+	await expect(header.locator('[data-status-reserve]')).toHaveCount(0, { timeout: 10_000 });
+	await expect(header.locator('.date')).toBeVisible();
+	const after = await header.boundingBox();
+	expect(Math.abs((after?.height ?? 0) - (before?.height ?? 0))).toBeLessThan(0.5);
+});
+
+test('a Home that fails to load at 390 drops the reserved row, so no empty row stays (NEWS-403)', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 900 });
+	await holdOverview(page);
+	await page.route('**/api/me', (route) =>
+		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+	);
+	await page.route('**/api/dashboard', (route) => route.fulfill({ status: 503, json: { ok: false } }));
+	await page.goto('/');
+	const header = page.locator('header.shell-header');
+	await page.waitForTimeout(HOLD_MS + 500);
+	await expect(header.locator('[data-status-reserve]')).toHaveCount(0);
+	await expect(header.locator('.date')).toBeVisible();
+});

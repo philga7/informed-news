@@ -463,3 +463,27 @@ test('GET /api/me says passwordOnly for the password-only sign-in, and an email 
   const email = await send(w.base, 'GET', '/api/me', w.adminCookie);
   assert.equal(email.body.passwordOnly, undefined);
 });
+
+test('a reader cannot close a private story from the site; one the operator closed stays closed on edit (NEWS-404)', async (t) => {
+  const w = await world(t);
+  const refused = await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, { ...NEW_STORY, status: 'closed' });
+  assert.equal(refused.status, 422);
+  assert.match(String(refused.body.error), /closed by its agent or the operator/);
+
+  const made = await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, NEW_STORY);
+  const id = made.body.id as string;
+  const close = await send(w.base, 'PUT', `/api/my-stories/${id}`, w.ownerCookie, { ...NEW_STORY, status: 'closed' });
+  assert.equal(close.status, 422);
+
+  await w.pool.query(`UPDATE stories SET status = 'closed' WHERE id = $1`, [id]);
+  const edit = await send(w.base, 'PUT', `/api/my-stories/${id}`, w.ownerCookie, {
+    ...NEW_STORY,
+    status: 'closed',
+    title: 'My filing watch, done',
+  });
+  assert.equal(edit.status, 200, JSON.stringify(edit.body));
+  const row = (await w.pool.query(`SELECT status, title, closed_at IS NOT NULL AS dated FROM stories WHERE id = $1`, [id])).rows[0];
+  assert.deepEqual(row, { status: 'closed', title: 'My filing watch, done', dated: true });
+  const read = await send(w.base, 'GET', `/api/my-stories/${id}`, w.ownerCookie);
+  assert.equal(read.body.story.status, 'closed');
+});

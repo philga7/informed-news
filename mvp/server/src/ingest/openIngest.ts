@@ -1,4 +1,5 @@
 import { Pool as PgPool, type Pool, type PoolConfig } from 'pg';
+import { seedStoryCategories } from '../store/postgres/categoryStore.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
 import { openDashboardPool } from '../store/postgres/instanceGuard.js';
 import { pgErrorCode } from '../store/postgres/storeSupport.js';
@@ -15,17 +16,27 @@ const CONNECT_TIMEOUT_MS = 3_000;
  */
 export type IngestConfig = {
   pool: Pool | null;
-  /** Applies the dashboard schema once. A failure is retried on the next call. */
+  /**
+   * Applies the dashboard schema and adds any missing seed categories (NEWS-406),
+   * once. A failure is retried on the next call.
+   */
   ready: () => Promise<void>;
 };
 
 export function openIngest(
   env: NodeJS.ProcessEnv,
-  options: { createPool?: (config: PoolConfig) => Pool; log?: Log; warn?: Log } = {},
+  options: {
+    createPool?: (config: PoolConfig) => Pool;
+    log?: Log;
+    warn?: Log;
+    /** Tests swap the category seed (NEWS-406). */
+    seedCategories?: (pool: Pool) => Promise<number>;
+  } = {},
 ): IngestConfig {
   const log = options.log ?? ((message) => console.log(message));
   const warn = options.warn ?? ((message) => console.error(message));
   const createPool = options.createPool ?? ((config: PoolConfig) => new PgPool(config));
+  const seedCategories = options.seedCategories ?? seedStoryCategories;
 
   // Retired by NEWS-263. Its value is never read or logged; agents have their own tokens now.
   if (env.INGEST_TOKEN?.trim()) {
@@ -51,7 +62,17 @@ export function openIngest(
     pool,
     ready: () => {
       if (pool === null) return Promise.reject(new Error('no database'));
-      applied ??= ensureDashboardSchema(pool).catch((error: unknown) => {
+      const db = pool;
+      applied ??= (async () => {
+        await ensureDashboardSchema(db);
+        // A failed seed is logged and left for the next start: it must not take ingest and the dashboard down.
+        try {
+          const added = await seedCategories(db);
+          if (added > 0) log(`Seeded ${added} story categories`);
+        } catch (error) {
+          warn(`Category seed failed (${pgErrorCode(error) ?? (error instanceof Error ? error.message : String(error))})`);
+        }
+      })().catch((error: unknown) => {
         applied = null;
         throw error;
       });

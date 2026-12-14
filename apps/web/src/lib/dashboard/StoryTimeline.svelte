@@ -14,7 +14,7 @@
 	export type TimelineTag = { slug: string; name: string };
 	export type TimelineCategory = { id: string; name: string };
 	export type TimelineRole = 'hub' | 'branch';
-	export type TimelineStatus = 'developing' | 'active' | 'stalled' | 'waiting';
+	export type TimelineStatus = 'developing' | 'active' | 'stalled' | 'waiting' | 'closed';
 	export type TimelinePrecision = 'time' | 'day';
 
 	export type TimelineEntry = {
@@ -35,6 +35,8 @@
 	};
 
 	export type Timeline = {
+		/** When a closed story was closed (NEWS-404); only on a closed story. */
+		closedAt?: string;
 		id: string;
 		role: TimelineRole;
 		status: TimelineStatus;
@@ -128,10 +130,12 @@
 			value.status !== 'developing' &&
 			value.status !== 'active' &&
 			value.status !== 'stalled' &&
-			value.status !== 'waiting'
+			value.status !== 'waiting' &&
+			value.status !== 'closed'
 		) {
 			return false;
 		}
+		if (value.closedAt !== undefined && typeof value.closedAt !== 'string') return false;
 		if (!isStringOrNull(value.nowSummary) || !isStringOrNull(value.nowUpdatedAt)) return false;
 		if (!isStringOrNull(value.cadence) || !isStringOrNull(value.hubId) || !isStringOrNull(value.hubTitle)) {
 			return false;
@@ -158,6 +162,8 @@
 				return 'Stalled';
 			case 'waiting':
 				return 'Waiting';
+			case 'closed':
+				return 'Closed';
 			default: {
 				const unexpected: never = status;
 				return unexpected;
@@ -332,6 +338,7 @@
 
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import { closedDate } from './relativeTime';
 	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
 	import { SHELL_NAV, STORIES_HREF } from '$lib/shell/shellNav';
 	import { storiesHref as storiesPageHref } from '$lib/stories/storyFilters';
@@ -933,7 +940,7 @@
 <nav class="crumbs" aria-label="Breadcrumb">
 	<a class="home" href="/shell">{HOME}</a>
 	<span class="trail">
-		{#if storiesHref !== null}<a href={storiesHref(null)}>Stories</a>{:else}Stories{/if}{#each timeline.categories as category (category.id)}<span class="sep">{' / '}</span>{#if storiesHref !== null}<a href={storiesHref(category.id)}>{category.name}</a>{:else}{category.name}{/if}{/each}
+		{#if storiesHref !== null}<a href={storiesHref(null, timeline.status === 'closed')}>Stories</a>{:else}Stories{/if}{#each timeline.categories as category (category.id)}<span class="sep">{' / '}</span>{#if storiesHref !== null}<a href={storiesHref(category.id, timeline.status === 'closed')}>{category.name}</a>{:else}{category.name}{/if}{/each}
 	</span>
 </nav>
 {#if storyMark !== null}
@@ -955,7 +962,15 @@
 	{/if}
 </p>
 <h2>{timeline.title}</h2>
-{#if timeline.nowSummary !== null}
+{#if timeline.status === 'closed' && timeline.closedAt !== undefined}
+	<!-- NEWS-404: the closed box takes the NOW box's place, with the final summary. -->
+	<section class="closed-box" aria-label="Closed">
+		<p class="closed-when">{closedDate(timeline.closedAt)} <span class="closed-note">· no more checks</span></p>
+		{#if timeline.nowSummary !== null}
+			<p class="now"><span class="now-word">FINAL</span> {timeline.nowSummary}</p>
+		{/if}
+	</section>
+{:else if timeline.nowSummary !== null}
 	<div class="now-box">
 		<p class="now"><span class="now-word">NOW</span> {timeline.nowSummary}</p>
 	</div>
@@ -1249,6 +1264,33 @@
 	.headline,
 	.body {
 		font-family: var(--font-sans);
+	}
+
+	.closed-box {
+		margin: 0.7rem 0 0;
+		padding: 0.75rem 0.95rem;
+		background: #111114;
+		border: 1px solid #3f3f46;
+		border-radius: 8px;
+	}
+
+	.closed-when {
+		margin: 0;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		color: #c9c9cf;
+	}
+
+	.closed-note {
+		letter-spacing: 0;
+		text-transform: none;
+		color: #8b8b92;
+	}
+
+	.closed-box .now {
+		margin: 0.5rem 0 0;
 	}
 
 	.now-box {

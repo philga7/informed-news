@@ -12,7 +12,7 @@ import {
   ensureDashboardSchema,
   type StoryRecord,
 } from '../store/postgres/dashboardStore.js';
-import { readDashboard } from '../store/postgres/dashboardRead.js';
+import { readDashboard, readStoryList } from '../store/postgres/dashboardRead.js';
 import { setFollowState } from '../store/postgres/followStore.js';
 import { markRead } from '../store/postgres/readMarkerStore.js';
 import { softRemove } from '../store/postgres/softRemove.js';
@@ -343,4 +343,90 @@ test('GET /api/sources: a non-http link becomes no link, and a future-dated entr
     assert.deepEqual(body.outlets.map((o: any) => o.name), ['Odd outlet'], range);
     assert.equal(body.outlets[0].articles[0].url, null);
   }
+});
+
+test('GET /api/stories: followed stories come first, quiet ones included, each group newest first (NEWS-405)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const fresh = await story(pool, 'Fresh');
+  await entry(pool, fresh.id, '2026-12-03T09:00:00.000Z');
+  const mid = await story(pool, 'Mid');
+  await entry(pool, mid.id, '2026-12-02T09:00:00.000Z');
+  const old = await story(pool, 'Old');
+  await entry(pool, old.id, '2026-12-01T09:00:00.000Z');
+  // Old is read to its end, so it is quiet; following it still puts it first.
+  await markRead(pool, reader.id, { kind: 'story', storyId: old.id }, '2026-12-01T09:00:00.000Z');
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: old.id }, 'follow');
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: mid.id }, 'follow');
+
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+  const { body } = await getJson(base, '/api/stories', cookie);
+  assert.deepEqual(
+    body.stories.map((row: { title: string }) => row.title),
+    ['Mid', 'Old', 'Fresh'],
+  );
+  // On Home, a followed quiet story stays in Quiet, which keeps plain recency.
+  const read = await readStoryList(pool, { userId: reader.id, admin: false });
+  assert.deepEqual(read.developing.map((row) => row.title), ['Mid', 'Fresh']);
+  assert.deepEqual(read.quiet.map((row) => row.title), ['Old']);
+});
+
+test('closed stories (NEWS-404): gone from Home, on Stories only with ?closed=1, counted, still found by search, and the timeline says when', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const open = await story(pool, 'Open talks');
+  await entry(pool, open.id, '2026-12-03T09:00:00.000Z');
+  const closed = await createStory(pool, TEST_WRITER, {
+    role: 'hub',
+    hubId: null,
+    title: 'Closed talks',
+    status: 'closed',
+    nowSummary: 'Talks ended without a text.',
+  });
+  await entry(pool, closed.id, '2026-12-02T09:00:00.000Z');
+  const hiddenClosed = await createStory(pool, TEST_WRITER, {
+    role: 'hub',
+    hubId: null,
+    title: 'Hidden closed talks',
+    status: 'closed',
+    nowSummary: 'Over.',
+  });
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: hiddenClosed.id }, 'hide');
+  const talks = await createCategory(pool, { name: 'Talks', sort: 1 });
+  await addStoryCategory(pool, TEST_WRITER, { storyId: open.id, categoryId: talks.id });
+  await addStoryCategory(pool, TEST_WRITER, { storyId: closed.id, categoryId: talks.id });
+
+  // Home: no closed story in Developing, Quiet or the trackers, and the chips don't count it.
+  const home = await readDashboard(pool, { userId: reader.id, admin: false });
+  assert.deepEqual([...home.developing, ...home.quiet].map((row) => row.title), ['Open talks']);
+  assert.deepEqual(home.trackers.stories.map((row) => row.title), ['Open talks']);
+  assert.deepEqual(home.categories, [{ id: talks.id, name: 'Talks', count: 1 }]);
+
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}), readTopicSummaries: async () => [] });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+  const plain = (await getJson(base, '/api/stories', cookie)).body;
+  assert.deepEqual(plain.stories.map((row: { title: string }) => row.title), ['Open talks']);
+  assert.equal(plain.closedCount, 1, 'the hidden closed story is not counted');
+  assert.deepEqual(plain.categories, [{ id: talks.id, name: 'Talks', count: 1 }]);
+
+  const withClosed = (await getJson(base, '/api/stories?closed=1', cookie)).body;
+  assert.deepEqual(withClosed.stories.map((row: { title: string }) => row.title), ['Open talks', 'Closed talks']);
+  const closedRow = withClosed.stories[1] as { status: string; closedAt: string; nowSummary: string };
+  assert.equal(closedRow.status, 'closed');
+  assert.match(closedRow.closedAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(closedRow.nowSummary, 'Talks ended without a text.');
+  assert.equal('closedAt' in (withClosed.stories[0] as object), false, 'an open row has no closedAt');
+  assert.equal(withClosed.closedCount, 1);
+  assert.deepEqual(withClosed.categories, [{ id: talks.id, name: 'Talks', count: 2 }]);
+  assert.deepEqual(withClosed.hidden.map((row: { title: string }) => row.title), ['Hidden closed talks']);
+
+  const search = (await getJson(base, '/api/search?q=talks', cookie)).body;
+  assert.ok(search.stories.some((row: { title: string }) => row.title === 'Closed talks'), 'a closed story stays findable');
+
+  const timeline = (await getJson(base, `/api/stories/${encodeURIComponent(closed.id)}/timeline`, cookie)).body;
+  assert.equal(timeline.status, 'closed');
+  assert.equal(timeline.closedAt, closedRow.closedAt);
+  const openTimeline = (await getJson(base, `/api/stories/${encodeURIComponent(open.id)}/timeline`, cookie)).body;
+  assert.equal('closedAt' in openTimeline, false);
 });

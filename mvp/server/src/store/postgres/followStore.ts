@@ -6,8 +6,8 @@ import { followState, type FollowState } from './vocabulary.js';
  * Per-user follow and hide for stories and topics (NEWS-254). One state per
  * user and subject; clearing removes it. It changes only what that user sees.
  * Topics live outside Postgres, so a topic id is not checked against a table.
- * What following changes, and which screens use it, is still open
- * (docs/DECISIONS.md, NEWS-252 entry).
+ * Following a story sorts it first on Home's Developing list and the Stories
+ * page (NEWS-405); what following a topic changes is in docs/DECISIONS.md.
  */
 
 export type FollowSubject = { kind: 'story'; storyId: string } | { kind: 'topic'; topicId: string };

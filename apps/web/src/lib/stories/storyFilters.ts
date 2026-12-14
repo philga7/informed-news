@@ -4,7 +4,7 @@ import { STORIES_HREF } from '$lib/shell/shellNav';
 /**
  * The Stories page filters (NEWS-341): category pills, status pills and "Only with news",
  * and "Mine" for the reader's own private stories (NEWS-343).
- * They narrow the server's list (most recently updated first) in the browser and never
+ * They narrow the server's list (followed first, then most recently updated) in the browser and never
  * reorder it. There is no ended status and no text search.
  */
 export type StoryFilters = {
@@ -43,7 +43,13 @@ export function categoryFromSearch(search: string, categories: readonly Dashboar
 	return categories.some((category) => category.id === id) ? id : null;
 }
 
-/** The Stories page, with a category chosen when one is given. */
-export function storiesHref(categoryId: string | null): string {
-	return categoryId === null ? STORIES_HREF : `${STORIES_HREF}?category=${encodeURIComponent(categoryId)}`;
+/**
+ * The Stories page, with a category chosen when one is given, and with closed stories
+ * included when `closed` (a closed story's breadcrumb, NEWS-404).
+ */
+export function storiesHref(categoryId: string | null, closed = false): string {
+	const parts: string[] = [];
+	if (categoryId !== null) parts.push(`category=${encodeURIComponent(categoryId)}`);
+	if (closed) parts.push('closed=1');
+	return parts.length === 0 ? STORIES_HREF : `${STORIES_HREF}?${parts.join('&')}`;
 }
