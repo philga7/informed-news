@@ -4,7 +4,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 ## 2026-12-13 — Closed stories and the due-read index, schema v8 (NEWS-404, NEWS-402)
 
-**Decision:** A finished story is closed: it leaves the daily views, stays findable, and loses nothing. Phil decided the ticket on Dec 13, 2026, and answered its schema and screen questions that night (about 11:10 PM ET; the drawing approved about 11:25 PM ET, https://claude.ai/artifact/7VCkYKbUdszE1XiCYfgH1Y):
+**Decision:** A finished story is closed: it leaves the daily views, stays findable, and loses nothing. Phil decided the ticket on Dec 13, 2026, and answered its schema and screen questions that night (about 11:00 PM ET; the drawing approved about 11:10 PM ET, https://claude.ai/artifact/7VCkYKbUdszE1XiCYfgH1Y):
 
 - **Status.** `closed` joins the fixed story statuses. It does not replace `stalled` (quiet but may move); closed means over.
 - **Who closes.** The creating agent, by posting the story with `status: closed`, and the operator with `npm run checks -- close <id> [--summary "…"]`. There is no reader button.
@@ -14,7 +14,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 - **Where it shows.** Home leaves closed stories out (What's moving, Developing, Quiet, the trackers, the chips' counts), and so does the due read. Stories lists them only with "Include closed (N)" on, kept in the address as `?closed=1`; a closed row shows a grey Closed badge, "Closed <day>" where the time was, and FINAL before its summary. The status pills do not gain Closed. The story page shows a grey CLOSED status and a closed box ("Closed <date> · no more checks", then FINAL and the summary) in place of the NOW box. Search still finds closed stories.
 - **Operator commands.** `checks now` refuses a closed story; `checks skip` changes nothing on one.
 - Closing sends no Breaking item or Telegram ping. Closed stories never age off. Re-posting with an open status reopens a story everywhere.
-- **Left as they are.** A hidden closed story stays in Home's hidden list, so it can still be unhidden. The header's update time and the Sources page still count a closed story's entries and citations. A reader can't close a story from the site (the my-stories routes refuse `closed`), and a private story the operator closed stays closed when its owner edits its details.
+- **Left as they are.** A hidden closed story stays in Home's hidden list, so it can still be unhidden. The header's update time and the Sources page still count a closed story's entries and citations. A reader can't close a story from the site (the my-stories routes refuse `closed`), and a private story the operator closed stays closed when its owner edits its details. Its owner may reopen it by choosing an open status: it is their story, and there is no operator reopen command.
 
 **Why:** Story Desk already closes stories on its side, and the site's only exits were "no next check" (the story stays on every list) or a soft remove (hidden). Story Desk needs a clean end before it loads more than its pilot story.
 
