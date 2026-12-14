@@ -25,11 +25,18 @@ export type IngestConfig = {
 
 export function openIngest(
   env: NodeJS.ProcessEnv,
-  options: { createPool?: (config: PoolConfig) => Pool; log?: Log; warn?: Log } = {},
+  options: {
+    createPool?: (config: PoolConfig) => Pool;
+    log?: Log;
+    warn?: Log;
+    /** Tests swap the category seed (NEWS-406). */
+    seedCategories?: (pool: Pool) => Promise<number>;
+  } = {},
 ): IngestConfig {
   const log = options.log ?? ((message) => console.log(message));
   const warn = options.warn ?? ((message) => console.error(message));
   const createPool = options.createPool ?? ((config: PoolConfig) => new PgPool(config));
+  const seedCategories = options.seedCategories ?? seedStoryCategories;
 
   // Retired by NEWS-263. Its value is never read or logged; agents have their own tokens now.
   if (env.INGEST_TOKEN?.trim()) {
@@ -58,8 +65,13 @@ export function openIngest(
       const db = pool;
       applied ??= (async () => {
         await ensureDashboardSchema(db);
-        const added = await seedStoryCategories(db);
-        if (added > 0) log(`Seeded ${added} story categories`);
+        // A failed seed is logged and left for the next start: it must not take ingest and the dashboard down.
+        try {
+          const added = await seedCategories(db);
+          if (added > 0) log(`Seeded ${added} story categories`);
+        } catch (error) {
+          warn(`Category seed failed (${pgErrorCode(error) ?? (error instanceof Error ? error.message : String(error))})`);
+        }
       })().catch((error: unknown) => {
         applied = null;
         throw error;

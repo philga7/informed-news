@@ -51,11 +51,20 @@ export type AddCategoryOutcome =
   | { result: 'id-taken' }
   | { result: 'name-taken' };
 
-/** Add one category, last (highest sort + 1) unless `sort` is given. */
+/**
+ * Add one category, last (highest sort + 1) unless `sort` is given. A name is
+ * taken whatever its case ("world" next to "World" is refused).
+ */
 export async function addCategory(
   db: Queryable,
   input: { id: string; name: string; sort?: number },
 ): Promise<AddCategoryOutcome> {
+  const existing = await db.query<{ id: string }>(
+    'SELECT id FROM categories WHERE id = $1 OR lower(name) = lower($2) ORDER BY (id = $1) DESC LIMIT 1',
+    [input.id, input.name],
+  );
+  const clash = existing.rows[0];
+  if (clash) return clash.id === input.id ? { result: 'id-taken' } : { result: 'name-taken' };
   const inserted = await db.query<CategoryRow>(
     `INSERT INTO categories (id, name, sort)
      SELECT $1, $2, COALESCE($3::int, (SELECT max(sort) + 1 FROM categories), 0)

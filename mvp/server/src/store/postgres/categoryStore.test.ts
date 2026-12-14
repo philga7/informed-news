@@ -73,6 +73,8 @@ test('add puts a new category last unless a sort is given, and refuses a taken i
   });
   assert.deepEqual(await addCategory(pool, { id: 'world', name: 'Planet' }), { result: 'id-taken' });
   assert.deepEqual(await addCategory(pool, { id: 'planet', name: 'World' }), { result: 'name-taken' });
+  assert.deepEqual(await addCategory(pool, { id: 'planet', name: 'world' }), { result: 'name-taken' }, 'whatever its case');
+  assert.deepEqual(await addCategory(pool, { id: 'world', name: 'Planet', sort: 9 }), { result: 'id-taken' });
 
   const empty = await scratch(t);
   assert.deepEqual(await addCategory(empty, { id: 'first', name: 'First' }), {

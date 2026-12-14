@@ -46,3 +46,24 @@ test('ready() applies the schema and seeds the story categories, so a story can 
   );
   assert.deepEqual(tagged.rows, [{ category_id: 'israel' }, { category_id: 'world' }]);
 });
+
+test('a failed category seed is logged and does not fail ready(), so ingest still works', async (t) => {
+  const { pool, drop } = await scratchSchemaPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
+  t.after(drop);
+  const warnings: string[] = [];
+  const keepOpen = Object.assign(Object.create(pool), { end: async () => {} });
+  const ingest = openIngest(
+    { POSTGRES_PASSWORD: 'unused' },
+    {
+      createPool: () => keepOpen,
+      log: () => {},
+      warn: (m) => warnings.push(m),
+      seedCategories: async () => {
+        throw new Error('topics seed: topics must be an array');
+      },
+    },
+  );
+  await ingest.ready();
+  assert.deepEqual(warnings, ['Category seed failed (topics seed: topics must be an array)']);
+  assert.deepEqual(await listCategories(pool), []);
+});

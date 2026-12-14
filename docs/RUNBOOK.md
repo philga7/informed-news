@@ -396,12 +396,12 @@ If step 2 or 3 shows buffering or a dropped stream, record what `tailscale serve
 
 ## Story categories (NEWS-406)
 
-Stories are tagged with categories by id, and an agent can only name a category that already exists ([INGEST.md](INGEST.md#categories)). On start, the server adds any missing seed category: **World** (`world`), then one per topic in `mvp/server/config/topics-seed.json`, with the topic's id and name, in that file's order. It never renames, re-sorts or deletes a category, so running it again changes nothing, and a category you added keeps its name and place. The log says `Seeded N story categories` when it added any.
+Stories are tagged with categories by id, and an agent can only name a category that already exists ([INGEST.md](INGEST.md#categories)). On start, the server adds any missing seed category: **World** (`world`), then one per topic in `mvp/server/config/topics-seed.json`, with the topic's id and name, in that file's order. It never renames, re-sorts or deletes a category, so running it again changes nothing, and a category you added keeps its name and place. The log says `Seeded N story categories` when it added any. If the seed fails, the log says `Category seed failed (…)`, the site carries on without it, and the next start tries again.
 
 Add or list categories with `npm run categories --prefix mvp/server -- <command>`, run like `npm run agents` (`docker exec -w /app informed-news-app-1` on live, `docker exec -w /app informed-news-qa-app-1` on QA; `categories:dev` in a local checkout with no build):
 
 - `list` prints each category: id, name and sort, in display order.
-- `add <id> <name> [--sort N]` adds one. The id is lowercase letters and digits joined by hyphens, as a tag slug. Without `--sort` it goes last. An id or a name already in use is refused (exit 1) and nothing changes.
+- `add <id> <name> [--sort N]` adds one. The id is lowercase letters and digits joined by hyphens, as a tag slug. Without `--sort` it goes last. An id or a name already in use (whatever its case) is refused (exit 1) and nothing changes. A command it doesn't understand prints the usage and exits 2.
 
 There is no rename or delete, and readers have no category editor.
 
