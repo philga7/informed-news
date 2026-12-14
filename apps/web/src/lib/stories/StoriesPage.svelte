@@ -23,7 +23,7 @@
 
 	/**
 	 * The Stories page at /shell/stories (NEWS-341): every tracked story the reader can see,
-	 * quiet stories and branches included, most recently updated first. One box of filters
+	 * quiet stories and branches included, followed first, then most recently updated (NEWS-405). One box of filters
 	 * (category, status, "Only with news") above one list. Rows are the dashboard's, with
 	 * Follow and Hide, and the hidden foot with Unhide. `?category=<id>` chooses a category.
 	 */
@@ -258,7 +258,7 @@
 		</div>
 
 		<div class="box list">
-			<h2 class="page-h2">All stories · most recently updated first</h2>
+			<h2 class="page-h2">All stories · followed first, then most recently updated</h2>
 			<DevelopingList
 				developing={shown}
 				quiet={[]}

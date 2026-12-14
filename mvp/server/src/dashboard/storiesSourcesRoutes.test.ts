@@ -12,7 +12,7 @@ import {
   ensureDashboardSchema,
   type StoryRecord,
 } from '../store/postgres/dashboardStore.js';
-import { readDashboard } from '../store/postgres/dashboardRead.js';
+import { readDashboard, readStoryList } from '../store/postgres/dashboardRead.js';
 import { setFollowState } from '../store/postgres/followStore.js';
 import { markRead } from '../store/postgres/readMarkerStore.js';
 import { softRemove } from '../store/postgres/softRemove.js';
@@ -343,6 +343,33 @@ test('GET /api/sources: a non-http link becomes no link, and a future-dated entr
     assert.deepEqual(body.outlets.map((o: any) => o.name), ['Odd outlet'], range);
     assert.equal(body.outlets[0].articles[0].url, null);
   }
+});
+
+test('GET /api/stories: followed stories come first, quiet ones included, each group newest first (NEWS-405)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const fresh = await story(pool, 'Fresh');
+  await entry(pool, fresh.id, '2026-12-03T09:00:00.000Z');
+  const mid = await story(pool, 'Mid');
+  await entry(pool, mid.id, '2026-12-02T09:00:00.000Z');
+  const old = await story(pool, 'Old');
+  await entry(pool, old.id, '2026-12-01T09:00:00.000Z');
+  // Old is read to its end, so it is quiet; following it still puts it first.
+  await markRead(pool, reader.id, { kind: 'story', storyId: old.id }, '2026-12-01T09:00:00.000Z');
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: old.id }, 'follow');
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: mid.id }, 'follow');
+
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+  const { body } = await getJson(base, '/api/stories', cookie);
+  assert.deepEqual(
+    body.stories.map((row: { title: string }) => row.title),
+    ['Mid', 'Old', 'Fresh'],
+  );
+  // On Home, a followed quiet story stays in Quiet, which keeps plain recency.
+  const read = await readStoryList(pool, { userId: reader.id, admin: false });
+  assert.deepEqual(read.developing.map((row) => row.title), ['Mid', 'Fresh']);
+  assert.deepEqual(read.quiet.map((row) => row.title), ['Old']);
 });
 
 test('closed stories (NEWS-404): gone from Home, on Stories only with ?closed=1, counted, still found by search, and the timeline says when', async (t) => {

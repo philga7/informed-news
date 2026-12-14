@@ -130,7 +130,7 @@ Unknown fields are refused, so a misspelt field shows up as an error. Optional f
 | `ownerUserId` | user id | Optional. Makes the story private to that user (see below) |
 | `sources` | list of `{ id, outlet, title?, url?, publishedOn?, via?, groupLabel?, note? }` | One row per cited article. `publishedOn` is a date |
 | `tags` | list of `{ slug, name }` | `slug` is lowercase letters, digits and single hyphens |
-| `categoryIds` | list of category ids | Categories must already exist |
+| `categoryIds` | list of category ids | Categories must already exist (see [Categories](#categories)) |
 | `dates` | list of `{ id, startsOn, endsOn?, label }` | Next dates. Dates, not times |
 | `panels` | list of `{ id, kind, title, payload, sort? }` | See Panels |
 | `links` | list of `{ toStoryId, note }` | Related stories, with a one-line reason |
@@ -320,6 +320,10 @@ https://news.example/shell/story/grok%3Astory%3Airan?entry=grok%3Aentry%3A9&from
 ### Telegram links
 
 Every link a bot sends in Telegram to a story entry, the morning line and a Breaking ping alike, is the entry link plus `&from=telegram` (NEWS-301). With it, the story page shows "Opened from Telegram · jumped to the entry it was about" above the breadcrumb, with Dismiss, and a "From Telegram" mark on that entry. Without it, the link only highlights the entry. Only exactly one `from=telegram` counts, and only when the entry is a live entry on that story: a missing or removed entry gets neither. Dismiss drops `from=telegram` from the address, so a reload shows no banner. A signed-out reader who signs in comes back to the same link. News Desk Bot's messages switch to this form in [NEWS-332](https://informedcrew.atlassian.net/browse/NEWS-332).
+
+## Categories
+
+Agents can't create categories: a `categoryIds` id the site doesn't have is a 422 `missing`. The site seeds them on start ([NEWS-406](https://informedcrew.atlassian.net/browse/NEWS-406)): `world` (World), then the id of each topic in `mvp/server/config/topics-seed.json` (`iran`, `israel`, `ice-enforcement`, and so on), with the topic's name. A category id is the topic id, so one name means one thing across the site. The operator adds any other with `npm run categories` ([RUNBOOK.md](RUNBOOK.md#story-categories-news-406)) and lists them with `npm run categories --prefix mvp/server -- list`. Ask the operator for that list rather than guessing an id.
 
 ## Private stories
 

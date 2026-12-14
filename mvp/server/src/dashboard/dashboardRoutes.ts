@@ -9,7 +9,7 @@ import {
   readDashboardUpdates,
   readSources,
   readStoryList,
-  storiesNewestFirst,
+  storiesFollowedFirst,
   type DashboardViewer,
   readLatestWeatherPostedAt,
 } from '../store/postgres/dashboardRead.js';
@@ -270,7 +270,7 @@ export function createDashboardRouter(deps: {
       if (!res.headersSent) {
         res.json({
           ok: true,
-          stories: storiesNewestFirst(read),
+          stories: storiesFollowedFirst(read),
           hidden: read.hidden,
           categories: read.categories,
           closedCount: read.closedCount,
