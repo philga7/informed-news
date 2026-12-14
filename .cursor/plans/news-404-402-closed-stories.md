@@ -18,8 +18,8 @@ Phil's answers (Dec 13, about 11:10 PM ET; Jira comment on NEWS-404): `closed_at
 | Task | Status | Commit | Notes |
 |---|---|---|---|
 | 1 | done | (this commit) | v8, index as written; EXPLAIN test seeds mostly-unscheduled stories, where the old created_by index loses |
-| 2 | pending | | |
-| 3 | pending | | |
-| 4 | pending | | |
-| 5 | pending | | |
-| 6 | pending | | |
+| 2 | done | | closed in STORY_STATUSES and the fixed list; trigger keeps closed_at; stories_closed_complete CHECK; prepareStory 422s |
+| 3 | done | | readStoryList includeClosed + closedCount; Home excludes; /api/stories ?closed=1; search includes; timeline closedAt |
+| 4 | done | | checks close [--summary]; now refused on closed; skip no-op |
+| 5 | done | | Stories Include closed (N) + ?closed=1 (category effect keyed on ?category only); closed rows; story page closed box; MovingFeed status word |
+| 6 | done | | INGEST Closing a story, DECISIONS entry + fixed list, PRODUCT_SPEC, WHATS_NEW, ROUTE_MAP, ROADMAP step 6 |

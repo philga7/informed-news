@@ -55,6 +55,8 @@ export type DashboardStoryRow = {
   hubLink?: false;
   /** Set only when the story is removed. Live rows omit it. */
   removed?: { text: string };
+  /** ISO time the story was closed; set only on a closed story (NEWS-404). */
+  closedAt?: string;
 };
 
 export type MorningCard = {
@@ -154,6 +156,7 @@ type StorySqlRow = {
   follow_state: string | null;
   removed_at: Date | string | null;
   removed_reason: string | null;
+  closed_at: Date | string | null;
 };
 
 type CategorySqlRow = {
@@ -173,7 +176,7 @@ type MorningSqlRow = {
 
 const STORY_SQL = `WITH visible AS (
   SELECT s.id, s.title, s.role, s.status, s.now_summary, s.owner_user_id, s.hub_id,
-         s.removed_at, s.removed_reason
+         s.removed_at, s.removed_reason, s.closed_at
   FROM stories s
   WHERE ($1::boolean OR s.owner_user_id IS NULL OR s.owner_user_id = $2::text)
     AND ($1::boolean OR s.removed_at IS NULL)
@@ -213,6 +216,7 @@ SELECT
   v.hub_id,
   v.removed_at,
   v.removed_reason,
+  v.closed_at,
   hub.title AS hub_title,
   (hub.removed_at IS NOT NULL) AS hub_removed,
   l.occurred_at AS latest_entry_at,
@@ -289,6 +293,8 @@ function storyFrom(row: StorySqlRow, followed: boolean, viewer: DashboardViewer)
   if (row.hub_removed === true && !viewer.admin) story.hubLink = false;
   const removed = removalNote(row.removed_at, row.removed_reason);
   if (removed !== undefined) story.removed = removed;
+  const closedAt = iso(row.closed_at);
+  if (story.status === 'closed' && closedAt !== null) story.closedAt = closedAt;
   return story;
 }
 
@@ -353,20 +359,36 @@ function weatherTracker(
  * newest unremoved entry at or before `now`, and its "+N new" counts only those; a later
  * entry is left out, not clamped (NEWS-352, the NEWS-346 rule).
  */
-export type StoryListRead = Pick<DashboardRead, 'developing' | 'quiet' | 'hidden' | 'categories'>;
+export type StoryListRead = Pick<DashboardRead, 'developing' | 'quiet' | 'hidden' | 'categories'> & {
+  /** Closed stories the viewer may see and has not hidden, listed or not (NEWS-404). */
+  closedCount: number;
+};
+
+/**
+ * NEWS-404: closed stories are left out unless `includeClosed` (the Stories
+ * page's "Include closed", and search, so a closed story stays findable).
+ * Category counts follow what is listed.
+ */
+export type StoryListOptions = { includeClosed?: boolean };
 
 export async function readStoryList(
   pool: Pool,
   viewer: DashboardViewer,
   now: Date = new Date(),
+  options: StoryListOptions = {},
 ): Promise<StoryListRead> {
   const stories = await pool.query<StorySqlRow>(STORY_SQL, [viewer.admin, viewer.userId, now.toISOString()]);
   const developing: DashboardStoryRow[] = [];
   const quiet: DashboardStoryRow[] = [];
   const hidden: DashboardRead['hidden'] = [];
+  let closedCount = 0;
 
   for (const row of stories.rows) {
     const state = row.follow_state === null ? null : followState(row.follow_state);
+    if (row.status === 'closed' && state !== 'hide') {
+      closedCount += 1;
+      if (options.includeClosed !== true) continue;
+    }
     switch (state) {
       case 'hide': {
         const item: DashboardRead['hidden'][number] = { id: row.id, title: row.title };
@@ -416,7 +438,7 @@ export async function readStoryList(
   developing.sort(byLatestThenTitle);
   quiet.sort(byLatestThenTitle);
   hidden.sort(byTitleThenId);
-  return { developing, quiet, hidden, categories: counted };
+  return { developing, quiet, hidden, categories: counted, closedCount };
 }
 
 /** One list for the Stories page: developing and quiet together, most recently updated first. */

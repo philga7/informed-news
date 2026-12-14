@@ -106,7 +106,7 @@ Values are sent in the lowercase form the database stores. The definitions are i
 | Field | Values |
 |---|---|
 | Entry and Breaking `label` | `official_ruling`, `official`, `on_record`, `reported`, `working`, `single_outlet`, `claim_no_new_evidence`, `claim_no_evidence_shown` |
-| Story `status` | `developing`, `active`, `stalled`, `waiting` |
+| Story `status` | `developing`, `active`, `stalled`, `waiting`, `closed` (see [Closing a story](#closing-a-story)) |
 | Story `role` | `hub`, `branch` |
 | CFP `status` | `working`, `unconfirmed`, `confirmed` |
 | Morning `card` | `bluf`, `weather`, `market`, `osint` |
@@ -124,7 +124,7 @@ Unknown fields are refused, so a misspelt field shows up as an error. Optional f
 | `role` | `hub` or `branch` | Required. Cannot change later |
 | `hubId` | story id | Required for a branch, absent for a hub. Cannot change later |
 | `title` | text | Required |
-| `status` | story status | Required |
+| `status` | story status | Required. `closed` needs a final `nowSummary` and no `nextCheckAt` |
 | `nowSummary`, `cadence`, `unchangedNote`, `earlierSummary`, `sourcesNote`, `threadUrl` | text | Optional. `cadence` is free text such as "twice daily, 9 AM and 9 PM" |
 | `nowUpdatedAt`, `lastCheckedAt`, `nextCheckAt` | time | Optional |
 | `ownerUserId` | user id | Optional. Makes the story private to that user (see below) |
@@ -355,10 +355,21 @@ The operator sees and steers checks with `npm run checks --prefix mvp/server -- 
 | Command | What it does |
 |---|---|
 | `list` | Prints each story that is not removed and has a next check, the oldest first, one per line: id, next check, last check (or `never`), the agent that created it (or `no agent`), the state (`upcoming`, `due`, `late` or `missed`) and the title |
-| `now <story id>` | Sets the story's next check to now, so it is on its agent's next due read. For a story with no agent, it says that no agent will check it |
+| `now <story id>` | Sets the story's next check to now, so it is on its agent's next due read. For a story with no agent, it says that no agent will check it. A closed story is refused (exit 1) |
 | `skip <story id>` | Clears the story's next check. It is not checked again until an agent posts a new `nextCheckAt` |
+| `close <story id> [--summary "…"]` | Closes the story ([NEWS-404](https://informedcrew.atlassian.net/browse/NEWS-404)): status `closed`, no next check, and its final summary is `--summary` or, without it, its NOW line. A story with no NOW line and no `--summary` is refused (exit 1) |
 
-Neither `now` nor `skip` changes who wrote the story, and neither sends a live push. An unknown or removed story exits with code 1 and changes nothing.
+None of them changes who wrote the story, and none sends a live push. An unknown or removed story exits with code 1 and changes nothing.
+
+### Closing a story
+
+A finished story is closed, not removed ([NEWS-404](https://informedcrew.atlassian.net/browse/NEWS-404)). Its creating agent posts it again with `"status": "closed"`, a non-blank `nowSummary` (the final summary) and no `nextCheckAt`; anything else is **422** `invalid`. The operator can close one with `npm run checks -- close`. The site dates the close itself and keeps that date when a closed story is posted again (to correct the final summary, say). Closing sends no Breaking item and no Telegram ping; an agent's closing post refreshes open pages like any story post.
+
+- A closed story leaves Home (What's moving, Developing, Quiet, the trackers and the category counts) and is never on the due read.
+- The Stories page lists closed stories only with **Include closed** on (`?closed=1`); `GET /api/stories?closed=1` includes them and every answer has `closedCount`. A closed row carries `closedAt`. Search still finds them.
+- The story page and its entry links keep working, with a closed box in place of the NOW box.
+- Posting the story again with an open status reopens it everywhere and clears the close date.
+- Nothing is deleted. A closed story never ages off. Soft remove stays separate.
 
 ## Corrections and soft removes
 

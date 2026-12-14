@@ -34,3 +34,22 @@ export function readUpToLine(iso: string): string {
 	const weekday = new Date(iso).toLocaleDateString(undefined, { weekday: 'short' });
 	return `read up to ${weekday} ${localTime(iso)}`;
 }
+
+function readerDay(iso: string, withYear: boolean): string {
+	return new Date(iso).toLocaleDateString('en-US', {
+		weekday: 'short',
+		month: 'short',
+		day: 'numeric',
+		...(withYear ? { year: 'numeric' } : {}),
+	});
+}
+
+/** A closed story's row (NEWS-404): "Closed Sat Dec 12", in the reader's zone. */
+export function closedDay(iso: string): string {
+	return `Closed ${readerDay(iso, false).replace(',', '')}`;
+}
+
+/** A closed story's page (NEWS-404): "Closed Sat Dec 12, 2026", in the reader's zone. */
+export function closedDate(iso: string): string {
+	return `Closed ${readerDay(iso, true).replace(',', '')}`;
+}

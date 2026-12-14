@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
@@ -32,6 +33,8 @@
 		stories: DashboardStory[];
 		hidden: HiddenStory[];
 		categories: DashboardCategory[];
+		/** Closed stories the reader can see, listed or not (NEWS-404). Older servers leave it out. */
+		closedCount?: number;
 	};
 
 	type View =
@@ -45,6 +48,8 @@
 	let status = $state<StoryStatus | null>(null);
 	let onlyWithNews = $state(false);
 	let mine = $state(false);
+	/** NEWS-404: closed stories are listed only with this on; it is kept in the address as ?closed=1. */
+	let includeClosed = $state(new URLSearchParams(page.url.search).get('closed') === '1');
 	/** The address's query last applied, so a link to `?category=` chooses it even on this page. */
 	let appliedSearch: string | null = null;
 	let loadGeneration = 0;
@@ -65,7 +70,9 @@
 			Array.isArray(value.hidden) &&
 			value.hidden.every(isHiddenStory) &&
 			Array.isArray(value.categories) &&
-			value.categories.every(isDashboardCategory)
+			value.categories.every(isDashboardCategory) &&
+			(value.closedCount === undefined ||
+				(typeof value.closedCount === 'number' && Number.isInteger(value.closedCount) && value.closedCount >= 0))
 		);
 	}
 
@@ -80,7 +87,10 @@
 			}
 			const meBody: unknown = await me.json().catch(() => null);
 			const hasAccount = isRecord(meBody) && isRecord(meBody.user);
-			const res = await fetch('/api/stories', { credentials: 'include', cache: 'no-store' });
+			const res = await fetch(includeClosed ? '/api/stories?closed=1' : '/api/stories', {
+				credentials: 'include',
+				cache: 'no-store',
+			});
 			if (generation !== loadGeneration || !alive) return;
 			if (res.status === 401) {
 				view = { kind: 'signed-out' };
@@ -109,11 +119,21 @@
 	 */
 	$effect(() => {
 		const search = page.url.search;
-		if (view.kind !== 'ready' || search === appliedSearch) return;
-		appliedSearch = search;
+		// Keyed on ?category= alone, so ?closed=1 (NEWS-404) never resets a chosen category.
+		const key = new URLSearchParams(search).get('category') ?? '';
+		if (view.kind !== 'ready' || key === appliedSearch) return;
+		appliedSearch = key;
 		const categories = untrack(() => (view.kind === 'ready' ? view.data.categories : []));
 		categoryId = categoryFromSearch(search, categories);
 	});
+
+	function onIncludeClosed(): void {
+		const url = new URL(page.url.href);
+		if (includeClosed) url.searchParams.set('closed', '1');
+		else url.searchParams.delete('closed');
+		replaceState(`${url.pathname}${url.search}`, {});
+		void load();
+	}
 
 	const shown = $derived(
 		view.kind === 'ready' ? filterStories(view.data.stories, { categoryId, status, onlyWithNews, mine }) : [],
@@ -137,7 +157,8 @@
 		{#if view.kind === 'ready'}
 			{@const total = view.data.stories.length}
 			<p class="summary">
-				{total} {total === 1 ? 'story' : 'stories'} · <span class="news">{withNewsCount(view.data.stories)} with news</span>
+				{total} {total === 1 ? 'story' : 'stories'} · <span class="news">{withNewsCount(view.data.stories)} with news</span
+				>{#if (view.data.closedCount ?? 0) > 0}{` · ${view.data.closedCount} closed`}{/if}
 			</p>
 			{#if view.writer}
 				<a class="new-story" href={NEW_STORY_HREF} data-new-story>New private story</a>
@@ -217,6 +238,9 @@
 				{#if view.hasAccount}
 					<label class="only-news"><input type="checkbox" bind:checked={mine} data-mine /> Mine</label>
 				{/if}
+				<label class="only-news" class:on={includeClosed}
+					><input type="checkbox" bind:checked={includeClosed} onchange={onIncludeClosed} data-closed /> Include closed ({view.data.closedCount ?? 0})</label
+				>
 			</div>
 		</div>
 
@@ -320,6 +344,10 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0 1.25rem;
+	}
+
+	.only-news.on {
+		color: #ededed;
 	}
 
 	.only-news {

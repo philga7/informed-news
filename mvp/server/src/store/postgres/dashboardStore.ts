@@ -376,6 +376,15 @@ export function prepareStory(input: StoryInput & { id?: string | null }): StoryR
   if (record.role === 'branch' && record.ownerUserId !== null) {
     throw new DashboardStoreError('a branch cannot be private yet');
   }
+  if (record.status === 'closed') {
+    // NEWS-404: a closed story ends with its final summary and is not checked again.
+    if (record.nowSummary === null || record.nowSummary.trim() === '') {
+      throw new DashboardStoreError('a closed story needs a final summary (nowSummary)');
+    }
+    if (record.nextCheckAt !== null) {
+      throw new DashboardStoreError('a closed story has no next check (leave out nextCheckAt)');
+    }
+  }
   return record;
 }
 

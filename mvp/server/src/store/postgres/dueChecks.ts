@@ -117,25 +117,74 @@ export async function listScheduledChecks(pool: Pool, now: Date): Promise<Schedu
   }));
 }
 
-export type SetCheckOutcome = { result: 'set' | 'missing' | 'removed'; hasAgent: boolean };
+export type SetCheckOutcome = { result: 'set' | 'missing' | 'removed' | 'closed'; hasAgent: boolean };
 
 /**
  * Sets a story's next check to `at`, or clears it with null. Who wrote the
- * story is left as it was: the next check is scheduling, not content.
+ * story is left as it was: the next check is scheduling, not content. A closed
+ * story (NEWS-404) gets no next check: `at` is refused as `closed`, and null
+ * changes nothing.
  */
 export async function setNextCheck(pool: Pool, id: string, at: Date | null): Promise<SetCheckOutcome> {
-  const result = await pool.query<{ removed: boolean; has_agent: boolean }>(
+  const result = await pool.query<{ removed: boolean; closed: boolean; has_agent: boolean }>(
     `WITH found AS (
-       SELECT id, removed_at IS NOT NULL AS removed, created_by_agent_id IS NOT NULL AS has_agent
+       SELECT id, removed_at IS NOT NULL AS removed, status = 'closed' AS closed,
+              created_by_agent_id IS NOT NULL AS has_agent
        FROM stories WHERE id = $1 FOR UPDATE),
           changed AS (
             UPDATE stories s SET next_check_at = $2
-            FROM found WHERE s.id = found.id AND NOT found.removed
+            FROM found WHERE s.id = found.id AND NOT found.removed AND NOT found.closed
             RETURNING s.id)
-     SELECT removed, has_agent FROM found`,
+     SELECT removed, closed, has_agent FROM found`,
     [id, at],
   );
   const row = result.rows[0];
   if (row === undefined) return { result: 'missing', hasAgent: false };
-  return { result: row.removed ? 'removed' : 'set', hasAgent: row.has_agent };
+  if (row.removed) return { result: 'removed', hasAgent: row.has_agent };
+  if (row.closed && at !== null) return { result: 'closed', hasAgent: row.has_agent };
+  return { result: 'set', hasAgent: row.has_agent };
+}
+
+export type CloseOutcome =
+  | { result: 'closed'; summaryGiven: boolean }
+  | { result: 'missing' | 'removed' | 'no-summary' };
+
+/**
+ * The operator closes a story (NEWS-404): status closed, the final summary as
+ * its NOW line (the one given, or the one it has), and no next check. Who wrote
+ * the story is left as it was. The database dates the close.
+ */
+export async function closeStory(pool: Pool, id: string, summary: string | null): Promise<CloseOutcome> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query<{ removed: boolean; now_summary: string | null }>(
+      'SELECT removed_at IS NOT NULL AS removed, now_summary FROM stories WHERE id = $1 FOR UPDATE',
+      [id],
+    );
+    const row = found.rows[0];
+    let outcome: CloseOutcome;
+    if (row === undefined) outcome = { result: 'missing' };
+    else if (row.removed) outcome = { result: 'removed' };
+    else if (summary === null && (row.now_summary === null || row.now_summary.trim() === '')) {
+      outcome = { result: 'no-summary' };
+    } else {
+      await client.query(
+        `UPDATE stories
+         SET status = 'closed', next_check_at = NULL,
+             now_summary = COALESCE($2, now_summary),
+             now_updated_at = CASE WHEN $2::text IS NULL THEN now_updated_at ELSE now() END
+         WHERE id = $1`,
+        [id, summary],
+      );
+      outcome = { result: 'closed', summaryGiven: summary !== null };
+    }
+    await client.query('COMMIT');
+    return outcome;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }

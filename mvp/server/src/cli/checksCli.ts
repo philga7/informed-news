@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import type { Pool } from 'pg';
-import { listScheduledChecks, setNextCheck } from '../store/postgres/dueChecks.js';
+import { closeStory, listScheduledChecks, setNextCheck } from '../store/postgres/dueChecks.js';
 
 /**
  * Operator commands for story checks (NEWS-400; docs/INGEST.md, Due checks):
@@ -8,8 +8,9 @@ import { listScheduledChecks, setNextCheck } from '../store/postgres/dueChecks.j
  *   list
  *   now <story id>
  *   skip <story id>
+ *   close <story id> [--summary "…"]
  *
- * Neither now nor skip changes who wrote the story.
+ * None of them changes who wrote the story.
  */
 
 export type ChecksCliIo = {
@@ -24,8 +25,10 @@ export const CHECKS_USAGE = [
   '  list',
   '  now <story id>',
   '  skip <story id>',
+  '  close <story id> [--summary "final summary"]',
   'list prints each story with a next check: id, next check, last check, agent, state, title.',
   'now makes the story due at once; skip clears its next check until an agent sets one.',
+  'close closes the story (NEWS-404): its final summary is --summary, or its NOW line.',
 ].join('\n');
 
 class UsageError extends Error {}
@@ -40,7 +43,13 @@ export async function runChecksCli(argv: string[], pool: Pool, io: ChecksCliIo):
   const clock = io.now ?? (() => new Date());
   try {
     const [command, ...rest] = argv;
-    const { positionals } = parseArgs({ args: rest, options: {}, strict: true, allowPositionals: true });
+    const { positionals, values } = parseArgs({
+      args: rest,
+      options: { summary: { type: 'string' } },
+      strict: true,
+      allowPositionals: true,
+    });
+    if (command !== 'close' && values.summary !== undefined) throw new UsageError('--summary goes with close');
     switch (command) {
       case 'list': {
         if (positionals.length > 0) throw new UsageError('list takes no arguments');
@@ -72,6 +81,10 @@ export async function runChecksCli(argv: string[], pool: Pool, io: ChecksCliIo):
           io.err(`Story ${id} was removed`);
           return 1;
         }
+        if (outcome.result === 'closed') {
+          io.err(`Story ${id} is closed; re-post it with an open status to check it again`);
+          return 1;
+        }
         if (command === 'skip') {
           io.out(`${id} has no next check; it is not checked until an agent sets one`);
         } else {
@@ -79,6 +92,27 @@ export async function runChecksCli(argv: string[], pool: Pool, io: ChecksCliIo):
           if (!outcome.hasAgent) io.out(`${id} has no agent, so no agent will check it`);
         }
         return 0;
+      }
+      case 'close': {
+        const id = oneId(positionals);
+        const given = values.summary === undefined ? null : values.summary.trim().replace(/\s+/g, ' ');
+        if (given === '') throw new UsageError('--summary must not be blank');
+        const outcome = await closeStory(pool, id, given);
+        switch (outcome.result) {
+          case 'missing':
+            io.err(`No story ${id}`);
+            return 1;
+          case 'removed':
+            io.err(`Story ${id} was removed`);
+            return 1;
+          case 'no-summary':
+            io.err(`Story ${id} has no NOW line: pass --summary "…"`);
+            return 1;
+          case 'closed':
+            io.out(outcome.summaryGiven ? `${id} is closed with the summary given` : `${id} is closed; its final summary is its NOW line`);
+            return 0;
+        }
+        return 1;
       }
       default:
         throw new UsageError(command ? `unknown command ${command}` : 'a command is required');

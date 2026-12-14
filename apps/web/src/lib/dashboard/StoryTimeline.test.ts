@@ -36,7 +36,7 @@ const overviewReady = {
 };
 
 type Precision = 'time' | 'day';
-type StoryStatus = 'developing' | 'active' | 'stalled' | 'waiting';
+type StoryStatus = 'developing' | 'active' | 'stalled' | 'waiting' | 'closed';
 type StoryRole = 'hub' | 'branch';
 
 type FixtureEntry = {
@@ -53,6 +53,7 @@ type FixtureEntry = {
 };
 
 type FixtureTimeline = {
+	closedAt?: string;
 	id: string;
 	role: StoryRole;
 	status: StoryStatus;
@@ -2471,4 +2472,30 @@ describe('Story page re-check while a Follow or Hide write is pending (NEWS-376)
 			expect(s.reads().reduce((a, b) => a + b, 0)).toBeGreaterThan(before.reduce((a, b) => a + b, 0));
 		});
 	}
+});
+
+describe('a closed story (NEWS-404)', () => {
+	it('shows a grey Closed status and the closed box with the final summary in place of the NOW box', () => {
+		const data = {
+			ok: true as const,
+			...timeline({ status: 'closed', nowSummary: 'Talks ended without a signed text.' }),
+			closedAt: '2026-12-12T12:00:00.000Z',
+		};
+		const view = render(StoryTimeline, { props: { timeline: data, highlightId: null } });
+		const status = view.container.querySelector('.header-line .status');
+		expect(status?.textContent).toBe('Closed');
+		expect(status?.getAttribute('data-status')).toBe('closed');
+		const box = view.getByRole('region', { name: 'Closed' });
+		expect(box).toHaveTextContent('Closed Sat Dec 12, 2026');
+		expect(box).toHaveTextContent('no more checks');
+		expect(box).toHaveTextContent('FINAL Talks ended without a signed text.');
+		expect(view.container.querySelector('.now-box')).toBeNull();
+	});
+
+	it('an open story keeps its NOW box and has no closed box', () => {
+		const data = { ok: true as const, ...timeline({ status: 'active', nowSummary: 'Talks go on.' }) };
+		const view = render(StoryTimeline, { props: { timeline: data, highlightId: null } });
+		expect(view.container.querySelector('.now-box')).toHaveTextContent('NOW Talks go on.');
+		expect(view.queryByRole('region', { name: 'Closed' })).toBeNull();
+	});
 });

@@ -481,3 +481,56 @@ CREATE UNIQUE INDEX IF NOT EXISTS story_entries_one_live_correction
 CREATE INDEX IF NOT EXISTS stories_due_idx
   ON stories (created_by_agent_id, next_check_at)
   WHERE removed_at IS NULL AND next_check_at IS NOT NULL;
+
+-- Closed stories (NEWS-404): a finished story keeps everything and leaves the
+-- daily views. Closing needs a final summary (the NOW line) and no next check.
+-- closed_at is set by the database when a story becomes closed, kept while it
+-- stays closed, and cleared when a re-post reopens it.
+
+ALTER TABLE stories DROP CONSTRAINT IF EXISTS stories_status_check;
+ALTER TABLE stories
+  ADD CONSTRAINT stories_status_check
+  CHECK (status IN ('developing', 'active', 'stalled', 'waiting', 'closed'));
+
+ALTER TABLE stories ADD COLUMN IF NOT EXISTS closed_at timestamptz;
+
+CREATE OR REPLACE FUNCTION stories_keep_closed_at() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.status = 'closed' THEN
+    IF TG_OP = 'UPDATE' AND OLD.status = 'closed' AND OLD.closed_at IS NOT NULL THEN
+      NEW.closed_at := OLD.closed_at;
+    ELSE
+      NEW.closed_at := now();
+    END IF;
+  ELSE
+    NEW.closed_at := NULL;
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+DROP TRIGGER IF EXISTS stories_closed_at ON stories;
+CREATE TRIGGER stories_closed_at
+  BEFORE INSERT OR UPDATE ON stories
+  FOR EACH ROW EXECUTE FUNCTION stories_keep_closed_at();
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'stories_closed_complete' AND conrelid = 'stories'::regclass
+  ) THEN
+    ALTER TABLE stories
+      ADD CONSTRAINT stories_closed_complete
+      CHECK (
+        status <> 'closed'
+        OR (
+          now_summary IS NOT NULL
+          AND btrim(now_summary) <> ''
+          AND next_check_at IS NULL
+          AND closed_at IS NOT NULL
+        )
+      );
+  END IF;
+END
+$$;

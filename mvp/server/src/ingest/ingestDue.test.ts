@@ -174,3 +174,41 @@ test('the due read needs an agent token', async (t) => {
   const { api } = await setup(t);
   assert.equal((await api('/api/ingest/due', { token: null })).status, 401);
 });
+
+test('closing: a closed post needs a final summary and no next check; a closed story is never due; re-posting it open reopens it (NEWS-404)', async (t) => {
+  const { api, pool } = await setup(t);
+  await post(api, story('s1', { nextCheckAt: at(-MIN), nowSummary: 'Talks go on.' }));
+  assert.deepEqual((await due(api)).items.map((item) => item.id), ['s1']);
+
+  for (const [over, reason] of [
+    [{ status: 'closed' }, /final summary/],
+    [{ status: 'closed', nowSummary: '   ' }, /final summary/],
+    [{ status: 'closed', nowSummary: 'Over.', nextCheckAt: at(HOUR) }, /next check/],
+  ] as const) {
+    const res = await api('/api/ingest', { json: story('s1', over) });
+    assert.equal(res.status, 422);
+    assert.match(((await res.json()) as { error: string }).error, reason);
+  }
+
+  await post(api, story('s1', { status: 'closed', nowSummary: 'Talks ended without a text.' }));
+  assert.deepEqual((await due(api)).items, []);
+  const closed = await pool.query<{ status: string; closed_at: Date | null; next_check_at: Date | null }>(
+    `SELECT status, closed_at, next_check_at FROM stories WHERE id = 's1'`,
+  );
+  assert.equal(closed.rows[0]?.status, 'closed');
+  assert.ok(closed.rows[0]?.closed_at instanceof Date, 'closed_at is set');
+  assert.equal(closed.rows[0]?.next_check_at, null);
+  const firstClosedAt = closed.rows[0]?.closed_at?.toISOString();
+
+  // A closed re-post (a corrected final summary) keeps the first close date.
+  await post(api, story('s1', { status: 'closed', nowSummary: 'Talks ended without a signed text.' }));
+  const again = await pool.query<{ closed_at: Date }>(`SELECT closed_at FROM stories WHERE id = 's1'`);
+  assert.equal(again.rows[0]?.closed_at.toISOString(), firstClosedAt);
+
+  await post(api, story('s1', { status: 'active', nowSummary: 'Talks resume.', nextCheckAt: at(-MIN) }));
+  const reopened = await pool.query<{ status: string; closed_at: Date | null }>(
+    `SELECT status, closed_at FROM stories WHERE id = 's1'`,
+  );
+  assert.deepEqual(reopened.rows, [{ status: 'active', closed_at: null }]);
+  assert.deepEqual((await due(api)).items.map((item) => item.id), ['s1']);
+});

@@ -76,3 +76,36 @@ test('the due read uses stories_due_idx on a seeded table (NEWS-402)', async (t)
   const text = plan.rows.map((row) => row['QUERY PLAN']).join('\n');
   assert.match(text, /stories_due_idx/, text);
 });
+
+test('v8: closed is a story status; a closed story has a final summary, no next check and a closed_at, kept until it reopens (NEWS-404)', async (t) => {
+  const pool = await scratch(t);
+  await ensureDashboardSchema(pool);
+  const CHECK_VIOLATION = '23514';
+  const rejects = (sql: string) =>
+    assert.rejects(pool.query(sql), (error: unknown) => (error as { code?: string }).code === CHECK_VIOLATION);
+
+  await rejects(`INSERT INTO stories (id, role, title, status) VALUES ('a', 'hub', 'A', 'closed')`);
+  await rejects(`INSERT INTO stories (id, role, title, status, now_summary) VALUES ('a', 'hub', 'A', 'closed', '  ')`);
+  await rejects(
+    `INSERT INTO stories (id, role, title, status, now_summary, next_check_at) VALUES ('a', 'hub', 'A', 'closed', 'Over', now())`,
+  );
+  await rejects(`INSERT INTO stories (id, role, title, status) VALUES ('a', 'hub', 'A', 'ended')`);
+
+  await pool.query(`INSERT INTO stories (id, role, title, status, now_summary) VALUES ('s', 'hub', 'S', 'closed', 'Over')`);
+  const first = await pool.query<{ closed_at: Date }>(`SELECT closed_at FROM stories WHERE id = 's'`);
+  assert.ok(first.rows[0]?.closed_at instanceof Date, 'the trigger sets closed_at');
+
+  // A closed_at the writer gives is ignored: the database keeps the first close.
+  await pool.query(`UPDATE stories SET now_summary = 'Over, really', closed_at = now() + interval '1 day' WHERE id = 's'`);
+  const kept = await pool.query<{ closed_at: Date }>(`SELECT closed_at FROM stories WHERE id = 's'`);
+  assert.equal(kept.rows[0]?.closed_at.toISOString(), first.rows[0]?.closed_at.toISOString());
+
+  await pool.query(`UPDATE stories SET status = 'active' WHERE id = 's'`);
+  const reopened = await pool.query<{ closed_at: Date | null }>(`SELECT closed_at FROM stories WHERE id = 's'`);
+  assert.equal(reopened.rows[0]?.closed_at, null);
+
+  await pool.query(`INSERT INTO stories (id, role, title, status) VALUES ('o', 'hub', 'O', 'active')`);
+  await pool.query(`UPDATE stories SET closed_at = now() WHERE id = 'o'`);
+  const open = await pool.query<{ closed_at: Date | null }>(`SELECT closed_at FROM stories WHERE id = 'o'`);
+  assert.equal(open.rows[0]?.closed_at, null, 'an open story never carries a closed_at');
+});

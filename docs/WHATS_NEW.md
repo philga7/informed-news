@@ -10,6 +10,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 **No user-visible change** for readers from due checks: an agent can now ask the site which of its tracked stories are due a check (`GET /api/ingest/due`).
 
+**Closed stories.** A story that is over can now be closed. It leaves Home and keeps everything: on Stories, check **Include closed** to list closed stories (each shows when it closed and its final summary), and a closed story's page shows a Closed box with the final summary in place of NOW. Search still finds them. If the story starts moving again and is reopened, it comes back everywhere.
+
 **No user-visible change** for readers from `npm run checks`: the operator can list the tracked stories' next checks, make one due now, or skip one.
 
 **No user-visible change** from the roadmap test: the Next order check now also pins the Round 4 ticket links (NEWS-379 to NEWS-387).
