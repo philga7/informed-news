@@ -405,6 +405,19 @@ Add or list categories with `npm run categories --prefix mvp/server -- <command>
 
 There is no rename or delete, and readers have no category editor.
 
+## Story checks (NEWS-400, NEWS-404, NEWS-411)
+
+Operators steer tracked-story checks with `npm run checks --prefix mvp/server -- <command>`, run like `npm run agents` (`docker exec -w /app informed-news-app-1` on live, `docker exec -w /app informed-news-qa-app-1` on QA; `checks:dev` in a local checkout with no build). The commands are in [INGEST.md](INGEST.md#due-checks): `list`, `now`, `skip`, `close`, and `reassign`.
+
+**Handing a story to another agent** ([NEWS-411](https://informedcrew.atlassian.net/browse/NEWS-411)): `reassign <story id> --to <agent name> [--dry-run] [--reason "…"]`.
+
+1. Run it with `--dry-run` first. It prints the story and each branch that would move (id, from, to, next check, entries by writer), any branch it would skip and why, and "nothing changed".
+2. Run it again without `--dry-run`, with a `--reason`. It ends with "Reassigned N stories from … to …".
+3. `checks list` now shows the new agent, and the new agent's `GET /api/ingest/due` lists the story when it is due.
+4. Stop the old agent's routine for that story. Its re-posts are still accepted on a shared story, but it no longer gets the story on its due read.
+
+Who wrote the story and its entries is not changed. A refusal exits 1 and changes nothing; a usage mistake prints the usage and exits 2. Each move is recorded in `story_owner_changes` (schema v9); to see them: `SELECT * FROM story_owner_changes ORDER BY changed_at DESC`. There is no undo command: reassign back to the old agent.
+
 ## Database network
 
 `informed-news-db` is an external network. Neither the live project nor the QA project creates it, and `docker compose down` does not remove it. Live `down` can run while the QA app is attached. QA `down` can run while live Postgres and the live app are attached. Each project stays connected to the network the other did not tear down.

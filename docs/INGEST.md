@@ -89,7 +89,7 @@ For example, a Breaking item posted by the agent named Grok Bot reads back as:
 A story that same agent created has the same object on `createdBy`. A later edit by another agent changes `writtenBy` only.
 
 - A post that changes nothing keeps the writer the row had. The same entry, Breaking, CFP or Morning item posted again by another agent is `unchanged`, and still names its first writer.
-- A story keeps the agent that created it (`createdBy`, the same `{ "agent", "name" }`, `{ "user" }`, or `null`). Its `writtenBy` is the last agent whose post changed it or one of its nested rows. Each nested row keeps the agent that last changed it. The read-back does not repeat those nested writers.
+- A story keeps the agent that created it (`createdBy`, the same `{ "agent", "name" }`, `{ "user" }`, or `null`), unless the operator hands it to another agent with `npm run checks -- reassign` ([Due checks](#handing-a-story-to-another-agent)); that changes `createdBy` only. Its `writtenBy` is the last agent whose post changed it or one of its nested rows. Each nested row keeps the agent that last changed it. The read-back does not repeat those nested writers.
 - Another agent may re-post a shared story today, but not change who can see it: a re-post by an agent that did not create the story and that sets, changes or clears `ownerUserId` answers **409**. Only the agent that created a story may soft-remove it. A fixed item may be removed only by the agent that wrote it first (see [Corrections and soft removes](#corrections-and-soft-removes)). A private story is only its creator's (see [Private stories](#private-stories)).
 - A story written before agents and not claimed can be posted unchanged, and entries and other items can point at it, but a post that would change it, its own fields or a nested row, answers **409** until the operator claims it (see [Agents](#agents)).
 
@@ -348,7 +348,7 @@ The site keeps no "moved" flag: a story that is in the site has moved. Posting a
 
 The site keeps each story's check schedule, so an agent no longer has to keep it in its own timing ([DECISIONS.md](DECISIONS.md#2026-12-13--due-checks-for-tracked-stories-news-378-news-400)). There is no queue to join: a story is **due** once its `nextCheckAt` has come.
 
-- **Who checks it:** the agent that created the story, whether the story is shared or private. A story written before agents and not claimed is due to no agent. A private story a user wrote in the site has no agent and is never due.
+- **Who checks it:** the agent that created the story, whether the story is shared or private. A story written before agents and not claimed is due to no agent. A private story a user wrote in the site has no agent and is never due. The operator can hand a story to another agent with `checks reassign` (below); from then on it is due to that agent.
 - **Asking:** `GET /api/ingest/due` answers `{ "items": [ … ], "more": … }` with the calling agent's due stories that are not removed, the oldest `nextCheckAt` first, then by id. Each item has `id`, `role`, `hubId`, `title`, `status`, `cadence`, `lastCheckedAt`, `nextCheckAt` and `state`. `?limit=` is an integer from 1 to 200 (default 50), and `more` is `true` when more stories are due than were listed. Any other parameter, or a limit that is not such an integer, answers **422** `invalid`. There is no cursor: checking a story takes it off the list.
 - **State:** `due` from `nextCheckAt`, `late` 1 hour after it, and `missed` 24 hours after it. The site never backs off or gives up. A missed story stays first until it is checked, or until the operator skips it.
 - **Marking a check done:** post the story again with `lastCheckedAt` set to when it was checked and the next `nextCheckAt`, plus any new entries. With nothing new, the story post alone says "checked, nothing new". A post with no `nextCheckAt` clears it, and the story is not due again until one is set. The site does not read `cadence`. It stays free text for readers, and the agent sets `nextCheckAt` from it.
@@ -362,8 +362,20 @@ The operator sees and steers checks with `npm run checks --prefix mvp/server -- 
 | `now <story id>` | Sets the story's next check to now, so it is on its agent's next due read. For a story with no agent, it says that no agent will check it. A closed story is refused (exit 1) |
 | `skip <story id>` | Clears the story's next check. It is not checked again until an agent posts a new `nextCheckAt` |
 | `close <story id> [--summary "…"]` | Closes the story ([NEWS-404](https://informedcrew.atlassian.net/browse/NEWS-404)): status `closed`, no next check, and its final summary is `--summary` or, without it, its NOW line. A story with no NOW line and no `--summary` is refused (exit 1) |
+| `reassign <story id> --to <agent name> [--dry-run] [--reason "…"]` | Hands the story to another agent ([NEWS-411](https://informedcrew.atlassian.net/browse/NEWS-411)): see [Handing a story to another agent](#handing-a-story-to-another-agent) |
 
 None of them changes who wrote the story, and none sends a live push. An unknown or removed story exits with code 1 and changes nothing.
+
+### Handing a story to another agent
+
+`npm run checks -- reassign <story id> --to <agent name>` makes another agent the story's creator ([NEWS-411](https://informedcrew.atlassian.net/browse/NEWS-411); [DECISIONS.md](DECISIONS.md#2026-12-14--the-operator-can-hand-a-tracked-story-to-another-agent-news-411)). It is how a story moves from one agent's routine to another's (Story Desk to a Claude agent, say) without sharing a token. There is no API route for it, so agents can't take stories from each other.
+
+- **What moves:** the story's `createdBy`. From then on the story is on the new agent's due read and not the old one's, only the new agent may soft-remove it, and a private story reads back and takes posts only for the new agent.
+- **What stays:** `writtenBy` on the story, its nested rows and its entries (each entry keeps its first writer), its `nextCheckAt`, status and content. The old agent may still re-post a shared story, as any agent may; that does not move it back.
+- **Branches:** a hub's branches that its old creator made move with it, in the same transaction. A branch created by another agent or a user, one with no creator, and a removed one stay where they are, and print as skipped.
+- **What it prints:** one line per story moved (the hub first, then its branches): id, `from` and `to` agent, next check (or `none`), and its entries that are not removed counted by writer. Then a line per skipped branch, then a total. `--dry-run` prints the same story lines, ends with "Dry run: … nothing changed", and changes nothing.
+- **Refused** (exit 1, nothing changed): an unknown or removed story, an unknown or disabled agent, and a story a user created or with no creator (claim it first with `npm run agents -- claim`). Naming the agent that already has it prints "already owned" and exits 0. The agent name matches in any case.
+- **Record:** each story moved gets a row in `story_owner_changes` (story, from agent, to agent, time, and `--reason` when given). The command sends no live push and no Breaking item.
 
 ### Closing a story
 
