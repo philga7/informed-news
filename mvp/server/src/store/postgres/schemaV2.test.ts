@@ -145,6 +145,7 @@ test('every time column is timestamptz and nothing stores a tone', async (t) => 
       'morning_items.removed_at',
       'read_markers.last_opened_at',
       'read_markers.read_up_to',
+      'stories.closed_at',
       'stories.last_checked_at',
       'stories.next_check_at',
       'stories.now_updated_at',
@@ -173,7 +174,8 @@ test('the database takes every value on the fixed lists and refuses anything els
 
   for (const [index, status] of STORY_STATUSES.entries()) {
     await pool.query(
-      `INSERT INTO stories (id, role, hub_id, title, status) VALUES ($1, 'hub', NULL, 'Hub', $2)`,
+      // A closed story needs its final summary (NEWS-404).
+      `INSERT INTO stories (id, role, hub_id, title, status, now_summary) VALUES ($1, 'hub', NULL, 'Hub', $2, 'Final')`,
       [`status-${index}`, status],
     );
   }

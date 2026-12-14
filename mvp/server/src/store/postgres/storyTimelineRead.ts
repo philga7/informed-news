@@ -66,6 +66,8 @@ export type StoryTimeline = {
   entries: StoryTimelineSlot[];
   /** Set only when this story is removed. Live stories omit it. */
   removed?: RemovedDetail;
+  /** ISO time the story was closed; set only on a closed story (NEWS-404). */
+  closedAt?: string;
 };
 
 /** A reader sees this instead of a removed story: no title, no entries. */
@@ -224,6 +226,13 @@ export async function readStoryTimeline(
 
   const entries = await listStoryTimelineEntries(pool, storyId, viewer.admin, options.now ?? new Date());
 
+  let closedAt: string | undefined;
+  if (story.status === 'closed') {
+    const closed = await pool.query<{ closed_at: Date | null }>('SELECT closed_at FROM stories WHERE id = $1', [storyId]);
+    const at = closed.rows[0]?.closed_at;
+    if (at instanceof Date) closedAt = at.toISOString();
+  }
+
   const account = hasAccount(viewer);
   let follow: 'follow' | 'hide' | null = null;
   let readUpTo: string | null = null;
@@ -260,6 +269,7 @@ export async function readStoryTimeline(
     hubTitle,
     ...(hubRemoved === undefined ? {} : { hubRemoved }),
     ...(hubLink === undefined ? {} : { hubLink }),
+    ...(closedAt === undefined ? {} : { closedAt }),
     categories,
     private: story.ownerUserId !== null,
     hasAccount: account,

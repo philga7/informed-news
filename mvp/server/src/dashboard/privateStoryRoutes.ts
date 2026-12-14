@@ -41,6 +41,9 @@ type CheckedUser = { user: { email: string } | null } | undefined;
 
 type Author = { userId: string; admin: boolean };
 
+/** NEWS-404: closing is for a story's agent or the operator (`npm run checks -- close`). */
+const NOT_CLOSABLE = { ok: false as const, error: 'a story is closed by its agent or the operator, not from the site' };
+
 class HttpRefusal extends Error {
   constructor(
     readonly status: number,
@@ -274,6 +277,7 @@ export function createPrivateStoryRouter(deps: { ingest?: IngestConfig; operator
       const fields = body(req);
       only(fields, STORY_BODY);
       const { title, status, nowSummary, categoryIds } = storyFields(fields);
+      if (status === 'closed') throw new HttpRefusal(422, NOT_CLOSABLE);
       await refuseUnknownCategories(pool, categoryIds);
       const id = randomUUID();
       const by: Writer = { userId: writer.userId };
@@ -317,6 +321,8 @@ export function createPrivateStoryRouter(deps: { ingest?: IngestConfig; operator
       const fields = body(req);
       only(fields, STORY_BODY);
       const { title, status, nowSummary, categoryIds } = storyFields(fields);
+      // A reader can't close a story (NEWS-404); a story the operator closed keeps its status here.
+      if (status === 'closed' && story.status !== 'closed') throw new HttpRefusal(422, NOT_CLOSABLE);
       await refuseUnknownCategories(pool, categoryIds);
       const result = await putStory(pool, { userId: writer.userId }, {
         ...story,

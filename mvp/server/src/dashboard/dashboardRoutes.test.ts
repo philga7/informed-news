@@ -1315,3 +1315,41 @@ test('PUT /api/weather/read-marker: 503 with no database (NEWS-347)', async (t) 
   const put = await putWeatherMarker(none, cookie, { readUpTo: '2026-11-20T11:32:00Z' });
   assert.equal(put.status, 503);
 });
+
+test('followed stories sort first in developing, each group newest first; the trackers keep plain recency (NEWS-405)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const newest = await hub(pool, 'Newest');
+  const middle = await hub(pool, 'Middle');
+  const oldest = await hub(pool, 'Oldest');
+  const noEntries = await hub(pool, 'No entries');
+  await entry(pool, newest.id, '2026-11-21T12:00:00Z');
+  await entry(pool, middle.id, '2026-11-20T12:00:00Z');
+  await entry(pool, oldest.id, '2026-11-19T12:00:00Z');
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+  const titles = async () => {
+    const { body } = (await getDashboard(base, cookie)) as {
+      body: { developing: { title: string }[]; trackers: { stories: { title: string }[] } };
+    };
+    return {
+      developing: body.developing.map((row: { title: string }) => row.title),
+      trackers: body.trackers.stories.map((row: { title: string }) => row.title),
+    };
+  };
+
+  assert.deepEqual(await titles(), {
+    developing: ['Newest', 'Middle', 'Oldest', 'No entries'],
+    trackers: ['Newest', 'Middle', 'Oldest'],
+  });
+
+  assert.equal((await followState(base, 'PUT', oldest.id, cookie, { state: 'follow' })).status, 200);
+  assert.equal((await followState(base, 'PUT', noEntries.id, cookie, { state: 'follow' })).status, 200);
+  assert.deepEqual(await titles(), {
+    developing: ['Oldest', 'No entries', 'Newest', 'Middle'],
+    trackers: ['Newest', 'Middle', 'Oldest'],
+  });
+
+  assert.equal((await followState(base, 'DELETE', oldest.id, cookie)).status, 204);
+  assert.deepEqual((await titles()).developing, ['No entries', 'Newest', 'Middle', 'Oldest']);
+});

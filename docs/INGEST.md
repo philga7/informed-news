@@ -106,7 +106,7 @@ Values are sent in the lowercase form the database stores. The definitions are i
 | Field | Values |
 |---|---|
 | Entry and Breaking `label` | `official_ruling`, `official`, `on_record`, `reported`, `working`, `single_outlet`, `claim_no_new_evidence`, `claim_no_evidence_shown` |
-| Story `status` | `developing`, `active`, `stalled`, `waiting` |
+| Story `status` | `developing`, `active`, `stalled`, `waiting`, `closed` (see [Closing a story](#closing-a-story)) |
 | Story `role` | `hub`, `branch` |
 | CFP `status` | `working`, `unconfirmed`, `confirmed` |
 | Morning `card` | `bluf`, `weather`, `market`, `osint` |
@@ -124,13 +124,13 @@ Unknown fields are refused, so a misspelt field shows up as an error. Optional f
 | `role` | `hub` or `branch` | Required. Cannot change later |
 | `hubId` | story id | Required for a branch, absent for a hub. Cannot change later |
 | `title` | text | Required |
-| `status` | story status | Required |
+| `status` | story status | Required. `closed` needs a final `nowSummary` and no `nextCheckAt` |
 | `nowSummary`, `cadence`, `unchangedNote`, `earlierSummary`, `sourcesNote`, `threadUrl` | text | Optional. `cadence` is free text such as "twice daily, 9 AM and 9 PM" |
 | `nowUpdatedAt`, `lastCheckedAt`, `nextCheckAt` | time | Optional |
 | `ownerUserId` | user id | Optional. Makes the story private to that user (see below) |
 | `sources` | list of `{ id, outlet, title?, url?, publishedOn?, via?, groupLabel?, note? }` | One row per cited article. `publishedOn` is a date |
 | `tags` | list of `{ slug, name }` | `slug` is lowercase letters, digits and single hyphens |
-| `categoryIds` | list of category ids | Categories must already exist |
+| `categoryIds` | list of category ids | Categories must already exist (see [Categories](#categories)) |
 | `dates` | list of `{ id, startsOn, endsOn?, label }` | Next dates. Dates, not times |
 | `panels` | list of `{ id, kind, title, payload, sort? }` | See Panels |
 | `links` | list of `{ toStoryId, note }` | Related stories, with a one-line reason |
@@ -321,6 +321,10 @@ https://news.example/shell/story/grok%3Astory%3Airan?entry=grok%3Aentry%3A9&from
 
 Every link a bot sends in Telegram to a story entry, the morning line and a Breaking ping alike, is the entry link plus `&from=telegram` (NEWS-301). With it, the story page shows "Opened from Telegram · jumped to the entry it was about" above the breadcrumb, with Dismiss, and a "From Telegram" mark on that entry. Without it, the link only highlights the entry. Only exactly one `from=telegram` counts, and only when the entry is a live entry on that story: a missing or removed entry gets neither. Dismiss drops `from=telegram` from the address, so a reload shows no banner. A signed-out reader who signs in comes back to the same link. News Desk Bot's messages switch to this form in [NEWS-332](https://informedcrew.atlassian.net/browse/NEWS-332).
 
+## Categories
+
+Agents can't create categories: a `categoryIds` id the site doesn't have is a 422 `missing`. The site seeds them on start ([NEWS-406](https://informedcrew.atlassian.net/browse/NEWS-406)): `world` (World), then the id of each topic in `mvp/server/config/topics-seed.json` (`iran`, `israel`, `ice-enforcement`, and so on), with the topic's name. A category id is the topic id, so one name means one thing across the site. The operator adds any other with `npm run categories` ([RUNBOOK.md](RUNBOOK.md#story-categories-news-406)) and lists them with `npm run categories --prefix mvp/server -- list`. Ask the operator for that list rather than guessing an id.
+
 ## Private stories
 
 A story post with `ownerUserId` is private to that user. The id must be an existing account. A disabled account still has an id and is accepted. A later post may change the owner or clear it, which makes the story shared.
@@ -355,10 +359,21 @@ The operator sees and steers checks with `npm run checks --prefix mvp/server -- 
 | Command | What it does |
 |---|---|
 | `list` | Prints each story that is not removed and has a next check, the oldest first, one per line: id, next check, last check (or `never`), the agent that created it (or `no agent`), the state (`upcoming`, `due`, `late` or `missed`) and the title |
-| `now <story id>` | Sets the story's next check to now, so it is on its agent's next due read. For a story with no agent, it says that no agent will check it |
+| `now <story id>` | Sets the story's next check to now, so it is on its agent's next due read. For a story with no agent, it says that no agent will check it. A closed story is refused (exit 1) |
 | `skip <story id>` | Clears the story's next check. It is not checked again until an agent posts a new `nextCheckAt` |
+| `close <story id> [--summary "…"]` | Closes the story ([NEWS-404](https://informedcrew.atlassian.net/browse/NEWS-404)): status `closed`, no next check, and its final summary is `--summary` or, without it, its NOW line. A story with no NOW line and no `--summary` is refused (exit 1) |
 
-Neither `now` nor `skip` changes who wrote the story, and neither sends a live push. An unknown or removed story exits with code 1 and changes nothing.
+None of them changes who wrote the story, and none sends a live push. An unknown or removed story exits with code 1 and changes nothing.
+
+### Closing a story
+
+A finished story is closed, not removed ([NEWS-404](https://informedcrew.atlassian.net/browse/NEWS-404)). Its creating agent posts it again with `"status": "closed"`, a non-blank `nowSummary` (the final summary) and no `nextCheckAt`; anything else is **422** `invalid`. The operator can close one with `npm run checks -- close`. The site dates the close itself and keeps that date when a closed story is posted again (to correct the final summary, say). Closing sends no Breaking item and no Telegram ping; an agent's closing post refreshes open pages like any story post.
+
+- A closed story leaves Home (What's moving, Developing, Quiet, the trackers and the category counts) and is never on the due read.
+- The Stories page lists closed stories only with **Include closed** on (`?closed=1`); `GET /api/stories?closed=1` includes them and every answer has `closedCount`. A closed row carries `closedAt`. Search still finds them.
+- The story page and its entry links keep working, with a closed box in place of the NOW box.
+- Posting the story again with an open status reopens it everywhere and clears the close date.
+- Nothing is deleted. A closed story never ages off. Soft remove stays separate.
 
 ## Corrections and soft removes
 

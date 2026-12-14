@@ -3,10 +3,10 @@
 	 * Developing and quiet rows for the home shell, plus category chips,
 	 * follow / hide, and the hidden foot.
 	 */
-	import { localTime, readUpToLine, relativePhrase, utcMonthDay } from './relativeTime';
+	import { closedDay, localTime, readUpToLine, relativePhrase, utcMonthDay } from './relativeTime';
 
 	export type StoryRole = 'hub' | 'branch';
-	export type StoryStatus = 'developing' | 'active' | 'stalled' | 'waiting';
+	export type StoryStatus = 'developing' | 'active' | 'stalled' | 'waiting' | 'closed';
 	export type EntryPrecision = 'time' | 'day' | null;
 
 	export type StoryCategoryRef = { id: string; name: string };
@@ -30,6 +30,8 @@
 		mine?: boolean;
 		/** False when a reader's hub is removed: the hub name shows without a link (NEWS-337). */
 		hubLink?: false;
+		/** When a closed story was closed (NEWS-404); only on a closed row. */
+		closedAt?: string;
 	};
 
 	export type DashboardCategory = { id: string; name: string; count: number };
@@ -51,7 +53,8 @@
 			value.status !== 'developing' &&
 			value.status !== 'active' &&
 			value.status !== 'stalled' &&
-			value.status !== 'waiting'
+			value.status !== 'waiting' &&
+			value.status !== 'closed'
 		) {
 			return false;
 		}
@@ -72,6 +75,7 @@
 		if (typeof value.hubId !== 'string' && value.hubId !== null) return false;
 		if (typeof value.private !== 'boolean') return false;
 		if (value.hubLink !== undefined && value.hubLink !== false) return false;
+		if (value.closedAt !== undefined && typeof value.closedAt !== 'string') return false;
 		return true;
 	}
 
@@ -99,6 +103,8 @@
 				return 'Stalled';
 			case 'waiting':
 				return 'Waiting';
+			case 'closed':
+				return 'Closed';
 			default: {
 				const unexpected: never = status;
 				return unexpected;
@@ -472,7 +478,7 @@
 				</p>
 			{/if}
 			{#if row.nowSummary !== null}
-				<p class="now">{#if !inQuiet}<span class="now-word">NOW</span>{' '}{/if}{row.nowSummary}</p>
+				<p class="now">{#if !inQuiet}<span class="now-word">{row.status === 'closed' ? 'FINAL' : 'NOW'}</span>{' '}{/if}{row.nowSummary}</p>
 			{/if}
 		</div>
 		<div class="side">
@@ -480,6 +486,14 @@
 				<p class="meta">
 					{statusWord(row.status)}{#if line?.kind === 'time'}{` · ${line.clock}`}{:else if line?.kind === 'day'}{` · ${line.label}`}{/if}
 				</p>
+			{:else if row.status === 'closed' && row.closedAt !== undefined}
+				<!-- NEWS-404: the close day where the time was, then how old the last entry is. -->
+				<p class="meta clock">{closedDay(row.closedAt)}</p>
+				{#if line?.kind === 'time'}
+					<p class="meta">last entry {line.relative}</p>
+				{:else if line?.kind === 'day'}
+					<p class="meta">last entry {line.label}</p>
+				{/if}
 			{:else}
 				{#if line?.kind === 'time'}
 					<p class="meta clock">{line.clock}</p>
@@ -675,6 +689,11 @@
 	.badge[data-status='developing'] {
 		border-color: #8a6524;
 		color: #e5a53d;
+	}
+
+	.badge[data-status='closed'] {
+		border-color: #3f3f46;
+		color: #c9c9cf;
 	}
 
 	.badge[data-status='active'] {
