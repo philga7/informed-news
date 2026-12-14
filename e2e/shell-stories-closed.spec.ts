@@ -62,7 +62,7 @@ const TIMELINE = {
 	title: CLOSED.title,
 	nowSummary: CLOSED.nowSummary,
 	nowUpdatedAt: '2026-12-12T17:00:00.000Z',
-	closedAt: CLOSED.closedAt,
+	closedAt: '2026-12-12T17:00:00.000Z',
 	cadence: null,
 	hubId: null,
 	hubTitle: null,
