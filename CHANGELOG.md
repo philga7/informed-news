@@ -1,3 +1,9 @@
+## [0.88.0](https://github.com/philga7/informed-news/compare/v0.87.0...v0.88.0) (2026-12-14)
+
+### Features
+
+* **NEWS-406:** seed story categories and add an operator command ([#424](https://github.com/philga7/informed-news/issues/424)) ([cf545c6](https://github.com/philga7/informed-news/commit/cf545c6c68a556e006981e90949b3abc1635fc4f))
+
 ## [0.87.0](https://github.com/philga7/informed-news/compare/v0.86.0...v0.87.0) (2026-12-13)
 
 ### Features
