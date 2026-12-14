@@ -7,7 +7,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 **Decision:** The site seeds its story categories, and the operator adds the rest from the command line. Phil chose on Sun Dec 13, 2026, about 11 PM ET:
 
 - **The list.** World (`world`), then every topic in `mvp/server/config/topics-seed.json`, with the topic's id and name, in that file's order (`sort` from 0). The ticket's "the Brief's category list" does not exist: the Brief has one category (`world`), so World is kept and the topics supply the rest, with the same ids, so one name means one thing across the site.
-- **When.** On start, after the dashboard schema applies (the ingest setup the server runs at start and before the first ingest call). It adds only missing rows: a row whose id or name is taken is skipped, and nothing is renamed, re-sorted or deleted. It needs no schema version bump.
+- **When.** On start, after the dashboard schema applies (the ingest setup the server runs at start and before the first ingest call). It adds only missing rows: a row whose id is taken, or whose name is taken whatever its case, is skipped, and nothing is renamed, re-sorted or deleted. It needs no schema version bump.
 - **The command.** `npm run categories --prefix mvp/server -- list | add <id> <name> [--sort N]`, like `npm run agents` and `npm run checks`. Without `--sort` a new category goes last. A taken id or name is refused.
 - Ingest is unchanged: agents still can't create categories.
 

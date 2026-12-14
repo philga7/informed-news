@@ -37,10 +37,11 @@ test('seeding an empty table adds the whole list; a second run adds nothing and 
 test('seeding never renames, re-sorts or deletes, and skips a seed row whose name is already taken', async (t) => {
   const pool = await scratch(t);
   await pool.query(
-    `INSERT INTO categories (id, name, sort) VALUES ('world', 'Earth', 50), ('iran-war', 'Iran', 60), ('courts', 'Courts', 70)`,
+    `INSERT INTO categories (id, name, sort) VALUES ('world', 'Earth', 50), ('iran-war', 'Iran', 60), ('courts', 'Courts', 70), ('israel-war', 'ISRAEL', 80)`,
   );
   const added = await seedStoryCategories(pool);
-  assert.equal(added, storyCategorySeed().length - 2, 'world (id taken) and iran (name taken) are skipped');
+  assert.equal(added, storyCategorySeed().length - 3, 'world (id taken), iran and israel (name taken, any case) are skipped');
+  assert.equal((await listCategories(pool)).some((row) => row.id === 'israel'), false);
 
   const rows = await listCategories(pool);
   assert.deepEqual(rows.find((row) => row.id === 'world'), { id: 'world', name: 'Earth', sort: 50 });

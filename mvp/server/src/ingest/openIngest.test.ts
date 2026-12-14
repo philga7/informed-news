@@ -47,7 +47,7 @@ test('ready() applies the schema and seeds the story categories, so a story can 
   assert.deepEqual(tagged.rows, [{ category_id: 'israel' }, { category_id: 'world' }]);
 });
 
-test('a failed category seed is logged and does not fail ready(), so ingest still works', async (t) => {
+test('a failed category seed is logged and does not fail ready(), and ingest still takes a story', async (t) => {
   const { pool, drop } = await scratchSchemaPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
   t.after(drop);
   const warnings: string[] = [];
@@ -66,4 +66,16 @@ test('a failed category seed is logged and does not fail ready(), so ingest stil
   await ingest.ready();
   assert.deepEqual(warnings, ['Category seed failed (topics seed: topics must be an array)']);
   assert.deepEqual(await listCategories(pool), []);
+
+  await ensureTestAgent(pool);
+  const app = express().use('/api/ingest', createIngestRouter(ingest));
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/ingest`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${TEST_AGENT_TOKEN}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'story', id: 'storydesk:story:untagged', role: 'hub', title: 'Untagged', status: 'developing' }),
+  });
+  assert.equal(res.status, 201, await res.text());
 });

@@ -24,7 +24,7 @@ export function storyCategorySeed(topics = loadTopicSeed()): CategoryRow[] {
 
 /**
  * Add each seed row that is missing. Never renames, re-sorts or deletes: a row
- * whose id or name is already taken is skipped. Returns how many were added.
+ * whose id is taken, or whose name is taken whatever its case, is skipped. Returns how many were added.
  * Safe to run on every start.
  */
 export async function seedStoryCategories(
@@ -34,7 +34,8 @@ export async function seedStoryCategories(
   if (seed.length === 0) return 0;
   const result = await db.query(
     `INSERT INTO categories (id, name, sort)
-     SELECT * FROM unnest($1::text[], $2::text[], $3::int[])
+     SELECT u.id, u.name, u.sort FROM unnest($1::text[], $2::text[], $3::int[]) AS u (id, name, sort)
+     WHERE NOT EXISTS (SELECT 1 FROM categories c WHERE lower(c.name) = lower(u.name))
      ON CONFLICT DO NOTHING`,
     [seed.map((row) => row.id), seed.map((row) => row.name), seed.map((row) => row.sort)],
   );
