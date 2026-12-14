@@ -155,8 +155,8 @@ export function morningHref(card: MorningCard, date: string): string {
  * post's New York date; the page then shows that card's latest post on or before it.
  */
 export function cardPageHref(card: MorningCard, item: { id: string; postedAt: string }): string | null {
-	const match = ID_DAY.exec(item.id);
-	if (match !== null && match[1] === card && isCalendarDate(match[2] ?? '')) return morningHref(card, match[2] ?? '');
+	const day = idDay(card, item.id);
+	if (day !== null) return morningHref(card, day);
 	const posted = new Date(item.postedAt);
 	if (Number.isNaN(posted.getTime())) return null;
 	return morningHref(card, etDateOf(posted));

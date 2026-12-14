@@ -847,3 +847,24 @@ describe('a correction keeps the market day its post covers (NEWS-396)', () => {
 		expect(screen.queryByText(/latest on file/)).not.toBeInTheDocument();
 	});
 });
+
+describe('the covered day is compared with today in ET (NEWS-396)', () => {
+	it('at 04:30 UTC (11:30 PM ET) the ET day still counts as today, in any zone', () => {
+		vi.setSystemTime(new Date('2026-12-12T04:30:00.000Z'));
+		renderCards({
+			market: item({ id: 'grok:morning:market:2026-12-11:c1', body: 'Same ET day', postedAt: '2026-12-12T04:20:00.000Z' }),
+		});
+		expect(screen.queryByText(/latest on file/)).not.toBeInTheDocument();
+		cleanup();
+		renderCards({
+			market: item({ id: 'grok:morning:market:2026-12-10:c1', body: 'Day before', postedAt: '2026-12-12T04:20:00.000Z' }),
+		});
+		expect(block('Market brief').getByText('latest on file: Thu')).toBeVisible();
+	});
+
+	it('a post dated ahead of today is not stale', () => {
+		vi.setSystemTime(new Date('2026-12-12T15:00:00.000Z'));
+		renderCards({ market: item({ id: 'market:2026-12-13', body: 'Ahead', postedAt: '2026-12-12T14:00:00.000Z' }) });
+		expect(screen.queryByText(/latest on file/)).not.toBeInTheDocument();
+	});
+});
