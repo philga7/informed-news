@@ -414,7 +414,7 @@ Operators steer tracked-story checks with `npm run checks --prefix mvp/server --
 1. Run it with `--dry-run` first. It prints the story and each branch that would move (id, from, to, next check, entries by writer), any branch it would skip and why, and "nothing changed".
 2. Run it again without `--dry-run`, with a `--reason`. It ends with "Reassigned N stories from … to …".
 3. `checks list` now shows the new agent, and the new agent's `GET /api/ingest/due` lists the story when it is due.
-4. Stop the old agent's routine for that story. Its re-posts are still accepted on a shared story, but it no longer gets the story on its due read.
+4. Stop the old agent's routine for that story. Its re-posts are still accepted on a shared story, but it no longer gets the story on its due read. If it posts a new branch under the hub before it stops, that branch stays its own: reassign the branch by its id.
 
 Who wrote the story and its entries is not changed. A refusal exits 1 and changes nothing; a usage mistake prints the usage and exits 2. Each move is recorded in `story_owner_changes` (schema v9); to see them: `SELECT * FROM story_owner_changes ORDER BY changed_at DESC`. There is no undo command: reassign back to the old agent.
 

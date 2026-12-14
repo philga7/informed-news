@@ -250,7 +250,7 @@ export async function reassignStory(
     await client.query(outcome.result === 'reassigned' && !request.dryRun ? 'COMMIT' : 'ROLLBACK');
     return outcome;
   } catch (error) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     throw error;
   } finally {
     client.release();
@@ -261,6 +261,11 @@ async function reassignIn(
   client: PoolClient,
   request: { storyId: string; toAgent: string; reason?: string | null; dryRun?: boolean },
 ): Promise<ReassignOutcome> {
+  // Lock order, as ingest takes it (a branch post locks the branch, then its hub;
+  // ingestStore.ts putStory): the story's branches first, then the story. Taking
+  // the hub first could deadlock with an agent re-posting a branch. The branches
+  // are read again below, after the story's lock, which keeps new branches out.
+  await client.query('SELECT id FROM stories WHERE hub_id = $1 ORDER BY id COLLATE "C" FOR UPDATE', [request.storyId]);
   const found = await client.query<OwnerRow>(
     `SELECT id, removed_at IS NOT NULL AS removed, next_check_at, created_by_agent_id, created_by_user_id
      FROM stories WHERE id = $1 FOR UPDATE`,
@@ -280,9 +285,9 @@ async function reassignIn(
 
   if (story.created_by_user_id !== null) return { result: 'user-created' };
   if (story.created_by_agent_id === null) return { result: 'no-creator' };
-  const names = await agentNames(client);
   const fromId = story.created_by_agent_id;
   if (fromId === to.id) return { result: 'already-owned', id: story.id, owner: { id: to.id, name: to.name } };
+  const names = await agentNames(client);
 
   const branches = await client.query<OwnerRow>(
     `SELECT id, removed_at IS NOT NULL AS removed, next_check_at, created_by_agent_id, created_by_user_id
