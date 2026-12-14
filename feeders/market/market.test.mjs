@@ -250,14 +250,14 @@ test('outside the window it stops before the calendar: a year missing from the l
 	assert.equal(f.calls.telegram.length, 0);
 });
 
-test('an unreadable mover list: no post, one Telegram line', async () => {
+test('an unreadable mover list is logged and treated as empty: the card still posts', async () => {
 	const s = setup();
 	writeFileSync(s.file, readFileSync(s.file, 'utf8').replace(/MARKET_MOVERS_FILE=.*/, 'MARKET_MOVERS_FILE=/nonexistent/movers.json'));
 	const f = fakeFetch();
 	const r = await run(s, f);
-	assert.equal(r.code, EXIT.DATA);
-	assert.equal(f.calls.telegram.length, 1);
-	assert.match(f.calls.telegram[0].text, /mover list/);
+	assert.equal(r.code, EXIT.OK);
+	assert.match(r.out.join('\n'), /mover list could not be read/);
+	assert.match(f.calls.ingest[0].items[0].body, /Bitcoin ETFs are UP 1\.25% premarket\.$/);
 });
 
 test('query1 failing: the quotes come from query2', async () => {

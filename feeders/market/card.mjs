@@ -126,12 +126,14 @@ export function validateMarket(item) {
 	return null;
 }
 
-async function moverTickers(env) {
+/** The mover list. It is optional, so an unreadable list is logged and treated as empty: the card still posts. */
+async function moverTickers(env, log) {
 	try {
 		const list = JSON.parse(await readFile(env.MARKET_MOVERS_FILE || DEFAULT_MOVERS, 'utf8')).tickers;
 		return Array.isArray(list) ? list.filter((t) => typeof t === 'string' && /^[A-Z0-9.^-]{1,12}$/.test(t)).slice(0, MAX_MOVERS) : [];
 	} catch {
-		throw new DataError('the mover list (movers.json) could not be read');
+		log('the mover list could not be read; going on without movers');
+		return [];
 	}
 }
 
@@ -162,7 +164,7 @@ async function build(ctx) {
 
 	const pre = async (symbol) => {
 		try {
-			return premarket(await fetchSource(`${symbol} premarket`, chartUrl(symbol, 'pre'), { fetch, sleep, headers, retryDelayMs: 2000, timeoutMs: 8000 }));
+			return premarket(await fetchChart(`${symbol} premarket`, symbol, 'pre', { fetch, sleep, headers, retryDelayMs: 2000, timeoutMs: 8000 }));
 		} catch {
 			return null;
 		}
@@ -170,7 +172,7 @@ async function build(ctx) {
 	const crypto = {};
 	for (const s of CRYPTO_ETFS) crypto[s] = await pre(s);
 	const moves = {};
-	for (const s of await moverTickers(env)) if (!CRYPTO_ETFS.includes(s)) moves[s] = await pre(s);
+	for (const s of await moverTickers(env, ctx.log)) if (!CRYPTO_ETFS.includes(s)) moves[s] = await pre(s);
 
 	const parts = { ...idx, mover: pickMover(moves), ibit: crypto.IBIT };
 	const notes = buildNotes({ crypto });
