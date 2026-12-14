@@ -8,7 +8,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 - **Plain list first.** Each new item of the Citizen Free Press RSS feed becomes one `cfp_item` with its title, link, publish time (`roundupAt`) and `sourceName` "Citizen Free Press". No topic, no status and no footer. Topic tags and confirmed/working labels can come later if Phil wants them.
 - **Stable ids** from the RSS guid (`cfp:<post number>`), so a re-post is `unchanged`, never a duplicate. A seen list in the feeder's state file skips what it has posted; a 200 `unchanged` counts as seen.
-- **First run.** With no seen list yet, only the last 24 hours post and older items are marked seen, because the feed holds about 1,900 items back to 2021 (the builder's default, flagged to Phil on Dec 14).
+- **First run.** With no seen list yet, only the last 24 hours post and older items are marked seen, because the feed holds about 1,900 items back to 2021 (the builder's default, which Phil agreed to on Dec 14, about 6:27 PM ET).
 - **Breaking is dropped** from this plan (Phil's default, Dec 14). Nothing posts Breaking items from the VPS.
 
 **Why:** No recurring job posts CFP to the site today; the live rows are old test items. News Desk's CFP routine sends to Telegram only, and stays.
