@@ -1,3 +1,9 @@
+## [0.90.0](https://github.com/philga7/informed-news/compare/v0.89.0...v0.90.0) (2026-12-14)
+
+### Features
+
+* **NEWS-404, NEWS-402:** closed status for tracked stories and the due-read index ([#426](https://github.com/philga7/informed-news/issues/426)) ([bb92d2b](https://github.com/philga7/informed-news/commit/bb92d2b7c7d42396c3488da8d9c73315d0e6d11f))
+
 ## [0.89.0](https://github.com/philga7/informed-news/compare/v0.88.0...v0.89.0) (2026-12-14)
 
 ### Features
