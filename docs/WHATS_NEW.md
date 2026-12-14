@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-14
 
+Home's Developing chips now show only the categories that hold stories, instead of all 24 with most at 0. The Stories page still lists every category.
+
 **No user-visible change** from reading a story's close date with the story itself (NEWS-409): a story page reads its story, close date and removal in one query.
 
 **No user-visible change** from a browser test for Stories' Include closed (NEWS-408).

@@ -2,6 +2,16 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-14 — Home's category chips leave out categories with no stories (NEWS-407)
+
+**Decision:** Home's Developing chips show All and only the categories with at least one story, in stored order. A chosen chip stays while it is chosen, even at 0 after a reload, so the choice can be seen and undone. The Stories page keeps every category pill, zeros included: it is where categories are browsed. Phil chose this on Mon Dec 14, 2026, about 3:10 PM ET, over capping Home's strip at a top N with More, and over dimming the zero chips.
+
+This supersedes "Category chips list every category, zeros included, in stored order" in the dashboard entry below, for Home only; the rest of that line stands.
+
+**Why:** Since NEWS-406 seeds 24 categories, Home's strip showed 24 chips, mostly at 0, until stories are tagged.
+
+**What it rules out:** A top-N cap or More link on Home, dimmed zero chips, and hiding zero pills on Stories.
+
 ## 2026-12-14 — The operator can hand a tracked story to another agent (NEWS-411)
 
 **Decision:** The operator may move a tracked story from one agent to another with `npm run checks -- reassign <story id> --to <agent name> [--dry-run] [--reason "…"]` ([INGEST.md](INGEST.md#handing-a-story-to-another-agent)). Phil decided the design on Mon Dec 14, 2026, and the one open point (branches) that afternoon (about 3:10 PM ET):
@@ -642,7 +652,7 @@ This supersedes one sentence in [2026-11-26 — One token per agent, and who wro
 - The trackers line lists each visible story that has new entries, then Weather when its latest item is newer than the reader's weather place, or when they have none. The count is how many of those there are. CFP is not in the line. The chips are not links.
 - Each developing and quiet row ends in Follow and Hide. After a follow it reads Following, and choosing Following again clears the follow. Hide drops the row. The foot counts the hidden titles and can show them, each with Unhide. No account: no pair and no foot.
 - The nav is Home and Topics. Home goes to `/shell`. Topics goes to `/topics`. Stories and Sources are not shown. The Brief keeps its own header apart from the shared status line.
-- Category chips list every category, zeros included, in stored order. A story in two categories counts in both. All has no number. The choice filters the main list and Quiet in the browser.
+- Category chips list every category, zeros included, in stored order (on Home, since 2026-12-14, only those with stories: [NEWS-407](https://informedcrew.atlassian.net/browse/NEWS-407)). A story in two categories counts in both. All has no number. The choice filters the main list and Quiet in the browser.
 - The shared status line is the pipeline refresh from the Brief overview, on the shell header and on the Brief. While a refresh runs, including after a reload, it says "Refreshing since" the local time. When the run ends it says the last fetch succeeded or failed, in local time, and the full timestamp stays on the time element. The Brief also keeps the version and the keys line. The shell header does not. The mockup's content clock (stories updated, CFP, weather alerts, next) is not this step.
 - Market figures match the labels S&P, Nasdaq, and VIX. The card shows the S&P value and change, the Nasdaq change, the VIX value, and the notes. A missing label is skipped. No other quote is shown.
 - A branch is its own row, with the hub it is part of and a Branch mark beside its status. Hiding a hub does not hide its branches. Titles are not links. A private story is marked Private for its owner and for the admin.
