@@ -377,3 +377,11 @@ test('the failure line is one line, and stderr is redacted too', async () => {
 	assert.doesNotMatch(r.fetch.calls.telegram[0].body.text, /\n/);
 	assert.doesNotMatch(r.err.join('\n'), /SECRET/);
 });
+
+test('an item-level 503, then a request-level 503 on the re-post, still gets the request retry', async () => {
+	const r = await run({
+		fetch: fakeFetch({ ingest: [batch({ index: 0, status: 503, outcome: 'unavailable' }), { status: 503, body: {} }, batch({ index: 0, status: 201, outcome: 'created' })] })
+	});
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(r.fetch.calls.ingest.length, 3);
+});
