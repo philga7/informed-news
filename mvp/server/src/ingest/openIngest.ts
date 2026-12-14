@@ -1,4 +1,5 @@
 import { Pool as PgPool, type Pool, type PoolConfig } from 'pg';
+import { seedStoryCategories } from '../store/postgres/categoryStore.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
 import { openDashboardPool } from '../store/postgres/instanceGuard.js';
 import { pgErrorCode } from '../store/postgres/storeSupport.js';
@@ -15,7 +16,10 @@ const CONNECT_TIMEOUT_MS = 3_000;
  */
 export type IngestConfig = {
   pool: Pool | null;
-  /** Applies the dashboard schema once. A failure is retried on the next call. */
+  /**
+   * Applies the dashboard schema and adds any missing seed categories (NEWS-406),
+   * once. A failure is retried on the next call.
+   */
   ready: () => Promise<void>;
 };
 
@@ -51,7 +55,12 @@ export function openIngest(
     pool,
     ready: () => {
       if (pool === null) return Promise.reject(new Error('no database'));
-      applied ??= ensureDashboardSchema(pool).catch((error: unknown) => {
+      const db = pool;
+      applied ??= (async () => {
+        await ensureDashboardSchema(db);
+        const added = await seedStoryCategories(db);
+        if (added > 0) log(`Seeded ${added} story categories`);
+      })().catch((error: unknown) => {
         applied = null;
         throw error;
       });

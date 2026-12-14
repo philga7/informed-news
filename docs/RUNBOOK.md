@@ -394,6 +394,17 @@ Home keeps one server-sent events stream open per signed-in tab: `GET /api/strea
 
 If step 2 or 3 shows buffering or a dropped stream, record what `tailscale serve status` prints and the `curl` output in NEWS-381 before changing anything.
 
+## Story categories (NEWS-406)
+
+Stories are tagged with categories by id, and an agent can only name a category that already exists ([INGEST.md](INGEST.md#categories)). On start, the server adds any missing seed category: **World** (`world`), then one per topic in `mvp/server/config/topics-seed.json`, with the topic's id and name, in that file's order. It never renames, re-sorts or deletes a category, so running it again changes nothing, and a category you added keeps its name and place. The log says `Seeded N story categories` when it added any.
+
+Add or list categories with `npm run categories --prefix mvp/server -- <command>`, run like `npm run agents` (`docker exec -w /app informed-news-app-1` on live, `docker exec -w /app informed-news-qa-app-1` on QA; `categories:dev` in a local checkout with no build):
+
+- `list` prints each category: id, name and sort, in display order.
+- `add <id> <name> [--sort N]` adds one. The id is lowercase letters and digits joined by hyphens, as a tag slug. Without `--sort` it goes last. An id or a name already in use is refused (exit 1) and nothing changes.
+
+There is no rename or delete, and readers have no category editor.
+
 ## Database network
 
 `informed-news-db` is an external network. Neither the live project nor the QA project creates it, and `docker compose down` does not remove it. Live `down` can run while the QA app is attached. QA `down` can run while live Postgres and the live app are attached. Each project stays connected to the network the other did not tear down.

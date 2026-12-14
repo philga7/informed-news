@@ -37,6 +37,12 @@ const shellHandler = await loadShellHandler();
 const accounts = openAccounts(process.env);
 
 const ingest = openIngest(process.env);
+// Apply the schema and seed the story categories at start (NEWS-406), not on the first post.
+if (ingest.pool) {
+  ingest.ready().catch((error: unknown) => {
+    console.error(`Dashboard setup failed; retried on the next ingest call (${error instanceof Error ? error.message : String(error)})`);
+  });
+}
 
 const app = createApp({
   shellHandler,

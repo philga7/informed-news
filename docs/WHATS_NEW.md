@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-13
 
+**Story categories** are set up: World and one for each topic (Iran, Israel, Government Shutdown and the rest). They appear as category pills on Stories and as chips over Developing on Home, each with how many stories it holds, so stories that bots tag (the first is the Gaza ISF story) can be filtered by them. The operator can add more with `npm run categories`.
+
 **No user-visible change** for readers from due checks: an agent can now ask the site which of its tracked stories are due a check (`GET /api/ingest/due`).
 
 **No user-visible change** for readers from `npm run checks`: the operator can list the tracked stories' next checks, make one due now, or skip one.
