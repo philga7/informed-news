@@ -45,11 +45,13 @@ export async function postItems(items, { baseUrl, token, fetch, sleep, fix, retr
 	const out = [];
 	for (let start = 0; start < items.length; start += BATCH) {
 		let pending = items.slice(start, start + BATCH).map((item) => ({ item, retried: false, fixed: false }));
+		// A whole-request failure (5xx or network) has its own one retry per batch, apart from each item's.
+		let requestRetried = false;
 		while (pending.length) {
-			let answer = await postOnce(pending.map((p) => p.item), { baseUrl, token, fetch });
+			const answer = await postOnce(pending.map((p) => p.item), { baseUrl, token, fetch });
 			if (answer.retry) {
-				if (pending.every((p) => p.retried)) throw new IngestError('unavailable', `the site is unavailable after one retry (${answer.reason})`);
-				pending.forEach((p) => (p.retried = true));
+				if (requestRetried) throw new IngestError('unavailable', `the site is unavailable after one retry (${answer.reason})`);
+				requestRetried = true;
 				await sleep(retryDelayMs);
 				continue;
 			}
