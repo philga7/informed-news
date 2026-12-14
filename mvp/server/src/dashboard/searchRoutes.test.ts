@@ -286,3 +286,18 @@ test('GET /api/search: a failed topic read leaves topics empty and still answers
   assert.deepEqual(body.topics, []);
   assert.equal(body.stories.length, 1);
 });
+
+test('GET /api/search: stories stay newest first; following does not reorder search (NEWS-405)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const older = await story(pool, 'Older ceasefire');
+  await entry(pool, older.id, hoursAgo(5));
+  const newer = await story(pool, 'Newer ceasefire');
+  await entry(pool, newer.id, hoursAgo(1));
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: older.id }, 'follow');
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}), readTopicSummaries: async () => [] });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+  const { status, body } = await getJson(base, '/api/search?q=ceasefire', cookie);
+  assert.equal(status, 200);
+  assert.deepEqual(body.stories.map((row: { title: string }) => row.title), ['Newer ceasefire', 'Older ceasefire']);
+});

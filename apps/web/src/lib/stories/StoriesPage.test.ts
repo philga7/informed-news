@@ -78,6 +78,8 @@ describe('Stories page (NEWS-341)', () => {
 		expect(screen.getByRole('link', { name: 'Stories' })).toHaveAttribute('aria-current', 'page');
 		expect(screen.getByRole('button', { name: 'All 4' })).toHaveAttribute('aria-pressed', 'true');
 		expect(screen.getByRole('button', { name: 'Elections 2' })).toBeVisible();
+		// The server puts followed stories first (NEWS-405); the heading says so.
+		expect(screen.getByRole('heading', { name: 'All stories · followed first, then most recently updated' })).toBeVisible();
 	});
 
 	it('draws a branch with its own status and its parent, and a read story as nothing new', async () => {

@@ -2,6 +2,20 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-13 — Followed stories sort first (NEWS-405)
+
+**Decision:** Following a story sorts it first. Phil decided it on Sun Dec 13, 2026, and chose on the same night (about 10:50 PM ET) to sort on the server and to record it here:
+
+- **Where.** Home's Developing list and the Stories page (`GET /api/stories`). Followed stories come first, then the rest; each group keeps the order it had: latest entry first (no entry last), then title, then id.
+- **Filters first.** The category, status and Only with news filters narrow the list and still never reorder it.
+- **What stays the same.** The trackers line keeps plain recency, Quiet keeps its order (a followed quiet story stays in Quiet), search keeps newest first, and What's moving stays by time (a tie between stories falls back to title, then id). No alert, Telegram ping or badge changes. Hide is unchanged. A Story Desk story behaves like any other.
+- **When it moves.** The list re-reads after a Follow or Unfollow succeeds, as it already did, so the story moves to the top (or back to its place) at once. There is no separate re-sort in the page.
+- This settles the story half of the question NEWS-252 left open. What following a topic changes is as before.
+
+**Why:** Follow only saved the choice and flipped the button, so readers saw nothing change.
+
+**What it rules out:** Following changing the trackers line, Quiet, search, What's moving, alerts or badges; and filters reordering the list.
+
 ## 2026-12-13 — Seeded story categories and `npm run categories` (NEWS-406)
 
 **Decision:** The site seeds its story categories, and the operator adds the rest from the command line. Phil chose on Sun Dec 13, 2026, about 11 PM ET:
@@ -219,7 +233,7 @@ This supersedes one sentence in [2026-12-03 — Corrections and soft removes](#2
 
 **Decision:** Built as NEWS-341 and the approved Stories artboard say:
 
-- `GET /api/stories` (behind the session) returns every story the viewer may see, developing and quiet together, most recently updated first, with the hidden titles and the category counts. It shares the dashboard's story and category read, so the Stories pills and the dashboard's Developing chips always give the same counts. Hidden, removed and private stories follow the dashboard's rules.
+- `GET /api/stories` (behind the session) returns every story the viewer may see, developing and quiet together, followed first and then most recently updated first (NEWS-405), with the hidden titles and the category counts. It shares the dashboard's story and category read, so the Stories pills and the dashboard's Developing chips always give the same counts. Hidden, removed and private stories follow the dashboard's rules.
 - `/shell/stories` filters in the browser: a category, a status (no ended status), and "Only with news" (stories with new entries). The filters never reorder the list. `?category=<id>` chooses a category when the page opens. An unknown id chooses none.
 - The rows are the dashboard's rows with two changes: a branch shows its own status, not "Branch", and a story read to its end says "nothing new". Follow, Hide, the "Hidden. Undo" line and the hidden foot are the dashboard's.
 - The nav is Home, Stories, Topics and Sources (Sources from NEWS-342). The story page breadcrumb links Stories, and each category to Stories with that category chosen. This completes the NEWS-301 breadcrumb.
@@ -776,7 +790,7 @@ This supersedes these sentences. Each entry stays as the record of what was writ
 
 - **Private stories and branches.** A private story cannot have branches. A branch cannot be private, and a branch cannot sit under a private hub. That also settles the shared-hub half of the question: no private branch under any hub. This is what the [2026-11-20 entry](#2026-11-20--sign-in-cut-over-account-creation-read-markers-and-private-hubs-news-254) and the [ingest contract](INGEST.md) already build, so there is no code or schema change. A hub that has branches still cannot be made private.
 - **The admin sees every private story.** The admin is the account named by `OPERATOR_EMAIL`. In the site, that account sees every private story, whoever wrote it, including the ones Grok Bot writes. Every list that filters by owner applies this: the Developing list (home shell step), the Breaking block (Breaking block step), and the list of private stories a user writes (in-site writing step). There is no admin role beyond that one account.
-- **Following only records that the user follows.** Following a story does not filter, reorder, or notify. Hide is what removes a story from that user's view. Following a topic works the same way.
+- **Following only records that the user follows.** Following a story does not filter, reorder, or notify. (Superseded for stories on 2026-12-13: a followed story sorts first; see [NEWS-405](#2026-12-13--followed-stories-sort-first-news-405).) Hide is what removes a story from that user's view. Following a topic works the same way.
 - **Who builds the controls.** The home shell step adds the follow and hide routes, the controls on each Developing row, and hide filtering. The timeline page step adds the follow and hide controls in the story header. The topics-in-the-shell step adds topic follow and hide, and applies topic hide.
 
 This supersedes the parts of three entries that left these questions open. Each of those entries stays as written.
@@ -787,7 +801,7 @@ This supersedes the parts of three entries that left these questions open. Each 
 
 **Why:** Phil decided on 2026-11-23. Refusing private branches keeps a private story one self-contained thread with nothing to hide or reveal inside it, and it is what is already built. One admin account, the operator's, lets Phil check anything on the site without a role system. Keeping follow separate from hide keeps each action's effect to one thing, so a reader can follow a story without the list changing under them. Naming the step for each control lets each UI ticket build what it needs and no more.
 
-**What it rules out:** A private story with branches, a private branch (under a shared hub or any other), a branch under a private hub, an admin role beyond the `OPERATOR_EMAIL` account, the admin seeing only the private stories Grok Bot writes, following that filters, reorders, or notifies, a hide control that is not built in its named step, and treating any per-user question as still open.
+**What it rules out:** A private story with branches, a private branch (under a shared hub or any other), a branch under a private hub, an admin role beyond the `OPERATOR_EMAIL` account, the admin seeing only the private stories Grok Bot writes, following that filters, reorders, or notifies (superseded for stories on 2026-12-13: a followed story sorts first, [NEWS-405](#2026-12-13--followed-stories-sort-first-news-405)), a hide control that is not built in its named step, and treating any per-user question as still open.
 
 ## 2026-11-23 — The ingest contract: retries, private stories, and the Morning cards (NEWS-228)
 

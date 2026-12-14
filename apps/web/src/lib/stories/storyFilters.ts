@@ -4,7 +4,7 @@ import { STORIES_HREF } from '$lib/shell/shellNav';
 /**
  * The Stories page filters (NEWS-341): category pills, status pills and "Only with news",
  * and "Mine" for the reader's own private stories (NEWS-343).
- * They narrow the server's list (most recently updated first) in the browser and never
+ * They narrow the server's list (followed first, then most recently updated) in the browser and never
  * reorder it. There is no ended status and no text search.
  */
 export type StoryFilters = {

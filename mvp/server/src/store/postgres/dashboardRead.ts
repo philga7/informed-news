@@ -260,6 +260,15 @@ function byLatestThenTitle(a: DashboardStoryRow, b: DashboardStoryRow): number {
   return 0;
 }
 
+/**
+ * Followed stories first, then the rest; within each group, byLatestThenTitle
+ * (NEWS-405). Home's Developing list and the Stories page use it.
+ */
+function byFollowedThenLatest(a: DashboardStoryRow, b: DashboardStoryRow): number {
+  const followed = Number(b.followState === 'follow') - Number(a.followState === 'follow');
+  return followed !== 0 ? followed : byLatestThenTitle(a, b);
+}
+
 function byTitleThenId(a: { title: string; id: string }, b: { title: string; id: string }): number {
   if (a.title !== b.title) return a.title < b.title ? -1 : 1;
   if (a.id !== b.id) return a.id < b.id ? -1 : 1;
@@ -413,15 +422,20 @@ export async function readStoryList(
     row.categories = onStory.get(row.id) ?? [];
   }
 
-  developing.sort(byLatestThenTitle);
+  developing.sort(byFollowedThenLatest);
   quiet.sort(byLatestThenTitle);
   hidden.sort(byTitleThenId);
   return { developing, quiet, hidden, categories: counted };
 }
 
-/** One list for the Stories page: developing and quiet together, most recently updated first. */
+/** Developing and quiet together, most recently updated first (search). */
 export function storiesNewestFirst(read: StoryListRead): DashboardStoryRow[] {
   return [...read.developing, ...read.quiet].sort(byLatestThenTitle);
+}
+
+/** One list for the Stories page: developing and quiet together, followed first, then most recently updated (NEWS-405). */
+export function storiesFollowedFirst(read: StoryListRead): DashboardStoryRow[] {
+  return [...read.developing, ...read.quiet].sort(byFollowedThenLatest);
 }
 
 export async function readDashboard(
@@ -457,7 +471,9 @@ export async function readDashboard(
     hidden,
     categories: counted,
     trackers: {
-      stories: developing
+      // The trackers keep plain recency: following changes the list's order, not the badges (NEWS-405).
+      stories: [...developing]
+        .sort(byLatestThenTitle)
         .filter((row) => row.newCount > 0)
         .map((row) => ({ id: row.id, title: row.title, newCount: row.newCount })),
       weather: weatherTracker(morning.weather, weatherMark),

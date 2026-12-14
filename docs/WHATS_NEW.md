@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-14
 
+**Stories you follow now come first** on the Stories page and in Home's Developing list, newest first among themselves, then the rest as before. Filters still only narrow the list. Press Follow and the story moves to the top as soon as the list reloads, a moment later; Unfollow puts it back. The trackers line, Quiet, What's moving and search keep their order.
+
 **Story categories** are set up: World and one for each topic (Iran, Israel, Government Shutdown and the rest). They appear as category pills on Stories and as chips over Developing on Home, each with how many stories it holds, so stories that bots tag with them can be filtered by them. The operator can add more with `npm run categories`.
 
 ## 2026-12-13
