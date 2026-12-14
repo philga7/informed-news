@@ -9,7 +9,7 @@ import {
   readDashboardUpdates,
   readSources,
   readStoryList,
-  storiesNewestFirst,
+  storiesFollowedFirst,
   type DashboardViewer,
   readLatestWeatherPostedAt,
 } from '../store/postgres/dashboardRead.js';
@@ -264,7 +264,7 @@ export function createDashboardRouter(deps: {
       await config.ready();
       const read = await readStoryList(config.pool, viewerFrom(req, res, deps.operatorEmail));
       if (!res.headersSent) {
-        res.json({ ok: true, stories: storiesNewestFirst(read), hidden: read.hidden, categories: read.categories });
+        res.json({ ok: true, stories: storiesFollowedFirst(read), hidden: read.hidden, categories: read.categories });
       }
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;

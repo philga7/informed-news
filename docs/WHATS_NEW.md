@@ -20,6 +20,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 The header's update times use shorter words on a computer screen, "Updated 9:00 PM · CFP 9:02 PM · alerts 9:59 PM · next 9:00 AM", so the row has room for Search and the live chip. The header also keeps its height while it loads, so the page no longer moves down a few pixels when the times and Refresh appear. On a phone the times line is unchanged.
 
+**Stories you follow now come first** on the Stories page and in Home's Developing list, newest first among themselves, then the rest as before. Filters still only narrow the list. After you press Follow or Unfollow, the list re-sorts the next time it loads. The trackers line, Quiet and search keep their order.
+
 **No user-visible change** from the builder notes: `CLAUDE.md` now spells out the PR title rule (ticket keys in the scope, never in the subject).
 
 ## 2026-12-12
