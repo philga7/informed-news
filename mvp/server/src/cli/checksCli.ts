@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import type { Pool } from 'pg';
-import { closeStory, listScheduledChecks, setNextCheck } from '../store/postgres/dueChecks.js';
+import { closeStory, listScheduledChecks, reassignStory, setNextCheck } from '../store/postgres/dueChecks.js';
 
 /**
  * Operator commands for story checks (NEWS-400; docs/INGEST.md, Due checks):
@@ -9,8 +9,10 @@ import { closeStory, listScheduledChecks, setNextCheck } from '../store/postgres
  *   now <story id>
  *   skip <story id>
  *   close <story id> [--summary "…"]
+ *   reassign <story id> --to <agent name> [--dry-run] [--reason "…"]
  *
- * None of them changes who wrote the story.
+ * None of them changes who wrote the story. reassign (NEWS-411) changes which
+ * agent the story belongs to: its creator.
  */
 
 export type ChecksCliIo = {
@@ -26,9 +28,11 @@ export const CHECKS_USAGE = [
   '  now <story id>',
   '  skip <story id>',
   '  close <story id> [--summary "final summary"]',
+  '  reassign <story id> --to <agent name> [--dry-run] [--reason "why"]',
   'list prints each story with a next check: id, next check, last check, agent, state, title.',
   'now makes the story due at once; skip clears its next check until an agent sets one.',
   'close closes the story (NEWS-404): its final summary is --summary, or its NOW line.',
+  "reassign hands the story, and the branches its creator made, to another agent (NEWS-411).",
 ].join('\n');
 
 class UsageError extends Error {}
@@ -45,11 +49,21 @@ export async function runChecksCli(argv: string[], pool: Pool, io: ChecksCliIo):
     const [command, ...rest] = argv;
     const { positionals, values } = parseArgs({
       args: rest,
-      options: { summary: { type: 'string' } },
+      options: {
+        summary: { type: 'string' },
+        to: { type: 'string' },
+        reason: { type: 'string' },
+        'dry-run': { type: 'boolean' },
+      },
       strict: true,
       allowPositionals: true,
     });
     if (command !== 'close' && values.summary !== undefined) throw new UsageError('--summary goes with close');
+    if (command !== 'reassign') {
+      for (const flag of ['to', 'reason', 'dry-run'] as const) {
+        if (values[flag] !== undefined) throw new UsageError(`--${flag} goes with reassign`);
+      }
+    }
     switch (command) {
       case 'list': {
         if (positionals.length > 0) throw new UsageError('list takes no arguments');
@@ -113,6 +127,58 @@ export async function runChecksCli(argv: string[], pool: Pool, io: ChecksCliIo):
           case 'closed':
             io.out(outcome.summaryGiven ? `${id} is closed with the summary given` : `${id} is closed; its final summary is its NOW line`);
             return 0;
+        }
+        return 1;
+      }
+      case 'reassign': {
+        const id = oneId(positionals);
+        const to = values.to?.trim();
+        if (!to) throw new UsageError('--to <agent name> is required');
+        const reason = values.reason === undefined ? null : values.reason.trim().replace(/\s+/g, ' ');
+        if (reason === '') throw new UsageError('--reason must not be blank');
+        const dryRun = values['dry-run'] === true;
+        const outcome = await reassignStory(pool, { storyId: id, toAgent: to, reason, dryRun });
+        switch (outcome.result) {
+          case 'missing':
+            io.err(`No story ${id}`);
+            return 1;
+          case 'removed':
+            io.err(`Story ${id} was removed`);
+            return 1;
+          case 'unknown-agent':
+            io.err(`No agent named ${to}`);
+            return 1;
+          case 'disabled-agent':
+            io.err(`Agent ${to} is disabled`);
+            return 1;
+          case 'user-created':
+            io.err(`Story ${id} was created by a user; only an agent's story can be reassigned`);
+            return 1;
+          case 'no-creator':
+            io.err(`Story ${id} has no creator; claim it for an agent first (npm run agents -- claim)`);
+            return 1;
+          case 'already-owned':
+            io.out(`${outcome.id} is already owned by ${outcome.owner.name}`);
+            return 0;
+          case 'reassigned': {
+            for (const story of outcome.moved) {
+              const entries = story.entries.map((e) => `${e.writer} ${e.count}`).join(', ') || 'none';
+              io.out(
+                [
+                  story.id,
+                  `from ${outcome.from.name}`,
+                  `to ${outcome.to.name}`,
+                  `next ${story.nextCheckAt ?? 'none'}`,
+                  `entries ${entries}`,
+                ].join('\t'),
+              );
+            }
+            for (const branch of outcome.skipped) io.out(`${branch.id}\tskipped: ${branch.why}`);
+            const count = `${outcome.moved.length} ${outcome.moved.length === 1 ? 'story' : 'stories'}`;
+            const pair = `from ${outcome.from.name} to ${outcome.to.name}`;
+            io.out(outcome.dryRun ? `Dry run: would reassign ${count} ${pair}; nothing changed` : `Reassigned ${count} ${pair}`);
+            return 0;
+          }
         }
         return 1;
       }

@@ -175,3 +175,133 @@ test('close refuses a story with no NOW line and no --summary, an unknown or a r
     assert.equal(await runChecksCli(argv, pool, out), 2, JSON.stringify(argv));
   }
 });
+
+/** NEWS-411: reassign <story id> --to <agent name> [--dry-run] [--reason "…"]. */
+async function withAgents(pool: Pool, oldId: string) {
+  const { agent: next } = await addAgent(pool, { name: 'Claude Desk', tokenHash: 'b'.repeat(64) });
+  const { agent: third } = await addAgent(pool, { name: 'Third agent', tokenHash: 'c'.repeat(64) });
+  await story(pool, 'hub', at(HOUR), oldId);
+  await pool.query(
+    `INSERT INTO stories (id, role, hub_id, title, status, created_by_agent_id, written_by_agent_id)
+     VALUES ('b1', 'branch', 'hub', 'B1', 'developing', $1, $1), ('b2', 'branch', 'hub', 'B2', 'developing', $2, $2)`,
+    [oldId, third.id],
+  );
+  await pool.query(
+    `INSERT INTO story_entries (id, story_id, occurred_at, body, headline, label, occurred_precision, written_by_agent_id)
+     VALUES ('e1', 'hub', $3, '', 'One', 'reported', 'time', $1),
+            ('e2', 'hub', $3, '', 'Two', 'reported', 'time', $1),
+            ('e3', 'hub', $3, '', 'Three', 'reported', 'time', $2)`,
+    [oldId, next.id, at(-HOUR)],
+  );
+  return { next, third };
+}
+
+const creatorsOf = async (pool: Pool) =>
+  (await pool.query<{ id: string; c: string | null }>('SELECT id, created_by_agent_id AS c FROM stories ORDER BY id')).rows;
+
+test('reassign moves a hub and its old creator’s branches, prints each with its next check and entry counts, and skips the rest (NEWS-411)', async (t) => {
+  const { pool, agentId } = await scratch(t);
+  const { next, third } = await withAgents(pool, agentId);
+
+  const out = io();
+  assert.equal(await runChecksCli(['reassign', 'hub', '--to', 'Claude Desk', '--reason', ' handover '], pool, out), 0);
+  assert.deepEqual(out.errors, []);
+  assert.deepEqual(out.lines, [
+    `hub\tfrom Story Desk\tto Claude Desk\tnext ${at(HOUR)}\tentries Claude Desk 1, Story Desk 2`,
+    `b1\tfrom Story Desk\tto Claude Desk\tnext none\tentries none`,
+    `b2\tskipped: created by Third agent`,
+    'Reassigned 2 stories from Story Desk to Claude Desk',
+  ]);
+  assert.deepEqual(await creatorsOf(pool), [
+    { id: 'b1', c: next.id },
+    { id: 'b2', c: third.id },
+    { id: 'hub', c: next.id },
+  ]);
+  const audit = await pool.query('SELECT story_id, reason FROM story_owner_changes ORDER BY story_id');
+  assert.deepEqual(audit.rows, [
+    { story_id: 'b1', reason: 'handover' },
+    { story_id: 'hub', reason: 'handover' },
+  ]);
+  const listed = io();
+  assert.equal(await runChecksCli(['list'], pool, listed), 0);
+  assert.deepEqual(listed.lines, [`hub\t${at(HOUR)}\tlast never\tClaude Desk\tupcoming\tTitle hub`]);
+});
+
+test('reassign --dry-run prints the same story lines and changes nothing (NEWS-411)', async (t) => {
+  const { pool, agentId } = await scratch(t);
+  await withAgents(pool, agentId);
+  const before = await creatorsOf(pool);
+  const out = io();
+  assert.equal(await runChecksCli(['reassign', 'hub', '--to', 'Claude Desk', '--dry-run'], pool, out), 0);
+  assert.deepEqual(out.lines, [
+    `hub\tfrom Story Desk\tto Claude Desk\tnext ${at(HOUR)}\tentries Claude Desk 1, Story Desk 2`,
+    `b1\tfrom Story Desk\tto Claude Desk\tnext none\tentries none`,
+    `b2\tskipped: created by Third agent`,
+    'Dry run: would reassign 2 stories from Story Desk to Claude Desk; nothing changed',
+  ]);
+  assert.deepEqual(await creatorsOf(pool), before);
+  assert.deepEqual((await pool.query('SELECT 1 FROM story_owner_changes')).rows, []);
+});
+
+test('reassign refuses with exit 1 and no change; the current creator prints already owned and exits 0 (NEWS-411)', async (t) => {
+  const { pool, agentId } = await scratch(t);
+  const { third } = await withAgents(pool, agentId);
+  await story(pool, 'gone', null, agentId, true);
+  await story(pool, 'orphan', null, null);
+  await pool.query('UPDATE agents SET enabled = false WHERE id = $1', [third.id]);
+  const before = await creatorsOf(pool);
+
+  const cases: [string[], string][] = [
+    [['reassign', 'nope', '--to', 'Claude Desk'], 'No story nope'],
+    [['reassign', 'gone', '--to', 'Claude Desk'], 'Story gone was removed'],
+    [['reassign', 'hub', '--to', 'Nobody'], 'No agent named Nobody'],
+    [['reassign', 'hub', '--to', 'Third agent'], 'Agent Third agent is disabled'],
+    [['reassign', 'orphan', '--to', 'Claude Desk'], 'Story orphan has no creator; claim it for an agent first (npm run agents -- claim)'],
+  ];
+  for (const [argv, error] of cases) {
+    const out = io();
+    assert.equal(await runChecksCli(argv, pool, out), 1, argv.join(' '));
+    assert.deepEqual(out.errors, [error]);
+    assert.deepEqual(out.lines, []);
+  }
+  const same = io();
+  assert.equal(await runChecksCli(['reassign', 'hub', '--to', 'story desk'], pool, same), 0);
+  assert.deepEqual(same.lines, ['hub is already owned by Story Desk']);
+  assert.deepEqual(await creatorsOf(pool), before);
+  assert.deepEqual((await pool.query('SELECT 1 FROM story_owner_changes')).rows, []);
+});
+
+test('reassign refuses a story a user created (NEWS-411)', async (t) => {
+  const { pool } = await scratch(t);
+  await addAgent(pool, { name: 'Claude Desk', tokenHash: 'b'.repeat(64) });
+  await pool.query(
+    `INSERT INTO users (id, email, password_hash, display_name, created_at) VALUES ('u1', 'u@example.com', 'h', 'U', now())`,
+  );
+  await pool.query(
+    `INSERT INTO stories (id, role, title, status, created_by_user_id, written_by_user_id)
+     VALUES ('mine', 'hub', 'Mine', 'developing', 'u1', 'u1')`,
+  );
+  const out = io();
+  assert.equal(await runChecksCli(['reassign', 'mine', '--to', 'Claude Desk'], pool, out), 1);
+  assert.deepEqual(out.errors, ["Story mine was created by a user; only an agent's story can be reassigned"]);
+});
+
+test('reassign usage errors exit 2: no id, two ids, no --to, a blank --to or --reason, or its options on another command (NEWS-411)', async (t) => {
+  const { pool } = await scratch(t);
+  for (const argv of [
+    ['reassign', '--to', 'X'],
+    ['reassign', 'a', 'b', '--to', 'X'],
+    ['reassign', 'a'],
+    ['reassign', 'a', '--to', '  '],
+    ['reassign', 'a', '--to', 'X', '--reason', ' '],
+    ['reassign', 'a', '--to'],
+    ['now', 'a', '--to', 'X'],
+    ['list', '--dry-run'],
+    ['close', 'a', '--reason', 'x'],
+    ['reassign', 'a', '--to', 'X', '--summary', 'x'],
+  ]) {
+    const out = io();
+    assert.equal(await runChecksCli(argv, pool, out), 2, JSON.stringify(argv));
+    assert.match(out.errors.at(-1) ?? '', /^Usage: npm run checks/);
+  }
+});

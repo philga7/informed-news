@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { storyRole, storyStatus, type StoryRole, type StoryStatus } from './vocabulary.js';
 
 /**
@@ -188,4 +188,168 @@ export async function closeStory(pool: Pool, id: string, summary: string | null)
   } finally {
     client.release();
   }
+}
+
+/** An agent, as the operator names it. */
+export type NamedAgent = { id: string; name: string };
+
+/** One story a reassign moves (or would move), with what the operator is shown. */
+export type ReassignedStory = {
+  id: string;
+  /** Its next check, unchanged by the reassign; null when it has none. */
+  nextCheckAt: string | null;
+  /** Its entries that are not removed, counted by who wrote each, by writer name. */
+  entries: { writer: string; count: number }[];
+};
+
+/** A branch left where it was, and why. */
+export type SkippedBranch = { id: string; why: string };
+
+export type ReassignOutcome =
+  | {
+      result: 'reassigned';
+      dryRun: boolean;
+      from: NamedAgent;
+      to: NamedAgent;
+      /** The story first, then each branch moved with it, by id. */
+      moved: ReassignedStory[];
+      skipped: SkippedBranch[];
+    }
+  | { result: 'already-owned'; id: string; owner: NamedAgent }
+  | { result: 'missing' | 'removed' | 'unknown-agent' | 'disabled-agent' | 'user-created' | 'no-creator' };
+
+type OwnerRow = {
+  id: string;
+  removed: boolean;
+  next_check_at: Date | null;
+  created_by_agent_id: string | null;
+  created_by_user_id: string | null;
+};
+
+/**
+ * Hands a tracked story to another agent (NEWS-411; DECISIONS 2026-12-14): the
+ * story's creator becomes `toAgent` (matched by name in any case), so the due
+ * read, soft removes and, for a private story, who sees it follow the new
+ * agent. Who wrote the story, its rows and its entries is left as it was, and
+ * so are its next check, status and content. A hub's branches that its old
+ * creator made move with it in the same transaction; any other branch (another
+ * agent's, a user's, one with no creator, or a removed one) is left and listed
+ * as skipped. One `story_owner_changes` row is written per story moved. A dry
+ * run answers the same and changes nothing. Refused, with nothing changed: an
+ * unknown or removed story, an unknown or disabled agent, and a story a user
+ * created or that has no creator.
+ */
+export async function reassignStory(
+  pool: Pool,
+  request: { storyId: string; toAgent: string; reason?: string | null; dryRun?: boolean },
+): Promise<ReassignOutcome> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const outcome = await reassignIn(client, request);
+    await client.query(outcome.result === 'reassigned' && !request.dryRun ? 'COMMIT' : 'ROLLBACK');
+    return outcome;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function reassignIn(
+  client: PoolClient,
+  request: { storyId: string; toAgent: string; reason?: string | null; dryRun?: boolean },
+): Promise<ReassignOutcome> {
+  // Lock order, as ingest takes it (a branch post locks the branch, then its hub;
+  // ingestStore.ts putStory): the story's branches first, then the story. Taking
+  // the hub first could deadlock with an agent re-posting a branch. The branches
+  // are read again below, after the story's lock, which keeps new branches out.
+  await client.query('SELECT id FROM stories WHERE hub_id = $1 ORDER BY id COLLATE "C" FOR UPDATE', [request.storyId]);
+  const found = await client.query<OwnerRow>(
+    `SELECT id, removed_at IS NOT NULL AS removed, next_check_at, created_by_agent_id, created_by_user_id
+     FROM stories WHERE id = $1 FOR UPDATE`,
+    [request.storyId],
+  );
+  const story = found.rows[0];
+  if (story === undefined) return { result: 'missing' };
+  if (story.removed) return { result: 'removed' };
+
+  const target = await client.query<{ id: string; name: string; enabled: boolean }>(
+    'SELECT id, name, enabled FROM agents WHERE lower(name) = lower($1)',
+    [request.toAgent.trim()],
+  );
+  const to = target.rows[0];
+  if (to === undefined) return { result: 'unknown-agent' };
+  if (!to.enabled) return { result: 'disabled-agent' };
+
+  if (story.created_by_user_id !== null) return { result: 'user-created' };
+  if (story.created_by_agent_id === null) return { result: 'no-creator' };
+  const fromId = story.created_by_agent_id;
+  if (fromId === to.id) return { result: 'already-owned', id: story.id, owner: { id: to.id, name: to.name } };
+  const names = await agentNames(client);
+
+  const branches = await client.query<OwnerRow>(
+    `SELECT id, removed_at IS NOT NULL AS removed, next_check_at, created_by_agent_id, created_by_user_id
+     FROM stories WHERE hub_id = $1 ORDER BY id COLLATE "C" FOR UPDATE`,
+    [story.id],
+  );
+  const moving: OwnerRow[] = [story];
+  const skipped: SkippedBranch[] = [];
+  for (const row of branches.rows) {
+    const why = skipReason(row, fromId, to, names);
+    if (why === null) moving.push(row);
+    else skipped.push({ id: row.id, why });
+  }
+
+  const ids = moving.map((row) => row.id);
+  const counts = await client.query<{ story_id: string; agent_id: string | null; user_id: string | null; n: string }>(
+    `SELECT story_id, written_by_agent_id AS agent_id, written_by_user_id AS user_id, count(*) AS n
+     FROM story_entries WHERE story_id = ANY($1::text[]) AND removed_at IS NULL
+     GROUP BY 1, 2, 3`,
+    [ids],
+  );
+  const moved = moving.map(
+    (row): ReassignedStory => ({
+      id: row.id,
+      nextCheckAt: row.next_check_at === null ? null : row.next_check_at.toISOString(),
+      entries: counts.rows
+        .filter((count) => count.story_id === row.id)
+        .map((count) => ({
+          writer:
+            count.agent_id !== null
+              ? (names.get(count.agent_id)?.name ?? count.agent_id)
+              : count.user_id !== null
+                ? `user ${count.user_id}`
+                : 'no writer',
+          count: Number(count.n),
+        }))
+        .sort((a, b) => (a.writer < b.writer ? -1 : a.writer > b.writer ? 1 : 0)),
+    }),
+  );
+
+  if (!request.dryRun) {
+    await client.query('UPDATE stories SET created_by_agent_id = $2 WHERE id = ANY($1::text[])', [ids, to.id]);
+    await client.query(
+      `INSERT INTO story_owner_changes (story_id, from_agent_id, to_agent_id, reason)
+       SELECT unnest($1::text[]), $2, $3, $4`,
+      [ids, fromId, to.id, request.reason ?? null],
+    );
+  }
+  const from = names.get(fromId) ?? { id: fromId, name: fromId };
+  return { result: 'reassigned', dryRun: request.dryRun === true, from, to: { id: to.id, name: to.name }, moved, skipped };
+}
+
+function skipReason(row: OwnerRow, fromId: string, to: NamedAgent, names: Map<string, NamedAgent>): string | null {
+  if (row.removed) return 'removed';
+  if (row.created_by_user_id !== null) return 'created by a user';
+  if (row.created_by_agent_id === null) return 'has no creator';
+  if (row.created_by_agent_id === fromId) return null;
+  if (row.created_by_agent_id === to.id) return `already owned by ${to.name}`;
+  return `created by ${names.get(row.created_by_agent_id)?.name ?? row.created_by_agent_id}`;
+}
+
+async function agentNames(client: PoolClient): Promise<Map<string, NamedAgent>> {
+  const result = await client.query<NamedAgent>('SELECT id, name FROM agents');
+  return new Map(result.rows.map((row) => [row.id, { id: row.id, name: row.name }]));
 }

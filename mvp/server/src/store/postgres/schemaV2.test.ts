@@ -153,6 +153,7 @@ test('every time column is timestamptz and nothing stores a tone', async (t) => 
       'story_entries.occurred_at',
       'story_entries.occurred_until',
       'story_entries.removed_at',
+      'story_owner_changes.changed_at',
       'user_follows.updated_at',
       'users.created_at',
       'users.disabled_at',
