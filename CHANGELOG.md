@@ -1,3 +1,9 @@
+## [0.90.2](https://github.com/philga7/informed-news/compare/v0.90.1...v0.90.2) (2026-12-14)
+
+### Bug Fixes
+
+* **NEWS-398:** topic tile names wrap only between words ([#428](https://github.com/philga7/informed-news/issues/428)) ([37a55eb](https://github.com/philga7/informed-news/commit/37a55eb76eb276ecd1fa18ee1f2213f19f0cc420))
+
 ## [0.90.1](https://github.com/philga7/informed-news/compare/v0.90.0...v0.90.1) (2026-12-14)
 
 ### Bug Fixes
