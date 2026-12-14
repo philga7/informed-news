@@ -212,3 +212,35 @@ for (const width of [1280, 390]) {
 		});
 	}
 }
+
+test('signed out at 390: the reserved row becomes the date line without the header changing height (NEWS-403)', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 900 });
+	await page.route('**/api/brief/overview', async (route) => {
+		const response = await route.fetch();
+		const body = (await response.json()) as Record<string, unknown>;
+		await delay(HOLD_MS);
+		await route.fulfill({ response, json: { ...body, signedIn: false } });
+	});
+	await page.goto('/shell/topics');
+	const header = page.locator('header.shell-header');
+	await expect(header.locator('[data-status-reserve]')).toBeAttached();
+	const before = await header.boundingBox();
+	await expect(header.locator('[data-status-reserve]')).toHaveCount(0, { timeout: 10_000 });
+	await expect(header.locator('.date')).toBeVisible();
+	const after = await header.boundingBox();
+	expect(Math.abs((after?.height ?? 0) - (before?.height ?? 0))).toBeLessThan(0.5);
+});
+
+test('a Home that fails to load at 390 drops the reserved row, so no empty row stays (NEWS-403)', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 900 });
+	await holdOverview(page);
+	await page.route('**/api/me', (route) =>
+		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+	);
+	await page.route('**/api/dashboard', (route) => route.fulfill({ status: 503, json: { ok: false } }));
+	await page.goto('/');
+	const header = page.locator('header.shell-header');
+	await page.waitForTimeout(HOLD_MS + 500);
+	await expect(header.locator('[data-status-reserve]')).toHaveCount(0);
+	await expect(header.locator('.date')).toBeVisible();
+});

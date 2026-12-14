@@ -25,16 +25,21 @@
 		onRecheck?: () => Promise<void> | void;
 		/** Home's live-push chip (NEWS-384). */
 		live?: LiveStatus | null;
+		/**
+		 * NEWS-403: the page's own read is still loading, so its status row is on its way. A page
+		 * that settles without showing the status (missing, removed, unavailable) turns this off.
+		 */
+		pending?: boolean;
 		children?: Snippet;
 	}
 
-	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, live = null, children }: Props = $props();
+	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, live = null, pending = false, children }: Props = $props();
 
 	let view = $state<RefreshWatchState>({ status: null, updates: null, refreshing: false, message: null });
 	/** NEWS-403: false until the first overview read is back, signed in or not. */
 	let read = $state(false);
-	/** A status row is on its way: the first read is out, or it's in and the page isn't ready yet. */
-	const reserveStatus = $derived(!read || (view.status !== null && !active));
+	/** A status row is on its way: the first read is out, or it's in and the page is still loading. */
+	const reserveStatus = $derived(!read || (view.status !== null && !active && pending));
 	const watch = createRefreshWatch({
 		onChange: (next) => {
 			view = next;

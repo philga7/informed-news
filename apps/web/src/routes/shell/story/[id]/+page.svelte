@@ -146,7 +146,7 @@
 </svelte:head>
 
 <div class="dash">
-	<RefreshHeader bind:this={header} current="stories" active={view.kind === 'ready'} />
+	<RefreshHeader bind:this={header} current="stories" active={view.kind === 'ready'} pending={view.kind === 'loading'} />
 
 	{#if view.kind === 'loading'}
 		<!-- NEWS-362: a static skeleton of the timeline and rail, laid out as StoryTimeline lays them. -->

@@ -625,9 +625,13 @@
 			display: none;
 		}
 
+		/* NEWS-403: as tall as the folded times line's row, so a signed-out header whose reserved
+		   row turns into the date keeps its height. */
 		.date {
 			display: none;
-			margin: 0 0 0.4rem;
+			align-items: center;
+			min-height: 44px;
+			margin: 0;
 		}
 
 		[data-times-open='true'] .times {
@@ -635,12 +639,12 @@
 		}
 
 		[data-times-open='true'] .date {
-			display: block;
+			display: flex;
 		}
 
 		/* A page with no status row shows the date; one whose row is still coming (NEWS-403) doesn't. */
 		.shell-header:not(:has(.times-toggle)):not(:has(.status-reserve)) .date {
-			display: block;
+			display: flex;
 		}
 	}
 </style>
