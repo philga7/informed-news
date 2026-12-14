@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-14
 
+A corrected Morning post keeps its day: a correction to Friday's Market brief posted on Saturday still shows "latest on file: Fri" and links Friday's page, instead of reading as today's.
+
 Topic names on Home's Topics heatmap now wrap only between words. A word too long for its tile, such as "Government" on a narrow phone, ends in "…" instead of breaking in the middle; the full name is still read out and shows when you hover.
 
 On a phone, the header no longer grows when its update times arrive: the times line's room is kept from the first paint. Signed out, the date line sits in that same row, so the header is a little taller. The shell's fonts also load at once, so a reload no longer reflows the header when they arrive.
@@ -25,8 +27,6 @@ On a phone, the header no longer grows when its update times arrive: the times l
 **No user-visible change** for readers from due checks: an agent can now ask the site which of its tracked stories are due a check (`GET /api/ingest/due`).
 
 **No user-visible change** for readers from `npm run checks`: the operator can list the tracked stories' next checks, make one due now, or skip one.
-
-A corrected Morning post keeps its day: a correction to Friday's Market brief posted on Saturday still shows "latest on file: Fri" and links Friday's page, instead of reading as today's.
 
 **No user-visible change** from the roadmap test: the Next order check now also pins the Round 4 ticket links (NEWS-379 to NEWS-387).
 
