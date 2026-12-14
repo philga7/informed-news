@@ -335,6 +335,7 @@
 		bind:this={header}
 		current="home"
 		active={view.kind === 'ready'}
+		pending={view.kind === 'loading'}
 		updates={view.kind === 'ready' ? (view.dashboard.updates ?? null) : null}
 		{onOverview}
 		{onLoaded}

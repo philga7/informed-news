@@ -100,3 +100,14 @@ describe('shell fonts (NEWS-283)', () => {
 		expect(sel('dashboard/DevelopingList.svelte', '.now')).not.toMatch(/--font-mono/);
 	});
 });
+
+describe('font preload (NEWS-403)', () => {
+	it('app.html preloads both woff2 files, so a reload paints in Geist without a late swap', () => {
+		const html = read(join(webRoot, 'src/app.html'));
+		for (const file of ['Geist-Variable.woff2', 'GeistMono-Variable.woff2']) {
+			expect(html).toMatch(
+				new RegExp(`<link rel="preload" href="/shell/fonts/${file.replace('.', '\\.')}" as="font" type="font/woff2" crossorigin`),
+			);
+		}
+	});
+});
