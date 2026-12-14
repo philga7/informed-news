@@ -145,3 +145,28 @@ describe('TopicsHeatmap (NEWS-386)', () => {
 		expect(screen.queryByText('My topics could not be loaded.')).toBeNull();
 	});
 });
+
+describe('TopicsHeatmap tile names wrap at word boundaries (NEWS-398)', () => {
+	it('puts each word of a name in its own unbreakable box, with the full name kept', () => {
+		const one = data({ summaries: [summary('gov', { name: 'Government Shutdown', shown: 2 })] });
+		const { container } = render(TopicsHeatmap, { props: { data: one, loaded: true, now: NOW } });
+		const name = container.querySelector('.name') as HTMLElement;
+		expect([...name.querySelectorAll('.word')].map((el) => el.textContent)).toEqual(['Government', 'Shutdown']);
+		expect(name.getAttribute('title')).toBe('Government Shutdown');
+		// The button's accessible name still reads the whole name (and the counts).
+		expect(screen.getByRole('button', { name: /^Government Shutdown/ })).toBeInTheDocument();
+	});
+
+	it('never breaks inside a word: a word too long for the tile ends in an ellipsis', async () => {
+		const { readFileSync } = await import('node:fs');
+		const { join } = await import('node:path');
+		const css = readFileSync(join(process.cwd(), 'src/lib/topics/TopicsHeatmap.svelte'), 'utf8');
+		const nameRule = css.match(/\n\t\.name \{[^}]*\}/)?.[0] ?? '';
+		expect(nameRule).not.toMatch(/overflow-wrap:\s*anywhere/);
+		const wordRule = css.match(/\n\t\.word \{[^}]*\}/)?.[0] ?? '';
+		expect(wordRule).toMatch(/white-space:\s*nowrap/);
+		expect(wordRule).toMatch(/text-overflow:\s*ellipsis/);
+		expect(wordRule).toMatch(/overflow:\s*hidden/);
+		expect(wordRule).toMatch(/max-width:\s*100%/);
+	});
+});

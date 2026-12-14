@@ -126,3 +126,37 @@ for (const width of [1280, 390]) {
 		expect(total).toBeLessThan(0.02);
 	});
 }
+
+for (const width of [390, 375, 320]) {
+	test(`Topics heatmap at ${width}px: a tile name never breaks inside a word (NEWS-398)`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await serve(page);
+		await page.route('**/api/brief/overview', (route) =>
+			route.fulfill({
+				json: {
+					ok: true,
+					signedIn: true,
+					topics: [
+						{ topicId: 'gov', name: 'Government', level: 'core', shown: 3, filteredOut: 2, lastNewAt: null, keywords: [] },
+						{ topicId: 'long', name: 'Counterintelligence Supercalifragilistic', level: 'core', shown: 1, filteredOut: 0, lastNewAt: null, keywords: [] },
+						{ topicId: 'short', name: 'Government Shutdown watch', level: 'core', shown: 0, filteredOut: 0, lastNewAt: null, keywords: [] },
+					],
+				},
+			}),
+		);
+		await page.goto('/');
+		await expect(tiles(page)).toHaveCount(3);
+		const words = await heatmap(page).locator('.word').evaluateAll((els) =>
+			els.map((el) => {
+				const line = parseFloat(getComputedStyle(el).lineHeight) || 16;
+				return { text: el.textContent, lines: Math.round(el.getBoundingClientRect().height / line), cut: el.scrollWidth > el.clientWidth };
+			}),
+		);
+		expect(words.length).toBeGreaterThanOrEqual(6);
+		for (const word of words) expect(word.lines, word.text ?? '').toBe(1);
+		expect(words.find((w) => w.text === 'Government')?.lines).toBe(1);
+		// The tile keeps the full name for assistive tech and as a tooltip.
+		await expect(page.getByRole('button', { name: /^Counterintelligence Supercalifragilistic/ })).toBeVisible();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+	});
+}
