@@ -10,11 +10,11 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 **No user-visible change** for readers from due checks: an agent can now ask the site which of its tracked stories are due a check (`GET /api/ingest/due`).
 
-On a phone, the header no longer grows when its update times arrive: the times line's room is kept from the first paint. The shell's fonts also load at once, so a reload no longer reflows the header when they arrive.
-
 **No user-visible change** for readers from `npm run checks`: the operator can list the tracked stories' next checks, make one due now, or skip one.
 
 **No user-visible change** from the roadmap test: the Next order check now also pins the Round 4 ticket links (NEWS-379 to NEWS-387).
+
+On a phone, the header no longer grows when its update times arrive: the times line's room is kept from the first paint. The shell's fonts also load at once, so a reload no longer reflows the header when they arrive.
 
 **Search** is here. Press ⌘K on a Mac (Ctrl-K on Windows and Linux) on any page, or use the Search button in the header, to find stories you can see by title or NOW line, your topics by name or keyword, and the outlets cited in the last 30 days. An empty box offers quick links to Home, Stories, Topics, Sources and today's four Morning pages. Use the arrow keys and Enter to open a result, ⌘-Enter or Ctrl-Enter for a new tab, and Esc to close. On a phone, the magnifier beside Refresh opens it as a full-width sheet. Hidden stories and topics are never searched, and neither are private stories you can't see.
 
