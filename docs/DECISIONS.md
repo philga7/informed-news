@@ -16,6 +16,19 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 **What it rules out:** Following changing the trackers line, Quiet, search, What's moving, alerts or badges; and filters reordering the list.
 
+## 2026-12-13 — Seeded story categories and `npm run categories` (NEWS-406)
+
+**Decision:** The site seeds its story categories, and the operator adds the rest from the command line. Phil chose on Sun Dec 13, 2026, about 11 PM ET:
+
+- **The list.** World (`world`), then every topic in `mvp/server/config/topics-seed.json`, with the topic's id and name, in that file's order (`sort` from 0). The ticket's "the Brief's category list" does not exist: the Brief has one category (`world`), so World is kept and the topics supply the rest, with the same ids, so one name means one thing across the site.
+- **When.** On start, after the dashboard schema applies (the ingest setup the server runs at start and before the first ingest call). It adds only missing rows: a row whose id is taken, or whose name is taken whatever its case, is skipped, and nothing is renamed, re-sorted or deleted. It needs no schema version bump.
+- **The command.** `npm run categories --prefix mvp/server -- list | add <id> <name> [--sort N]`, like `npm run agents` and `npm run checks`. Without `--sort` a new category goes last. A taken id or name is refused.
+- Ingest is unchanged: agents still can't create categories.
+
+**Why:** Live's `categories` table was empty, so ingest refused every `categoryIds` (422 `missing`), the Story Desk pilot story could not be tagged, and the Stories page had no category pills. Seeding on start fixes a new instance without a manual step, and never overwriting keeps the operator in charge of names.
+
+**What it rules out:** Agents creating categories, a reader-facing category editor, renaming or deleting from the command line, and a seed that overwrites the operator's changes.
+
 ## 2026-12-13 — Due checks for tracked stories (NEWS-378, NEWS-400)
 
 **Decision:** The site keeps each tracked story's check schedule. Phil took every recommended answer on Sun Dec 13, 2026, about 4:57 PM ET ("Go with recommendations"):

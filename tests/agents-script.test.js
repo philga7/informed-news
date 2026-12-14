@@ -35,3 +35,12 @@ test('`npm run checks` runs compiled JS, so it works where tsx is not installed 
 test('`checks:dev` runs the TypeScript source without a build (NEWS-400)', () => {
   assert.equal(pkg.scripts['checks:dev'], 'tsx src/cli/checks.ts');
 });
+
+test('`npm run categories` runs compiled JS, so it works where tsx is not installed (NEWS-406)', () => {
+  assert.equal(pkg.scripts.categories, 'node dist/cli/categories.js');
+  assert.ok(!/\btsx\b/.test(pkg.scripts.categories));
+});
+
+test('`categories:dev` runs the TypeScript source without a build (NEWS-406)', () => {
+  assert.equal(pkg.scripts['categories:dev'], 'tsx src/cli/categories.ts');
+});

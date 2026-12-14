@@ -6,6 +6,12 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-14
+
+**Stories you follow now come first** on the Stories page and in Home's Developing list, newest first among themselves, then the rest as before. Filters still only narrow the list. Press Follow and the story moves to the top as soon as the list reloads, a moment later; Unfollow puts it back. The trackers line, Quiet, What's moving and search keep their order.
+
+**Story categories** are set up: World and one for each topic (Iran, Israel, Government Shutdown and the rest). They appear as category pills on Stories and as chips over Developing on Home, each with how many stories it holds, so stories that bots tag with them can be filtered by them. The operator can add more with `npm run categories`.
+
 ## 2026-12-13
 
 **No user-visible change** for readers from due checks: an agent can now ask the site which of its tracked stories are due a check (`GET /api/ingest/due`).
@@ -19,8 +25,6 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 **No user-visible change** from removing the dashboard's old My topics box layout, which the Topics heatmap replaced; All topics and topic pages keep their My topics column as it was.
 
 The header's update times use shorter words on a computer screen, "Updated 9:00 PM · CFP 9:02 PM · alerts 9:59 PM · next 9:00 AM", so the row has room for Search and the live chip. The header also keeps its height while it loads, so the page no longer moves down a few pixels when the times and Refresh appear. On a phone the times line is unchanged.
-
-**Stories you follow now come first** on the Stories page and in Home's Developing list, newest first among themselves, then the rest as before. Filters still only narrow the list. Press Follow and the story moves to the top as soon as the list reloads, a moment later; Unfollow puts it back. The trackers line, Quiet, What's moving and search keep their order.
 
 **No user-visible change** from the builder notes: `CLAUDE.md` now spells out the PR title rule (ticket keys in the scope, never in the subject).
 
