@@ -3,8 +3,14 @@ import { readFileSync } from 'node:fs';
 import { etIso } from '../lib/time.mjs';
 import { LABELS, STATUSES, MAX_ENTRIES } from './reply.mjs';
 
-/** docs/STORY_DESK.md, read from the same checkout the runner runs from. */
-export const HOUSE_RULES = readFileSync(new URL('../../docs/STORY_DESK.md', import.meta.url), 'utf8');
+/** docs/STORY_DESK.md, read from the same checkout the runner runs from ('' when the file is missing). */
+export const HOUSE_RULES = (() => {
+	try {
+		return readFileSync(new URL('../../docs/STORY_DESK.md', import.meta.url), 'utf8');
+	} catch {
+		return '';
+	}
+})();
 
 const REPLY_FORMAT = `Reply with one JSON object in a \`\`\`json block, and nothing after it:
 
@@ -34,10 +40,13 @@ function dataJson(value) {
 }
 
 export function buildPrompt({ story, recent, now }) {
+	// Without the house rules there is no check: the run fails with its one Telegram line instead of crashing.
+	if (!HOUSE_RULES.trim()) throw new Error('docs/STORY_DESK.md is missing from the checkout');
 	const state = {};
 	for (const k of STATE_KEYS) if (story[k] !== null && story[k] !== undefined) state[k] = story[k];
 	if (story.tags?.length) state.tags = story.tags.map((t) => t.name);
 	if (story.sources?.length) state.knownSources = story.sources.slice(0, 30).map((s) => s.outlet);
+	// The story list's latest entry carries no label; JSON leaves an undefined label out.
 	const entries = (recent ?? []).slice(0, 10).map((e) => ({ headline: e.headline, occurredAt: e.occurredAt, label: e.label }));
 
 	const system = [
