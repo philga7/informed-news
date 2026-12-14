@@ -1,3 +1,9 @@
+## [0.91.1](https://github.com/philga7/informed-news/compare/v0.91.0...v0.91.1) (2026-12-14)
+
+### Bug Fixes
+
+* **NEWS-410:** hold Home's CFP and Quiet room from the first paint ([#432](https://github.com/philga7/informed-news/issues/432)) ([4f7c6a9](https://github.com/philga7/informed-news/commit/4f7c6a9d039ea74d9692e59f65f17c99aa56f221))
+
 ## [0.91.0](https://github.com/philga7/informed-news/compare/v0.90.4...v0.91.0) (2026-12-14)
 
 ### Features
