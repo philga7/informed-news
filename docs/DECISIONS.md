@@ -2,6 +2,51 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-13 — Closed stories and the due-read index, schema v8 (NEWS-404, NEWS-402)
+
+**Decision:** A finished story is closed: it leaves the daily views, stays findable, and loses nothing. Phil decided the ticket on Dec 13, 2026, and answered its schema and screen questions that night (about 11:00 PM ET; the drawing approved about 11:10 PM ET, https://claude.ai/artifact/7VCkYKbUdszE1XiCYfgH1Y):
+
+- **Status.** `closed` joins the fixed story statuses. It does not replace `stalled` (quiet but may move); closed means over.
+- **Who closes.** The creating agent, by posting the story with `status: closed`, and the operator with `npm run checks -- close <id> [--summary "…"]`. There is no reader button.
+- **Final summary.** The NOW line (`now_summary`). A closed post needs a non-blank one and no `nextCheckAt`, or it is a 422. The operator's `close` uses `--summary`, or the story's NOW line, and is refused when there is neither.
+- **Close date.** A `closed_at` column. The database sets it when a story becomes closed, keeps it while it stays closed, and clears it when a re-post reopens the story.
+- **Schema v8.** The status CHECK gains `closed`; `stories_closed_complete` makes a closed story carry a final summary, no next check and a close date. NEWS-402's `stories_due_idx` goes in as written: its `next_check_at IS NOT NULL` already leaves out closed stories.
+- **Where it shows.** Home leaves closed stories out (What's moving, Developing, Quiet, the trackers, the chips' counts), and so does the due read. Stories lists them only with "Include closed (N)" on, kept in the address as `?closed=1`; a closed row shows a grey Closed badge, "Closed <day>" where the time was, and FINAL before its summary. The status pills do not gain Closed. The story page shows a grey CLOSED status and a closed box ("Closed <date> · no more checks", then FINAL and the summary) in place of the NOW box. Search still finds closed stories.
+- **Operator commands.** `checks now` refuses a closed story; `checks skip` changes nothing on one.
+- Closing sends no Breaking item or Telegram ping. Closed stories never age off. Re-posting with an open status reopens a story everywhere.
+- **Left as they are.** A hidden closed story stays in Home's hidden list, so it can still be unhidden. The header's update time and the Sources page still count a closed story's entries and citations. A reader can't close a story from the site (the my-stories routes refuse `closed`), and a private story the operator closed stays closed when its owner edits its details. Its owner may reopen it by choosing an open status: it is their story, and there is no operator reopen command.
+
+**Why:** Story Desk already closes stories on its side, and the site's only exits were "no next check" (the story stays on every list) or a soft remove (hidden). Story Desk needs a clean end before it loads more than its pilot story.
+
+**What it rules out:** Deleting or hiding a closed story's entries, a reader-facing close button, closing without a final summary, a closed story with a next check, a close date the writer chooses, and closed stories on Home or the due read.
+
+## 2026-12-13 — Followed stories sort first (NEWS-405)
+
+**Decision:** Following a story sorts it first. Phil decided it on Sun Dec 13, 2026, and chose on the same night (about 10:50 PM ET) to sort on the server and to record it here:
+
+- **Where.** Home's Developing list and the Stories page (`GET /api/stories`). Followed stories come first, then the rest; each group keeps the order it had: latest entry first (no entry last), then title, then id.
+- **Filters first.** The category, status and Only with news filters narrow the list and still never reorder it.
+- **What stays the same.** The trackers line keeps plain recency, Quiet keeps its order (a followed quiet story stays in Quiet), search keeps newest first, and What's moving stays by time (a tie between stories falls back to title, then id). No alert, Telegram ping or badge changes. Hide is unchanged. A Story Desk story behaves like any other.
+- **When it moves.** The list re-reads after a Follow or Unfollow succeeds, as it already did, so the story moves to the top (or back to its place) at once. There is no separate re-sort in the page.
+- This settles the story half of the question NEWS-252 left open. What following a topic changes is as before.
+
+**Why:** Follow only saved the choice and flipped the button, so readers saw nothing change.
+
+**What it rules out:** Following changing the trackers line, Quiet, search, What's moving, alerts or badges; and filters reordering the list.
+
+## 2026-12-13 — Seeded story categories and `npm run categories` (NEWS-406)
+
+**Decision:** The site seeds its story categories, and the operator adds the rest from the command line. Phil chose on Sun Dec 13, 2026, about 11 PM ET:
+
+- **The list.** World (`world`), then every topic in `mvp/server/config/topics-seed.json`, with the topic's id and name, in that file's order (`sort` from 0). The ticket's "the Brief's category list" does not exist: the Brief has one category (`world`), so World is kept and the topics supply the rest, with the same ids, so one name means one thing across the site.
+- **When.** On start, after the dashboard schema applies (the ingest setup the server runs at start and before the first ingest call). It adds only missing rows: a row whose id is taken, or whose name is taken whatever its case, is skipped, and nothing is renamed, re-sorted or deleted. It needs no schema version bump.
+- **The command.** `npm run categories --prefix mvp/server -- list | add <id> <name> [--sort N]`, like `npm run agents` and `npm run checks`. Without `--sort` a new category goes last. A taken id or name is refused.
+- Ingest is unchanged: agents still can't create categories.
+
+**Why:** Live's `categories` table was empty, so ingest refused every `categoryIds` (422 `missing`), the Story Desk pilot story could not be tagged, and the Stories page had no category pills. Seeding on start fixes a new instance without a manual step, and never overwriting keeps the operator in charge of names.
+
+**What it rules out:** Agents creating categories, a reader-facing category editor, renaming or deleting from the command line, and a seed that overwrites the operator's changes.
+
 ## 2026-12-13 — Due checks for tracked stories (NEWS-378, NEWS-400)
 
 **Decision:** The site keeps each tracked story's check schedule. Phil took every recommended answer on Sun Dec 13, 2026, about 4:57 PM ET ("Go with recommendations"):
@@ -206,7 +251,7 @@ This supersedes one sentence in [2026-12-03 — Corrections and soft removes](#2
 
 **Decision:** Built as NEWS-341 and the approved Stories artboard say:
 
-- `GET /api/stories` (behind the session) returns every story the viewer may see, developing and quiet together, most recently updated first, with the hidden titles and the category counts. It shares the dashboard's story and category read, so the Stories pills and the dashboard's Developing chips always give the same counts. Hidden, removed and private stories follow the dashboard's rules.
+- `GET /api/stories` (behind the session) returns every story the viewer may see, developing and quiet together, followed first and then most recently updated first (NEWS-405), with the hidden titles and the category counts. It shares the dashboard's story and category read, so the Stories pills and the dashboard's Developing chips always give the same counts. Hidden, removed and private stories follow the dashboard's rules.
 - `/shell/stories` filters in the browser: a category, a status (no ended status), and "Only with news" (stories with new entries). The filters never reorder the list. `?category=<id>` chooses a category when the page opens. An unknown id chooses none.
 - The rows are the dashboard's rows with two changes: a branch shows its own status, not "Branch", and a story read to its end says "nothing new". Follow, Hide, the "Hidden. Undo" line and the hidden foot are the dashboard's.
 - The nav is Home, Stories, Topics and Sources (Sources from NEWS-342). The story page breadcrumb links Stories, and each category to Stories with that category chosen. This completes the NEWS-301 breadcrumb.
@@ -763,7 +808,7 @@ This supersedes these sentences. Each entry stays as the record of what was writ
 
 - **Private stories and branches.** A private story cannot have branches. A branch cannot be private, and a branch cannot sit under a private hub. That also settles the shared-hub half of the question: no private branch under any hub. This is what the [2026-11-20 entry](#2026-11-20--sign-in-cut-over-account-creation-read-markers-and-private-hubs-news-254) and the [ingest contract](INGEST.md) already build, so there is no code or schema change. A hub that has branches still cannot be made private.
 - **The admin sees every private story.** The admin is the account named by `OPERATOR_EMAIL`. In the site, that account sees every private story, whoever wrote it, including the ones Grok Bot writes. Every list that filters by owner applies this: the Developing list (home shell step), the Breaking block (Breaking block step), and the list of private stories a user writes (in-site writing step). There is no admin role beyond that one account.
-- **Following only records that the user follows.** Following a story does not filter, reorder, or notify. Hide is what removes a story from that user's view. Following a topic works the same way.
+- **Following only records that the user follows.** Following a story does not filter, reorder, or notify. (Superseded for stories on 2026-12-13: a followed story sorts first; see [NEWS-405](#2026-12-13--followed-stories-sort-first-news-405).) Hide is what removes a story from that user's view. Following a topic works the same way.
 - **Who builds the controls.** The home shell step adds the follow and hide routes, the controls on each Developing row, and hide filtering. The timeline page step adds the follow and hide controls in the story header. The topics-in-the-shell step adds topic follow and hide, and applies topic hide.
 
 This supersedes the parts of three entries that left these questions open. Each of those entries stays as written.
@@ -774,7 +819,7 @@ This supersedes the parts of three entries that left these questions open. Each 
 
 **Why:** Phil decided on 2026-11-23. Refusing private branches keeps a private story one self-contained thread with nothing to hide or reveal inside it, and it is what is already built. One admin account, the operator's, lets Phil check anything on the site without a role system. Keeping follow separate from hide keeps each action's effect to one thing, so a reader can follow a story without the list changing under them. Naming the step for each control lets each UI ticket build what it needs and no more.
 
-**What it rules out:** A private story with branches, a private branch (under a shared hub or any other), a branch under a private hub, an admin role beyond the `OPERATOR_EMAIL` account, the admin seeing only the private stories Grok Bot writes, following that filters, reorders, or notifies, a hide control that is not built in its named step, and treating any per-user question as still open.
+**What it rules out:** A private story with branches, a private branch (under a shared hub or any other), a branch under a private hub, an admin role beyond the `OPERATOR_EMAIL` account, the admin seeing only the private stories Grok Bot writes, following that filters, reorders, or notifies (superseded for stories on 2026-12-13: a followed story sorts first, [NEWS-405](#2026-12-13--followed-stories-sort-first-news-405)), a hide control that is not built in its named step, and treating any per-user question as still open.
 
 ## 2026-11-23 — The ingest contract: retries, private stories, and the Morning cards (NEWS-228)
 
@@ -907,6 +952,7 @@ The Round 2 mockup controls what the story screen shows. The dossier blocks on G
 | Story status | Active | Red |
 | Story status | Stalled | Neutral |
 | Story status | Waiting | Neutral |
+| Story status | Closed | Neutral (NEWS-404) |
 | Story role | Hub, Branch | Neutral |
 | Morning kind | BLUF, Weather, Market, OSINT | No tone |
 

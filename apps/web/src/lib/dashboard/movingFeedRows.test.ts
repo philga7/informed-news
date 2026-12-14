@@ -104,3 +104,13 @@ describe('relativePhrase (the Developing wording, shared)', () => {
 		expect(relativePhrase(at(73), NOW)).toBe('3 days ago');
 	});
 });
+
+describe('movingRows: follow order does not leak into the feed (NEWS-405)', () => {
+	it('breaks a tie between stories at the same time by title, then id, not by the list order', () => {
+		// Developing now arrives followed first; the feed must not take that order on a tie.
+		const followed = story('z', 2, { title: 'Zebra', followState: 'follow' });
+		const plain = story('a', 2, { title: 'Apple' });
+		const rows = movingRows([], [followed, plain], NOW);
+		expect(rows.map((row) => row.key)).toEqual(['s:a', 's:z']);
+	});
+});

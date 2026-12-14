@@ -47,6 +47,10 @@
 	<label class="field write-field narrow">
 		<span>STATUS · REQUIRED</span>
 		<select bind:value={form.status}>
+			{#if form.status === 'closed'}
+				<!-- NEWS-404: only an agent or the operator closes a story; the form keeps it closed. -->
+				<option value="closed" disabled>Closed</option>
+			{/if}
 			{#each STORY_STATUSES as option (option.value)}
 				<option value={option.value}>{option.label}</option>
 			{/each}

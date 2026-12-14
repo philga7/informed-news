@@ -6,6 +6,18 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-14
+
+On a phone, the header no longer grows when its update times arrive: the times line's room is kept from the first paint. Signed out, the date line sits in that same row, so the header is a little taller. The shell's fonts also load at once, so a reload no longer reflows the header when they arrive.
+
+**Closed stories.** A story that is over can now be closed. It leaves Home and keeps everything: on Stories, check **Include closed** to list closed stories (each shows when it closed and its final summary), and a closed story's page shows a Closed box with the final summary in place of NOW. Search still finds them. If the story starts moving again and is reopened, it comes back everywhere.
+
+**No user-visible change** from the due-read index (NEWS-402): the site finds an agent's due stories faster as closed and finished ones pile up.
+
+**Stories you follow now come first** on the Stories page and in Home's Developing list, newest first among themselves, then the rest as before. Filters still only narrow the list. Press Follow and the story moves to the top as soon as the list reloads, a moment later; Unfollow puts it back. The trackers line, Quiet, What's moving and search keep their order.
+
+**Story categories** are set up: World and one for each topic (Iran, Israel, Government Shutdown and the rest). They appear as category pills on Stories and as chips over Developing on Home, each with how many stories it holds, so stories that bots tag with them can be filtered by them. The operator can add more with `npm run categories`.
+
 ## 2026-12-13
 
 **No user-visible change** for readers from due checks: an agent can now ask the site which of its tracked stories are due a check (`GET /api/ingest/due`).
