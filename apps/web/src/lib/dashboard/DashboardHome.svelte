@@ -78,8 +78,18 @@
 		void loadTopics();
 	}
 
+	/** The newest My topics read; an older read that lands later is dropped. */
+	let topicsGeneration = 0;
 	async function loadTopics(): Promise<void> {
-		myTopics = overviewBody === null ? null : await myTopicsFromOverview(overviewBody);
+		const generation = ++topicsGeneration;
+		let data: MyTopicsData | null = null;
+		try {
+			data = overviewBody === null ? null : await myTopicsFromOverview(overviewBody);
+		} catch {
+			data = null;
+		}
+		if (!alive || generation !== topicsGeneration) return;
+		myTopics = data;
 		myTopicsLoaded = true;
 	}
 
@@ -94,8 +104,13 @@
 	const firstTopics = new Promise<void>((resolve) => {
 		firstTopicsSettled = resolve;
 	});
-	function firstTopicsOrTimeout(): Promise<void> {
-		return Promise.race([firstTopics, new Promise<void>((resolve) => setTimeout(resolve, TOPICS_WAIT_MS))]);
+	async function firstTopicsOrTimeout(): Promise<void> {
+		let timer: ReturnType<typeof setTimeout> | null = null;
+		try {
+			await Promise.race([firstTopics, new Promise<void>((resolve) => (timer = setTimeout(resolve, TOPICS_WAIT_MS)))]);
+		} finally {
+			if (timer !== null) clearTimeout(timer);
+		}
 	}
 
 	/** "Only trackers with news" (NEWS-340): off at first, then remembered in this browser. */
