@@ -1253,7 +1253,36 @@ describe('DashboardHome refresh status', () => {
 		expect(screen.queryByRole('button', { name: 'Show' })).not.toBeInTheDocument();
 	});
 
-	it('keeps the Topics heatmap to neutral tiles until the reader topic states land (NEWS-386)', async () => {
+	it('paints the first view with My topics in when the topic states land within the wait: no neutral tiles (NEWS-410)', async () => {
+		let tilesSeen = 0;
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
+			if (url === '/api/brief/overview') {
+				return jsonResponse(200, {
+					...overviewBody({ keysOn: false, running: false }),
+					topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, filteredOut: 63, lastNewAt: null, keywords: [] }],
+				});
+			}
+			if (url === '/api/topic-states') {
+				return new Promise<Response>((resolve) =>
+					setTimeout(() => resolve(jsonResponse(200, { ok: true, states: [] })), 200),
+				);
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		const { container } = render(DashboardHome);
+		const observer = new MutationObserver(() => {
+			tilesSeen += container.querySelectorAll('[data-area="topics"] [data-skeleton="tile"]').length;
+		});
+		observer.observe(container, { childList: true, subtree: true });
+		await screen.findByRole('heading', { name: /^Topics/ });
+		expect(await block(/^Topics/).findByTitle('Iran war')).toBeVisible();
+		observer.disconnect();
+		expect(tilesSeen).toBe(0);
+	});
+
+	it('keeps the Topics heatmap to neutral tiles until the reader topic states land, past the first view\'s wait (NEWS-386, NEWS-410)', async () => {
 		let releaseStates: (() => void) | null = null;
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
@@ -1273,7 +1302,8 @@ describe('DashboardHome refresh status', () => {
 		});
 
 		const { container } = render(DashboardHome);
-		await screen.findByRole('heading', { name: /^Topics/ });
+		// The first view waits up to 1.5 s for the states (NEWS-410), then paints with neutral tiles.
+		await screen.findByRole('heading', { name: /^Topics/ }, { timeout: 3000 });
 		await vi.waitFor(() => expect(releaseStates).not.toBeNull());
 		const topics = container.querySelector('[data-area="topics"]');
 		expect(topics?.querySelectorAll('[data-skeleton="tile"]').length).toBeGreaterThan(0);
