@@ -220,6 +220,13 @@
 	const uid = $props.id();
 
 	let selectedCategoryId = $state<string | null>(null);
+	/**
+	 * Home's chips (NEWS-407): only categories with stories, in stored order. The chosen chip stays while
+	 * it is chosen, even at 0 after a reload, so the choice can be seen and undone. Stories keeps every pill.
+	 */
+	const chipCategories = $derived(
+		categories.filter((category) => category.count > 0 || category.id === selectedCategoryId),
+	);
 	let hiddenOpen = $state(false);
 	/**
 	 * The latest failure, kept beside the control that was used (NEWS-292): under the row's
@@ -559,7 +566,7 @@
 		>
 			All
 		</button>
-		{#each categories as category (category.id)}
+		{#each chipCategories as category (category.id)}
 			<button
 				type="button"
 				aria-pressed={selectedCategoryId === category.id ? 'true' : 'false'}
