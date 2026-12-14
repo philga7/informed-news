@@ -875,7 +875,11 @@ describe("Home's category chips (NEWS-407)", () => {
 	});
 
 	it('shows only All when every category is at zero', () => {
-		renderList({ part: 'developing', developing: rows, categories: categories.map((c) => ({ ...c, count: 0 })) });
+		renderList({
+			part: 'developing',
+			developing: [story({ id: 's2', title: 'Other' })],
+			categories: categories.map((c) => ({ ...c, count: 0 })),
+		});
 		expect(chipNames()).toEqual(['All']);
 	});
 
