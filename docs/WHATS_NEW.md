@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-14
 
+Topic names on Home's Topics heatmap now wrap only between words. A word too long for its tile, such as "Government" on a narrow phone, ends in "…" instead of breaking in the middle; the full name is still read out and shows when you hover.
+
 On a phone, the header no longer grows when its update times arrive: the times line's room is kept from the first paint. Signed out, the date line sits in that same row, so the header is a little taller. The shell's fonts also load at once, so a reload no longer reflows the header when they arrive.
 
 **Closed stories.** A story that is over can now be closed. It leaves Home and keeps everything: on Stories, check **Include closed** to list closed stories (each shows when it closed and its final summary), and a closed story's page shows a Closed box with the final summary in place of NOW. Search still finds them. If the story starts moving again and is reopened, it comes back everywhere.

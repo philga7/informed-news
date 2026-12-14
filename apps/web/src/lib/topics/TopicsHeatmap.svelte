@@ -94,7 +94,14 @@
 						aria-controls={topic.topicId === openId ? 'topics-why' : undefined}
 						onclick={() => toggle(topic.topicId)}
 					>
-						<span class="name">{topic.name}</span>
+						<!-- NEWS-398: one unbreakable box per word, so a name wraps only between words. -->
+						<span class="name" title={topic.name}
+							><span class="name-text"
+								>{#each topic.name.split(/\s+/).filter((word) => word !== '') as word, index (index)}{#if index > 0}{' '}{/if}<span
+										class="word">{word}</span
+									>{/each}</span
+							></span
+						>
 						<span class="counts">{tileCounts(topic)}</span>
 					</button>
 					<a class="go" href={topicHref(topic.topicId)} aria-label={`Open ${topic.name}`}>›</a>
@@ -217,7 +224,22 @@
 		padding-right: 36px;
 		font-weight: 500;
 		line-height: 1.2;
-		overflow-wrap: anywhere;
+	}
+
+	.name-text {
+		display: block;
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	/* A word too long for the tile is cut with an ellipsis, never split (NEWS-398). */
+	.word {
+		display: inline-block;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		vertical-align: bottom;
 	}
 
 	.counts {
