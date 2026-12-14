@@ -22,13 +22,13 @@ export function pricesFrom(env) {
 	};
 }
 
-async function callOnce(body, { env, fetch }) {
+async function callOnce(body, { env, fetch, timeoutMs = 300_000 }) {
 	try {
 		const res = await fetch(API, {
 			method: 'POST',
 			headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': VERSION, 'content-type': 'application/json' },
 			body: JSON.stringify(body),
-			signal: AbortSignal.timeout(300_000)
+			signal: AbortSignal.timeout(Math.max(1000, Math.min(300_000, timeoutMs)))
 		});
 		if (res.ok) return { data: await res.json() };
 		let type = '';
@@ -45,9 +45,10 @@ async function callOnce(body, { env, fetch }) {
 
 /**
  * Ask Claude. Returns { text, usage } with usage summed over continuations; `onUsage(usage)` is called
- * after each answer so spend is recorded even when a later step fails. Throws ClaudeError.
+ * after each answer so spend is recorded even when a later step fails. `deadline` (a Date.now() time) bounds
+ * the whole call, retries and continuations included. Throws ClaudeError.
  */
-export async function askClaude({ system, user, env, fetch, sleep, maxSearches = 8, maxTokens = 4096, onUsage = () => {} }) {
+export async function askClaude({ system, user, env, fetch, sleep, maxSearches = 8, maxTokens = 4096, onUsage = () => {}, deadline = Infinity }) {
 	const messages = [{ role: 'user', content: user }];
 	const usage = { input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 0 } };
 	let text = '';
@@ -59,10 +60,13 @@ export async function askClaude({ system, user, env, fetch, sleep, maxSearches =
 			messages,
 			tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: maxSearches }]
 		};
-		let answer = await callOnce(body, { env, fetch });
+		const left = () => deadline - Date.now();
+		if (left() <= 0) throw new ClaudeError('the Claude call ran out of time');
+		let answer = await callOnce(body, { env, fetch, timeoutMs: left() });
 		if (!answer.data && answer.retry) {
 			await sleep(15_000);
-			answer = await callOnce(body, { env, fetch });
+			if (left() <= 0) throw new ClaudeError('the Claude call ran out of time');
+			answer = await callOnce(body, { env, fetch, timeoutMs: left() });
 			if (!answer.data) throw new ClaudeError(`the Claude call failed after one retry (${answer.reason})`);
 		} else if (!answer.data) {
 			throw new ClaudeError(`the Claude call was refused (${answer.reason})`);
