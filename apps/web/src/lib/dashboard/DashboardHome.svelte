@@ -318,7 +318,8 @@
 				return;
 			}
 			const wasReady = view.kind === 'ready';
-			if (!wasReady && !background && !pushed) {
+			// Nothing to wait for when the overview came while no first view was loading (a failed first read).
+			if (!wasReady && !background && !pushed && !(headerLoaded && !firstTopicsStarted)) {
 				await firstTopicsOrTimeout();
 				if (generation !== loadGeneration || !alive) return;
 			}
