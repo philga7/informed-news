@@ -2,6 +2,21 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-14 — The BLUF card from a runner job (NEWS-418)
+
+**Decision:** The daily BLUF card (`bluf:<date>`) is written by a job on the Claude runner (`feeders/runner/bluf.mjs`), as its own ingest agent ("BLUF feeder", the recommended choice of one agent per feeder), in place of informed-news Bot's routine. Phil decided the design on Mon Dec 14, 2026 ([feeders/bluf.md](feeders/bluf.md)):
+
+- Cron every 10 minutes; the job acts from 6:30 to 7:39 AM ET, daily.
+- It reads the day's Weather, OSINT and Market cards by id (`GET /api/ingest/morning/<id>`) and the stories with news in the last 24 hours. It waits for the expected cards (Weather daily, OSINT on weekdays, Market on NYSE trading days); from 7:30 it uses the latest card on file for any still missing.
+- It posts once a day: 3 sentences or fewer, at most 320 characters (about 300), no links. A BLUF that breaks those rules is not posted.
+- It shares the runner's Claude call, daily spend cap and failure line. The BLUF uses no web search.
+
+The builder's choices, recorded in the PR: the NYSE holiday list lives in `feeders/lib/nyse.mjs` (2026 to 2028; a year not listed is an error, not a guess), shared with the Market feeder; the job reads both the feeders' `<card>:<date>` ids and the bots' `grok:morning:<card>:<date>` ids, so it works before and after each card's cutover; and the stories input is each story's latest entry, because no agent read lists a story's entries.
+
+**Why:** Phil wants the morning cards to run without Grok Bot.
+
+**What it rules out:** A BLUF with links or more than 3 sentences, a second BLUF on the same day, and the BLUF running outside the runner's spend cap.
+
 ## 2026-12-14 — Story tracking moves to the Claude runner (NEWS-417)
 
 **Decision:** Tracked stories are checked by the Claude runner (`feeders/runner/`), an ingest agent of its own ("Claude runner"), run every 15 minutes by cron on the VPS, in place of Story Desk Bot. Phil decided the design on Mon Dec 14, 2026:

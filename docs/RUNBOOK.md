@@ -426,6 +426,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 |---|---|---|---|---|
 | Weather card | `feeders/weather/post.mjs` | Weather feeder | `5 10 * * *` (5:05 AM EST, 6:05 AM EDT), daily | [NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414) |
 | Due story checks (Claude runner) | `feeders/runner/run-checks.mjs` | Claude runner | `*/15 * * * *`, every 15 minutes | [NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417) |
+| BLUF card (runner job) | `feeders/runner/run-bluf.mjs` | BLUF feeder | `*/10 10-12 * * *`, every 10 minutes; the job acts only from 6:30 to 7:39 AM ET, so one line covers EST and EDT | [NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418) |
 
 **Node.** The host runs the scripts with its own Node, which must be 22 or later: `node --version`. They use only Node's standard library, so there is nothing to install.
 
@@ -442,6 +443,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 ```cron
 5 10 * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/weather/post.mjs >> /var/log/informed-news-feeders/weather.log 2>&1
 */15 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-checks.mjs >> /var/log/informed-news-feeders/runner.log 2>&1
+*/10 10-12 * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-bluf.mjs >> /var/log/informed-news-feeders/bluf.log 2>&1
 ```
 
 Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders`.
@@ -471,6 +473,7 @@ Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders
 - **Dry run** calls Claude (and counts its spend), prints the story post and entries it would make, and posts nothing.
 - **A failure** (Claude, a refused reply, a refused or taken entry id, the site, or a read-back that doesn't show the new check) skips that story, the other due stories still go, and the run sends one Telegram line naming each failed story and exits non-zero. A failed story stays due and is tried again on the next run.
 - **Handing stories over.** Mint the agent (`npm run agents -- add --name "Claude runner"`, as above), then move each story with `checks reassign` ([Story checks](#story-checks-news-400-news-404-news-411)): `--dry-run` first, then with `--reason`. Pilot: `us-borders` first; watch its due checks in `runner.log` and on the site, then reassign the other three. At each story's reassign, switch off Story Desk Bot's site post for that story (clean cut, no parallel running).
+- **The BLUF job** ([NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418), [feeders/bluf.md](feeders/bluf.md)) uses the same Claude settings, spend cap and lock rules (its lock is `bluf.lock`), with its own token, `BLUF_FEEDER_TOKEN`. Outside 6:30 to 7:39 AM ET it does nothing. Before 7:30 it waits for the expected cards; from 7:30 it uses the latest card on file for any still missing. It posts once a day (`bluf.json` in the state directory remembers the day). For a manual try: `--dry-run --any-time`.
 - **The runner never closes a story.** The operator closes one with `npm run checks -- close`.
 
 **Turning a feeder off.** Comment out its cron line. To stop it posting at all, also disable its agent: `docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- disable --name "<agent name>"`.

@@ -44,21 +44,16 @@ async function callOnce(body, { env, fetch }) {
 }
 
 /**
- * Ask Claude. Returns { text, usage } with usage summed over continuations; `onUsage(usage)` is called
+ * Ask Claude, with the web search tool unless `webSearch` is false. Returns { text, usage } with usage summed over continuations; `onUsage(usage)` is called
  * after each answer so spend is recorded even when a later step fails. Throws ClaudeError.
  */
-export async function askClaude({ system, user, env, fetch, sleep, maxSearches = 8, maxTokens = 4096, onUsage = () => {} }) {
+export async function askClaude({ system, user, env, fetch, sleep, webSearch = true, maxSearches = 8, maxTokens = 4096, onUsage = () => {} }) {
 	const messages = [{ role: 'user', content: user }];
 	const usage = { input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 0 } };
 	let text = '';
 	for (let turn = 0; turn <= MAX_CONTINUES; turn += 1) {
-		const body = {
-			model: env.RUNNER_MODEL,
-			max_tokens: maxTokens,
-			system,
-			messages,
-			tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: maxSearches }]
-		};
+		const body = { model: env.RUNNER_MODEL, max_tokens: maxTokens, system, messages };
+		if (webSearch) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: maxSearches }];
 		let answer = await callOnce(body, { env, fetch });
 		if (!answer.data && answer.retry) {
 			await sleep(15_000);

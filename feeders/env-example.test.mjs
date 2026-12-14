@@ -23,6 +23,7 @@ test('every key the feeders read is in feeders.env.example', () => {
 		const text = readFileSync(file, 'utf8');
 		for (const m of text.matchAll(/\benv\.([A-Z][A-Z0-9_]+)/g)) used.add(m[1]);
 		for (const m of text.matchAll(/tokenKey:\s*'([A-Z0-9_]+)'/g)) used.add(m[1]);
+		for (const m of text.matchAll(/'([A-Z][A-Z0-9_]*_TOKEN)'/g)) used.add(m[1]);
 	}
 	used.delete('FEEDERS_ENV_FILE'); // set by cron, not in the file
 	for (const key of used) assert.ok(key in example, `${key} is missing from feeders.env.example`);
