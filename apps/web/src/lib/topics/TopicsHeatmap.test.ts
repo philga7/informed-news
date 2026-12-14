@@ -159,8 +159,7 @@ describe('TopicsHeatmap tile names wrap at word boundaries (NEWS-398)', () => {
 
 	it('never breaks inside a word: a word too long for the tile ends in an ellipsis', async () => {
 		const { readFileSync } = await import('node:fs');
-		const { join } = await import('node:path');
-		const css = readFileSync(join(process.cwd(), 'src/lib/topics/TopicsHeatmap.svelte'), 'utf8');
+		const css = readFileSync(new URL('./TopicsHeatmap.svelte', import.meta.url), 'utf8');
 		const nameRule = css.match(/\n\t\.name \{[^}]*\}/)?.[0] ?? '';
 		expect(nameRule).not.toMatch(/overflow-wrap:\s*anywhere/);
 		const wordRule = css.match(/\n\t\.word \{[^}]*\}/)?.[0] ?? '';
