@@ -155,11 +155,20 @@ export function morningHref(card: MorningCard, date: string): string {
  * post's New York date; the page then shows that card's latest post on or before it.
  */
 export function cardPageHref(card: MorningCard, item: { id: string; postedAt: string }): string | null {
-	const match = ID_DAY.exec(item.id);
-	if (match !== null && match[1] === card && isCalendarDate(match[2] ?? '')) return morningHref(card, match[2] ?? '');
+	const day = idDay(card, item.id);
+	if (day !== null) return morningHref(card, day);
 	const posted = new Date(item.postedAt);
 	if (Number.isNaN(posted.getTime())) return null;
 	return morningHref(card, etDateOf(posted));
+}
+
+/**
+ * The day a post covers, from its id (`[<prefix>:]<card>:<YYYY-MM-DD>[:c<n>]`), or null when the
+ * id names none. A correction keeps its day even when it is posted later (NEWS-396).
+ */
+export function idDay(card: MorningCard, id: string): string | null {
+	const match = ID_DAY.exec(id);
+	return match !== null && match[1] === card && isCalendarDate(match[2] ?? '') ? (match[2] ?? null) : null;
 }
 
 /** A correction's id ends `:c<n>` (Grok Bot's export brief); it replaces the day's earlier post. */

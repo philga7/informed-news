@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { cardPageHref, sectionsOf } from '$lib/morning/morningModel';
+	import { cardPageHref, etDateOf, idDay, sectionsOf } from '$lib/morning/morningModel';
 	import Sparkline from './Sparkline.svelte';
 	import type { MarketSeriesView } from './sparkline';
 
@@ -300,7 +300,15 @@
 				watch: null,
 			};
 		}
-		const stale = earlierLocalWeekday(entry.postedAt, now);
+		// NEWS-396: a post whose id names its day is stale by that day (in ET, as the pages are), so a
+		// correction posted later still reads as the day it covers. Other posts go by postedAt.
+		const coveredDay = idDay(key, entry.id);
+		const stale =
+			coveredDay === null
+				? earlierLocalWeekday(entry.postedAt, now)
+				: coveredDay < etDateOf(now)
+					? calendarWeekday(coveredDay)
+					: null;
 		const href = cardPageHref(key, entry);
 		switch (key) {
 			case 'bluf':
