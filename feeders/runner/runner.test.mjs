@@ -208,7 +208,10 @@ function env(extra = '') {
 		dir,
 		file,
 		state: () => JSON.parse(readFileSync(join(dir, 'state', 'runner.json'), 'utf8')),
-		spend: () => JSON.parse(readFileSync(join(dir, 'state', 'spend.json'), 'utf8'))
+		spend: () => {
+			const lines = readFileSync(join(dir, 'state', 'spend.log'), 'utf8').trim().split('\n').map((l) => l.split(' '));
+			return { day: lines.at(-1)[0], usd: lines.reduce((a, [, v]) => a + Number(v), 0) };
+		}
 	};
 }
 
@@ -355,7 +358,7 @@ test('daily spend cap reached: no Claude call, one Telegram line, once a day', a
 	const e = env();
 	const { mkdirSync } = await import('node:fs');
 	mkdirSync(join(e.dir, 'state'), { recursive: true });
-	writeFileSync(join(e.dir, 'state', 'spend.json'), JSON.stringify({ day: '2026-12-14', usd: 2.01 }));
+	writeFileSync(join(e.dir, 'state', 'spend.log'), '2026-12-14 1.5\n2026-12-14 0.51\n');
 	const f = site();
 	const r1 = await run(e, f);
 	assert.equal(r1.code, EXIT.OK);
@@ -372,7 +375,7 @@ test('the spend from an earlier ET day does not count', async () => {
 	const e = env();
 	const { mkdirSync } = await import('node:fs');
 	mkdirSync(join(e.dir, 'state'), { recursive: true });
-	writeFileSync(join(e.dir, 'state', 'spend.json'), JSON.stringify({ day: '2026-12-13', usd: 5 }));
+	writeFileSync(join(e.dir, 'state', 'spend.log'), '2026-12-13 5\n');
 	const f = site();
 	await run(e, f);
 	assert.equal(f.calls.claude.length, 1);
@@ -530,4 +533,41 @@ test('the cap reached partway: the first story spends, the second waits', async 
 	assert.equal(f.calls.claude.length, 1);
 	assert.equal(f.calls.telegram.length, 1);
 	assert.match(f.calls.telegram[0].text, /1 due story waits/);
+});
+
+test('an entry that landed before a later one failed is remembered for the next prompt', async () => {
+	const two = { ...GOOD, entries: [GOOD.entries[0], { ...GOOD.entries[0], headline: 'Second development' }] };
+	const e = env();
+	let n = 0;
+	const f = site({ reply: two });
+	const flaky = async (url, init) => {
+		if (String(url).endsWith('/api/ingest') && init?.method === 'POST' && JSON.parse(init.body).items[0].kind === 'entry' && ++n === 2) {
+			return new Response(JSON.stringify({ results: [{ index: 0, status: 422, outcome: 'invalid', error: 'x' }] }), { status: 200 });
+		}
+		return f(url, init);
+	};
+	const { code } = await run(e, flaky);
+	assert.equal(code, EXIT.INVALID);
+	assert.deepEqual(e.state().recent[STORY.id].map((x) => x.id), ['storydesk:entry:us-borders:42']);
+	// The story was not re-posted: it stays due.
+	assert.ok(f.calls.ingest.every((b) => b.items.every((i) => i.kind === 'entry')));
+});
+
+test('two jobs adding spend at once both count (append-only ledger)', async () => {
+	const { spendLedger } = await import('./spend.mjs');
+	const dir = mkdtempSync(join(tmpdir(), 'spend-'));
+	const a = spendLedger(dir);
+	const b = spendLedger(dir);
+	await Promise.all([a.add(0.25, NOW), b.add(0.5, NOW), a.add(0.25, NOW)]);
+	assert.equal(await a.spent(NOW), 1);
+	assert.equal(await a.takeCapNotice(NOW), true);
+	assert.equal(await b.takeCapNotice(NOW), false);
+});
+
+test('a Claude call past its deadline stops', async () => {
+	const { askClaude, ClaudeError } = await import('./claude.mjs');
+	await assert.rejects(
+		askClaude({ system: 's', user: 'u', env: { RUNNER_MODEL: 'm', ANTHROPIC_API_KEY: 'k' }, fetch: async () => assert.fail('no call'), sleep: async () => {}, deadline: Date.now() - 1 }),
+		(err) => err instanceof ClaudeError && /out of time/.test(err.message)
+	);
 });

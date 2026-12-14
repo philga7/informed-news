@@ -11,6 +11,8 @@ import { runJob, exitFor } from './job.mjs';
 const RECENT_KEEP = 10;
 /** No new story is started this long after the run began, so a slow run ends well inside the lock. */
 const RUN_BUDGET_MS = 20 * 60_000;
+/** One story's Claude call, searches and continuations included, ends within this. */
+const CLAUDE_BUDGET_MS = 12 * 60_000;
 
 function sameInstant(a, b) {
 	return a != null && b != null && Date.parse(a) === Date.parse(b);
@@ -37,8 +39,10 @@ async function checkStory(due, job, site) {
 		env,
 		fetch: d.fetch,
 		sleep: d.sleep,
+		deadline: Date.now() + CLAUDE_BUDGET_MS,
 		onUsage: async (usage) => {
 			await spend.add(costUsd(usage, prices), d.now());
+			await job.touch();
 		}
 	});
 
@@ -56,10 +60,14 @@ async function checkStory(due, job, site) {
 	// Entries first: the story's new check is posted only once every entry has landed, so a failed
 	// entry leaves the story due and its developments are looked for again.
 	const post = (items) => postItems(items, { baseUrl: env.INGEST_BASE_URL, token: job.token, fetch: d.fetch, sleep: d.sleep });
-	if (entries.length) {
-		const results = await post(entries);
-		const taken = results.find((r) => r.status === 409);
-		if (taken) throw new Error(`entry ${taken.id} is already taken (409); the story stays due`);
+	// One at a time, so an entry that landed before a failure is remembered for the next check's prompt.
+	const remember = (e) => {
+		state.recent[due.id] = [{ id: e.id, headline: e.headline, occurredAt: e.occurredAt, label: e.label }, ...(state.recent[due.id] ?? [])].slice(0, RECENT_KEEP);
+	};
+	for (const e of entries) {
+		const [result] = await post([e]);
+		if (result.status === 409) throw new Error(`entry ${e.id} is already taken (409); the story stays due`);
+		remember(e);
 	}
 	await post([storyPost]);
 
@@ -70,10 +78,6 @@ async function checkStory(due, job, site) {
 	}
 	for (const e of entries) if (!(await site.entryExists(e.id))) throw new Error(`the read-back does not show entry ${e.id}`);
 
-	state.recent[due.id] = [
-		...entries.map((e) => ({ id: e.id, headline: e.headline, occurredAt: e.occurredAt, label: e.label })),
-		...mine
-	].slice(0, RECENT_KEEP);
 	return { storyPost, entries };
 }
 
