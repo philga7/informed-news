@@ -263,13 +263,24 @@ test('an item with a bad link is dropped, the others post; validateCfp checks th
 	assert.match(validateCfp({ kind: 'cfp_item', id: 'cfp:1', roundupAt: '2026-12-14T10:00:00-05:00', title: 'x', url: 'https://x', topic: 't' }), /topic/);
 });
 
-test('the seen list drops ids that have left the feed', async () => {
+test('a short feed, then the full one again, never brings back the archive', async () => {
 	const s = setup();
-	await runCfp(s, fakeFetch());
-	const fewer = FEED.replace(/<item>[\s\S]*?<\/item>/, '');
-	const r = await runCfp(s, fakeFetch({ feed: fewer }));
-	assert.equal(r.state().seen.length, 5);
-	assert.equal(r.state().seen.includes('cfp:825603'), false);
+	const later = new Date('2026-12-15T18:30:00Z'); // 24 h back is 18:30 UTC Dec 14: one fixture item is older
+	const go = (fetch) => runFeeder(cfpSpec, { argv: [], processEnv: { FEEDERS_ENV_FILE: s.file }, fetch, now: () => later, sleep: async () => {}, stdout: () => {}, stderr: () => {} });
+	const f1 = fakeFetch();
+	await go(f1);
+	assert.equal(f1.calls.ingest[0].items.length, 5);
+	const short = FEED.replace(/<item>[\s\S]*?<\/item>/g, (m, off) => (off === FEED.indexOf('<item>') ? m : ''));
+	await go(fakeFetch({ feed: short }));
+	const f3 = fakeFetch();
+	await go(f3);
+	assert.equal(f3.calls.ingest.length, 0);
+	const st = JSON.parse(readFileSync(join(s.dir, 'state', 'cfp.json'), 'utf8'));
+	assert.equal(st.since, '2026-12-14T18:30:00.000Z');
+});
+
+test('a body cut off partway is a data error', () => {
+	assert.throws(() => parseFeed(FEED.slice(0, FEED.lastIndexOf('</item>') + 7)), /cut off/);
 });
 
 test('no FEEDERS_STATE_DIR: settings exit, nothing posted', async () => {

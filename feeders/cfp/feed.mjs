@@ -10,7 +10,7 @@ export const FEED_URL = 'https://citizenfreepress.com/feed/';
 export const SOURCE_NAME = 'Citizen Free Press';
 /** With no seen list yet (the first run), only items this recent post; older ones are marked seen. */
 export const FIRST_RUN_HOURS = 24;
-/** The seen list keeps the newest ids, enough to cover the whole feed (about 1,900 items) with room. */
+/** The seen list keeps the newest ids. Items older than the floor are never posted, so it need not hold the archive. */
 export const SEEN_MAX = 5000;
 const USER_AGENT = 'informed-news-feeders (+https://github.com/philga7/informed-news)';
 
@@ -37,6 +37,8 @@ function tag(block, name) {
 /** RSS items as `{ title, link, pubDate, guid }`. Items without a title, link or date are skipped. */
 export function parseFeed(xml) {
 	if (!/<rss[\s>]/.test(xml) || !/<channel[\s>]/.test(xml)) throw new DataError('the CFP feed answered with something that is not an RSS feed');
+	// A body cut off partway would parse into a short list; only a whole feed counts.
+	if (!/<\/channel>\s*<\/rss>\s*$/.test(xml)) throw new DataError('the CFP feed was cut off (no closing </channel></rss>)');
 	const out = [];
 	for (const [block] of xml.matchAll(/<item[\s>][\s\S]*?<\/item>/g)) {
 		const title = tag(block, 'title');
@@ -82,22 +84,22 @@ export function validateCfp(item) {
 	return null;
 }
 
-/** Split the feed into items to post and items only to mark seen, given the saved state. */
+/**
+ * Split the feed into items to post and items only to mark seen, given the saved state. The first run
+ * sets a floor (`since`, now minus FIRST_RUN_HOURS): no item published before it is ever posted, so a
+ * short feed followed by the full one can't bring the archive back. Returns { post, seenOnly, since }.
+ */
 export function newItems(items, stateData, now) {
-	if (!Array.isArray(stateData?.seen)) {
-		const cutoff = now.getTime() - FIRST_RUN_HOURS * 3600_000;
-		const post = items.filter((i) => Date.parse(i.roundupAt) >= cutoff);
-		const seenOnly = items.filter((i) => Date.parse(i.roundupAt) < cutoff).map((i) => i.id);
-		return { post, seenOnly };
-	}
-	const seen = new Set(stateData.seen);
-	return { post: items.filter((i) => !seen.has(i.id)), seenOnly: [] };
+	const since = stateData?.since ?? new Date(now.getTime() - FIRST_RUN_HOURS * 3600_000).toISOString();
+	const floor = Date.parse(since);
+	const seen = new Set(Array.isArray(stateData?.seen) ? stateData.seen : []);
+	const post = items.filter((i) => Date.parse(i.roundupAt) >= floor && !seen.has(i.id));
+	const seenOnly = Array.isArray(stateData?.seen) ? [] : items.filter((i) => Date.parse(i.roundupAt) < floor).map((i) => i.id);
+	return { post, seenOnly, since };
 }
 
-function remember(data, ids, keepOnly = null) {
-	let old = Array.isArray(data.seen) ? data.seen : [];
-	// Ids that have left the feed can't come back from it, so the list stays no larger than the feed.
-	if (keepOnly) old = old.filter((id) => keepOnly.has(id));
+function remember(data, ids) {
+	const old = Array.isArray(data.seen) ? data.seen : [];
 	data.seen = [...new Set([...ids, ...old])].slice(0, SEEN_MAX);
 }
 
@@ -105,7 +107,7 @@ async function build(ctx) {
 	if (!ctx.dryRun && !ctx.env.FEEDERS_STATE_DIR) throw new ConfigError('FEEDERS_STATE_DIR is required for the CFP seen list');
 	const xml = await fetchSource('the CFP feed', FEED_URL, { fetch: ctx.fetch, sleep: ctx.sleep, as: 'text', headers: { 'user-agent': USER_AGENT } });
 	const items = toCfpItems(parseFeed(xml));
-	const { post, seenOnly } = newItems(items, ctx.state.data, ctx.now());
+	const { post, seenOnly, since } = newItems(items, ctx.state.data, ctx.now());
 	// An item that breaks the ingest rules is logged and marked seen, so it can't block the ones after it.
 	const good = [];
 	const skipped = [];
@@ -116,7 +118,10 @@ async function build(ctx) {
 			skipped.push(item.id);
 		} else good.push(item);
 	}
-	if (!ctx.dryRun) remember(ctx.state.data, [...seenOnly, ...skipped], new Set(items.map((i) => i.id)));
+	if (!ctx.dryRun) {
+		ctx.state.data.since = since;
+		remember(ctx.state.data, [...seenOnly, ...skipped]);
+	}
 	return { items: good };
 }
 
