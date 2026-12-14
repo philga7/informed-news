@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-14
 
+**No user-visible change** from reading a story's close date with the story itself (NEWS-409): a story page reads its story, close date and removal in one query.
+
 **No user-visible change** from a browser test for Stories' Include closed (NEWS-408).
 
 Reloading Home no longer moves CFP and Quiet. Home now waits a moment for your topics, so the Topics heatmap appears with its tiles already in place instead of growing or shrinking after the page shows.
