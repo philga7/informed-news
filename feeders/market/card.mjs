@@ -2,8 +2,8 @@
 import { readFile } from 'node:fs/promises';
 import { DataError, fetchSource } from '../lib/http.mjs';
 import { etDate, etIso, etParts } from '../lib/time.mjs';
-import { isTradingDay } from '../lib/nyse.mjs';
-import { checkMorning } from '../lib/checks.mjs';
+import { isTradingDay, previousTradingDay } from '../lib/nyse.mjs';
+import { checkMorning, isText } from '../lib/checks.mjs';
 
 export const CRYPTO_ETFS = ['IBIT', 'FBTC', 'ETHA', 'FETH'];
 export const BODY_MAX = 150;
@@ -13,13 +13,24 @@ const INDEXES = { sp: ['^GSPC', 'S&P 500'], nasdaq: ['^IXIC', 'Nasdaq'], dow: ['
 const DEFAULT_MOVERS = new URL('./movers.json', import.meta.url);
 const USER_AGENT = 'Mozilla/5.0 (compatible; informed-news-feeders)';
 
-const round2 = (x) => Math.round(x * 100) / 100;
+// Halves away from zero, so a move and its opposite read the same.
+const round2 = (x) => (Math.sign(x) * Math.round(Math.abs(x) * 100)) / 100 || 0;
+const MAX_MOVERS = 25;
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 
 /** Yahoo's public chart endpoint, the one yfinance reads. `daily` for closes, `pre` for premarket. */
-export function chartUrl(symbol, kind) {
+export function chartUrl(symbol, kind, host = 'query1') {
 	const q = kind === 'daily' ? 'range=5d&interval=1d&includePrePost=false' : 'range=1d&interval=1m&includePrePost=true';
-	return `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?${q}`;
+	return `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?${q}`;
+}
+
+/** A chart from query1, with one retry; if that fails, from query2 (Yahoo's other public host). */
+async function fetchChart(what, symbol, kind, opts) {
+	try {
+		return await fetchSource(what, chartUrl(symbol, kind), opts);
+	} catch {
+		return fetchSource(what, chartUrl(symbol, kind, 'query2'), opts);
+	}
 }
 
 function series(answer) {
@@ -30,14 +41,22 @@ function series(answer) {
 	return { meta: r.meta ?? {}, points: ts.map((t, i) => [t, close[i]]).filter(([t, c]) => isNum(t) && isNum(c)) };
 }
 
-/** The last regular-session close and its change from the close before, or null when a price is missing. */
-export function lastClose(answer) {
+/**
+ * The last regular-session close before `today` (ET) and its change from the close before, or null when
+ * a price is missing. A bar dated today is left out (the VIX trades from about 3:15 AM ET, so a 6:45 AM
+ * chart can hold a live VIX), and the last close must be from the trading day before today.
+ */
+export function lastClose(answer, today) {
 	const s = series(answer);
-	if (!s || s.points.length < 2) return null;
-	const [t, last] = s.points.at(-1);
-	const prev = s.points.at(-2)[1];
+	if (!s) return null;
+	const points = s.points.filter(([t]) => etDate(new Date(t * 1000)) < today);
+	if (points.length < 2) return null;
+	const [t, last] = points.at(-1);
+	const day = etDate(new Date(t * 1000));
+	if (day !== previousTradingDay(today)) return null;
+	const prev = points.at(-2)[1];
 	if (!(prev > 0)) return null;
-	return { value: round2(last), changePct: round2((last / prev - 1) * 100), day: etDate(new Date(t * 1000)) };
+	return { value: round2(last), changePct: round2((last / prev - 1) * 100), day };
 }
 
 /** The last premarket price today and its change from the previous close, or null with none. */
@@ -103,14 +122,14 @@ export function validateMarket(item) {
 	if (q.map((x) => x.label).join('|') !== 'S&P|Nasdaq|VIX') return 'quote labels must be S&P, Nasdaq, VIX';
 	if (!q.every((x) => isNum(x.value) && (x.changePct === undefined || isNum(x.changePct)))) return 'quote values must be numbers';
 	const n = item.data.notes ?? [];
-	if (!Array.isArray(n) || n.length > 2 || !n.every((x) => typeof x === 'string' && x.length >= 1 && x.length <= 500)) return 'notes must be up to 2 lines';
+	if (!Array.isArray(n) || n.length > 2 || !n.every((x) => isText(x, 500))) return 'notes must be up to 2 lines';
 	return null;
 }
 
 async function moverTickers(env) {
 	try {
 		const list = JSON.parse(await readFile(env.MARKET_MOVERS_FILE || DEFAULT_MOVERS, 'utf8')).tickers;
-		return Array.isArray(list) ? list.filter((t) => typeof t === 'string' && /^[A-Z0-9.^-]{1,12}$/.test(t)) : [];
+		return Array.isArray(list) ? list.filter((t) => typeof t === 'string' && /^[A-Z0-9.^-]{1,12}$/.test(t)).slice(0, MAX_MOVERS) : [];
 	} catch {
 		throw new DataError('the mover list (movers.json) could not be read');
 	}
@@ -120,29 +139,30 @@ async function build(ctx) {
 	const { fetch, sleep, now, env } = ctx;
 	const t = now();
 	const day = etDate(t);
-	if (!isTradingDay(day)) return { skip: `${day} is not an NYSE trading day` };
+	// The window first: the off-season cron run stops here, before anything else can fail.
 	const p = etParts(t);
 	const minutes = p.hour * 60 + p.minute;
 	if (!ctx.argv?.includes('--any-time') && (minutes < WINDOW[0] || minutes > WINDOW[1])) {
 		return { skip: 'outside 6:40 to 7:15 AM ET (the other cron line covers this season)' };
 	}
+	if (!isTradingDay(day)) return { skip: `${day} is not an NYSE trading day` };
 	const headers = { 'user-agent': USER_AGENT };
 
 	const idx = {};
 	for (const [key, [symbol, name]] of Object.entries(INDEXES)) {
 		let answer = null;
 		try {
-			answer = await fetchSource(`the ${name} quote`, chartUrl(symbol, 'daily'), { fetch, sleep, headers });
+			answer = await fetchChart(`the ${name} quote`, symbol, 'daily', { fetch, sleep, headers });
 		} catch (err) {
 			if (key !== 'dow') throw err;
 		}
-		idx[key] = answer ? lastClose(answer) : null;
+		idx[key] = answer ? lastClose(answer, day) : null;
 		if (!idx[key] && key !== 'dow') throw new DataError(`the ${name} price is missing`);
 	}
 
 	const pre = async (symbol) => {
 		try {
-			return premarket(await fetchSource(`${symbol} premarket`, chartUrl(symbol, 'pre'), { fetch, sleep, headers, retryDelayMs: 2000 }));
+			return premarket(await fetchSource(`${symbol} premarket`, chartUrl(symbol, 'pre'), { fetch, sleep, headers, retryDelayMs: 2000, timeoutMs: 8000 }));
 		} catch {
 			return null;
 		}

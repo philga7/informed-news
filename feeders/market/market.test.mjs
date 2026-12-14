@@ -15,16 +15,25 @@ const fx = (n) => JSON.parse(readFileSync(join(here, 'fixtures', `${n}.json`), '
 const NOW = new Date('2026-12-14T11:45:00Z');
 
 test('last regular-session close and its change, from a saved daily chart', () => {
-	assert.deepEqual(lastClose(fx('gspc')), { value: 7521.71, changePct: 0.45, day: '2026-12-11' });
-	assert.deepEqual(lastClose(fx('vix')), { value: 16.42, changePct: -3.13, day: '2026-12-11' });
+	assert.deepEqual(lastClose(fx('gspc'), '2026-12-14'), { value: 7521.71, changePct: 0.45, day: '2026-12-11' });
+	assert.deepEqual(lastClose(fx('vix'), '2026-12-14'), { value: 16.42, changePct: -3.13, day: '2026-12-11' });
+});
+
+test('a bar for today (the VIX trades pre-open) is left out, and a stale last close is missing', () => {
+	const live = fx('vix');
+	const q = live.chart.result[0].indicators.quote[0];
+	q.close[q.close.length - 1] = 17.9; // today's bar already has a value
+	assert.deepEqual(lastClose(live, '2026-12-14'), { value: 16.42, changePct: -3.13, day: '2026-12-11' });
+	// Asked on Tuesday, a chart whose last close is Thursday is stale: no price.
+	assert.equal(lastClose(fx('gspc'), '2026-12-15'), null);
 });
 
 test('a missing price is null, not a guess', () => {
 	const bad = fx('gspc');
 	bad.chart.result[0].indicators.quote[0].close = [null, null, null, null, null];
-	assert.equal(lastClose(bad), null);
-	assert.equal(lastClose({ chart: { result: null, error: { code: 'Not Found' } } }), null);
-	assert.equal(lastClose({}), null);
+	assert.equal(lastClose(bad, '2026-12-14'), null);
+	assert.equal(lastClose({ chart: { result: null, error: { code: 'Not Found' } } }, '2026-12-14'), null);
+	assert.equal(lastClose({}, '2026-12-14'), null);
 });
 
 test('premarket: the last price inside today\'s pre period, against the previous close', () => {
@@ -37,6 +46,9 @@ test('UP, DOWN or FLAT', () => {
 	assert.equal(direction(-0.12), 'DOWN 0.12%');
 	assert.equal(direction(0), 'FLAT');
 	assert.equal(direction(0.004), 'FLAT');
+	// Halves round away from zero, the same both ways.
+	assert.equal(direction(0.125), 'UP 0.13%');
+	assert.equal(direction(-0.125), 'DOWN 0.13%');
 });
 
 const IDX = { sp: { value: 7521.71, changePct: 0.45 }, nasdaq: { value: 25056.33, changePct: 0.62 }, dow: { value: 48242.75, changePct: -0.12 }, vix: { value: 16.42, changePct: -3.13 } };
@@ -218,4 +230,41 @@ test('failure sends one Telegram line', async () => {
 	await run(setup(), f);
 	assert.equal(f.calls.telegram.length, 1);
 	assert.match(f.calls.telegram[0].text, /S&P 500/);
+});
+
+test('EDT: the 10:45 UTC run acts and the 11:45 UTC run does nothing', async () => {
+	// Mon Jun 15, 2026 (a trading day): 10:45 UTC is 6:45 AM EDT, 11:45 UTC is 7:45 AM EDT.
+	const f = fakeFetch();
+	await run(setup(), f, { now: new Date('2026-06-15T11:45:00Z') });
+	assert.equal(f.calls.yahoo.length, 0);
+	const f2 = fakeFetch();
+	await run(setup(), f2, { now: new Date('2026-06-15T10:45:00Z') });
+	assert.ok(f2.calls.yahoo.length > 0); // it acts (the Dec fixtures read as stale, so it fails without posting)
+	assert.equal(f2.calls.ingest.length, 0);
+});
+
+test('outside the window it stops before the calendar: a year missing from the list costs no line', async () => {
+	const f = fakeFetch();
+	const r = await run(setup(), f, { now: new Date('2031-03-04T10:45:00Z') }); // 5:45 AM EST
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.telegram.length, 0);
+});
+
+test('an unreadable mover list: no post, one Telegram line', async () => {
+	const s = setup();
+	writeFileSync(s.file, readFileSync(s.file, 'utf8').replace(/MARKET_MOVERS_FILE=.*/, 'MARKET_MOVERS_FILE=/nonexistent/movers.json'));
+	const f = fakeFetch();
+	const r = await run(s, f);
+	assert.equal(r.code, EXIT.DATA);
+	assert.equal(f.calls.telegram.length, 1);
+	assert.match(f.calls.telegram[0].text, /mover list/);
+});
+
+test('query1 failing: the quotes come from query2', async () => {
+	const f = fakeFetch();
+	const both = async (url, init) => (String(url).includes('query1.') && String(url).includes('5d') ? new Response('{}', { status: 429 }) : f(String(url).replace('query2.', 'query1.'), init));
+	both.calls = f.calls;
+	const r = await run(setup(), both);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.ingest.length, 1);
 });
