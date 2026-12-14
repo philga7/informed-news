@@ -9,6 +9,9 @@ import { expect, test, type Page } from '@playwright/test';
  */
 
 const NOW = new Date('2026-12-14T15:00:00.000Z');
+
+// The closed day is drawn in the browser's zone; pin it so "Sat Dec 12" holds on any machine.
+test.use({ timezoneId: 'UTC' });
 const WORLD = { id: 'world', name: 'World' };
 const IRAN = { id: 'iran', name: 'Iran' };
 
@@ -97,7 +100,6 @@ async function serve(page: Page): Promise<string[]> {
 
 const toggle = (page: Page) => page.getByRole('checkbox', { name: 'Include closed (1)' });
 const closedRow = (page: Page) => page.locator('article').filter({ hasText: CLOSED.title });
-const search = (page: Page) => new URL(page.url()).search;
 
 test('checking Include closed adds ?closed=1 and the closed rows; unchecking removes both (NEWS-408)', async ({ page }) => {
 	const reads = await serve(page);
@@ -114,6 +116,7 @@ test('checking Include closed adds ?closed=1 and the closed rows; unchecking rem
 	await toggle(page).uncheck();
 	await expect(page).toHaveURL(/\/shell\/stories$/);
 	await expect(closedRow(page)).toHaveCount(0);
+	expect(reads.at(-1)).toBe('/api/stories');
 });
 
 test('?closed=1 opens checked; Back, Forward and the header Stories link keep the box with the address (NEWS-408)', async ({ page }) => {
@@ -122,7 +125,8 @@ test('?closed=1 opens checked; Back, Forward and the header Stories link keep th
 	await expect(toggle(page)).toBeChecked();
 	await expect(closedRow(page)).toHaveCount(1);
 
-	// Into the closed story and Back: the list comes back with closed included.
+	// Into the closed story and Back: this remounts the page, so it checks the opening state.
+	// The same-route steps after it (the header link, Back, Forward) test the address effect.
 	await closedRow(page).getByRole('link').first().click();
 	await expect(page).toHaveURL(/\/shell\/story\/gaza-isf/);
 	await expect(page.getByRole('region', { name: 'Closed' })).toBeVisible();
@@ -151,6 +155,7 @@ test('?closed=1 opens checked; Back, Forward and the header Stories link keep th
 	await page.goto('/shell/stories?closed=1');
 	await page.reload();
 	await expect(toggle(page)).toBeChecked();
+	await expect(closedRow(page)).toHaveCount(1);
 });
 
 test('a chosen ?category= survives toggling Include closed, both ways (NEWS-408)', async ({ page }) => {
@@ -161,7 +166,7 @@ test('a chosen ?category= survives toggling Include closed, both ways (NEWS-408)
 	await expect(page.getByText('Story iran-talks')).toHaveCount(0);
 
 	await toggle(page).check();
-	expect(search(page)).toBe('?category=world&closed=1');
+	await expect(page).toHaveURL(/\/shell\/stories\?category=world&closed=1$/);
 	await expect(world).toHaveAttribute('aria-pressed', 'true');
 	await expect(closedRow(page)).toHaveCount(1);
 	await expect(page.getByText('Story iran-talks')).toHaveCount(0);
