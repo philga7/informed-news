@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-14
 
+Topic names on Home's Topics heatmap now wrap only between words. A word too long for its tile, such as "Government" on a narrow phone, ends in "…" instead of breaking in the middle; the full name is still read out and shows when you hover.
+
 On a phone, the header no longer grows when its update times arrive: the times line's room is kept from the first paint. Signed out, the date line sits in that same row, so the header is a little taller. The shell's fonts also load at once, so a reload no longer reflows the header when they arrive.
 
 **Closed stories.** A story that is over can now be closed. It leaves Home and keeps everything: on Stories, check **Include closed** to list closed stories (each shows when it closed and its final summary), and a closed story's page shows a Closed box with the final summary in place of NOW. Search still finds them. If the story starts moving again and is reopened, it comes back everywhere.
@@ -27,8 +29,6 @@ On a phone, the header no longer grows when its update times arrive: the times l
 **No user-visible change** from the roadmap test: the Next order check now also pins the Round 4 ticket links (NEWS-379 to NEWS-387).
 
 **Search** is here. Press ⌘K on a Mac (Ctrl-K on Windows and Linux) on any page, or use the Search button in the header, to find stories you can see by title or NOW line, your topics by name or keyword, and the outlets cited in the last 30 days. An empty box offers quick links to Home, Stories, Topics, Sources and today's four Morning pages. Use the arrow keys and Enter to open a result, ⌘-Enter or Ctrl-Enter for a new tab, and Esc to close. On a phone, the magnifier beside Refresh opens it as a full-width sheet. Hidden stories and topics are never searched, and neither are private stories you can't see.
-
-Topic names on Home's Topics heatmap now wrap only between words. A word too long for its tile, such as "Government" on a narrow phone, ends in "…" instead of breaking in the middle; the full name is still read out and shows when you hover.
 
 **No user-visible change** from removing the dashboard's old My topics box layout, which the Topics heatmap replaced; All topics and topic pages keep their My topics column as it was.
 
