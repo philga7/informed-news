@@ -24,8 +24,18 @@ export function expectedCards(ymd) {
 }
 
 /** Sentences in plain text: abbreviations such as "U.S." and decimals such as "1.5" don't end one. */
+const ABBREVIATIONS = /\b(?:Mr|Mrs|Ms|Dr|Gov|Sen|Rep|Pres|Gen|Lt|Col|Sgt|St|Mt|Ft|vs|No|Inc|Corp|Co|Jr|Sr|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|in|ft|mi|approx|est)\./gi;
+
 export function countSentences(text) {
-	const t = String(text).trim().replace(/\b(?:[A-Za-z]\.){2,}/g, 'X').replace(/(\d)\.(\d)/g, '$1$2');
+	const t = String(text)
+		.trim()
+		// U.S. never ends a sentence here: "the U.S. Navy" is far likelier than a sentence ending in it, and
+		// counting one sentence too few is better than refusing a good BLUF (the 320-character cap still holds).
+		.replace(/\b(?:[A-Za-z]\.){2,}/g, 'X')
+		.replace(ABBREVIATIONS, (m) => m.slice(0, -1))
+		.replace(/(\d)\.(\d)/g, '$1$2')
+		.replace(/([.!?])(["')\]]+)/g, '$1') // a full stop before a closing quote
+		.replace(/([.!?])(?=[A-Z])/g, '$1 '); // a full stop with no space after it
 	if (!t) return 0;
 	const ends = t.match(/[.!?]+(?=\s|$)/g)?.length ?? 0;
 	return /[.!?]["')\]]?$/.test(t) ? ends : ends + 1;
@@ -35,7 +45,7 @@ export function countSentences(text) {
 export function checkBluf(text) {
 	const t = String(text ?? '').trim();
 	if (!t) return 'the BLUF is empty';
-	if (/https?:\/\/|\bwww\.|\]\(/i.test(t)) return 'the BLUF has a link';
+	if (/https?:\/\/|\bwww\.|\]\(|\b[\w-]+\.(?:com|org|net|gov|io|co|news|info)\b/i.test(t)) return 'the BLUF has a link';
 	if (t.length > BLUF_MAX) return `the BLUF is ${t.length} characters (at most ${BLUF_MAX})`;
 	if (countSentences(t) > 3) return 'the BLUF has more than 3 sentences';
 	return null;
@@ -45,13 +55,30 @@ function daysBefore(ymd, k) {
 	return new Date(Date.parse(`${ymd}T12:00:00Z`) - k * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** A card for a day: the feeders' `<card>:<date>` id, or the bots' `grok:morning:<card>:<date>`. */
-async function findCard(site, card, day) {
-	for (const id of [`${card}:${day}`, `grok:morning:${card}:${day}`]) {
-		const item = await site.morning(id);
-		if (item && !item.removedAt) return item;
+const CORRECTIONS = 3;
+
+/**
+ * A card for a day: the feeders' `<card>:<date>` id or the bots' `grok:morning:<card>:<date>`, each with
+ * its corrections `:c1` to `:c3` (INGEST, the Morning read route). The newest unremoved one wins. With
+ * `includeRemoved`, a removed card counts too (to know a day's BLUF was already posted).
+ */
+async function findCard(site, card, day, { includeRemoved = false } = {}) {
+	let best = null;
+	for (const base of [`${card}:${day}`, `grok:morning:${card}:${day}`]) {
+		const item = await site.morning(base);
+		if (!item) continue; // no original, so no corrections to look for
+		const found = [item];
+		for (let c = 1; c <= CORRECTIONS; c += 1) {
+			const fix = await site.morning(`${base}:c${c}`);
+			if (!fix) break;
+			found.push(fix);
+		}
+		for (const it of found) {
+			if (it.removedAt && !includeRemoved) continue;
+			if (!best || Date.parse(it.postedAt) > Date.parse(best.postedAt)) best = it;
+		}
 	}
-	return null;
+	return best;
 }
 
 const SYSTEM = `You write the BLUF ("bottom line up front") card for Informed News, a private OSINT news site: the one thing to read first each morning.
@@ -93,7 +120,7 @@ export function runBluf(deps = {}) {
 				return EXIT.OK;
 			}
 			const site = siteClient({ baseUrl: env.INGEST_BASE_URL, token: job.token, fetch: d.fetch, sleep: d.sleep });
-			if (await findCard(site, 'bluf', today)) {
+			if (await findCard(site, 'bluf', today, { includeRemoved: true })) {
 				if (!dryRun) state.postedDay = today;
 				log(`the site already has today's BLUF; no second post`);
 				return EXIT.OK;
@@ -158,10 +185,15 @@ export function runBluf(deps = {}) {
 				maxTokens: 400,
 				onUsage: (usage) => spend.add(costUsd(usage, prices), d.now())
 			});
-			const body = text.trim().replace(/^["'`]+|["'`]+$/g, '').trim();
+			let body = text.trim().replace(/^`+|`+$/g, '').trim();
+			if (body.length > 1 && body[0] === '"' && body.at(-1) === '"' && !body.slice(1, -1).includes('"')) body = body.slice(1, -1).trim();
 			const problem = checkBluf(body);
 			if (problem) {
-				await notify(`informed-news bluf failed: ${problem}; nothing posted for ${today}`);
+				// The next tick tries again; the Telegram line goes once a day.
+				if (state.alertedDay !== today) {
+					await notify(`informed-news bluf failed: ${problem}; nothing posted for ${today} yet`);
+					if (!dryRun) state.alertedDay = today;
+				} else log(problem);
 				return EXIT.INVALID;
 			}
 

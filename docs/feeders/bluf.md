@@ -4,12 +4,13 @@ The rules the BLUF job (`feeders/runner/bluf.mjs`, [NEWS-418](https://informedcr
 
 - **When:** cron every 10 minutes; the job itself acts only from 6:30 to 7:39 AM ET, daily, and posts once a day.
 - **Id:** `bluf:YYYY-MM-DD` (the ET date), `card` `bluf`, `postedAt` with the ET offset, `body` only.
-- **Inputs:** the day's Weather, OSINT and Market cards, read back by id (`GET /api/ingest/morning/<id>`, as `<card>:<date>` or the bots' `grok:morning:<card>:<date>`), and the stories whose latest entry is from the last 24 hours (from `GET /api/ingest/story`; it carries each story's latest entry only).
+- **Inputs:** the day's Weather, OSINT and Market cards, read back by id (`GET /api/ingest/morning/<id>`, as `<card>:<date>` or the bots' `grok:morning:<card>:<date>`, with corrections `:c1` to `:c3`; the newest unremoved one wins), and the stories whose latest entry is from the last 24 hours (from `GET /api/ingest/story`; it carries each story's latest entry only).
 - **Expected cards:** Weather every day; OSINT on weekdays; Market on NYSE trading days (`feeders/lib/nyse.mjs`).
   - Before 7:30 AM ET, if an expected card is missing, the job waits: it posts nothing and exits 0, and the next run tries again.
   - From 7:30 AM ET it goes ahead, using the latest card on file (up to 7 days back) for any still missing, and saying in the prompt that it is from an earlier day.
-- **Already posted today** (in its state file, or `bluf:<date>` already on the site): no second post.
+- **Already posted today** (in its state file, or a `bluf:<date>` on the site, even a removed one): no second post.
+- **Only the 7:30 run falls back:** with 10-minute ticks, 7:30 is the one run that uses the latest card on file. If that run fails too (Claude or the site down), there is no BLUF that day; the window would have to end later to allow a second try.
 - **Writing:** Claude, with no web search, from those inputs only: 3 sentences or fewer, at most 320 characters (about 300), plain text, no links.
-- **Checks before posting:** more than 3 sentences, over 320 characters, or a link (`http`, `www.`, or a markdown link) is not posted: one Telegram line, exit 4.
+- **Checks before posting:** more than 3 sentences, over 320 characters, or a link (`http`, `www.`, a bare domain such as `reuters.com`, or a markdown link) is not posted, exit 4. The next tick in the window tries again; the Telegram line goes once a day. Abbreviations (U.S., Gov., St., vs., months, …) and decimals don't end a sentence.
 - **Spend:** the runner's daily spend cap counts the BLUF's call too. At the cap the job posts nothing and the cap line says so.
 - **Agent:** its own ingest agent, "BLUF feeder" (`BLUF_FEEDER_TOKEN`), matching one agent per feeder.

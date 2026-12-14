@@ -216,7 +216,7 @@ test('failure sends one Telegram line (Claude down)', async () => {
 test('the spend cap stops the BLUF too (shared with the story checks)', async () => {
 	const e = env();
 	mkdirSync(join(e.dir, 'state'), { recursive: true });
-	writeFileSync(join(e.dir, 'state', 'spend.json'), JSON.stringify({ day: DAY, usd: 2.5 }));
+	writeFileSync(join(e.dir, 'state', 'spend.log'), `${DAY} 2.5\n`);
 	const f = site();
 	const { code } = await run(e, f, at('07:30'));
 	assert.equal(code, EXIT.OK);
@@ -243,4 +243,88 @@ test('--any-time runs outside the window (for a manual dry run)', async () => {
 	const { code } = await run(env(), f, at('12:00'), ['--dry-run', '--any-time']);
 	assert.equal(code, EXIT.OK);
 	assert.equal(f.calls.claude.length, 1);
+});
+
+// ---------- review follow-ups ----------
+
+test('common abbreviations and decimals do not end a sentence; tricky endings still count', () => {
+	assert.equal(countSentences('Gov. Hochul declared an emergency. Snow tops a foot. Markets open normally.'), 3);
+	assert.equal(countSentences('Vs. last week, St. Louis saw 3 in. of snow. Stocks rose.'), 2);
+	// An abbreviation that ends a sentence is read as no break (lenient on purpose).
+	assert.equal(countSentences('Talks resume in the U.S. Oil fell. Gold rose. Bonds rallied.'), 3);
+	assert.equal(countSentences('He said "prices will rise." Then oil fell. Gold rose. Bonds rallied.'), 4);
+	assert.equal(countSentences('Oil fell.Gold rose. Bonds rallied. Yen slid.'), 4);
+	assert.match(checkBluf('Read more at reuters.com today.'), /link/);
+	assert.equal(checkBluf('Oil rose 1.5% as the U.S. Navy moved ships. Rain is likely.'), null);
+});
+
+test('a year missing from the NYSE list is an error, not a guess', () => {
+	assert.throws(() => expectedCards('2031-03-04'), /no 2031/);
+});
+
+test('an EDT morning: the window and the postedAt offset follow daylight time', async () => {
+	const jun = '2027-06-14'; // a Monday, a trading day
+	const cards = {};
+	for (const c of ['weather', 'osint', 'market']) cards[`${c}:${jun}`] = { id: `${c}:${jun}`, card: c, body: `${c} body.`, postedAt: `${jun}T06:00:00-04:00` };
+	const f = site({ cards });
+	const { code } = await run(env(), f, new Date(`${jun}T06:30:00-04:00`));
+	assert.equal(code, EXIT.OK);
+	assert.equal(f.calls.ingest[0].items[0].postedAt, `${jun}T06:30:00-04:00`);
+});
+
+test('a correction (:c1) wins over its original, and a removed card is skipped', async () => {
+	const cards = {
+		...CARDS,
+		[`market:${DAY}`]: { id: `market:${DAY}`, card: 'market', body: 'Old market text.', postedAt: `${DAY}T06:45:00-05:00`, removedAt: `${DAY}T06:50:00.000Z` },
+		[`grok:morning:osint:${DAY}:c1`]: { id: `grok:morning:osint:${DAY}:c1`, card: 'osint', body: 'Corrected OSINT text.', postedAt: `${DAY}T06:20:00-05:00` }
+	};
+	const f = site({ cards });
+	await run(env(), f, at('07:30'));
+	const prompt = f.calls.claude[0].messages[0].content;
+	assert.match(prompt, /Corrected OSINT text\./);
+	assert.doesNotMatch(prompt, /Old market text\./); // removed: the latest earlier card stands in
+	assert.match(prompt, /market:2026-12-11/);
+});
+
+test('a removed BLUF for today still counts as posted: no Claude call', async () => {
+	const cards = { ...CARDS, [`bluf:${DAY}`]: { id: `bluf:${DAY}`, card: 'bluf', body: 'x', postedAt: `${DAY}T06:40:00-05:00`, removedAt: `${DAY}T06:45:00.000Z` } };
+	const f = site({ cards });
+	await run(env(), f, at('07:30'));
+	assert.equal(f.calls.claude.length, 0);
+});
+
+test('a 409 on the post: left as is, and the day counts as posted', async () => {
+	const e = env();
+	const f = site();
+	const conflict = async (url, init) =>
+		String(url).endsWith('/api/ingest') && init?.method === 'POST'
+			? new Response(JSON.stringify({ results: [{ index: 0, status: 409, outcome: 'conflict', error: 'different' }] }), { status: 200 })
+			: f(url, init);
+	conflict.calls = f.calls;
+	const { code, out } = await run(e, conflict, at('07:30'));
+	assert.equal(code, EXIT.OK);
+	assert.match(out.join('\n'), /left as is/);
+	const f2 = site();
+	await run(e, f2, at('07:31'));
+	assert.equal(f2.calls.claude.length, 0);
+});
+
+test('nothing on file in the 7-day look-back: it goes ahead with what it has', async () => {
+	const f = site({ cards: { [`weather:${DAY}`]: CARDS[`weather:${DAY}`] } });
+	const { code } = await run(env(), f, at('07:30'));
+	assert.equal(code, EXIT.OK);
+	assert.equal(f.calls.ingest.length, 1);
+});
+
+test('a refused BLUF alerts once a day; later ticks try again quietly', async () => {
+	const e = env();
+	const bad = 'One. Two. Three. Four.';
+	const f1 = site({ reply: bad });
+	await run(e, f1, at('07:30'));
+	assert.equal(f1.calls.telegram.length, 1);
+	const f2 = site({ reply: bad });
+	const r2 = await run(e, f2, at('07:31'));
+	assert.equal(r2.code, EXIT.INVALID);
+	assert.equal(f2.calls.claude.length, 1);
+	assert.equal(f2.calls.telegram.length, 0);
 });

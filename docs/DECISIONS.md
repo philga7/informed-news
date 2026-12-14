@@ -11,7 +11,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 - It posts once a day: 3 sentences or fewer, at most 320 characters (about 300), no links. A BLUF that breaks those rules is not posted.
 - It shares the runner's Claude call, daily spend cap and failure line. The BLUF uses no web search.
 
-The builder's choices, recorded in the PR: the NYSE holiday list lives in `feeders/lib/nyse.mjs` (2026 to 2028; a year not listed is an error, not a guess), shared with the Market feeder; the job reads both the feeders' `<card>:<date>` ids and the bots' `grok:morning:<card>:<date>` ids, so it works before and after each card's cutover; and the stories input is each story's latest entry, because no agent read lists a story's entries.
+The builder's choices, recorded in the PR: the NYSE holiday list lives in `feeders/lib/nyse.mjs` (2026 to 2028; a year not listed is an error, not a guess), for the Market feeder (NEWS-415) to use as well; the job reads both the feeders' `<card>:<date>` ids and the bots' `grok:morning:<card>:<date>` ids, with their `:c1` to `:c3` corrections (the newest unremoved wins), so it works before and after each card's cutover; a refused BLUF is retried on the next tick and alerted once a day; and the stories input is each story's latest entry, because no agent read lists a story's entries.
 
 **Why:** Phil wants the morning cards to run without Grok Bot.
 
