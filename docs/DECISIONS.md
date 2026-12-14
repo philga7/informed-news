@@ -14,6 +14,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 - **Where it shows.** Home leaves closed stories out (What's moving, Developing, Quiet, the trackers, the chips' counts), and so does the due read. Stories lists them only with "Include closed (N)" on, kept in the address as `?closed=1`; a closed row shows a grey Closed badge, "Closed <day>" where the time was, and FINAL before its summary. The status pills do not gain Closed. The story page shows a grey CLOSED status and a closed box ("Closed <date> · no more checks", then FINAL and the summary) in place of the NOW box. Search still finds closed stories.
 - **Operator commands.** `checks now` refuses a closed story; `checks skip` changes nothing on one.
 - Closing sends no Breaking item or Telegram ping. Closed stories never age off. Re-posting with an open status reopens a story everywhere.
+- **Left as they are.** A hidden closed story stays in Home's hidden list, so it can still be unhidden. The header's update time and the Sources page still count a closed story's entries and citations. A reader can't close a story from the site (the my-stories routes refuse `closed`), and a private story the operator closed stays closed when its owner edits its details.
 
 **Why:** Story Desk already closes stories on its side, and the site's only exits were "no next check" (the story stays on every list) or a soft remove (hidden). Story Desk needs a clean end before it loads more than its pilot story.
 

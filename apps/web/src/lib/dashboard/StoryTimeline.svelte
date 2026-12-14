@@ -940,7 +940,7 @@
 <nav class="crumbs" aria-label="Breadcrumb">
 	<a class="home" href="/shell">{HOME}</a>
 	<span class="trail">
-		{#if storiesHref !== null}<a href={storiesHref(null)}>Stories</a>{:else}Stories{/if}{#each timeline.categories as category (category.id)}<span class="sep">{' / '}</span>{#if storiesHref !== null}<a href={storiesHref(category.id)}>{category.name}</a>{:else}{category.name}{/if}{/each}
+		{#if storiesHref !== null}<a href={storiesHref(null, timeline.status === 'closed')}>Stories</a>{:else}Stories{/if}{#each timeline.categories as category (category.id)}<span class="sep">{' / '}</span>{#if storiesHref !== null}<a href={storiesHref(category.id, timeline.status === 'closed')}>{category.name}</a>{:else}{category.name}{/if}{/each}
 	</span>
 </nav>
 {#if storyMark !== null}

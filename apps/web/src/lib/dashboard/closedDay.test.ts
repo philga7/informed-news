@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { closedDate, closedDay } from './relativeTime';
 
-/** Noon UTC is the same calendar day in UTC, New York and Tokyo. */
+/** Noon UTC is the same calendar day in UTC, New York and Tokyo, where the unit suite runs. */
 const NOON = '2026-12-12T12:00:00.000Z';
 
 describe('closed-story dates (NEWS-404)', () => {

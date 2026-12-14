@@ -85,7 +85,9 @@ export async function runChecksCli(argv: string[], pool: Pool, io: ChecksCliIo):
           io.err(`Story ${id} is closed; re-post it with an open status to check it again`);
           return 1;
         }
-        if (command === 'skip') {
+        if (command === 'skip' && outcome.isClosed) {
+          io.out(`${id} is closed; it has no next check`);
+        } else if (command === 'skip') {
           io.out(`${id} has no next check; it is not checked until an agent sets one`);
         } else {
           io.out(`${id} is due now`);

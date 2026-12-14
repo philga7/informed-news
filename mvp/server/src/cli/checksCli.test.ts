@@ -166,6 +166,7 @@ test('close refuses a story with no NOW line and no --summary, an unknown or a r
   assert.deepEqual(now.errors, ['Story bare is closed; re-post it with an open status to check it again']);
   const skip = io();
   assert.equal(await runChecksCli(['skip', 'bare'], pool, skip), 0);
+  assert.deepEqual(skip.lines, ['bare is closed; it has no next check']);
   const after = await pool.query(`SELECT status, next_check_at FROM stories WHERE id = 'bare'`);
   assert.deepEqual(after.rows, [{ status: 'closed', next_check_at: null }]);
 

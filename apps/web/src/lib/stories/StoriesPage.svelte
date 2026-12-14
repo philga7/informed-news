@@ -50,6 +50,8 @@
 	let mine = $state(false);
 	/** NEWS-404: closed stories are listed only with this on; it is kept in the address as ?closed=1. */
 	let includeClosed = $state(new URLSearchParams(page.url.search).get('closed') === '1');
+	/** ?closed= as last seen in the address. */
+	let appliedClosed = untrack(() => includeClosed);
 	/** The address's query last applied, so a link to `?category=` chooses it even on this page. */
 	let appliedSearch: string | null = null;
 	let loadGeneration = 0;
@@ -120,7 +122,18 @@
 	$effect(() => {
 		const search = page.url.search;
 		// Keyed on ?category= alone, so ?closed=1 (NEWS-404) never resets a chosen category.
-		const key = new URLSearchParams(search).get('category') ?? '';
+		const params = new URLSearchParams(search);
+		// The header's Stories link, Back and Forward can change ?closed= too (NEWS-404).
+		// Only a change in the address counts, so the toggle's own write isn't undone here.
+		const closed = params.get('closed') === '1';
+		if (view.kind === 'ready' && closed !== appliedClosed) {
+			appliedClosed = closed;
+			if (closed !== untrack(() => includeClosed)) {
+				includeClosed = closed;
+				void load();
+			}
+		}
+		const key = params.get('category') ?? '';
 		if (view.kind !== 'ready' || key === appliedSearch) return;
 		appliedSearch = key;
 		const categories = untrack(() => (view.kind === 'ready' ? view.data.categories : []));

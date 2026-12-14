@@ -241,3 +241,4 @@ describe('Stories page: closed stories (NEWS-404)', () => {
 		expect(mock.calls.map((call) => call.url)).not.toContain('/api/stories');
 	});
 });
+

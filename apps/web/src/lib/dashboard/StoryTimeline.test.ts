@@ -2499,3 +2499,17 @@ describe('a closed story (NEWS-404)', () => {
 		expect(view.queryByRole('region', { name: 'Closed' })).toBeNull();
 	});
 });
+
+describe('a closed story breadcrumb (NEWS-404)', () => {
+	it('links Stories and its categories with closed stories included', () => {
+		const data = {
+			ok: true as const,
+			...timeline({ status: 'closed', nowSummary: 'Over.', categories: [{ id: 'world', name: 'World' }] }),
+			closedAt: '2026-12-12T12:00:00.000Z',
+		};
+		const view = render(StoryTimeline, { props: { timeline: data, highlightId: null } });
+		const crumbs = view.getByRole('navigation', { name: 'Breadcrumb' });
+		expect(within(crumbs).getByRole('link', { name: 'Stories' })).toHaveAttribute('href', '/shell/stories?closed=1');
+		expect(within(crumbs).getByRole('link', { name: 'World' })).toHaveAttribute('href', '/shell/stories?category=world&closed=1');
+	});
+});

@@ -117,7 +117,7 @@ export async function listScheduledChecks(pool: Pool, now: Date): Promise<Schedu
   }));
 }
 
-export type SetCheckOutcome = { result: 'set' | 'missing' | 'removed' | 'closed'; hasAgent: boolean };
+export type SetCheckOutcome = { result: 'set' | 'missing' | 'removed' | 'closed'; hasAgent: boolean; isClosed?: true };
 
 /**
  * Sets a story's next check to `at`, or clears it with null. Who wrote the
@@ -142,6 +142,7 @@ export async function setNextCheck(pool: Pool, id: string, at: Date | null): Pro
   if (row === undefined) return { result: 'missing', hasAgent: false };
   if (row.removed) return { result: 'removed', hasAgent: row.has_agent };
   if (row.closed && at !== null) return { result: 'closed', hasAgent: row.has_agent };
+  if (row.closed) return { result: 'set', hasAgent: row.has_agent, isClosed: true };
   return { result: 'set', hasAgent: row.has_agent };
 }
 
