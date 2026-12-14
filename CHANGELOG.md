@@ -1,3 +1,9 @@
+## [0.90.1](https://github.com/philga7/informed-news/compare/v0.90.0...v0.90.1) (2026-12-14)
+
+### Bug Fixes
+
+* **NEWS-403:** the header keeps its height while its status lines load ([#427](https://github.com/philga7/informed-news/issues/427)) ([0554a6c](https://github.com/philga7/informed-news/commit/0554a6c3fd8ff7b4e90fd612ad66610302a95aa9))
+
 ## [0.90.0](https://github.com/philga7/informed-news/compare/v0.89.0...v0.90.0) (2026-12-14)
 
 ### Features
