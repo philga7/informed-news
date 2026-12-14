@@ -1,3 +1,9 @@
+## [0.92.0](https://github.com/philga7/informed-news/compare/v0.91.1...v0.92.0) (2026-12-14)
+
+### Features
+
+* **NEWS-407:** hide zero-count category chips on Home ([#435](https://github.com/philga7/informed-news/issues/435)) ([cb5e766](https://github.com/philga7/informed-news/commit/cb5e766d55b0886b0ffded3d4a754100cd47e2fc))
+
 ## [0.91.1](https://github.com/philga7/informed-news/compare/v0.91.0...v0.91.1) (2026-12-14)
 
 ### Bug Fixes
