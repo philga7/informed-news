@@ -534,3 +534,21 @@ BEGIN
   END IF;
 END
 $$;
+
+-- Schema v9 (NEWS-411): who a tracked story was handed to. The operator's
+-- `npm run checks -- reassign` moves a story's creator agent (and the branches
+-- its old creator made) to another agent, and writes one row here per story
+-- moved. Who wrote each row is not changed. The rows go with their story if
+-- it is ever hard-deleted; agents are never deleted. Everything below can be
+-- applied again safely.
+CREATE TABLE IF NOT EXISTS story_owner_changes (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  story_id text NOT NULL REFERENCES stories (id) ON DELETE CASCADE,
+  from_agent_id text NOT NULL REFERENCES agents (id),
+  to_agent_id text NOT NULL REFERENCES agents (id),
+  changed_at timestamptz NOT NULL DEFAULT now(),
+  reason text CHECK (reason IS NULL OR btrim(reason) <> ''),
+  CONSTRAINT story_owner_changes_two_agents CHECK (from_agent_id <> to_agent_id)
+);
+
+CREATE INDEX IF NOT EXISTS story_owner_changes_story_idx ON story_owner_changes (story_id, changed_at);
