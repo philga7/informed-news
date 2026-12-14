@@ -684,6 +684,11 @@ function recordingPool(pool: Pool): { db: Pool; calls: { text: string; values: u
   return { db, calls };
 }
 
+/** The recorded queries that read this story's own row (one value, the story id). */
+function storyReads(calls: { text: string; values: unknown[] }[], id: string): { text: string; values: unknown[] }[] {
+  return calls.filter((call) => /\bFROM stories\b/.test(call.text) && call.values.length === 1 && call.values[0] === id);
+}
+
 test('the timeline reads a closed story and its close date in one story query (NEWS-409)', async (t) => {
   const pool = await scratch(t);
   const story = await hub(pool, 'Closing');
@@ -698,10 +703,8 @@ test('the timeline reads a closed story and its close date in one story query (N
   assert.ok(timeline && timeline.removed !== true);
   assert.equal(timeline.status, 'closed');
   assert.equal(timeline.closedAt, stored.rows[0]?.closed_at.toISOString());
-  const storyReads = recorded.calls.filter(
-    (call) => /\bFROM stories\b/.test(call.text) && call.values.length === 1 && call.values[0] === story.id,
-  );
-  assert.equal(storyReads.length, 1, storyReads.map((call) => call.text).join('\n---\n'));
+  const reads = storyReads(recorded.calls, story.id);
+  assert.equal(reads.length, 1, reads.map((call) => call.text).join('\n---\n'));
 });
 
 test('an open story still has no closedAt, read in the same single story query (NEWS-409)', async (t) => {
@@ -711,11 +714,7 @@ test('an open story still has no closedAt, read in the same single story query (
   const timeline = await readStoryTimeline(recorded.db, story.id, { userId: null, admin: false });
   assert.ok(timeline && timeline.removed !== true);
   assert.equal('closedAt' in timeline, false);
-  assert.equal(
-    recorded.calls.filter((call) => /\bFROM stories\b/.test(call.text) && call.values[0] === story.id && call.values.length === 1)
-      .length,
-    1,
-  );
+  assert.equal(storyReads(recorded.calls, story.id).length, 1);
 });
 
 test('a closed, removed story: the admin gets both its removal and close date, a reader the stub, each from one story query (NEWS-409)', async (t) => {
@@ -726,18 +725,16 @@ test('a closed, removed story: the admin gets both its removal and close date, a
     [story.id],
   );
   await softRemove(pool, TEST_WRITER, 'story', story.id, 'wrong story', REMOVED_AT);
-  const storyReads = (calls: { text: string; values: unknown[] }[]) =>
-    calls.filter((call) => /\bFROM stories\b/.test(call.text) && call.values.length === 1 && call.values[0] === story.id);
 
   const admin = recordingPool(pool);
   const full = await readStoryTimeline(admin.db, story.id, { userId: null, admin: true });
   assert.ok(full && full.removed !== true);
   assert.equal(full.removed?.reason, 'wrong story');
   assert.match(full.closedAt ?? '', /^\d{4}-\d{2}-\d{2}T/);
-  assert.equal(storyReads(admin.calls).length, 1);
+  assert.equal(storyReads(admin.calls, story.id).length, 1);
 
   const reader = recordingPool(pool);
   const stub = await readStoryTimeline(reader.db, story.id, { userId: null, admin: false });
   assert.deepEqual(stub, { removed: true, text: 'Removed on 2026-12-02: wrong story' });
-  assert.equal(storyReads(reader.calls).length, 1);
+  assert.equal(storyReads(reader.calls, story.id).length, 1);
 });
