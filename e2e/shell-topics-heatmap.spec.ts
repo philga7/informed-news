@@ -140,12 +140,13 @@ for (const width of [390, 375, 320]) {
 						{ topicId: 'gov', name: 'Government', level: 'core', shown: 3, filteredOut: 2, lastNewAt: null, keywords: [] },
 						{ topicId: 'long', name: 'Counterintelligence Supercalifragilistic', level: 'core', shown: 1, filteredOut: 0, lastNewAt: null, keywords: [] },
 						{ topicId: 'short', name: 'Government Shutdown watch', level: 'core', shown: 0, filteredOut: 0, lastNewAt: null, keywords: [] },
+						{ topicId: 'one', name: 'Supercalifragilisticexpialidocious', level: 'core', shown: 0, filteredOut: 0, lastNewAt: null, keywords: [] },
 					],
 				},
 			}),
 		);
 		await page.goto('/');
-		await expect(tiles(page)).toHaveCount(3);
+		await expect(tiles(page)).toHaveCount(4);
 		const words = await heatmap(page).locator('.word').evaluateAll((els) =>
 			els.map((el) => {
 				const line = parseFloat(getComputedStyle(el).lineHeight) || 16;
@@ -155,6 +156,9 @@ for (const width of [390, 375, 320]) {
 		expect(words.length).toBeGreaterThanOrEqual(6);
 		for (const word of words) expect(word.lines, word.text ?? '').toBe(1);
 		expect(words.find((w) => w.text === 'Government')?.lines).toBe(1);
+		// A single word too long for the tile is cut with an ellipsis, not split.
+		expect(words.find((w) => w.text === 'Supercalifragilisticexpialidocious')?.cut).toBe(true);
+		await expect(page.getByRole('button', { name: /^Supercalifragilisticexpialidocious/ })).toBeVisible();
 		// The tile keeps the full name for assistive tech and as a tooltip.
 		await expect(page.getByRole('button', { name: /^Counterintelligence Supercalifragilistic/ })).toBeVisible();
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
