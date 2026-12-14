@@ -1,3 +1,9 @@
+## [0.89.0](https://github.com/philga7/informed-news/compare/v0.88.0...v0.89.0) (2026-12-14)
+
+### Features
+
+* **NEWS-405:** followed stories sort first ([#425](https://github.com/philga7/informed-news/issues/425)) ([894eb1c](https://github.com/philga7/informed-news/commit/894eb1c55f9570bbe744edc95e82dbba2eb5d89b))
+
 ## [0.88.0](https://github.com/philga7/informed-news/compare/v0.87.0...v0.88.0) (2026-12-14)
 
 ### Features
