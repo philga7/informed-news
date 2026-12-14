@@ -474,3 +474,10 @@ $$;
 CREATE UNIQUE INDEX IF NOT EXISTS story_entries_one_live_correction
   ON story_entries (corrects)
   WHERE corrects IS NOT NULL AND removed_at IS NULL;
+
+-- Schema v8 (NEWS-402, NEWS-404). Everything below can be applied again safely.
+-- The due read (NEWS-378) lists one agent's stories whose next check has come.
+
+CREATE INDEX IF NOT EXISTS stories_due_idx
+  ON stories (created_by_agent_id, next_check_at)
+  WHERE removed_at IS NULL AND next_check_at IS NOT NULL;

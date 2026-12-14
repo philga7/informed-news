@@ -274,7 +274,7 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * current runs nothing, so an edit without a bump never reaches it. A test
  * pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 7;
+export const DASHBOARD_SCHEMA_VERSION = 8;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an

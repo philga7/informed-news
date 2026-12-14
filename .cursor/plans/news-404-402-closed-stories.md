@@ -17,7 +17,7 @@ Phil's answers (Dec 13, about 11:10 PM ET; Jira comment on NEWS-404): `closed_at
 
 | Task | Status | Commit | Notes |
 |---|---|---|---|
-| 1 | pending | | |
+| 1 | done | (this commit) | v8, index as written; EXPLAIN test seeds mostly-unscheduled stories, where the old created_by index loses |
 | 2 | pending | | |
 | 3 | pending | | |
 | 4 | pending | | |
