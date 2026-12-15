@@ -124,7 +124,7 @@ The automatic job `claude-review` checks the diff against the acceptance criteri
 - CI is green with a GitHub Actions run link (do not tick CI without the link).
 - `docs/ROADMAP.md` row updated when the change touches ordering/status.
 - `docs/PRODUCT_SPEC.md` is updated in this PR when behavior changed (scenarios edited). It is left unchanged when behavior did not change. There is no **Last checked** bump.
-- WHATS_NEW: the PR adds a `docs/whats-new.d/NEWS-<n>.md` fragment (first line `date: YYYY-MM-DD`) for what is true at merge, or adds none because nothing changed for readers. It does not edit `docs/WHATS_NEW.md` or `docs/DECISIONS.md` (the collect PR does); a decision is a `docs/decisions/YYYY-MM-DD-<slug>.md` file. A stale `PRODUCT_SPEC.md` line is corrected in this PR. A stale `WHATS_NEW.md` line is noted in the fragment and fixed by the collect PR. `CHANGELOG.md` is left to semantic-release.
+- WHATS_NEW: the PR adds a `docs/whats-new.d/NEWS-<n>.md` fragment (first line `date: YYYY-MM-DD`) for what is true at merge, or adds none because nothing changed for readers. It does not edit `docs/WHATS_NEW.md` or `docs/DECISIONS.md` (the collect PR does); a decision is a `docs/decisions/YYYY-MM-DD-<slug>.md` file. A stale `PRODUCT_SPEC.md` line is corrected in this PR. A stale `WHATS_NEW.md` line is listed in the PR body under "Also in this PR" and corrected by hand in the next collect PR (a fragment is only appended, so it cannot fix an older line). `CHANGELOG.md` is left to semantic-release.
 - No secrets, `.env`, or `mvp/data/*.json` in the diff.
 - Follow-up tickets proposed (or explicitly None).
 - Product path: the shell is the only UI (Kite is removed). `npm run dev` is server plus shell. No `_legacy/` default, no Supabase on the live path.

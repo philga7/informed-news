@@ -117,9 +117,11 @@ export function collect(root) {
 	const current = readFileSync(decisionsPath, 'utf8');
 	const nextDecisions = buildDecisionsIndex(current, decisions);
 
-	// Then write both files, and delete the fragments only after both writes succeed.
-	if (nextWhatsNew !== whatsNew) writeFileSync(whatsNewPath, nextWhatsNew);
+	// Then write. DECISIONS first and WHATS_NEW last, right before the deletes: a failed DECISIONS write
+	// leaves WHATS_NEW unchanged, so a re-run cannot fold the same fragments in twice. (A failure between
+	// the WHATS_NEW write and the deletes is the one gap left: check `git diff` before re-running.)
 	if (nextDecisions !== current) writeFileSync(decisionsPath, nextDecisions);
+	if (nextWhatsNew !== whatsNew) writeFileSync(whatsNewPath, nextWhatsNew);
 	for (const n of fragNames) unlinkSync(join(fragDir, n));
 	return { folded: fragments.length, decisions: decisions.length };
 }
