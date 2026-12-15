@@ -10,7 +10,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 - NYSE trading days only; the holiday list lives in the repo (`feeders/lib/nyse.mjs`).
 - The body, quote labels and notes follow Market Bot's rules. **Holdings notes:** none until Phil decides; the feeder sends only a market-wide note (the crypto ETFs).
 
-The builder's choice, recorded in the PR: the premarket mover comes from a fixed list, `feeders/market/movers.json` (or `MARKET_MOVERS_FILE` on the VPS), which ships empty until Phil fills it in (asked Dec 14, about 6:15 PM ET, not answered yet).
+The builder's choice, recorded in the PR: the premarket mover comes from a fixed list, `feeders/market/movers.json` (or `MARKET_MOVERS_FILE` on the VPS), which ships empty. Phil, Dec 14 (about 9:01 PM ET): leave it empty for now, with no holdings-based movers until he decides; the Bitcoin ETF and VIX fallback lines are fine.
 
 **Why:** Phil wants the morning cards to run without Grok Bot.
 
