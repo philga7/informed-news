@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-14
 
+**No user-visible change** from the CFP feeder (NEWS-416): Citizen Free Press items can now be posted to the CFP block by a script on the VPS. Nothing posts them until it is switched on.
+
 **No user-visible change** from the Market feeder (NEWS-415): the Market card can now be posted by a script on the VPS instead of Grok Bot. It stays with Market Bot until the switch.
 
 **No user-visible change** from the feeder base and the Weather card feeder (NEWS-414): the Weather card can now be posted by a script on the VPS instead of Grok Bot. It stays with Weather Bot until the switch.
