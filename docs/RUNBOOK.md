@@ -425,6 +425,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 | Feeder | Script | Agent name | Cron (server time, UTC) | Ticket |
 |---|---|---|---|---|
 | Weather card | `feeders/weather/post.mjs` | Weather feeder | `5 10 * * *` (5:05 AM EST, 6:05 AM EDT), daily | [NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414) |
+| Market card | `feeders/market/post.mjs` | Market feeder | `45 10,11 * * 1-5`; it acts only from 6:40 to 7:15 AM ET, so one of the two runs posts at 6:45 AM ET in either season. Weekends and NYSE holidays post nothing | [NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415) |
 | CFP plain list | `feeders/cfp/post.mjs` | CFP feeder | `*/15 * * * *`, every 15 minutes | [NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416) |
 
 **Node.** The host runs the scripts with its own Node, which must be 22 or later: `node --version`. They use only Node's standard library, so there is nothing to install.
@@ -441,6 +442,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 
 ```cron
 5 10 * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/weather/post.mjs >> /var/log/informed-news-feeders/weather.log 2>&1
+45 10,11 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/market/post.mjs >> /var/log/informed-news-feeders/market.log 2>&1
 */15 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/cfp/post.mjs >> /var/log/informed-news-feeders/cfp.log 2>&1
 ```
 
@@ -461,6 +463,8 @@ Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders
 | 4 | An item breaks the ingest rules: the feeder's own check before posting (a dry run included), or the site's 422 after the feeder's one fix, where it has one | Yes (not on a dry run) |
 | 5 | The site refused the token (401): check the token, or whether the agent is disabled | Yes |
 | 6 | The site unavailable (5xx or network) after one retry | Yes |
+
+**The Market feeder's mover list** is `feeders/market/movers.json` in the checkout (empty in the repo), or the file named by `MARKET_MOVERS_FILE`. For a manual try outside its window: `--dry-run --any-time`. The NYSE holiday list (`feeders/lib/nyse.mjs`) covers 2026 to 2028; add the next year before it starts, or the feeder fails with a line saying so.
 
 **CFP's first run** posts only the last 24 hours of the feed and marks the rest seen (the feed holds about 1,900 items, back to 2021). It needs `FEEDERS_STATE_DIR` (it exits 2 without it). Its seen list is `cfp.json` in the state directory; deleting that file makes the next run a first run again. Nothing posts CFP to the site today, so the CFP cutover has no bot post to switch off; News Desk's Telegram CFP routine stays.
 

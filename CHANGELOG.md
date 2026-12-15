@@ -1,3 +1,9 @@
+## [0.93.0](https://github.com/philga7/informed-news/compare/v0.92.0...v0.93.0) (2026-12-15)
+
+### Features
+
+* **NEWS-414:** feeder base and Weather card feeder for the VPS ([#436](https://github.com/philga7/informed-news/issues/436)) ([f053d83](https://github.com/philga7/informed-news/commit/f053d838b13786f679211154eb02058274af368b))
+
 ## [0.92.0](https://github.com/philga7/informed-news/compare/v0.91.1...v0.92.0) (2026-12-14)
 
 ### Features
