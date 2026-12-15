@@ -113,6 +113,9 @@ describe('NEWS-425 decisions index', () => {
 	it('rejects a bad name or a missing heading', () => {
 		assert.throws(() => parseDecisionFile('thing.md', '# T'), /name/);
 		assert.throws(() => parseDecisionFile('2026-12-16-thing.md', 'no heading'), /heading/);
+		assert.throws(() => parseDecisionFile('2026-12-16-thing.md', 'Intro\n# Thing (NEWS-5)'), /first line/);
+		assert.throws(() => parseDecisionFile('2026-12-16-thing.md', '# Thing without a key'), /ticket key/);
+		assert.doesNotThrow(() => parseDecisionFile('2026-12-16-thing.md', '# Thing (NEWS-5, NEWS-6)\n'));
 	});
 
 	it('writes the index between the markers, newest first, and is stable on a second run', () => {

@@ -25,7 +25,11 @@ describe('NEWS-425 change files', () => {
 
 	it('every decision file is well formed', () => {
 		for (const n of files('docs/decisions')) {
-			assert.doesNotThrow(() => parseDecisionFile(n, readFileSync(join(root, 'docs/decisions', n), 'utf8')), n);
+			const text = readFileSync(join(root, 'docs/decisions', n), 'utf8');
+			assert.doesNotThrow(() => parseDecisionFile(n, text), n);
+			for (const section of ['**Decision:**', '**Why:**', '**What it rules out:**']) {
+				assert.ok(text.includes(section), `${n} needs ${section}`);
+			}
 		}
 	});
 

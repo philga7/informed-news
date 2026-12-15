@@ -76,8 +76,12 @@ export function foldFragments(text, fragments) {
 export function parseDecisionFile(name, text) {
 	const m = DECISION_NAME.exec(name);
 	if (!m) throw new Error(`${name}: bad file name, expected YYYY-MM-DD-<slug>.md`);
-	const heading = /^# (.+?)\s*$/m.exec(text);
-	if (!heading) throw new Error(`${name}: missing a "# title" heading`);
+	const first = text.replace(/\r\n/g, '\n').split('\n').find((l) => l.trim() !== '');
+	const heading = /^# (.+?)\s*$/.exec(first ?? '');
+	if (!heading) throw new Error(`${name}: the first line must be a "# title" heading`);
+	if (!/\(NEWS-\d+(?:, NEWS-\d+)*\)$/.test(heading[1])) {
+		throw new Error(`${name}: the heading must end with the ticket key, like (NEWS-123)`);
+	}
 	return { file: name, date: m[1], title: heading[1] };
 }
 
