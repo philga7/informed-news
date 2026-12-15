@@ -1,3 +1,9 @@
+## [0.97.0](https://github.com/philga7/informed-news/compare/v0.96.0...v0.97.0) (2026-12-15)
+
+### Features
+
+* **NEWS-418:** BLUF card job on the Claude runner ([#439](https://github.com/philga7/informed-news/issues/439)) ([231dfae](https://github.com/philga7/informed-news/commit/231dfaecd2bd6fda22f8ad33ba368e8b7e0bdeeb)), closes [#438](https://github.com/philga7/informed-news/issues/438) [#436](https://github.com/philga7/informed-news/issues/436) [#437](https://github.com/philga7/informed-news/issues/437) [#438](https://github.com/philga7/informed-news/issues/438) [#436](https://github.com/philga7/informed-news/issues/436) [#440](https://github.com/philga7/informed-news/issues/440) [#437](https://github.com/philga7/informed-news/issues/437) [#438](https://github.com/philga7/informed-news/issues/438) [#438](https://github.com/philga7/informed-news/issues/438) [#438](https://github.com/philga7/informed-news/issues/438)
+
 ## [0.96.0](https://github.com/philga7/informed-news/compare/v0.95.0...v0.96.0) (2026-12-15)
 
 ### Features
