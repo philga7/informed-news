@@ -1,3 +1,9 @@
+## [0.101.0](https://github.com/philga7/informed-news/compare/v0.100.1...v0.101.0) (2026-12-15)
+
+### Features
+
+* **NEWS-422:** serve the API on a public name with ingest kept tailnet-only ([#446](https://github.com/philga7/informed-news/issues/446)) ([d361ea7](https://github.com/philga7/informed-news/commit/d361ea745bbebd919fa9d7fdd9d25cea429c8319))
+
 ## [0.100.1](https://github.com/philga7/informed-news/compare/v0.100.0...v0.100.1) (2026-12-15)
 
 ### Bug Fixes
