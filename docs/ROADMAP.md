@@ -140,6 +140,17 @@ On Phil's go of Mon Dec 14, 2026 (about 5:59 PM ET): the site's feeds move from 
 | 5 | **Done** (#439) | BLUF card job on the runner | [NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418) | Session, TDD |
 | 6 | **Done** (#441) | OSINT card job on the runner (source list agreed with Phil Dec 14, in `feeders/osint/sources.json`) | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) | Session, TDD |
 
+### Vercel + Supabase Auth (2026-12-14)
+
+Decided by Phil on Mon Dec 14, 2026 ([decision](decisions/2026-12-14-public-api-name-and-supabase-auth-only.md)): the shell moves to Vercel at `news.informedcrew.com`, the API stays on the VPS and also answers at `news-api.informedcrew.com`, ingest stays tailnet-only, and Supabase is used for Auth only. Filed Dec 15, built in this order, one PR each. Opening the site to anyone but Phil waits on step 4.
+
+| Step | Status | Work | Ticket | Builder |
+|---|---|---|---|---|
+| 1 | **Done** (#444) | Remove the tracked SSH key; a test guards against tracked private keys | [NEWS-421](https://informedcrew.atlassian.net/browse/NEWS-421) | Session, TDD |
+| 2 | **In Progress** (#446) | The API on a public name: CORS for the shell, `Secure` cookie, `trust proxy`, security headers, sign-in rate limiting, ingest 404 on the public name, RUNBOOK DNS and Caddy | [NEWS-422](https://informedcrew.atlassian.net/browse/NEWS-422) | Session, SDD |
+| 3 | To Do | The shell on Vercel: static build, API base URL, credentialed `fetch` and `EventSource` | [NEWS-423](https://informedcrew.atlassian.net/browse/NEWS-423) | Session, SDD |
+| 4 | To Do | Supabase Auth (grill and drawing first) | [NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424) | Session, SDD |
+
 ### Combined order (Oct 23, 2026; citation guard added Oct 26)
 
 Product direction: [VISION.md](VISION.md). Binding choices: [DECISIONS.md](DECISIONS.md).

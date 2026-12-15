@@ -106,6 +106,8 @@ export function createSignInLimiter(
       return;
     }
     counters.set(key, { failures: 1, startedAt: at });
+    // Past the cap the oldest key goes, even a held one. Filling 10,000 keys
+    // takes about 1,000 IPs, each of which already gets its own 10 tries.
     while (counters.size > config.maxKeys) {
       const oldest = counters.keys().next().value;
       if (oldest === undefined) break;
@@ -113,6 +115,8 @@ export function createSignInLimiter(
     }
   }
 
+  // If a key's window ends and a new one starts while a try is in flight, the
+  // try's refund comes off the new window: at worst one failure goes uncounted.
   function refund(key: string): void {
     const counter = counters.get(key);
     if (!counter) return;
