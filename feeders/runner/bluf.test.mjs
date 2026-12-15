@@ -250,7 +250,11 @@ test('--any-time runs outside the window (for a manual dry run)', async () => {
 
 test('common abbreviations and decimals do not end a sentence; tricky endings still count', () => {
 	assert.equal(countSentences('Gov. Hochul declared an emergency. Snow tops a foot. Markets open normally.'), 3);
-	assert.equal(countSentences('Vs. last week, St. Louis saw 3 in. of snow. Stocks rose.'), 2);
+	assert.equal(countSentences('Vs. last week, St. Louis saw snow. Stocks rose.'), 2);
+	// Everyday words still end a sentence, in any case.
+	assert.equal(countSentences('A cold front moves in. Stocks fell. Oil rose. Gold slid.'), 4);
+	assert.equal(countSentences('Markets say no. Rates hold. Snow falls. Roads close.'), 4);
+	assert.match(checkBluf('A cold front moves in. Stocks fell. Oil rose. Gold slid.'), /3 sentences/);
 	// An abbreviation that ends a sentence is read as no break (lenient on purpose).
 	assert.equal(countSentences('Talks resume in the U.S. Oil fell. Gold rose. Bonds rallied.'), 3);
 	assert.equal(countSentences('He said "prices will rise." Then oil fell. Gold rose. Bonds rallied.'), 4);

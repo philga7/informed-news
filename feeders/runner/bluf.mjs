@@ -24,7 +24,8 @@ export function expectedCards(ymd) {
 }
 
 /** Sentences in plain text: abbreviations such as "U.S." and decimals such as "1.5" don't end one. */
-const ABBREVIATIONS = /\b(?:Mr|Mrs|Ms|Dr|Gov|Sen|Rep|Pres|Gen|Lt|Col|Sgt|St|Mt|Ft|vs|No|Inc|Corp|Co|Jr|Sr|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|in|ft|mi|approx|est)\./gi;
+// Case-sensitive, and without everyday words (in, no, est, co, mi, ft), so "moves in." still ends a sentence.
+const ABBREVIATIONS = /\b(?:Mr|Mrs|Ms|Dr|Gov|Sen|Rep|Pres|Gen|Lt|Col|Sgt|St|Mt|Ft|vs|Vs|Inc|Corp|Jr|Sr|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|approx)\./g;
 
 export function countSentences(text) {
 	const t = String(text)
@@ -183,7 +184,12 @@ export function runBluf(deps = {}) {
 				sleep: d.sleep,
 				webSearch: false,
 				maxTokens: 400,
-				onUsage: (usage) => spend.add(costUsd(usage, prices), d.now())
+				// Ends well before the next tick, so a slow call can't post after 7:59 or hold the lock past it.
+				deadline: Date.now() + 5 * 60_000,
+				onUsage: async (usage) => {
+					await spend.add(costUsd(usage, prices), d.now());
+					await job.touch();
+				}
 			});
 			let body = text.trim().replace(/^`+|`+$/g, '').trim();
 			if (body.length > 1 && body[0] === '"' && body.at(-1) === '"' && !body.slice(1, -1).includes('"')) body = body.slice(1, -1).trim();
