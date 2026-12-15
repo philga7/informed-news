@@ -1,3 +1,9 @@
+## [0.98.0](https://github.com/philga7/informed-news/compare/v0.97.0...v0.98.0) (2026-12-15)
+
+### Features
+
+* **NEWS-419:** OSINT card job on the Claude runner ([#441](https://github.com/philga7/informed-news/issues/441)) ([e58f341](https://github.com/philga7/informed-news/commit/e58f341e21c5a4bd56440a3de5cd5f437d5db818)), closes [#438](https://github.com/philga7/informed-news/issues/438) [#436](https://github.com/philga7/informed-news/issues/436) [#440](https://github.com/philga7/informed-news/issues/440) [#437](https://github.com/philga7/informed-news/issues/437) [#438](https://github.com/philga7/informed-news/issues/438) [#439](https://github.com/philga7/informed-news/issues/439) [#438](https://github.com/philga7/informed-news/issues/438) [#439](https://github.com/philga7/informed-news/issues/439) [#439](https://github.com/philga7/informed-news/issues/439) [#438](https://github.com/philga7/informed-news/issues/438) [#439](https://github.com/philga7/informed-news/issues/439)
+
 ## [0.97.0](https://github.com/philga7/informed-news/compare/v0.96.0...v0.97.0) (2026-12-15)
 
 ### Features
