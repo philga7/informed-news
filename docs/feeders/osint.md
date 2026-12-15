@@ -2,7 +2,7 @@
 
 The rules the OSINT job (`feeders/runner/osint.mjs`, [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419)) follows. It replaces the OSINT card step in News Desk Bot's `osint-intel-brief-to-telegram`. The item's shape is [INGEST.md](../INGEST.md#morning), OSINT `data`. Running it is in [RUNBOOK.md](../RUNBOOK.md#feeders).
 
-- **When:** weekdays, about 6:10 AM ET, before the BLUF reads it, with a second try at 6:25 if the first run posted nothing. The cron line (UTC, minutes 10 and 25 of hours 10 and 11) covers EST and EDT; the job acts only from 6:05 to 6:30 AM ET. Weekends: nothing, exit 0 (`--any-time` lets a manual dry run through).
+- **When:** weekdays, about 6:10 AM ET, before the BLUF reads it, with a second try at 6:25 if the first run posted nothing. The cron line (UTC, minutes 10 and 25 of hours 10 and 11) covers EST and EDT; the job acts only from 6:05 to 6:30 AM ET. Weekends: nothing, exit 0 (`--dry-run --any-time` lets a manual dry run through; `--any-time` alone skips only the time window, never the weekend).
 - **Id:** `osint:YYYY-MM-DD` (the ET date), `card` `osint`, `postedAt` with the ET offset, `body`, and `data.watch`.
 - **Writing:** Claude with web search, limited to the fixed source list below (the search tool's `allowed_domains`, and the list is in the prompt).
   - `body`: one or two sentences, about 120 to 150 characters.

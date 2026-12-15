@@ -313,3 +313,11 @@ test('--any-time also lets a manual dry run through on a weekend', async () => {
 	assert.equal(f.calls.claude.length, 1);
 	assert.equal(f.calls.ingest.length, 0);
 });
+
+test('--any-time without --dry-run never posts a weekend card', async () => {
+	const f = site();
+	const r = await run(env(), f, at('2026-12-19', '12:00'), ['--any-time']);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.claude.length, 0);
+	assert.equal(f.calls.ingest.length, 0);
+});

@@ -113,7 +113,8 @@ export function runOsint(deps = {}) {
 			}
 			const today = etDate(now);
 			const wd = weekdayOf(today);
-			if ((wd === 0 || wd === 6) && !d.argv.includes('--any-time')) {
+			// --any-time lets a weekend through only for a dry run, so a manual try never posts a weekend card.
+			if ((wd === 0 || wd === 6) && !(dryRun && d.argv.includes('--any-time'))) {
 				log(`${today} is a weekend; no OSINT card`);
 				return EXIT.OK;
 			}
@@ -149,7 +150,10 @@ export function runOsint(deps = {}) {
 					maxSearches,
 					maxTokens: 1500, // searches and the narration between them count as output
 					deadline: Date.now() + 10 * 60_000, // real time: askClaude compares with Date.now()
-					onUsage: (usage) => spend.add(costUsd(usage, prices), d.now())
+					onUsage: async (usage) => {
+						await spend.add(costUsd(usage, prices), d.now());
+						await job.touch();
+					}
 				});
 			const first = `It is ${etIso(now)} (US Eastern). Write this morning's OSINT card.`;
 			let text = (await ask(first, 8)).text;
