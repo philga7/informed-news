@@ -139,6 +139,8 @@ class Reader {
 
 /** Nested lists on a story have no limit of their own beyond this sanity cap. */
 const NESTED_MAX = 200;
+/** A story's own sources may run longer: long-running stories gather hundreds (NEWS-427). */
+const STORY_SOURCES_MAX = 500;
 
 const STORY_FIELDS = [
   'kind', 'id', 'role', 'hubId', 'title', 'status', 'nowSummary', 'nowUpdatedAt', 'cadence',
@@ -172,7 +174,7 @@ function parseStory(r: Reader): ParsedItem {
     sourcesNote: r.optionalText('sourcesNote'),
     threadUrl: r.optionalText('threadUrl'),
     ownerUserId: r.optionalText('ownerUserId'),
-    sources: r.records('sources', NESTED_MAX).map((s) => {
+    sources: r.records('sources', STORY_SOURCES_MAX).map((s) => {
       s.only(['id', 'outlet', 'title', 'url', 'publishedOn', 'via', 'groupLabel', 'note']);
       return {
         id: s.text('id'),
