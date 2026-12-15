@@ -2,7 +2,7 @@ import express, { Router, type ErrorRequestHandler, type Request, type RequestHa
 import type { Pool } from 'pg';
 import { findAgentByTokenHash } from '../store/postgres/agentStore.js';
 import { DUE_LIMIT, listDueStories } from '../store/postgres/dueChecks.js';
-import { LIST_LIMIT, listIngestedStories, readIngested } from '../store/postgres/ingestStore.js';
+import { ENTRIES_LIMIT, LIST_LIMIT, listIngestedStories, listStoryEntries, readIngested } from '../store/postgres/ingestStore.js';
 import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.js';
 import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
 import type { Writer } from '../store/postgres/writer.js';
@@ -307,6 +307,39 @@ export function createIngestRouter(
       res.json({ items: page.items, more: page.more });
     } catch (error) {
       const { status, ...rest } = failure(error, warn, 'due read');
+      res.status(status).json(rest);
+    }
+  });
+
+  // The recent-entries read (NEWS-420): a story's latest entries, newest first, for the
+  // agent checking it. Visibility follows the story read-back.
+  router.get('/story/:id/entries', async (req, res) => {
+    const extra = Object.keys(req.query).filter((key) => key !== 'limit');
+    if (extra.length > 0) {
+      res.status(422).json({ error: `the entries read takes only limit; unknown parameter ${extra[0]}`, reason: 'invalid' });
+      return;
+    }
+    const { limit } = req.query;
+    let size: number = ENTRIES_LIMIT.default;
+    if (limit !== undefined) {
+      if (typeof limit !== 'string' || !/^[1-9]\d{0,2}$/.test(limit) || Number(limit) > ENTRIES_LIMIT.max) {
+        res.status(422).json({ error: `limit must be an integer from 1 to ${ENTRIES_LIMIT.max}`, reason: 'invalid' });
+        return;
+      }
+      size = Number(limit);
+    }
+    const agentId = res.locals.ingestAgentId as string;
+    const storyId = req.params.id ?? '';
+    try {
+      const items = await listStoryEntries(config?.pool as Pool, { agentId }, storyId, size);
+      if (items === null) {
+        res.status(404).json({ error: 'no story with this id' });
+        return;
+      }
+      log(`Ingest: entries read by agent ${agentId}: ${items.length} ${items.length === 1 ? 'entry' : 'entries'}`);
+      res.json({ storyId, items });
+    } catch (error) {
+      const { status, ...rest } = failure(error, warn, 'entries read');
       res.status(status).json(rest);
     }
   });

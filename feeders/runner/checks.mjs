@@ -27,10 +27,20 @@ async function checkStory(due, job, site) {
 
 	state.recent ??= {};
 	const mine = state.recent[due.id] ?? [];
-	const latest = await site.latestEntry(due.id);
-	const recent = [...mine];
-	if (latest && !recent.some((e) => e.id === latest.id)) recent.push(latest);
-	recent.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
+	// The story's own recent timeline (NEWS-420), Story Desk's entries included. If the site can't
+	// give it (an older server, or the read failing), fall back to the latest entry plus our own posts.
+	let recent = null;
+	try {
+		recent = await site.recentEntries(due.id, RECENT_KEEP);
+	} catch (err) {
+		job.log(`${due.id}: the recent-entries read failed (${err?.message ?? 'error'}); using the fallback`);
+	}
+	if (recent === null) {
+		const latest = await site.latestEntry(due.id);
+		recent = [...mine];
+		if (latest && !recent.some((e) => e.id === latest.id)) recent.push(latest);
+	}
+	recent.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || String(b.id).localeCompare(String(a.id)));
 
 	const prompt = buildPrompt({ story, recent, now });
 	const prices = pricesFrom(env);

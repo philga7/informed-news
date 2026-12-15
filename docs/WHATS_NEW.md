@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-14
 
+**No user-visible change** from the recent-entries read for agents (NEWS-420): an agent checking a story can now read its latest entries, so the Claude runner sees the whole recent timeline before it checks a story.
+
 **No user-visible change** from the OSINT job (NEWS-419): the weekday OSINT card can now be written by a script on the VPS that asks Claude, reading only a fixed list of sources, in place of News Desk Bot. It stays with the bot until the switch.
 
 **No user-visible change** from the BLUF job (NEWS-418): the morning BLUF card can now be written by a script on the VPS that asks Claude, in place of informed-news Bot. It stays with the bot until the switch.

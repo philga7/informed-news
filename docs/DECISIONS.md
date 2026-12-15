@@ -41,7 +41,7 @@ The builder's choices, recorded in the PR: the NYSE holiday list lives in `feede
 - **Failure.** One Telegram line from the job, with no secret in it.
 - **Handover** with `npm run checks -- reassign` (NEWS-411). Pilot: us-borders, then the other three. Story Desk Bot's site post for a story is switched off when that story is reassigned (clean cut).
 
-The builder's rulings, recorded in the PR: the runner never closes a story (closing stays with the operator, `checks close`), and Claude may change a story's status only among developing, active, stalled and waiting. No agent read lists a story's entries, so the runner's "recent entries" are the story's latest entry (from `GET /api/ingest/story`) plus the entries the runner has posted itself, kept in its state file.
+The builder's rulings, recorded in the PR: the runner never closes a story (closing stays with the operator, `checks close`), and Claude may change a story's status only among developing, active, stalled and waiting. The runner's "recent entries" come from the agent read of a story's recent entries ([NEWS-420](https://informedcrew.atlassian.net/browse/NEWS-420), `GET /api/ingest/story/<id>/entries`), Story Desk's entries included; if the site can't give them, it falls back to the story's latest entry (from `GET /api/ingest/story`) plus the entries the runner has posted itself, kept in its state file. (Before NEWS-420 there was no such read and the fallback was all it had.)
 
 **Why:** Phil wants story tracking to run without Grok Bot. The site already keeps each story's schedule (NEWS-378) and can hand a story to another agent (NEWS-411).
 

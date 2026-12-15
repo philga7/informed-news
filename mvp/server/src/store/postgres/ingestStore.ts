@@ -1049,4 +1049,78 @@ export async function listIngestedStories(
   return { items, next: result.rows.length > page.limit && last ? last.id : null };
 }
 
+export const ENTRIES_LIMIT = { default: 10, max: 50 } as const;
+
+export type StoryEntryListItem = {
+  id: string;
+  occurredAt: string;
+  occurredUntil: string | null;
+  precision: EntryPrecision;
+  headline: string;
+  label: string;
+  changes: string[];
+  corrects: string | null;
+  sources: { url: string | null; label: string | null; sourceId: string | null }[];
+};
+
+type EntryListRow = {
+  id: string;
+  occurred_at: Date;
+  occurred_until: Date | null;
+  occurred_precision: string;
+  headline: string;
+  label: string;
+  changes: string[] | null;
+  corrects: string | null;
+};
+
+type EntryListSourceRow = { entry_id: string; url: string | null; label: string | null; source_id: string | null };
+
+/**
+ * A story's latest entries for an agent (NEWS-420), newest first: the greatest
+ * `occurred_at`, then the greatest `id`, leaving out removed entries, at most
+ * `limit`. Null when there is no such story or the reader may not see it: a
+ * private story reads only for the agent that created it, as in the read-back.
+ */
+export async function listStoryEntries(
+  pool: Pool,
+  reader: IngestReader,
+  storyId: string,
+  limit: number,
+): Promise<StoryEntryListItem[] | null> {
+  const access = await storyAccess(pool, storyId);
+  if (access === null || hiddenFrom(reader, access)) return null;
+  const rows = (
+    await pool.query<EntryListRow>(
+      `SELECT id, occurred_at, occurred_until, occurred_precision, headline, label, changes, corrects
+       FROM story_entries
+       WHERE story_id = $1 AND removed_at IS NULL
+       ORDER BY occurred_at DESC, id DESC
+       LIMIT $2`,
+      [storyId, limit],
+    )
+  ).rows;
+  if (rows.length === 0) return [];
+  const sources = (
+    await pool.query<EntryListSourceRow>(
+      `SELECT entry_id, url, label, source_id FROM story_entry_sources
+       WHERE entry_id = ANY($1::text[]) ORDER BY entry_id, position, id`,
+      [rows.map((row) => row.id)],
+    )
+  ).rows;
+  return rows.map((row) => ({
+    id: row.id,
+    occurredAt: row.occurred_at.toISOString(),
+    occurredUntil: row.occurred_until === null ? null : row.occurred_until.toISOString(),
+    precision: entryPrecision(row.occurred_precision),
+    headline: row.headline,
+    label: row.label,
+    changes: row.changes ?? [],
+    corrects: row.corrects,
+    sources: sources
+      .filter((source) => source.entry_id === row.id)
+      .map((source) => ({ url: source.url, label: source.label, sourceId: source.source_id })),
+  }));
+}
+
 export type { CfpDayNoteRecord };

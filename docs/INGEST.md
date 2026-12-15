@@ -47,6 +47,7 @@ Every request sends `Authorization: Bearer <token>`, the agent's own token (the 
 | `GET /api/ingest/<kind>/<id>` | Reads back what the site holds for one item as `{ "kind", "item" }`. The item uses the same field names as the post, so a Morning item's card is `card`. The CFP footer's id is its day. The item also says who wrote it, in `writtenBy`, and a story who created it, in `createdBy` (see [Who wrote what](#who-wrote-what)). It also carries `removedAt`, `removedReason`, and `removedBy`, and an entry carries `corrects` and `correctedBy` (see [Corrections and soft removes](#corrections-and-soft-removes)). A private story reads back only for the agent that created it (see [Private stories](#private-stories)) |
 | `GET /api/ingest/story` | Lists the stories the calling agent may see, by story id, as `{ "items": [ … ], "nextCursor": … }`: every shared story, plus the private stories that agent created, including removed ones. A private story with no creator (written before agents) is listed for no agent. Each item has `id`, `role`, `hubId`, `title`, `status`, `lastCheckedAt`, `nextCheckAt`, `removed` (`true` or `false`), and `latestEntry` (`id`, `headline`, `occurredAt`, `precision`, in the read-back's forms) or `null` when the story has no unremoved entries. The latest entry is the newest one that is not removed: the greatest `occurredAt`, then the greatest id. There is no story-search read. Use it to see a story's state before posting. Paged: `?limit=` is an integer from 1 to 200 (default 50), and `?cursor=` is the opaque `nextCursor` of the page before; `nextCursor` is `null` on the last page. A limit that is not such an integer, or a cursor this route did not issue, answers **422** `invalid`. Full entries and `ownerUserId` are in the read-back, not here |
 | `GET /api/ingest/due` | Lists the calling agent's stories whose next check has come, as `{ "items": [ … ], "more": … }`. See [Due checks](#due-checks) |
+| `GET /api/ingest/story/<id>/entries` | A story's latest entries, newest first, as `{ "storyId", "items": [ … ] }`. See [A story's recent entries](#a-storys-recent-entries) |
 | `POST /api/ingest/<kind>/<id>/remove` | Soft-removes one item this agent owns. Body `{ "reason": "<text>" }`. See [Corrections and soft removes](#corrections-and-soft-removes) |
 
 The body may be up to 1 MB. A larger body answers **413**; send a smaller batch. A body that is not JSON answers **400**, and one that cannot be read (such as an unsupported charset) answers with its own 4xx status. A JSON `null` body is **400** from the shared ingest parser (`the body is not valid JSON`), not **422**.
@@ -367,6 +368,16 @@ The operator sees and steers checks with `npm run checks --prefix mvp/server -- 
 | `reassign <story id> --to <agent name> [--dry-run] [--reason "…"]` | Hands the story to another agent ([NEWS-411](https://informedcrew.atlassian.net/browse/NEWS-411)): see [Handing a story to another agent](#handing-a-story-to-another-agent) |
 
 None of them changes who wrote the story, and none sends a live push. An unknown or removed story exits with code 1 and changes nothing.
+
+### A story's recent entries
+
+For an agent checking a story, so it knows what the timeline already says ([NEWS-420](https://informedcrew.atlassian.net/browse/NEWS-420)). The Claude runner reads it before each check.
+
+- **Asking:** `GET /api/ingest/story/<id>/entries` answers `{ "storyId", "items": [ … ] }`: the story's entries that are not removed, newest first (the greatest `occurredAt`, then the greatest id).
+- **Each item** has `id`, `occurredAt`, `occurredUntil`, `precision`, `headline`, `label`, `changes` (an empty list when none), `corrects`, and `sources` (`url`, `label` and `sourceId`, in their stored order), in the read-back's forms. Tags, the body and who wrote it are in the entry's own read-back.
+- **Limit:** `?limit=` is an integer from 1 to 50 (default 10). Any other parameter, or a limit that is not such an integer, answers **422** `invalid`. There is no cursor.
+- **Who may read it:** the same as the story's read-back. A shared story's entries read for any agent; a private story's only for the agent that created it. An unknown story, or one this agent may not see, answers **404**. A story with no entries answers an empty list.
+- Each read writes one log line with the agent id and the count only.
 
 ### Handing a story to another agent
 

@@ -58,6 +58,14 @@ export function siteClient({ baseUrl, token, fetch, sleep }) {
 			}
 			return out;
 		},
+		/**
+		 * The story's latest entries, newest first (`GET /api/ingest/story/<id>/entries`, NEWS-420), or null
+		 * when the site has no such read (an older server) or no such story.
+		 */
+		async recentEntries(id, limit = 10) {
+			const body = await get(`/api/ingest/story/${encodeURIComponent(id)}/entries?limit=${limit}`, { allow404: true });
+			return Array.isArray(body?.items) ? body.items : null;
+		},
 		/** The story's latest unremoved entry from the story list (`GET /api/ingest/story`), or null. */
 		async latestEntry(id, maxPages = 5) {
 			let cursor = null;
