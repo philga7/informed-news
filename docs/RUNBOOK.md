@@ -215,7 +215,7 @@ With `SEARXNG_URL` set, one topic refresh shows SearXNG results in the Brief. To
 
 - `ss -ltnp` shows port 3001 on `127.0.0.1` only.
 - A request to the VPS public IP on port 3001 fails.
-- Anyone on the private network can read the Brief at the tailnet URL; the public internet cannot. Refresh, Topics, Filtered out, and other changes still ask for the password.
+- Anyone on the private network can read the Brief at the tailnet URL. Once the [public API name](#public-api-name-news-422) is up, the API also answers at `news-api.informedcrew.com` (ingest refused there); the app port itself stays loopback. Refresh, Topics, Filtered out, and other changes still ask for the password.
 - Laptop and phone checks need Tailscale installed on each device. They are Phil's to run.
 
 ## QA instance
@@ -534,6 +534,115 @@ From the checkout, after Postgres is running:
 ```bash
 scripts/pg-dump.sh <directory-that-holds-the-json-tarball>
 ```
+
+## Public API name (NEWS-422)
+
+The API also answers on a public name, `news-api.informedcrew.com`, so the shell on Vercel (NEWS-423) can reach it without Tailscale. Ingest stays tailnet-only: Caddy refuses `/api/ingest*` on that name, and so does the app. Agents keep the Tailscale Serve URL and feeders keep `http://127.0.0.1:3001`. The app's publish stays `127.0.0.1:3001`. These are Phil's steps; this document does not claim they have run or passed.
+
+### 1. DNS (Hostinger)
+
+In Hostinger's DNS zone for `informedcrew.com`, add an **A** record: name `news-api`, value the VPS's public IPv4, TTL 300. Do not add an **AAAA** record unless you also add the VPS's public IPv6 to Caddy's `default_bind` below (the Caddyfile binds the IPv4 only, so an AAAA record alone would point at nothing). Check from a laptop:
+
+```bash
+dig +short news-api.informedcrew.com   # the VPS's public IPv4
+```
+
+### 2. Caddy on the host, ports 80 and 443
+
+Caddy runs on the host as the Debian/Ubuntu package (not in Compose), so the app stays on loopback. Install it from Caddy's apt repository (`caddyserver.com/docs/install`), then open the two ports:
+
+```bash
+sudo ufw allow 80/tcp && sudo ufw allow 443/tcp   # or the VPS provider's firewall
+```
+
+**Tailscale Serve already listens on 443 on the Tailscale address.** Bind Caddy to the public IPv4 only, so the two never fight over 443. Write `/etc/caddy/Caddyfile` (placeholders in angle brackets):
+
+```caddyfile
+{
+	email <phil's email for Let's Encrypt>
+	default_bind <VPS public IPv4>
+}
+
+news-api.informedcrew.com {
+	# Ingest is tailnet-only (NEWS-422). The app refuses it too.
+	@ingest path_regexp ingest (?i)^/api/ingest
+	respond @ingest 404
+
+	reverse_proxy 127.0.0.1:3001 {
+		# A server-sent events stream (/api/stream) is passed through as written.
+		flush_interval -1
+	}
+}
+```
+
+Keep this the only site block: with no catch-all, a request for any other host on the public IP never reaches the app. Caddy gets the certificate from Let's Encrypt on first start and renews it. It sends the original `Host` and sets `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` itself. Caddy's own security headers are not needed: the app sets them.
+
+```bash
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
+tailscale serve status   # unchanged: live on 443, QA on 8443, tailnet only
+```
+
+### 3. App env (live)
+
+In `/opt/informed-news/.env`:
+
+- `PUBLIC_API_HOST=news-api.informedcrew.com` (host only). On that host ingest answers 404, and HSTS (one year) is sent.
+- `CORS_ORIGINS=https://news.informedcrew.com` (only the shell's origin; set it when NEWS-423 lands, it is harmless before).
+
+Recreate the live container so it reads them ([Start, logs, stop](#start-logs-stop)). The QA instance needs neither.
+
+### 4. Checks with curl
+
+From a laptop **off** the tailnet unless noted. Placeholders in angle brackets.
+
+```bash
+# TLS, health and headers: 200, strict-transport-security, nosniff, no x-powered-by
+curl -sSI https://news-api.informedcrew.com/healthz
+
+# Ingest refused by Caddy (404), any case, any path under it
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://news-api.informedcrew.com/api/ingest
+curl -s -o /dev/null -w '%{http_code}\n' https://news-api.informedcrew.com/API/Ingest/agents
+
+# CORS: the shell origin gets allow-origin and allow-credentials; another origin gets neither
+curl -sSi -X OPTIONS https://news-api.informedcrew.com/api/me \
+  -H 'Origin: https://news.informedcrew.com' -H 'Access-Control-Request-Method: GET' | grep -i '^access-control'
+curl -sSi -X OPTIONS https://news-api.informedcrew.com/api/me \
+  -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: GET' | grep -ci '^access-control-allow-origin'   # 0
+
+# Signed out: 401
+curl -s -o /dev/null -w '%{http_code}\n' https://news-api.informedcrew.com/api/me
+```
+
+On the VPS:
+
+```bash
+# The app refuses ingest on the public name even without Caddy (404)
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: news-api.informedcrew.com' 'http://127.0.0.1:3001/api/ingest/story?limit=1'
+# Ingest still works on localhost and over Tailscale (an agent token: 200)
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer <agent token>" 'http://127.0.0.1:3001/api/ingest/story?limit=1'
+# The app port is still loopback only
+ss -ltnp | grep 3001
+```
+
+From a tailnet device, the same agent-token request to `https://srv2083376.tail564951.ts.net/api/ingest/story?limit=1` answers 200, and the Brief still opens there.
+
+**Session cookie.** Sign in at the public name with your own account (`read -s PW` keeps the password out of history), then check the `Set-Cookie` line has `Secure`, `HttpOnly` and `SameSite=Lax` and no `Domain`:
+
+```bash
+read -rs PW; curl -sSi https://news-api.informedcrew.com/api/login -H 'Content-Type: application/json' \
+  --data "{\"email\":\"<your email>\",\"password\":\"$PW\"}" | grep -i '^set-cookie'; unset PW
+```
+
+**Sign-in limit** (optional; it holds your IP on the public name for 15 minutes): 11 wrong tries for a made-up email answer 401 ten times, then 429 with a `Retry-After` header. Signing in over Tailscale is not affected.
+
+### Sign-in limits
+
+Only failed sign-ins count: 10 per IP (an IPv6 client by its /64) and 20 per account in 15 minutes from the first failure, answering 429 with `Retry-After`. Account counts for the public name and for other hosts are kept apart, so you can always sign in over Tailscale. The counters are in memory, so restarting the container clears them.
+
+### Still before the public name is shared
+
+Off-box database backups and uptime monitoring (design doc must-dos), and Vercel Pro before charging anyone.
 
 ## Removed SSH key (NEWS-421)
 

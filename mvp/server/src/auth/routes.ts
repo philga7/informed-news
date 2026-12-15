@@ -2,6 +2,15 @@ import type { Request, RequestHandler, Router } from 'express';
 import { Router as createRouter } from 'express';
 import type { Accounts, SessionUser, SignedIn } from './accounts.js';
 import { verifyMvpPassword } from './password.js';
+import { isPublicHostRequest } from '../publicHost.js';
+import {
+  createSignInLimiter,
+  MAX_EMAIL_LENGTH,
+  PASSWORD_ONLY_ACCOUNT,
+  type SignInKeys,
+  type SignInLimiter,
+  type SignInOutcome,
+} from './signInLimiter.js';
 
 /**
  * Sign-in (NEWS-254).
@@ -62,8 +71,37 @@ function startSession(
 /** The account the guard resolved for this request; undefined when unchecked. */
 type CheckedUser = { user: SessionUser | null } | undefined;
 
-export function createAuthRouter(accounts?: Accounts): Router {
+const TOO_MANY = 'Too many failed sign-ins. Try again later.';
+
+function signInKeys(req: Request, account: string): SignInKeys {
+  return {
+    ip: req.ip ?? req.socket?.remoteAddress ?? 'unknown',
+    account,
+    publicHost: isPublicHostRequest(req),
+  };
+}
+
+/**
+ * Count this try, or answer 429 with Retry-After when these keys have run out
+ * of failed sign-ins (NEWS-422). True when the request was answered. A try that
+ * goes ahead must be settled.
+ */
+function refuseWhenLimited(limiter: SignInLimiter, keys: SignInKeys, res: Parameters<RequestHandler>[1]): boolean {
+  const seconds = limiter.attempt(keys);
+  if (seconds <= 0) return false;
+  res.setHeader('Retry-After', String(seconds));
+  res.status(429).json({ ok: false, error: TOO_MANY });
+  return true;
+}
+
+export type AuthRouterOptions = {
+  /** Sign-in rate limiting (NEWS-422). Default: a limiter with the default limits. */
+  signInLimiter?: SignInLimiter;
+};
+
+export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions = {}): Router {
   const router = createRouter();
+  const limiter = options.signInLimiter ?? createSignInLimiter();
 
   router.post('/login', async (req, res) => {
     const password = text(req.body?.password);
@@ -75,38 +113,55 @@ export function createAuthRouter(accounts?: Accounts): Router {
         res.status(400).json({ ok: false, error: 'Email and password are required' });
         return;
       }
+      // Keeps the limiter's keys small (NEWS-422).
+      if (email.length > MAX_EMAIL_LENGTH) {
+        res.status(400).json({ ok: false, error: 'Email is too long' });
+        return;
+      }
       if (!accounts) {
         res.status(503).json({ ok: false, error: 'Accounts are not set up' });
         return;
       }
-      let signedIn: SignedIn | null;
+      const keys = signInKeys(req, email);
+      if (refuseWhenLimited(limiter, keys, res)) return;
+      let outcome: SignInOutcome = 'not-counted';
       try {
-        signedIn = await accounts.signIn(email, password);
-      } catch (err) {
-        console.error('Account sign-in failed:', errorMessage(err));
-        res.status(503).json({ ok: false, error: 'Accounts are unavailable' });
+        let signedIn: SignedIn | null;
+        try {
+          signedIn = await accounts.signIn(email, password);
+        } catch (err) {
+          console.error('Account sign-in failed:', errorMessage(err));
+          res.status(503).json({ ok: false, error: 'Accounts are unavailable' });
+          return;
+        }
+        if (!signedIn) {
+          outcome = 'failure';
+          res.status(401).json({ ok: false, error: INVALID_ACCOUNT });
+          return;
+        }
+        if (!startSession(req, signedIn, false, true)) {
+          res.status(500).json({ ok: false, error: 'Session unavailable' });
+          return;
+        }
+        outcome = 'success';
+        res.json({ ok: true, user: signedIn.user });
         return;
+      } finally {
+        limiter.settle(keys, outcome);
       }
-      if (!signedIn) {
-        res.status(401).json({ ok: false, error: INVALID_ACCOUNT });
-        return;
-      }
-      if (!startSession(req, signedIn, false, true)) {
-        res.status(500).json({ ok: false, error: 'Session unavailable' });
-        return;
-      }
-      res.json({ ok: true, user: signedIn.user });
-      return;
     }
 
+    if (!password) {
+      res.status(400).json({ ok: false, error: 'Password is required' });
+      return;
+    }
+    const keys = signInKeys(req, PASSWORD_ONLY_ACCOUNT);
+    if (refuseWhenLimited(limiter, keys, res)) return;
+    let outcome: SignInOutcome = 'not-counted';
     try {
-      if (!password) {
-        res.status(400).json({ ok: false, error: 'Password is required' });
-        return;
-      }
-
       const valid = await verifyMvpPassword(password);
       if (!valid) {
+        outcome = 'failure';
         res.status(401).json({ ok: false, error: 'Invalid password' });
         return;
       }
@@ -134,12 +189,15 @@ export function createAuthRouter(accounts?: Accounts): Router {
         res.status(500).json({ ok: false, error: 'Session unavailable' });
         return;
       }
+      outcome = 'success';
       // With no account the answer stays `{ ok: true }`, as before.
       res.json(signedIn ? { ok: true, user: signedIn.user } : { ok: true });
     } catch (err) {
       const message = errorMessage(err);
       console.error('Login failed:', message);
       res.status(500).json({ ok: false, error: message });
+    } finally {
+      limiter.settle(keys, outcome);
     }
   });
 

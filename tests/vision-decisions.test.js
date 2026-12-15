@@ -415,7 +415,7 @@ describe('NEWS-165 vision and decisions', () => {
 		const agents = read('AGENTS.md');
 		assert.match(agents, /Postgres is chosen over SQLite and Supabase/);
 		assert.match(agents, /data-layer memo's SQLite recommendation is superseded/);
-		assert.match(agents, /Do not call Supabase/);
+		assert.match(agents, /Do not call Supabase for data: the live path uses Supabase Auth only: no Supabase database, data API or storage/);
 		assert.match(agents, /Using SQLite for stories, Morning items, or CFP roundups/);
 
 		const roadmap = read('docs/ROADMAP.md');

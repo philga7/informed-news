@@ -16,7 +16,7 @@ Jira: project **NEWS** (informedcrew.atlassian.net, cloudId `ebcd227d-1f6d-4a54-
 - **Release:** semantic-release on merge to `main` (Conventional Commit squash title sets the bump).
 - **CI:** `.github/workflows/ci.yml` job `MVP build & typecheck` (typecheck, e2e typecheck, shell install, check, build, and `test:shell-build`, server tests, provenance tests via `npm run test:repo`). The container image build and start run only on pushes to `main`.
 
-Do not revive `_legacy/` (including `_legacy/mvp-web`) as the default `npm run dev` path. Do not call Supabase from the live path.
+Do not revive `_legacy/` (including `_legacy/mvp-web`) as the default `npm run dev` path. On the live path, Supabase Auth only: no Supabase database, data API or storage (decided 2026-12-14, NEWS-422).
 
 ## Commands
 
@@ -127,6 +127,6 @@ The automatic job `claude-review` checks the diff against the acceptance criteri
 - WHATS_NEW: the PR adds a `docs/whats-new.d/NEWS-<n>.md` fragment (first line `date: YYYY-MM-DD`) for what is true at merge, or adds none because nothing changed for readers. It does not edit `docs/WHATS_NEW.md` or `docs/DECISIONS.md` (the collect PR does); a decision is a `docs/decisions/YYYY-MM-DD-<slug>.md` file. A stale `PRODUCT_SPEC.md` line is corrected in this PR. A stale `WHATS_NEW.md` line is listed in the PR body under "Also in this PR" and corrected by hand in the next collect PR (a fragment is only appended, so it cannot fix an older line). `CHANGELOG.md` is left to semantic-release.
 - No secrets, `.env`, or `mvp/data/*.json` in the diff.
 - Follow-up tickets proposed (or explicitly None).
-- Product path: the shell is the only UI (Kite is removed). `npm run dev` is server plus shell. No `_legacy/` default, no Supabase on the live path.
+- Product path: the shell is the only UI (Kite is removed). `npm run dev` is server plus shell. No `_legacy/` default, and Supabase Auth only: no Supabase database, data API or storage on the live path.
 
 Smoke test 3 (Nov 2026): claude[bot] opened this PR from an @claude issue.

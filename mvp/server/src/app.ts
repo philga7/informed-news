@@ -91,6 +91,10 @@ import { createPrivateStoryRouter } from './dashboard/privateStoryRoutes.js';
 import { createSearchRouter } from './dashboard/searchRoutes.js';
 import type { TopicSummary } from './services/topicSummaries.js';
 import { createIngestRouter } from './ingest/ingestRoutes.js';
+import { isTrustedPeer } from './auth/sessionCookie.js';
+import { createSignInLimiter, type SignInLimits } from './auth/signInLimiter.js';
+import { isPublicHostRequest, publicApiHost } from './publicHost.js';
+import { securityHeaders } from './securityHeaders.js';
 import type { IngestConfig } from './ingest/openIngest.js';
 
 export type CreateAppDeps = {
@@ -168,7 +172,19 @@ export type CreateAppDeps = {
   stream?: StreamOptions;
   /** Case-insensitive admin email for the dashboard (NEWS-225). index.ts passes OPERATOR_EMAIL. */
   operatorEmail?: string;
+  /** Sign-in rate limits (NEWS-422); tests shorten them. Default: DEFAULT_SIGN_IN_LIMITS. */
+  signInLimits?: Partial<SignInLimits>;
+  /** Clock for the sign-in limiter, in ms; tests move it. Default: Date.now. */
+  signInClock?: () => number;
 };
+
+/** Ingest paths (NEWS-422): every path under /api/ingest, as the proxy matches it, without regard to case. */
+const INGEST_PATH = /^\/api\/ingest/i;
+
+/** Preflight answers for the shell's credentialed calls (NEWS-422). */
+const CORS_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+const CORS_HEADERS = ['Content-Type'];
+const CORS_MAX_AGE_SECONDS = 600;
 
 const SEEN_IDS_MAX = 100;
 
@@ -382,10 +398,29 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   const generateStory = deps.generateFullStory ?? generateFullStory;
   const now = deps.now ?? (() => new Date());
 
+  // A malformed PUBLIC_API_HOST stops the server at start, not on a request.
+  publicApiHost();
+
   const app = express();
+  app.disable('x-powered-by');
+  // NEWS-422: the proxies in front (Caddy, Tailscale Serve, the Docker hop) are on
+  // the private ranges the session cookie already trusts. One definition serves
+  // both: req.ip reads X-Forwarded-For only through those peers.
+  app.set('trust proxy', (addr: string) => isTrustedPeer(addr));
+  app.use(securityHeaders());
+
+  // NEWS-422: on the public name, ingest does not exist. The proxy refuses it too.
+  app.use((req, res, next) => {
+    if (INGEST_PATH.test(req.path) && isPublicHostRequest(req)) {
+      res.status(404).json({ error: 'not found' });
+      return;
+    }
+    next();
+  });
 
   // NEWS-267: CORS only for origins listed in CORS_ORIGINS (read per request so
   // tests can change it). Unset or empty means no CORS headers (same-origin only).
+  // NEWS-422: preflight names the shell's methods and headers; ingest never gets CORS.
   app.use(
     cors((req, callback) => {
       const allowed = (process.env.CORS_ORIGINS ?? '')
@@ -393,8 +428,20 @@ export function createApp(deps: CreateAppDeps = {}): Express {
         .map((o) => o.trim().replace(/\/+$/, ''))
         .filter(Boolean);
       const origin = req.headers.origin;
-      const ok = typeof origin === 'string' && allowed.includes(origin);
-      callback(null, { origin: ok ? origin : false, credentials: ok });
+      const path = (req.url ?? '').split('?')[0] ?? '';
+      const ok = typeof origin === 'string' && allowed.includes(origin) && !INGEST_PATH.test(path);
+      callback(
+        null,
+        ok
+          ? {
+              origin,
+              credentials: true,
+              methods: CORS_METHODS,
+              allowedHeaders: CORS_HEADERS,
+              maxAge: CORS_MAX_AGE_SECONDS,
+            }
+          : { origin: false },
+      );
     }),
   );
   // Ingest contract (NEWS-228): token auth, its own body limit, no session.
@@ -465,7 +512,12 @@ export function createApp(deps: CreateAppDeps = {}): Express {
         }),
     }),
   );
-  app.use('/api', createAuthRouter(deps.accounts));
+  app.use(
+    '/api',
+    createAuthRouter(deps.accounts, {
+      signInLimiter: createSignInLimiter(deps.signInLimits, deps.signInClock),
+    }),
+  );
 
   /**
    * Unified refresh: CFP → curated RSS → topic search → triage → Brief summaries
