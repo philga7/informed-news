@@ -53,6 +53,7 @@ function env() {
 			'RUNNER_MODEL=claude-test',
 			'RUNNER_DAILY_CAP_USD=2',
 			'RUNNER_PRICE_INPUT_PER_MTOK=3',
+			'RUNNER_PRICE_CACHE_READ_PER_MTOK=0.3',
 			'RUNNER_PRICE_OUTPUT_PER_MTOK=15',
 			'RUNNER_PRICE_SEARCH_PER_1K=10',
 			'TELEGRAM_BOT_TOKEN=1:SECRET',
@@ -119,8 +120,8 @@ async function run(e, fetch, now, argv = []) {
 	return { code, out };
 }
 
-test('outside 6:30 to 7:39 AM ET: nothing happens', async () => {
-	for (const t of ['06:20', '07:40', '12:00']) {
+test('outside 6:30 to 7:59 AM ET: nothing happens', async () => {
+	for (const t of ['06:20', '08:00', '12:00']) {
 		const f = site();
 		const { code } = await run(env(), f, at(t));
 		assert.equal(code, EXIT.OK);
@@ -327,4 +328,18 @@ test('a refused BLUF alerts once a day; later ticks try again quietly', async ()
 	assert.equal(r2.code, EXIT.INVALID);
 	assert.equal(f2.calls.claude.length, 1);
 	assert.equal(f2.calls.telegram.length, 0);
+});
+
+test('the window runs to 7:59: a failed 7:30 run gets two more tries (7:40 and 7:50)', async () => {
+	const e = env();
+	const f1 = site({ reply: 'One. Two. Three. Four.' });
+	await run(e, f1, at('07:30'));
+	assert.equal(f1.calls.ingest.length, 0);
+	const f2 = site();
+	const r = await run(e, f2, at('07:50'));
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f2.calls.ingest.length, 1);
+	const f3 = site();
+	await run(env(), f3, at('07:59'));
+	assert.equal(f3.calls.ingest.length, 1);
 });

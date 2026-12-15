@@ -9,7 +9,7 @@ import { runJob } from './job.mjs';
 
 export const BLUF_MAX = 320;
 const WINDOW_START = 6 * 60 + 30; // 6:30 AM ET
-const WINDOW_END = 7 * 60 + 39; // 7:39 AM ET
+const WINDOW_END = 7 * 60 + 59; // 7:59 AM ET (Phil, Dec 14: two more fallback tries after 7:30)
 const FALLBACK_FROM = 7 * 60 + 30; // from 7:30 AM ET a missing card is replaced by the latest on file
 const LOOK_BACK_DAYS = 7;
 const STORY_HOURS = 24;
@@ -111,7 +111,7 @@ export function runBluf(deps = {}) {
 			const minutes = p.hour * 60 + p.minute;
 			const anyTime = d.argv.includes('--any-time');
 			if (!anyTime && (minutes < WINDOW_START || minutes > WINDOW_END)) {
-				log('outside the BLUF window (6:30 to 7:39 AM ET); nothing to do');
+				log('outside the BLUF window (6:30 to 7:59 AM ET); nothing to do');
 				return EXIT.OK;
 			}
 			const today = etDate(now);

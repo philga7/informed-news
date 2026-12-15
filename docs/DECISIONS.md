@@ -6,7 +6,7 @@ Binding choices for Informed News. Newest first. When one of these changes, upda
 
 **Decision:** The daily BLUF card (`bluf:<date>`) is written by a job on the Claude runner (`feeders/runner/bluf.mjs`), as its own ingest agent ("BLUF feeder", the recommended choice of one agent per feeder), in place of informed-news Bot's routine. Phil decided the design on Mon Dec 14, 2026 ([feeders/bluf.md](feeders/bluf.md)):
 
-- Cron every 10 minutes; the job acts from 6:30 to 7:39 AM ET, daily.
+- Cron every 10 minutes; the job acts from 6:30 to 7:59 AM ET, daily (the ticket said 7:39; Phil moved the end to 7:59 on Dec 14, about 9:01 PM ET, so the 7:30 fallback gets two more tries).
 - It reads the day's Weather, OSINT and Market cards by id (`GET /api/ingest/morning/<id>`) and the stories with news in the last 24 hours. It waits for the expected cards (Weather daily, OSINT on weekdays, Market on NYSE trading days); from 7:30 it uses the latest card on file for any still missing.
 - It posts once a day: 3 sentences or fewer, at most 320 characters (about 300), no links. A BLUF that breaks those rules is not posted.
 - It shares the runner's Claude call, daily spend cap and failure line. The BLUF uses no web search.
