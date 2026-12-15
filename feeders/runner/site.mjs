@@ -39,6 +39,25 @@ export function siteClient({ baseUrl, token, fetch, sleep }) {
 		async entryExists(id) {
 			return (await get(`/api/ingest/entry/${encodeURIComponent(id)}`, { allow404: true })) !== null;
 		},
+		/** A Morning item by id, or null when the site has none. */
+		async morning(id) {
+			const body = await get(`/api/ingest/morning/${encodeURIComponent(id)}`, { allow404: true });
+			return body?.item ?? null;
+		},
+		/** Every story this agent may see, from the paged story list. */
+		async stories(maxPages = 5) {
+			const out = [];
+			let cursor = null;
+			for (let page = 0; page < maxPages; page += 1) {
+				const q = new URLSearchParams({ limit: '200' });
+				if (cursor) q.set('cursor', cursor);
+				const body = await get(`/api/ingest/story?${q}`);
+				out.push(...(body?.items ?? []));
+				cursor = body?.nextCursor;
+				if (!cursor) break;
+			}
+			return out;
+		},
 		/** The story's latest unremoved entry from the story list (`GET /api/ingest/story`), or null. */
 		async latestEntry(id, maxPages = 5) {
 			let cursor = null;
