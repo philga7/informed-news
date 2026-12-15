@@ -2,6 +2,24 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-14 — Site feeds move off Grok Bot to feeders on the VPS (NEWS-414)
+
+**Decision:** The site's own feeds stop depending on Grok Bot. Phil approved the move on Mon Dec 14, 2026, about 5:59 PM ET, and the clean cut at 6:01 PM ET:
+
+- **Where.** `feeders/` at the repo root: plain scripts run by cron on the VPS host. The VPS checkout `/opt/informed-news` is pinned to a release tag, so the scripts ship with each release. Nothing goes into the app image, and the server does not change.
+- **How.** Node 22, ES modules, standard library only, no new dependencies. A shared base (`feeders/lib/`) reads the env file, builds and checks the item, posts it through `POST /api/ingest`, reads the results as the bots do (201 posted; 200 already posted with the same content; 409 already posted with different content, left as is; 422 fixed once; 401 token; 5xx or network retried once), and keeps a small state file.
+- **Secrets.** Only in the env file named by `FEEDERS_ENV_FILE` on the VPS (mode 600, root). Never in the repo, the output, the logs or the failure line.
+- **One ingest agent per feeder.** Each feeder posts as its own agent (Weather feeder, …), separate from the bot it replaces.
+- **Failure.** The job itself sends one Telegram line, with no secret in it.
+- **Clean cut.** When a feeder goes live, the old bot's site post for that card is switched off at the same time. No parallel running. The bots' Telegram briefs stay. Cutover is ops after merge, on Phil's go, not part of any PR.
+- **Order.** Weather and the base first, then Market, CFP and the Claude runner for story checks, then the BLUF and OSINT jobs on the runner ([ROADMAP.md](ROADMAP.md#feeds-off-grok-bot-2026-12-14)).
+
+The Weather card's rules are Weather Bot's, approved by Phil on Dec 9, 2026, copied into [feeders/weather.md](feeders/weather.md).
+
+**Why:** Phil wants the site's feeds to run without Grok Bot. Agents already have their own tokens (NEWS-263), the due read (NEWS-378) and the handover (NEWS-411), so a feeder is just another agent.
+
+**What it rules out:** Feeders inside the app image or the server, new dependencies for them, secrets anywhere but the VPS env file, a feeder sharing a bot's agent token, and a bot and a feeder posting the same card at once.
+
 ## 2026-12-14 — Home's category chips leave out categories with no stories (NEWS-407)
 
 **Decision:** Home's Developing chips show All and only the categories with at least one story, in stored order. A chosen chip stays while it is chosen, even at 0 after a reload, so the choice can be seen and undone. The Stories page keeps every category pill, zeros included: it is where categories are browsed. Phil chose this on Mon Dec 14, 2026, about 3:10 PM ET, over capping Home's strip at a top N with More, and over dimming the zero chips.

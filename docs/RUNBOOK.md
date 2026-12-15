@@ -418,6 +418,52 @@ Operators steer tracked-story checks with `npm run checks --prefix mvp/server --
 
 Who wrote the story and its entries is not changed. A refusal exits 1 and changes nothing; a usage mistake prints the usage and exits 2. Each move is recorded in `story_owner_changes` (schema v9); to see them: `SELECT * FROM story_owner_changes ORDER BY changed_at DESC`. There is no undo command: reassign back to the old agent.
 
+## Feeders
+
+Feeders are plain scripts in `feeders/` that post the site's own feeds through `POST /api/ingest`, run by cron on the VPS host, not in the app image ([DECISIONS.md](DECISIONS.md#2026-12-14--site-feeds-move-off-grok-bot-to-feeders-on-the-vps-news-414)). They ship with each release: `/opt/informed-news` is pinned to a release tag, so moving the checkout to a new tag moves the feeders too. The server does not change. What each card holds is in `docs/feeders/`.
+
+| Feeder | Script | Agent name | Cron (server time, UTC) | Ticket |
+|---|---|---|---|---|
+| Weather card | `feeders/weather/post.mjs` | Weather feeder | `5 10 * * *` (5:05 AM EST, 6:05 AM EDT), daily | [NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414) |
+
+**Node.** The host runs the scripts with its own Node, which must be 22 or later: `node --version`. They use only Node's standard library, so there is nothing to install.
+
+**Env file.** `/etc/informed-news/feeders.env`, owner `root:root`, mode `600`, on the VPS only and never in the repo. The keys are in `feeders/feeders.env.example`; copy it there and fill in the values. Do not print the file.
+
+- `INGEST_BASE_URL`: `http://127.0.0.1:3001` on live (the QA instance is `http://127.0.0.1:3002`).
+- One token per feeder (`WEATHER_FEEDER_TOKEN`, …): each feeder posts as its own ingest agent. Mint it with `docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- add --name "Weather feeder"` ([INGEST.md](INGEST.md#agents)), and write the printed token straight into the env file.
+- `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`: where a feeder sends its one failure line.
+- `FEEDERS_STATE_DIR`: `/var/lib/informed-news-feeders`. Each feeder keeps one small JSON file there (its last success).
+- `NWS_USER_AGENT`: the name api.weather.gov sees.
+
+**Cron.** One file, `/etc/cron.d/informed-news-feeders`, owner `root`, mode `644`. Cron runs in the server's zone; check it with `timedatectl` and convert the times above if it isn't UTC. For example:
+
+```cron
+5 10 * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/weather/post.mjs >> /var/log/informed-news-feeders/weather.log 2>&1
+```
+
+Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders`.
+
+**Dry run.** `FEEDERS_ENV_FILE=/etc/informed-news/feeders.env node /opt/informed-news/feeders/weather/post.mjs --dry-run` builds the item from the live sources, checks it against the ingest rules, prints it, and posts nothing. A failed check exits 4 and prints why. It needs no token. Run it before adding a cron line.
+
+**Logs.** Each run writes a line or two to its log: what it posted (`created`, `unchanged`, or `conflict, left as is`) or why it stopped. A card stamped with the run's own times, such as Weather, gets `conflict, left as is` on a second run the same day; that is normal. No token or env value is ever printed.
+
+**Exit codes and the failure line.** On any failure the feeder sends one Telegram line, `informed-news <feeder> feeder failed: <reason>`, with any secret replaced by `[redacted]`.
+
+| Exit | Meaning | Failure line |
+|---|---|---|
+| 0 | Posted (201), already posted with the same content (200), already posted with different content and left as is (409), or nothing to post | No |
+| 1 | Unexpected error | Yes |
+| 2 | A setting is missing: the env file, `INGEST_BASE_URL`, or the feeder's token (without the env file there is no line to send) | Yes |
+| 3 | Source data still missing after one retry; nothing posted | Yes |
+| 4 | An item breaks the ingest rules: the feeder's own check before posting (a dry run included), or the site's 422 after the feeder's one fix, where it has one | Yes (not on a dry run) |
+| 5 | The site refused the token (401): check the token, or whether the agent is disabled | Yes |
+| 6 | The site unavailable (5xx or network) after one retry | Yes |
+
+**Turning a feeder off.** Comment out its cron line. To stop it posting at all, also disable its agent: `docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- disable --name "<agent name>"`.
+
+**Clean cut.** When a feeder goes live, the old bot's site post for that card is switched off at the same time, with no parallel running (Phil, Dec 14, 2026). The bot's Telegram brief stays. Cutover is an ops step after merge, on Phil's go: mint the agent, install the env file and the cron line, run the dry run, then switch the bot's site post off.
+
 ## Database network
 
 `informed-news-db` is an external network. Neither the live project nor the QA project creates it, and `docker compose down` does not remove it. Live `down` can run while the QA app is attached. QA `down` can run while live Postgres and the live app are attached. Each project stays connected to the network the other did not tear down.

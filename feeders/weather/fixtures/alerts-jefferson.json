@@ -1,0 +1,75 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "a1",
+   "type": "Feature",
+   "properties": {
+    "id": "a1",
+    "event": "Special Weather Statement",
+    "status": "Actual",
+    "messageType": "Alert",
+    "severity": "Moderate",
+    "onset": "2026-12-15T02:00:00-05:00",
+    "ends": "2026-12-15T09:00:00-05:00",
+    "description": "* WHAT...Something.\n\n* WHERE...Somewhere.\n\n* WHEN...From 2 AM to 9 AM\nEST Monday.\n\n* IMPACTS...Things."
+   }
+  },
+  {
+   "id": "a2",
+   "type": "Feature",
+   "properties": {
+    "id": "a2",
+    "event": "Freeze Watch",
+    "status": "Actual",
+    "messageType": "Alert",
+    "severity": "Moderate",
+    "onset": "2026-12-15T02:00:00-05:00",
+    "ends": "2026-12-15T09:00:00-05:00",
+    "description": "* WHAT...Lows to 29.\n\n* WHEN...Late Sunday night through\nMonday morning.\n\n* IMPACTS...Frost."
+   }
+  },
+  {
+   "id": "a3",
+   "type": "Feature",
+   "properties": {
+    "id": "a3",
+    "event": "Freeze Warning",
+    "status": "Actual",
+    "messageType": "Cancel",
+    "severity": "Severe",
+    "onset": "2026-12-15T02:00:00-05:00",
+    "ends": "2026-12-15T09:00:00-05:00",
+    "description": "* WHAT...Something.\n\n* WHERE...Somewhere.\n\n* WHEN...From 2 AM to 9 AM\nEST Monday.\n\n* IMPACTS...Things."
+   }
+  },
+  {
+   "id": "a4",
+   "type": "Feature",
+   "properties": {
+    "id": "a4",
+    "event": "Wind Advisory",
+    "status": "Actual",
+    "messageType": "Alert",
+    "severity": "Minor",
+    "onset": "2026-12-15T02:00:00-05:00",
+    "ends": "2026-12-15T09:00:00-05:00",
+    "description": "* WHAT...Something.\n\n* WHERE...Somewhere.\n\n* WHEN...From 2 AM to 9 AM\nEST Monday.\n\n* IMPACTS...Things."
+   }
+  },
+  {
+   "id": "a5",
+   "type": "Feature",
+   "properties": {
+    "id": "a5",
+    "event": "Winter Storm Warning",
+    "status": "Test",
+    "messageType": "Alert",
+    "severity": "Severe",
+    "onset": "2026-12-15T02:00:00-05:00",
+    "ends": "2026-12-15T09:00:00-05:00",
+    "description": "* WHAT...Something.\n\n* WHERE...Somewhere.\n\n* WHEN...From 2 AM to 9 AM\nEST Monday.\n\n* IMPACTS...Things."
+   }
+  }
+ ]
+}

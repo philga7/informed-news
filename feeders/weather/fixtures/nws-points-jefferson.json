@@ -1,0 +1,6 @@
+{
+ "properties": {
+  "forecast": "https://api.weather.gov/gridpoints/FFC/91,108/forecast",
+  "gridId": "FFC"
+ }
+}
