@@ -594,3 +594,8 @@ test('allowedDomains limits web search to those sites', async () => {
 	await askClaude({ system: 's', user: 'u', env: { RUNNER_MODEL: 'm', ANTHROPIC_API_KEY: 'k' }, fetch, sleep: async () => {} });
 	assert.equal('allowed_domains' in sent.tools[0], false);
 });
+
+test('weekly with a time but no day keeps the scheduled weekday when a check runs late', () => {
+	// Due Mon Dec 14 9 AM, checked Tue Dec 15 12:30 AM ET: next is Mon Dec 21 9 AM, not Tue.
+	assert.equal(nextCheckAt('weekly, 9 AM', new Date('2026-12-15T05:30:00Z'), '2026-12-14T14:00:00.000Z'), '2026-12-21T09:00:00-05:00');
+});

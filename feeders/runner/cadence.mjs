@@ -45,7 +45,12 @@ export function nextCheckAt(cadence, now, previous = null) {
 	if (times.length) {
 		const p = etParts(now);
 		const days = namedDays(text);
-		if (weekly && !days.size) days.add(new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay());
+		if (weekly && !days.size) {
+			// The weekly day is the one it was scheduled for, so a late check doesn't move it.
+			const prev = previous ? new Date(previous) : null;
+			const base = prev && !Number.isNaN(prev.getTime()) ? etParts(prev) : p;
+			days.add(new Date(Date.UTC(base.year, base.month - 1, base.day)).getUTCDay());
+		}
 		let best = null;
 		for (let k = 0; k <= 8; k += 1) {
 			const date = new Date(Date.UTC(p.year, p.month - 1, p.day + k));

@@ -66,7 +66,11 @@ async function checkStory(due, job, site) {
 	};
 	for (const e of entries) {
 		const [result] = await post([e]);
-		if (result.status === 409) throw new Error(`entry ${e.id} is already taken (409); the story stays due`);
+		if (result.status === 409) {
+			// Most likely our own retry after a 5xx that had stored it: remember it either way, so the next prompt shows it.
+			remember(e);
+			throw new Error(`entry ${e.id} is already taken (409); the story stays due`);
+		}
 		remember(e);
 	}
 	await post([storyPost]);
