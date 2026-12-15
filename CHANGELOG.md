@@ -1,3 +1,9 @@
+## [0.100.0](https://github.com/philga7/informed-news/compare/v0.99.0...v0.100.0) (2026-12-15)
+
+### Features
+
+* **NEWS-427:** raise the per-story source cap from 200 to 500 ([#443](https://github.com/philga7/informed-news/issues/443)) ([d0ed3df](https://github.com/philga7/informed-news/commit/d0ed3df50714f9cf75907f452fbf023a7f7b470a))
+
 ## [0.99.0](https://github.com/philga7/informed-news/compare/v0.98.0...v0.99.0) (2026-12-15)
 
 ### Features
