@@ -1,3 +1,9 @@
+## [0.94.0](https://github.com/philga7/informed-news/compare/v0.93.0...v0.94.0) (2026-12-15)
+
+### Features
+
+* **NEWS-415:** Market card feeder on the VPS ([#440](https://github.com/philga7/informed-news/issues/440)) ([27314c8](https://github.com/philga7/informed-news/commit/27314c8b43944a25812f3f41a98f080d13abe054)), closes [#439](https://github.com/philga7/informed-news/issues/439) [#436](https://github.com/philga7/informed-news/issues/436) [#436](https://github.com/philga7/informed-news/issues/436) [#437](https://github.com/philga7/informed-news/issues/437) [#438](https://github.com/philga7/informed-news/issues/438) [#439](https://github.com/philga7/informed-news/issues/439) [#436](https://github.com/philga7/informed-news/issues/436) [#436](https://github.com/philga7/informed-news/issues/436)
+
 ## [0.93.0](https://github.com/philga7/informed-news/compare/v0.92.0...v0.93.0) (2026-12-15)
 
 ### Features
