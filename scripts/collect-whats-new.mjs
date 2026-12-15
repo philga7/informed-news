@@ -3,7 +3,7 @@
 //
 // A pull request adds its own files and never edits the shared ones:
 //   docs/whats-new.d/<KEY>.md           first line `date: YYYY-MM-DD`, then the reader-facing text
-//   docs/decisions/YYYY-MM-DD-<slug>.md first line `# <title>`, then the decision
+//   docs/decisions/YYYY-MM-DD-<slug>.md first line `# <title> (NEWS-<n>)`, then the decision
 // A separate docs pull request, opened after a batch ships, runs `npm run docs:collect`. It folds the
 // fragments into docs/WHATS_NEW.md under their dates (and deletes them), and regenerates the index
 // between the markers in docs/DECISIONS.md. That collect pull request is the only writer of those two files.
@@ -26,7 +26,7 @@ export function parseFragment(name, text) {
 	if (!first || !DATE.test(first[1])) throw new Error(`${name}: first line must be "date: YYYY-MM-DD"`);
 	const body = lines.slice(1).join('\n').trim();
 	if (!body) throw new Error(`${name}: empty body`);
-	if (/No user-visible change/i.test(body)) {
+	if (/^\W*no user-visible change\W*$/i.test(body)) {
 		throw new Error(`${name}: a change with No user-visible change adds no fragment`);
 	}
 	return { key: m[1], date: first[1], body };
@@ -103,17 +103,20 @@ export function collect(root) {
 	const whatsNewPath = join(root, 'docs/WHATS_NEW.md');
 	const decisionsPath = join(root, 'docs/DECISIONS.md');
 
+	// Parse and build everything first, so a bad file leaves the tree untouched.
 	const fragNames = markdownFiles(fragDir);
 	const fragments = fragNames.map((n) => parseFragment(n, readFileSync(join(fragDir, n), 'utf8')));
-	if (fragments.length) {
-		writeFileSync(whatsNewPath, foldFragments(readFileSync(whatsNewPath, 'utf8'), fragments));
-		for (const n of fragNames) unlinkSync(join(fragDir, n));
-	}
+	const whatsNew = readFileSync(whatsNewPath, 'utf8');
+	const nextWhatsNew = foldFragments(whatsNew, fragments);
 
 	const decisions = markdownFiles(decDir).map((n) => parseDecisionFile(n, readFileSync(join(decDir, n), 'utf8')));
 	const current = readFileSync(decisionsPath, 'utf8');
-	const next = buildDecisionsIndex(current, decisions);
-	if (next !== current) writeFileSync(decisionsPath, next);
+	const nextDecisions = buildDecisionsIndex(current, decisions);
+
+	// Then write both files, and delete the fragments only after both writes succeed.
+	if (nextWhatsNew !== whatsNew) writeFileSync(whatsNewPath, nextWhatsNew);
+	if (nextDecisions !== current) writeFileSync(decisionsPath, nextDecisions);
+	for (const n of fragNames) unlinkSync(join(fragDir, n));
 	return { folded: fragments.length, decisions: decisions.length };
 }
 

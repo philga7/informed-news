@@ -38,6 +38,12 @@ describe('NEWS-425 parseFragment', () => {
 		assert.throws(() => parseFragment('notes.md', 'date: 2026-12-16\n\n- x'), /name/);
 	});
 
+	it('accepts a body that only mentions the phrase in a longer sentence', () => {
+		assert.doesNotThrow(() =>
+			parseFragment('NEWS-1.md', 'date: 2026-12-16\n\n- Pages no longer show "No user-visible change" notes.\n'),
+		);
+	});
+
 	it('rejects a "No user-visible change" fragment: such a PR adds no fragment', () => {
 		assert.throws(
 			() => parseFragment('NEWS-1.md', 'date: 2026-12-16\n\n**No user-visible change.**\n'),
@@ -74,6 +80,19 @@ describe('NEWS-425 foldFragments', () => {
 		const section = out.split(/^## /m).find((s) => s.startsWith('2026-12-15'));
 		assert.ok(section.indexOf('- Ten.') < section.indexOf('- Three.'));
 		assert.ok(section.indexOf('- Three.') < section.indexOf('- Newer thing'));
+	});
+
+	it('joins bullets onto existing bullets without a blank line, and a paragraph with one', () => {
+		const bullets = foldFragments(WHATS_NEW, [{ key: 'NEWS-4', date: '2026-12-15', body: '- Four.' }]);
+		assert.match(bullets, /## 2026-12-15\n\n- Four\.\n- Newer thing/);
+		const para = foldFragments(WHATS_NEW, [{ key: 'NEWS-4', date: '2026-12-15', body: '**Four** is new.' }]);
+		assert.match(para, /## 2026-12-15\n\n\*\*Four\*\* is new\.\n\n- Newer thing/);
+	});
+
+	it('folds into an existing but empty date section', () => {
+		const empty = "# What's new\n\n## 2026-12-15\n\n## 2026-12-13\n\n- Old.\n";
+		const out = foldFragments(empty, [{ key: 'NEWS-4', date: '2026-12-15', body: '- Four.' }]);
+		assert.equal(out, "# What's new\n\n## 2026-12-15\n\n- Four.\n\n## 2026-12-13\n\n- Old.\n");
 	});
 
 	it('returns the text unchanged for no fragments', () => {
@@ -136,6 +155,19 @@ describe('NEWS-425 collect (files on disk)', () => {
 		}
 	});
 
+	it('leaves the tree untouched when a decision file is bad', () => {
+		const root = tmpRoot();
+		try {
+			writeFileSync(join(root, 'docs/whats-new.d/NEWS-5.md'), 'date: 2026-12-16\n\n- Five.\n');
+			writeFileSync(join(root, 'docs/decisions/2026-12-16-bad.md'), 'no heading here\n');
+			assert.throws(() => collect(root), /heading/);
+			assert.equal(readFileSync(join(root, 'docs/WHATS_NEW.md'), 'utf8'), WHATS_NEW);
+			assert.deepEqual(readdirSync(join(root, 'docs/whats-new.d')), ['NEWS-5.md']);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	it('folds fragments, deletes them, ignores README.md, and indexes decisions', () => {
 		const root = tmpRoot();
 		try {
@@ -173,11 +205,12 @@ describe('NEWS-425 two changes merge in either order with no conflict', () => {
 				git('add', '-A');
 				git('commit', '-q', '-m', `change ${n}`);
 			}
-			git('checkout', '-q', 'main');
-			git('merge', '-q', '--no-edit', 'a');
-			git('merge', '-q', '--no-edit', 'b');
-			assert.equal(readdirSync(join(dir, 'docs/whats-new.d')).length, 3);
-			assert.equal(readdirSync(join(dir, 'docs/decisions')).length, 3);
+			for (const order of [['a', 'b'], ['b', 'a']]) {
+				git('checkout', '-q', '-B', `main-${order.join('')}`, 'main');
+				for (const branch of order) git('merge', '-q', '--no-edit', branch);
+				assert.equal(readdirSync(join(dir, 'docs/whats-new.d')).length, 3, order.join());
+				assert.equal(readdirSync(join(dir, 'docs/decisions')).length, 3, order.join());
+			}
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
