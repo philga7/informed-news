@@ -60,10 +60,11 @@ async function callOnce(body, { env, fetch, timeoutMs = 300_000 }) {
 
 /**
  * Ask Claude. Returns { text, usage } with usage summed over continuations; `onUsage(usage)` is called
- * after each answer so spend is recorded even when a later step fails. `deadline` (a Date.now() time) bounds
+ * after each answer so spend is recorded even when a later step fails. `allowedDomains` limits web search
+ * to those sites. `deadline` (a Date.now() time) bounds
  * the whole call, retries and continuations included. Throws ClaudeError.
  */
-export async function askClaude({ system, user, env, fetch, sleep, maxSearches = 8, maxTokens = 4096, onUsage = () => {}, deadline = Infinity }) {
+export async function askClaude({ system, user, env, fetch, sleep, maxSearches = 8, allowedDomains = null, maxTokens = 4096, onUsage = () => {}, deadline = Infinity }) {
 	const messages = [{ role: 'user', content: user }];
 	const usage = { input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 0 } };
 	let text = '';
@@ -73,7 +74,15 @@ export async function askClaude({ system, user, env, fetch, sleep, maxSearches =
 			max_tokens: maxTokens,
 			system,
 			messages,
-			tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: maxSearches }]
+			tools: [
+				{
+					type: 'web_search_20250305',
+					name: 'web_search',
+					max_uses: maxSearches,
+					// Bare domains with an optional path, no scheme; results come only from these.
+					...(allowedDomains?.length ? { allowed_domains: allowedDomains } : {})
+				}
+			]
 		};
 		const left = () => deadline - Date.now();
 		if (left() <= 0) throw new ClaudeError('the Claude call ran out of time');
