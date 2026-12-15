@@ -226,7 +226,7 @@ A Breaking item may point at a private story. Users other than its owner and the
 
 **Market** `data`: `{ "quotes": [ { "label": "S&P", "value": 7520.93, "changePct": -0.38 } ], "notes": ["Needs attention: SPG, RSI 79.6, trim candidate."] }`. There are 1 to 20 quotes, `changePct` is optional, and there are up to 6 notes.
 
-**OSINT** `data`: `{ "watch": "Whether US aircraft return to UK bases." }`, the card's "Watch:" line. Optional.
+**OSINT** `data`: `{ "watch": "whether US aircraft return to UK bases." }`, the card's "Watch:" line. Optional.
 
 **Sections** (all four cards, NEWS-367): `data` may also carry `sections`, the detail shown on the card's page (see [The Morning read route](#the-morning-read-route)). On Weather, Market and OSINT it sits beside the card's own keys, whose checks do not change. A BLUF card may carry `data` only as `{ "sections": [...] }`; any other key is **422**.
 

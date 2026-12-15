@@ -10,7 +10,7 @@ import { runJob } from './job.mjs';
 export const BODY_MIN = 110; // asked for 120 to 150; refused outside 110 to 160
 export const BODY_MAX = 160;
 const WATCH_MAX = 200;
-const WINDOW = [6 * 60 + 5, 6 * 60 + 30]; // acts from 6:05 to 6:30 AM ET
+const WINDOW = [6 * 60 + 5, 6 * 60 + 30]; // acts from 6:05 to 6:30 AM ET (cron at :10 and :25, so a failed first run gets a second try)
 const SOURCES_FILE = new URL('../osint/sources.json', import.meta.url);
 const DOMAIN = /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/[A-Za-z0-9._~\/-]*)?$/;
 
@@ -29,7 +29,8 @@ export function loadSources(file = SOURCES_FILE) {
 }
 
 // Same rule as the BLUF's: abbreviations and decimals don't end a sentence.
-const ABBREVIATIONS = /\b(?:Mr|Mrs|Ms|Dr|Gov|Sen|Rep|Pres|Gen|Lt|Col|Sgt|St|Mt|Ft|vs|No|Inc|Corp|Co|Jr|Sr|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|in|ft|mi|approx|est)\./gi;
+// Case-sensitive, and without "in", "No" or "est", so "Iran said no." still ends a sentence.
+const ABBREVIATIONS = /\b(?:Mr|Mrs|Ms|Dr|Gov|Sen|Rep|Pres|Gen|Lt|Col|Sgt|St|Mt|Ft|vs|Inc|Corp|Co|Jr|Sr|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|approx)\./g;
 function countSentences(text) {
 	const t = String(text)
 		.trim()
@@ -42,7 +43,7 @@ function countSentences(text) {
 	const ends = t.match(/[.!?]+(?=\s|$)/g)?.length ?? 0;
 	return /[.!?]$/.test(t) ? ends : ends + 1;
 }
-const LINK = /https?:\/\/|\bwww\.|\]\(|\b[\w-]+\.(?:com|org|net|gov|io|co|news|info|edu)\b/i;
+const LINK = /https?:\/\/|\bwww\.|\]\(|\b[\w-]+\.(?:com|org|net|gov|mil|int|io|co|news|info|edu|ru|ua|uk|il|ir|us|cn)\b/i;
 
 /** The card's own checks. Returns an error text or null. */
 export function checkOsint({ body, watch }) {
@@ -54,6 +55,7 @@ export function checkOsint({ body, watch }) {
 	if (!w) return 'the Watch line is missing';
 	if (w.length > WATCH_MAX) return `the Watch line is over ${WATCH_MAX} characters`;
 	if (!/^[a-z]/.test(w)) return 'the Watch line must start lowercase';
+	if (/^watch\b/i.test(w)) return 'the Watch line must not start with "watch" (the card adds "Watch:")';
 	if (LINK.test(b) || LINK.test(w)) return 'the card has a link';
 	return null;
 }
@@ -111,7 +113,7 @@ export function runOsint(deps = {}) {
 			}
 			const today = etDate(now);
 			const wd = weekdayOf(today);
-			if (wd === 0 || wd === 6) {
+			if ((wd === 0 || wd === 6) && !d.argv.includes('--any-time')) {
 				log(`${today} is a weekend; no OSINT card`);
 				return EXIT.OK;
 			}
@@ -145,8 +147,8 @@ export function runOsint(deps = {}) {
 					sleep: d.sleep,
 					allowedDomains: sources,
 					maxSearches,
-					maxTokens: 600,
-					deadline: Date.now() + 10 * 60_000,
+					maxTokens: 1500, // searches and the narration between them count as output
+					deadline: Date.now() + 10 * 60_000, // real time: askClaude compares with Date.now()
 					onUsage: (usage) => spend.add(costUsd(usage, prices), d.now())
 				});
 			const first = `It is ${etIso(now)} (US Eastern). Write this morning's OSINT card.`;
@@ -154,9 +156,13 @@ export function runOsint(deps = {}) {
 			let card = parseOsintReply(text);
 			let problem = card ? checkOsint(card) : 'the reply was not the JSON asked for';
 			if (problem) {
-				// One more try, told what was wrong, with fewer searches.
-				const again = `${first}\n\nYour last reply was refused because ${problem}. Your last reply was:\n${text.slice(0, 2000).replace(/```/g, "'''")}\n\nReply again in the JSON format, keeping to the rules.`;
-				text = (await ask(again, 2)).text;
+				// One more try, told only what was wrong (not its own earlier text), if the cap still allows it.
+				if (await spend.capReached(cap, d.now())) {
+					await notify(`informed-news osint failed: ${problem}, and the daily spend cap stops a second try; no OSINT card for ${today}`);
+					return EXIT.INVALID;
+				}
+				const again = `${first}\n\nAn earlier reply was refused because ${problem}. Reply in the JSON format, keeping to every rule.`;
+				text = (await ask(again, 4)).text;
 				card = parseOsintReply(text);
 				problem = card ? checkOsint(card) : 'the reply was not the JSON asked for';
 			}

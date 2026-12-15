@@ -178,6 +178,7 @@ test('a reply that breaks the rules is asked again once; a second miss posts not
 	assert.equal(r.code, EXIT.OK);
 	assert.equal(f.calls.claude.length, 2);
 	assert.match(f.calls.claude[1].messages.at(-1).content, /characters/);
+	assert.doesNotMatch(f.calls.claude[1].messages.at(-1).content, /Too short\./); // its earlier text is not sent back
 	assert.equal(f.calls.ingest[0].items[0].data.watch, 'whether talks hold.');
 
 	const g = site({ replies: [bad, bad] });
@@ -242,4 +243,73 @@ test('dry run posts nothing and does not count as posted', async () => {
 	const g = site();
 	await run(e, g, at(MON, '06:11'));
 	assert.equal(g.calls.ingest.length, 1);
+});
+
+test('more output checks: U.S. and decimals pass; .mil domains, "watch:" and a plain "no." are caught', () => {
+	const ok = 'U.S. Navy moved a second carrier into the Arabian Sea as talks with Iran resumed in Oman; oil rose 1.5% on the news.';
+	assert.equal(checkOsint({ body: ok, watch: 'whether the carrier stays.' }), null);
+	assert.match(checkOsint({ body: `${ok.slice(0, 100)} per CENTCOM.mil today.`, watch: 'x y' }), /link/);
+	assert.match(checkOsint({ body: ok, watch: 'watch: whether it holds.' }), /Watch/);
+	assert.match(checkOsint({ body: 'Iran said no to new talks this week. Talks stalled after the strike. Oman will host again when both sides agree.', watch: 'x' }), /sentences/);
+});
+
+test('EDT and the window edges: 6:05 and 6:30 act, 6:04 and 6:31 do not; the June 10:10 UTC run acts', async () => {
+	for (const [t, acts] of [['06:04', false], ['06:05', true], ['06:30', true], ['06:31', false]]) {
+		const f = site();
+		await run(env(), f, at(MON, t));
+		assert.equal(f.calls.claude.length, acts ? 1 : 0, t);
+	}
+	const jun = site();
+	const r = await run(env(), jun, new Date('2026-06-15T10:10:00Z')); // 6:10 AM EDT, a Monday
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(jun.calls.ingest[0].items[0].postedAt, '2026-06-15T06:10:00-04:00');
+	const late = site();
+	await run(env(), late, new Date('2026-06-15T11:10:00Z')); // 7:10 AM EDT
+	assert.equal(late.calls.claude.length, 0);
+});
+
+test('osint:<today> already on the site: no Claude call', async () => {
+	const f = site({ existing: { [`osint:${MON}`]: { id: `osint:${MON}` } } });
+	await run(env(), f, at(MON, '06:10'));
+	assert.equal(f.calls.claude.length, 0);
+});
+
+test('a refused post (422): one line, and the day is not marked posted, so the 6:25 run tries again', async () => {
+	const e = env();
+	const f = site();
+	const refuse = async (url, init) =>
+		String(url).endsWith('/api/ingest') && init?.method === 'POST'
+			? new Response(JSON.stringify({ results: [{ index: 0, status: 422, outcome: 'invalid', error: 'x' }] }), { status: 200 })
+			: f(url, init);
+	refuse.calls = f.calls;
+	const r = await run(e, refuse, at(MON, '06:10'));
+	assert.equal(r.code, EXIT.INVALID);
+	assert.equal(f.calls.telegram.length, 1);
+	const g = site();
+	await run(e, g, at(MON, '06:25'));
+	assert.equal(g.calls.ingest.length, 1);
+});
+
+test('a 409 on the post: left as is, and the day counts as posted', async () => {
+	const e = env();
+	const f = site();
+	const conflict = async (url, init) =>
+		String(url).endsWith('/api/ingest') && init?.method === 'POST'
+			? new Response(JSON.stringify({ results: [{ index: 0, status: 409, outcome: 'conflict', error: 'x' }] }), { status: 200 })
+			: f(url, init);
+	conflict.calls = f.calls;
+	const r = await run(e, conflict, at(MON, '06:10'));
+	assert.equal(r.code, EXIT.OK);
+	assert.match(r.out.join('\n'), /left as is/);
+	const g = site();
+	await run(e, g, at(MON, '06:25'));
+	assert.equal(g.calls.claude.length, 0);
+});
+
+test('--any-time also lets a manual dry run through on a weekend', async () => {
+	const f = site();
+	const r = await run(env(), f, at('2026-12-19', '12:00'), ['--dry-run', '--any-time']);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.claude.length, 1);
+	assert.equal(f.calls.ingest.length, 0);
 });
