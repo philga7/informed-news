@@ -1,3 +1,9 @@
+## [0.100.1](https://github.com/philga7/informed-news/compare/v0.100.0...v0.100.1) (2026-12-15)
+
+### Bug Fixes
+
+* **NEWS-421:** remove the tracked SSH key and guard against tracked private keys ([#444](https://github.com/philga7/informed-news/issues/444)) ([e4bb4f5](https://github.com/philga7/informed-news/commit/e4bb4f575d29e4014ebb902e389282bd232c651b))
+
 ## [0.100.0](https://github.com/philga7/informed-news/compare/v0.99.0...v0.100.0) (2026-12-15)
 
 ### Features
