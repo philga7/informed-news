@@ -632,6 +632,18 @@ test('an older site with no entries read (404), or a failing one: the latest ent
 		const user = f.calls.claude[0].body.messages[0].content;
 		assert.match(user, /Rule text published/);
 		assert.doesNotMatch(user, /Story Desk earlier entry/);
-		if (timeline === 500) assert.match(out.join('\n'), /using the fallback/);
+		assert.match(out.join('\n'), timeline === 404 ? /no recent-entries read \(404\); using the fallback/ : /read failed .*using the fallback/);
 	}
+});
+
+test('our own remembered posts count for the next entry id even when the timeline read works (NEWS-420)', async () => {
+	const e = env();
+	const { mkdirSync } = await import('node:fs');
+	mkdirSync(join(e.dir, 'state'), { recursive: true });
+	const mine = { id: 'storydesk:entry:us-borders:43', headline: 'Ours, backdated out of the window', occurredAt: '2026-12-01T14:00:00.000Z', label: 'reported' };
+	writeFileSync(join(e.dir, 'state', 'runner.json'), JSON.stringify({ recent: { [STORY.id]: [mine] } }));
+	const f = site();
+	const { code } = await run(e, f);
+	assert.equal(code, EXIT.OK);
+	assert.equal(f.calls.ingest[0].items[0].id, 'storydesk:entry:us-borders:44');
 });

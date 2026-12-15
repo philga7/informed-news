@@ -67,7 +67,9 @@ type EntryItem = {
   headline: string;
   label: string;
   changes: string[];
-  sources: { url: string | null; label: string | null }[];
+  occurredUntil: string | null;
+  corrects: string | null;
+  sources: { url: string | null; label: string | null; sourceId: string | null }[];
 };
 const entries = async (api: Api, storyId: string, query = '', token?: string) => {
   const res = await api(`/api/ingest/story/${encodeURIComponent(storyId)}/entries${query}`, token === undefined ? {} : { token });
@@ -85,7 +87,10 @@ test('entries come newest first (by time, then id), with their content, and remo
       entry('e-new', 's1', '2026-12-13T09:30:00-05:00', {
         label: 'official',
         changes: ['Start moved to Wednesday'],
-        sources: [{ url: 'https://www.dhs.gov/news/1', label: 'DHS' }],
+        sources: [
+          { url: 'https://www.dhs.gov/news/1', label: 'DHS' },
+          { url: 'https://www.cbp.gov/news/2', label: 'CBP' },
+        ],
       }),
       entry('e-gone', 's1', '2026-12-14T08:00:00Z'),
     ],
@@ -103,7 +108,13 @@ test('entries come newest first (by time, then id), with their content, and remo
   assert.equal(newest?.headline, 'Headline e-new');
   assert.equal(newest?.label, 'official');
   assert.deepEqual(newest?.changes, ['Start moved to Wednesday']);
-  assert.deepEqual(newest?.sources.map((s) => [s.url, s.label]), [['https://www.dhs.gov/news/1', 'DHS']]);
+  assert.deepEqual(newest?.sources.map((s) => [s.url, s.label]), [
+    ['https://www.dhs.gov/news/1', 'DHS'],
+    ['https://www.cbp.gov/news/2', 'CBP'],
+  ]);
+  assert.ok(newest?.sources.every((s) => 'sourceId' in s));
+  assert.equal(newest?.occurredUntil, null);
+  assert.equal(newest?.corrects, null);
   assert.deepEqual(body.items?.[3]?.changes, []);
   assert.match(logs.at(-1) ?? '', /^Ingest: entries read by agent test-agent: 4 entries$/);
 });

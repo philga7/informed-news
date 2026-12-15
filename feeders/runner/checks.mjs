@@ -30,12 +30,15 @@ async function checkStory(due, job, site) {
 	// The story's own recent timeline (NEWS-420), Story Desk's entries included. If the site can't
 	// give it (an older server, or the read failing), fall back to the latest entry plus our own posts.
 	let recent = null;
+	let readFailed = false;
 	try {
 		recent = await site.recentEntries(due.id, RECENT_KEEP);
 	} catch (err) {
+		readFailed = true;
 		job.log(`${due.id}: the recent-entries read failed (${err?.message ?? 'error'}); using the fallback`);
 	}
 	if (recent === null) {
+		if (!readFailed) job.log(`${due.id}: no recent-entries read (404); using the fallback`);
 		const latest = await site.latestEntry(due.id);
 		recent = [...mine];
 		if (latest && !recent.some((e) => e.id === latest.id)) recent.push(latest);
