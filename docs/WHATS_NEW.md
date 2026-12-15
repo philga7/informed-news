@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-14
 
+**No user-visible change** from the Claude runner (NEWS-417): tracked stories can now be checked by a script on the VPS that asks Claude, in place of Story Desk Bot. Each story moves to it one at a time, starting with US borders.
+
 **No user-visible change** from the CFP feeder (NEWS-416): Citizen Free Press items can now be posted to the CFP block by a script on the VPS. Nothing posts them until it is switched on.
 
 **No user-visible change** from the Market feeder (NEWS-415): the Market card can now be posted by a script on the VPS instead of Grok Bot. It stays with Market Bot until the switch.

@@ -1,0 +1,116 @@
+// One Claude call with the web search tool only (NEWS-417). The key comes from the feeders env file.
+export class ClaudeError extends Error {}
+
+const API = 'https://api.anthropic.com/v1/messages';
+const VERSION = '2023-06-01';
+const RETRY = new Set([429, 500, 502, 503, 504, 529]);
+const MAX_CONTINUES = 3; // a long search can stop with `pause_turn`; it is continued at most this often
+
+/** Cache writes (5-minute) cost 1.25 times the input price. The runner sets no cache, so this is rare. */
+const CACHE_WRITE_FACTOR = 1.25;
+
+/**
+ * Dollars for one call's usage. Prices come from the env file (RUNNER_PRICE_*): input, output, cache hits
+ * (read), and web searches, which are counted too.
+ */
+export function costUsd(usage, prices) {
+	const input = usage?.input_tokens ?? 0;
+	const cacheWrite = usage?.cache_creation_input_tokens ?? 0;
+	const cacheRead = usage?.cache_read_input_tokens ?? 0;
+	const output = usage?.output_tokens ?? 0;
+	const searches = usage?.server_tool_use?.web_search_requests ?? 0;
+	return (
+		(input * prices.inputPerMTok) / 1e6 +
+		(cacheWrite * prices.inputPerMTok * CACHE_WRITE_FACTOR) / 1e6 +
+		(cacheRead * prices.cacheReadPerMTok) / 1e6 +
+		(output * prices.outputPerMTok) / 1e6 +
+		(searches * prices.searchPer1k) / 1000
+	);
+}
+
+export function pricesFrom(env) {
+	return {
+		inputPerMTok: Number(env.RUNNER_PRICE_INPUT_PER_MTOK),
+		cacheReadPerMTok: Number(env.RUNNER_PRICE_CACHE_READ_PER_MTOK),
+		outputPerMTok: Number(env.RUNNER_PRICE_OUTPUT_PER_MTOK),
+		searchPer1k: Number(env.RUNNER_PRICE_SEARCH_PER_1K)
+	};
+}
+
+async function callOnce(body, { env, fetch, timeoutMs = 300_000 }) {
+	try {
+		const res = await fetch(API, {
+			method: 'POST',
+			headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': VERSION, 'content-type': 'application/json' },
+			body: JSON.stringify(body),
+			signal: AbortSignal.timeout(Math.max(1000, Math.min(300_000, timeoutMs)))
+		});
+		if (res.ok) return { data: await res.json() };
+		let type = '';
+		try {
+			type = (await res.json())?.error?.type ?? '';
+		} catch {
+			/* no body */
+		}
+		return { status: res.status, retry: RETRY.has(res.status), reason: `HTTP ${res.status}${type ? ` ${type}` : ''}` };
+	} catch (err) {
+		return { retry: true, reason: err?.name === 'TimeoutError' ? 'timed out' : 'network error' };
+	}
+}
+
+/**
+ * Ask Claude. Returns { text, usage } with usage summed over continuations; `onUsage(usage)` is called
+ * after each answer so spend is recorded even when a later step fails. `allowedDomains` limits web search
+ * to those sites. `deadline` (a Date.now() time) bounds
+ * the whole call, retries and continuations included. Throws ClaudeError.
+ */
+export async function askClaude({ system, user, env, fetch, sleep, maxSearches = 8, allowedDomains = null, maxTokens = 4096, onUsage = () => {}, deadline = Infinity }) {
+	const messages = [{ role: 'user', content: user }];
+	const usage = { input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 0 } };
+	let text = '';
+	for (let turn = 0; turn <= MAX_CONTINUES; turn += 1) {
+		const body = {
+			model: env.RUNNER_MODEL,
+			max_tokens: maxTokens,
+			system,
+			messages,
+			tools: [
+				{
+					type: 'web_search_20250305',
+					name: 'web_search',
+					max_uses: maxSearches,
+					// Bare domains with an optional path, no scheme; results come only from these.
+					...(allowedDomains?.length ? { allowed_domains: allowedDomains } : {})
+				}
+			]
+		};
+		const left = () => deadline - Date.now();
+		if (left() <= 0) throw new ClaudeError('the Claude call ran out of time');
+		let answer = await callOnce(body, { env, fetch, timeoutMs: left() });
+		if (!answer.data && answer.retry) {
+			await sleep(15_000);
+			if (left() <= 0) throw new ClaudeError('the Claude call ran out of time');
+			answer = await callOnce(body, { env, fetch, timeoutMs: left() });
+			if (!answer.data) throw new ClaudeError(`the Claude call failed after one retry (${answer.reason})`);
+		} else if (!answer.data) {
+			throw new ClaudeError(`the Claude call was refused (${answer.reason})`);
+		}
+		const data = answer.data;
+		const u = data.usage ?? {};
+		const step = {
+			input_tokens: u.input_tokens ?? 0,
+			cache_creation_input_tokens: u.cache_creation_input_tokens ?? 0,
+			cache_read_input_tokens: u.cache_read_input_tokens ?? 0,
+			output_tokens: u.output_tokens ?? 0,
+			server_tool_use: { web_search_requests: u.server_tool_use?.web_search_requests ?? 0 }
+		};
+		for (const k of ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens']) usage[k] = (usage[k] ?? 0) + step[k];
+		usage.server_tool_use.web_search_requests += step.server_tool_use.web_search_requests;
+		await onUsage(step);
+		const blocks = Array.isArray(data.content) ? data.content : [];
+		text += blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('');
+		if (data.stop_reason !== 'pause_turn') return { text, usage };
+		messages.push({ role: 'assistant', content: blocks });
+	}
+	throw new ClaudeError('the Claude call did not finish its searches');
+}

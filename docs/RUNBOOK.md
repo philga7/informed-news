@@ -427,6 +427,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 | Weather card | `feeders/weather/post.mjs` | Weather feeder | `5 10 * * *` (5:05 AM EST, 6:05 AM EDT), daily | [NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414) |
 | Market card | `feeders/market/post.mjs` | Market feeder | `45 10,11 * * 1-5`; it acts only from 6:40 to 7:15 AM ET, so one of the two runs posts at 6:45 AM ET in either season. Weekends and NYSE holidays post nothing | [NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415) |
 | CFP plain list | `feeders/cfp/post.mjs` | CFP feeder | `*/15 * * * *`, every 15 minutes | [NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416) |
+| Due story checks (Claude runner) | `feeders/runner/run-checks.mjs` | Claude runner | `*/15 * * * *`, every 15 minutes | [NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417) |
 
 **Node.** The host runs the scripts with its own Node, which must be 22 or later: `node --version`. They use only Node's standard library, so there is nothing to install.
 
@@ -444,6 +445,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 5 10 * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/weather/post.mjs >> /var/log/informed-news-feeders/weather.log 2>&1
 45 10,11 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/market/post.mjs >> /var/log/informed-news-feeders/market.log 2>&1
 */15 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/cfp/post.mjs >> /var/log/informed-news-feeders/cfp.log 2>&1
+*/15 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-checks.mjs >> /var/log/informed-news-feeders/runner.log 2>&1
 ```
 
 Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders`.
@@ -463,6 +465,17 @@ Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders
 | 4 | An item breaks the ingest rules: the feeder's own check before posting (a dry run included), or the site's 422 after the feeder's one fix, where it has one | Yes (not on a dry run) |
 | 5 | The site refused the token (401): check the token, or whether the agent is disabled | Yes |
 | 6 | The site unavailable (5xx or network) after one retry | Yes |
+| 7 | The Claude call failed (runner jobs only) | Yes |
+
+**The Claude runner** ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417)) checks the stories due to its own agent ("Claude runner") with Claude and web search, following [STORY_DESK.md](STORY_DESK.md). Each run reads `GET /api/ingest/due`; with nothing due it exits without calling Claude. For each due story (at most `RUNNER_MAX_STORIES` a run, default 4) it reads the story back, asks Claude, checks the reply against the ingest rules, posts any new entries (with ids in the story's pattern that the site doesn't hold yet), then posts the story with its new `lastCheckedAt` and `nextCheckAt`, and reads it back to check the post landed. The story goes last, so a failed entry leaves it due. A reply that breaks the rules is not posted.
+
+- **Settings** (in the feeders env file): `RUNNER_TOKEN`, `ANTHROPIC_API_KEY` (Phil's key, placed on the VPS only on his yes), `RUNNER_MODEL`, `RUNNER_DAILY_CAP_USD`, and the model's prices `RUNNER_PRICE_INPUT_PER_MTOK`, `RUNNER_PRICE_CACHE_READ_PER_MTOK`, `RUNNER_PRICE_OUTPUT_PER_MTOK` and `RUNNER_PRICE_SEARCH_PER_1K` from Anthropic's pricing page. Phil's values (Dec 14, 2026) are in `feeders/feeders.env.example`: `claude-sonnet-5-5`, a $5 daily cap, and $2 per million input tokens, $0.10 per million cache hits, $10 per million output tokens and $10 per 1,000 searches. Searches count toward the cap. It also needs `FEEDERS_STATE_DIR`. A missing one exits 2 before anything is fetched.
+- **Spend cap.** Each Claude answer's cost (from its token and search counts and those prices) is added to `spend.log` in the state directory (one line per answer, `<ET day> <dollars>`; append-only, so jobs running at once can't lose each other's spend), by ET day. Every runner job (story checks, and later the BLUF and OSINT jobs) counts toward the same cap. Once the day's spend reaches `RUNNER_DAILY_CAP_USD`, no more Claude calls are made that day: due stories wait, and one Telegram line says so (once a day). One call can take the day a little past the cap. To see today's spend: `grep "^$(TZ=America/New_York date +%F) " /var/lib/informed-news-feeders/spend.log | awk '{s+=$2} END {print s}'`. The file grows by a few lines a day; it can be emptied at any time outside a day you care about.
+- **One run at a time.** A run holds `runner.lock` in the state directory and touches it before each story and after each Claude answer (one story's Claude call is cut off after 12 minutes); a run that finds it touched less than 30 minutes ago is skipped, and an older lock is taken over. A run starts no new story after 20 minutes; the rest wait for the next run.
+- **Dry run** calls Claude (and counts its spend), prints the story post and entries it would make, and posts nothing.
+- **A failure** (Claude, a refused reply, a refused or taken entry id, the site, or a read-back that doesn't show the new check) skips that story, the other due stories still go, and the run sends one Telegram line naming each failed story and exits non-zero. A failed story stays due and is tried again on the next run.
+- **Handing stories over.** First, [NEWS-420](https://informedcrew.atlassian.net/browse/NEWS-420) (the agent read of a story's recent entries) must be live, so the runner sees Story Desk's timeline. Then mint the agent (`npm run agents -- add --name "Claude runner"`, as above), then move each story with `checks reassign` ([Story checks](#story-checks-news-400-news-404-news-411)): `--dry-run` first, then with `--reason`. Pilot: `us-borders` first; watch its due checks in `runner.log` and on the site, then reassign the other three. At each story's reassign, switch off Story Desk Bot's site post for that story (clean cut, no parallel running).
+- **The runner never closes a story.** The operator closes one with `npm run checks -- close`.
 
 **The Market feeder's mover list** is `feeders/market/movers.json` in the checkout (empty in the repo), or the file named by `MARKET_MOVERS_FILE`. For a manual try outside its window: `--dry-run --any-time`. The NYSE holiday list (`feeders/lib/nyse.mjs`) covers 2026 to 2028; add the next year before it starts, or the feeder fails with a line saying so.
 

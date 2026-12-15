@@ -1,0 +1,145 @@
+// The Claude runner's due story checks (NEWS-417, docs/STORY_DESK.md).
+import { EXIT } from '../lib/run.mjs';
+import { postItems } from '../lib/ingest.mjs';
+import { etIso } from '../lib/time.mjs';
+import { askClaude, costUsd, pricesFrom } from './claude.mjs';
+import { buildPrompt } from './prompt.mjs';
+import { parseReply, buildPosts, allocateEntryIds } from './reply.mjs';
+import { siteClient } from './site.mjs';
+import { runJob, exitFor } from './job.mjs';
+
+const RECENT_KEEP = 10;
+/** No new story is started this long after the run began, so a slow run ends well inside the lock. */
+const RUN_BUDGET_MS = 20 * 60_000;
+/** One story's Claude call, searches and continuations included, ends within this. */
+const CLAUDE_BUDGET_MS = 12 * 60_000;
+
+function sameInstant(a, b) {
+	return a != null && b != null && Date.parse(a) === Date.parse(b);
+}
+
+/** One due check. Returns the posts made (or that a dry run would make). Throws on any failure. */
+async function checkStory(due, job, site) {
+	const { env, d, state, dryRun, spend } = job;
+	const now = d.now();
+	const story = await site.story(due.id);
+	if (!story) throw new Error(`${due.id} could not be read back`);
+
+	state.recent ??= {};
+	const mine = state.recent[due.id] ?? [];
+	const latest = await site.latestEntry(due.id);
+	const recent = [...mine];
+	if (latest && !recent.some((e) => e.id === latest.id)) recent.push(latest);
+	recent.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
+
+	const prompt = buildPrompt({ story, recent, now });
+	const prices = pricesFrom(env);
+	const { text } = await askClaude({
+		...prompt,
+		env,
+		fetch: d.fetch,
+		sleep: d.sleep,
+		deadline: Date.now() + CLAUDE_BUDGET_MS,
+		onUsage: async (usage) => {
+			await spend.add(costUsd(usage, prices), d.now());
+			await job.touch();
+		}
+	});
+
+	const parsed = parseReply(text, now);
+	if (!parsed.ok) {
+		const err = new Error(`Claude's reply was refused: ${parsed.error}`);
+		err.exit = EXIT.INVALID;
+		throw err;
+	}
+	// New ids in the story's pattern, skipping any the site already holds.
+	const ids = await allocateEntryIds(story, recent, parsed.reply.entries.length, now, (id) => site.entryExists(id));
+	const { story: storyPost, entries } = buildPosts({ story, recent, reply: parsed.reply, now, ids });
+	if (dryRun) return { storyPost, entries };
+
+	// Entries first: the story's new check is posted only once every entry has landed, so a failed
+	// entry leaves the story due and its developments are looked for again.
+	const post = (items) => postItems(items, { baseUrl: env.INGEST_BASE_URL, token: job.token, fetch: d.fetch, sleep: d.sleep });
+	// One at a time, so an entry that landed before a failure is remembered for the next check's prompt.
+	const remember = (e) => {
+		state.recent[due.id] = [{ id: e.id, headline: e.headline, occurredAt: e.occurredAt, label: e.label }, ...(state.recent[due.id] ?? [])].slice(0, RECENT_KEEP);
+	};
+	for (const e of entries) {
+		const [result] = await post([e]);
+		if (result.status === 409) {
+			// Most likely our own retry after a 5xx that had stored it: remember it either way, so the next prompt shows it.
+			remember(e);
+			throw new Error(`entry ${e.id} is already taken (409); the story stays due`);
+		}
+		remember(e);
+	}
+	await post([storyPost]);
+
+	// Read back: the check landed, and so did each entry.
+	const back = await site.story(storyPost.id);
+	if (!back || !sameInstant(back.lastCheckedAt, storyPost.lastCheckedAt) || !sameInstant(back.nextCheckAt, storyPost.nextCheckAt)) {
+		throw new Error('the read-back does not show the new check');
+	}
+	for (const e of entries) if (!(await site.entryExists(e.id))) throw new Error(`the read-back does not show entry ${e.id}`);
+
+	return { storyPost, entries };
+}
+
+/** Check every due story (up to RUNNER_MAX_STORIES a run). Resolves to the exit code. */
+export function runChecks(deps = {}) {
+	return runJob(
+		'runner',
+		'RUNNER_TOKEN',
+		async (job) => {
+			const { env, d, state, log, notify, dryRun } = job;
+			const site = siteClient({ baseUrl: env.INGEST_BASE_URL, token: job.token, fetch: d.fetch, sleep: d.sleep });
+			const cap = Number(env.RUNNER_DAILY_CAP_USD);
+			const max = Math.max(1, Math.min(20, Number(env.RUNNER_MAX_STORIES) || 4));
+
+			const due = await site.due(max);
+			if (!due.length) {
+				log('nothing is due');
+				return EXIT.OK;
+			}
+
+			const failures = [];
+			let done = 0;
+			const startedAt = d.now().getTime();
+			for (const [i, item] of due.entries()) {
+				if (d.now().getTime() - startedAt > RUN_BUDGET_MS) {
+					log(`run time budget used; ${due.length - i} due stories wait for the next run`);
+					break;
+				}
+				if (await job.spend.capReached(cap, d.now())) {
+					const waiting = due.length - i;
+					log(`daily spend cap reached; ${waiting} due ${waiting === 1 ? 'story waits' : 'stories wait'}`);
+					if (!dryRun && (await job.spend.takeCapNotice(d.now()))) {
+						await notify(`informed-news runner: the daily spend cap is reached ($${(await job.spend.spent(d.now())).toFixed(2)} of $${cap.toFixed(2)}); ${waiting} due ${waiting === 1 ? 'story waits' : 'stories wait'} until tomorrow (ET)`);
+					}
+					break;
+				}
+				await job.touch();
+				try {
+					const { storyPost, entries } = await checkStory(item, job, site);
+					done += 1;
+					if (dryRun) {
+						log(`dry run for ${item.id}, nothing posted`);
+						d.stdout(JSON.stringify([storyPost, ...entries], null, 2));
+					} else {
+						log(`${item.id}: checked, ${entries.length ? `${entries.length} new ${entries.length === 1 ? 'entry' : 'entries'}` : 'nothing new'}; next check ${storyPost.nextCheckAt}`);
+					}
+				} catch (err) {
+					failures.push({ id: item.id, message: err?.message ?? 'unexpected error', exit: err?.exit ?? exitFor(err) });
+				}
+			}
+
+			if (failures.length) {
+				const detail = failures.map((f) => `${f.id}: ${f.message}`).join('; ');
+				await notify(`informed-news runner failed: ${failures.length} of ${failures.length + done} due checks failed at ${etIso(d.now())}: ${detail}`);
+				return failures[0].exit;
+			}
+			return EXIT.OK;
+		},
+		deps
+	);
+}

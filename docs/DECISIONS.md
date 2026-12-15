@@ -2,6 +2,24 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-14 — Story tracking moves to the Claude runner (NEWS-417)
+
+**Decision:** Tracked stories are checked by the Claude runner (`feeders/runner/`), an ingest agent of its own ("Claude runner"), run every 15 minutes by cron on the VPS, in place of Story Desk Bot. Phil decided the design on Mon Dec 14, 2026:
+
+- **Pull.** Each run reads the runner's due list (`GET /api/ingest/due`, NEWS-378). With nothing due it makes no Claude call.
+- **Claude with web search only**, with Phil's Anthropic key from the VPS feeders env file. For each due story it gives Claude the story's state (its read-back), its recent entries, and the house rules in [STORY_DESK.md](STORY_DESK.md).
+- **The check.** The runner posts the story again with `lastCheckedAt` and the next `nextCheckAt` (worked out from the story's `cadence`), plus any new entries with sources and labels. With nothing new, the story post alone marks the check done. It reads the story back to check the post landed. New entry ids follow the story's existing id pattern.
+- **Checked before posting.** Claude's reply is checked against the ingest rules (labels, lengths, links, no times in the future, at most 5 entries). A reply that breaks them is not posted.
+- **Spend cap.** A daily cap on Claude spend, set by Phil in the env file and counted by ET day from each answer's usage. At the cap, due stories wait and one Telegram line says so.
+- **Failure.** One Telegram line from the job, with no secret in it.
+- **Handover** with `npm run checks -- reassign` (NEWS-411). Pilot: us-borders, then the other three. Story Desk Bot's site post for a story is switched off when that story is reassigned (clean cut).
+
+The builder's rulings, recorded in the PR: the runner never closes a story (closing stays with the operator, `checks close`), and Claude may change a story's status only among developing, active, stalled and waiting. No agent read lists a story's entries, so the runner's "recent entries" are the story's latest entry (from `GET /api/ingest/story`) plus the entries the runner has posted itself, kept in its state file.
+
+**Why:** Phil wants story tracking to run without Grok Bot. The site already keeps each story's schedule (NEWS-378) and can hand a story to another agent (NEWS-411).
+
+**What it rules out:** Story Desk Bot and the runner checking the same story, the runner closing stories, Claude spend without a daily cap, and Anthropic keys anywhere but the VPS env file.
+
 ## 2026-12-14 — CFP plain list from a VPS feeder, Breaking dropped (NEWS-416)
 
 **Decision:** The CFP block's rows come from the CFP feeder (`feeders/cfp/`), an ingest agent of its own ("CFP feeder"), run every 15 minutes on the VPS. Phil decided the design on Mon Dec 14, 2026 ([feeders/cfp.md](feeders/cfp.md)):
