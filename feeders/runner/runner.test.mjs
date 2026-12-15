@@ -40,8 +40,17 @@ test('named times keep their ET wall clock across a DST change', () => {
 
 // ---------- spend ----------
 
+test('cost with Phil\'s Sonnet 5.5 prices: input, cache hits, output and searches all count', () => {
+	const prices = { inputPerMTok: 2, cacheReadPerMTok: 0.1, outputPerMTok: 10, searchPer1k: 10 };
+	const usd = costUsd({ input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000, output_tokens: 100_000, server_tool_use: { web_search_requests: 8 } }, prices);
+	// 2 + 0.10 + 1 + 0.08
+	assert.equal(Math.round(usd * 1e6) / 1e6, 3.18);
+	// A cache write costs 1.25 times input.
+	assert.equal(costUsd({ cache_creation_input_tokens: 1_000_000 }, prices), 2.5);
+});
+
 test('cost from usage: input, output and searches', () => {
-	const prices = { inputPerMTok: 3, outputPerMTok: 15, searchPer1k: 10 };
+	const prices = { inputPerMTok: 3, cacheReadPerMTok: 0.3, outputPerMTok: 15, searchPer1k: 10 };
 	const usd = costUsd({ input_tokens: 100_000, output_tokens: 2_000, server_tool_use: { web_search_requests: 5 } }, prices);
 	assert.equal(Math.round(usd * 1e6) / 1e6, 0.38);
 });
@@ -196,6 +205,7 @@ function env(extra = '') {
 			'RUNNER_MODEL=claude-test',
 			'RUNNER_DAILY_CAP_USD=2',
 			'RUNNER_PRICE_INPUT_PER_MTOK=3',
+			'RUNNER_PRICE_CACHE_READ_PER_MTOK=0.3',
 			'RUNNER_PRICE_OUTPUT_PER_MTOK=15',
 			'RUNNER_PRICE_SEARCH_PER_1K=10',
 			'TELEGRAM_BOT_TOKEN=1:SECRET-bot',
