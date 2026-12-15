@@ -2,6 +2,18 @@
 
 Binding choices for Informed News. Newest first. When one of these changes, update this file in the same change as [ROADMAP.md](ROADMAP.md) and Jira. What the product does now, in plain language, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md). Pipeline detail remains in [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), [TRIAGE.md](TRIAGE.md), and [BRIEF.md](BRIEF.md). The target is [VISION.md](VISION.md).
 
+## 2026-12-14 — The OSINT card from a runner job, on a fixed source list (NEWS-419)
+
+**Decision:** The weekday OSINT card (`osint:<date>`) is written by a job on the Claude runner (`feeders/runner/osint.mjs`), as its own ingest agent ("OSINT feeder"), at about 6:10 AM ET, in place of News Desk Bot's card step. Phil decided the design on Mon Dec 14, 2026, and agreed the source list that evening (about 9:01 PM ET) ([feeders/osint.md](feeders/osint.md)):
+
+- Claude with web search on a **fixed source list**: News Desk's current feeds plus Reuters and AP, 19 sites in five groups. The list is config, `feeders/osint/sources.json` (Phil's choice of place), not code. The search tool's `allowed_domains` holds the search to those sites, and the prompt names them.
+- One or two sentences, about 120 to 150 characters, plus one Watch line starting lowercase. A reply that breaks those rules is asked again once, then not posted.
+- It shares the runner's Claude call, daily spend cap and failure line.
+
+**Why:** Phil wants the morning cards to run without Grok Bot.
+
+**What it rules out:** Sources outside the list, a card with links, and a second card on the same day.
+
 ## 2026-12-14 — Story tracking moves to the Claude runner (NEWS-417)
 
 **Decision:** Tracked stories are checked by the Claude runner (`feeders/runner/`), an ingest agent of its own ("Claude runner"), run every 15 minutes by cron on the VPS, in place of Story Desk Bot. Phil decided the design on Mon Dec 14, 2026:

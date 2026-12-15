@@ -426,6 +426,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 |---|---|---|---|---|
 | Weather card | `feeders/weather/post.mjs` | Weather feeder | `5 10 * * *` (5:05 AM EST, 6:05 AM EDT), daily | [NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414) |
 | Due story checks (Claude runner) | `feeders/runner/run-checks.mjs` | Claude runner | `*/15 * * * *`, every 15 minutes | [NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417) |
+| OSINT card (runner job) | `feeders/runner/run-osint.mjs` | OSINT feeder | `10 10,11 * * 1-5`; it acts only from 6:05 to 6:30 AM ET, so one of the two runs posts at 6:10 AM ET in either season | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) |
 
 **Node.** The host runs the scripts with its own Node, which must be 22 or later: `node --version`. They use only Node's standard library, so there is nothing to install.
 
@@ -442,6 +443,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 ```cron
 5 10 * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/weather/post.mjs >> /var/log/informed-news-feeders/weather.log 2>&1
 */15 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-checks.mjs >> /var/log/informed-news-feeders/runner.log 2>&1
+10 10,11 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-osint.mjs >> /var/log/informed-news-feeders/osint.log 2>&1
 ```
 
 Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders`.
@@ -471,6 +473,7 @@ Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders
 - **Dry run** calls Claude (and counts its spend), prints the story post and entries it would make, and posts nothing.
 - **A failure** (Claude, a refused reply, a refused or taken entry id, the site, or a read-back that doesn't show the new check) skips that story, the other due stories still go, and the run sends one Telegram line naming each failed story and exits non-zero. A failed story stays due and is tried again on the next run.
 - **Handing stories over.** Mint the agent (`npm run agents -- add --name "Claude runner"`, as above), then move each story with `checks reassign` ([Story checks](#story-checks-news-400-news-404-news-411)): `--dry-run` first, then with `--reason`. Pilot: `us-borders` first; watch its due checks in `runner.log` and on the site, then reassign the other three. At each story's reassign, switch off Story Desk Bot's site post for that story (clean cut, no parallel running).
+- **The OSINT job** ([NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419), [feeders/osint.md](feeders/osint.md)) uses the same Claude settings, spend cap and lock rules (its lock is `osint.lock`), with its own token, `OSINT_FEEDER_TOKEN`. Its web search reads only the sites in `feeders/osint/sources.json`. Weekdays only; it posts once a day (`osint.json` remembers the day). For a manual try: `--dry-run --any-time`.
 - **The runner never closes a story.** The operator closes one with `npm run checks -- close`.
 
 **Turning a feeder off.** Comment out its cron line. To stop it posting at all, also disable its agent: `docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- disable --name "<agent name>"`.

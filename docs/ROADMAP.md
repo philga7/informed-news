@@ -137,7 +137,7 @@ On Phil's go of Mon Dec 14, 2026 (about 5:59 PM ET): the site's feeds move from 
 | 3 | **To Do** | CFP plain-list feeder | [NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416) | Session, TDD |
 | 4 | **In review** | Claude runner for due story checks, and `docs/STORY_DESK.md` | [NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417) | Session, SDD |
 | 5 | **To Do** | BLUF card job on the runner | [NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418) | Session, TDD |
-| 6 | **To Do** | OSINT card job on the runner (its source list is agreed with Phil first) | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) | Session, TDD |
+| 6 | **In review** | OSINT card job on the runner (source list agreed with Phil Dec 14, in `feeders/osint/sources.json`) | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) | Session, TDD |
 
 ### Combined order (Oct 23, 2026; citation guard added Oct 26)
 
