@@ -25,7 +25,7 @@ An agent is added, listed, turned off and given a new token with `npm run agents
 | `rotate --name <name>` | Prints a new token once; the old one answers **401** at once. It does not turn a disabled agent back on |
 | `claim --name <name>` | Gives an existing agent every row written before agents existed, as `add --claim-unattributed` does, and prints how many |
 
-The feeders in `feeders/` ([RUNBOOK.md](RUNBOOK.md#feeders)) are agents too, one per feeder, such as "Weather feeder" ([NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)), "Market feeder" ([NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415)), "CFP feeder" ([NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416)), the "Claude runner" that checks due stories ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417), [STORY_DESK.md](STORY_DESK.md)), and the "BLUF feeder" ([NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418)). Each posts with its own token, read from the VPS feeders env file.
+The feeders in `feeders/` ([RUNBOOK.md](RUNBOOK.md#feeders)) are agents too, one per feeder, such as "Weather feeder" ([NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)), "Market feeder" ([NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415)), "CFP feeder" ([NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416)), the "Claude runner" that checks due stories ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417), [STORY_DESK.md](STORY_DESK.md)), the "BLUF feeder" ([NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418)) and the "OSINT feeder" ([NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419)). Each posts with its own token, read from the VPS feeders env file.
 
 ### Moving from `INGEST_TOKEN` (once per instance, QA first, then live)
 
@@ -226,7 +226,7 @@ A Breaking item may point at a private story. Users other than its owner and the
 
 **Market** `data`: `{ "quotes": [ { "label": "S&P", "value": 7520.93, "changePct": -0.38 } ], "notes": ["Needs attention: SPG, RSI 79.6, trim candidate."] }`. There are 1 to 20 quotes, `changePct` is optional, and there are up to 6 notes.
 
-**OSINT** `data`: `{ "watch": "Whether US aircraft return to UK bases." }`, the card's "Watch:" line. Optional.
+**OSINT** `data`: `{ "watch": "whether US aircraft return to UK bases." }`, the card's "Watch:" line. Optional.
 
 **Sections** (all four cards, NEWS-367): `data` may also carry `sections`, the detail shown on the card's page (see [The Morning read route](#the-morning-read-route)). On Weather, Market and OSINT it sits beside the card's own keys, whose checks do not change. A BLUF card may carry `data` only as `{ "sections": [...] }`; any other key is **422**.
 
