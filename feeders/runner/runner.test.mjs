@@ -227,7 +227,12 @@ function env(extra = '') {
 
 const DUE_ITEM = { id: STORY.id, role: 'hub', hubId: null, title: STORY.title, status: 'developing', cadence: 'daily', lastCheckedAt: STORY.lastCheckedAt, nextCheckAt: STORY.nextCheckAt, state: 'late' };
 
-function site({ due = [DUE_ITEM], reply = GOOD, claudeStatus = 200, ingestStatus = 201, readBack, existing = [], entryStatus, claudeAnswers } = {}) {
+const TIMELINE = [
+	{ id: 'storydesk:entry:us-borders:41', occurredAt: '2026-12-13T14:00:00.000Z', precision: 'time', headline: 'Rule text published', label: 'official', changes: ['Effective Friday'], sources: [] },
+	{ id: 'storydesk:entry:us-borders:40', occurredAt: '2026-12-12T14:00:00.000Z', precision: 'time', headline: 'Story Desk earlier entry', label: 'reported', changes: [], sources: [] }
+];
+
+function site({ due = [DUE_ITEM], reply = GOOD, claudeStatus = 200, ingestStatus = 201, readBack, existing = [], entryStatus, claudeAnswers, timeline = TIMELINE } = {}) {
 	const calls = { due: 0, claude: [], ingest: [], telegram: [], readBack: 0, list: 0 };
 	let lastStory = null;
 	const entries = new Set(existing);
@@ -244,6 +249,12 @@ function site({ due = [DUE_ITEM], reply = GOOD, claudeStatus = 200, ingestStatus
 			if (u.pathname === '/api/ingest/story') {
 				calls.list += 1;
 				return json({ items: [{ id: STORY.id, latestEntry: { id: 'storydesk:entry:us-borders:41', headline: 'Rule text published', occurredAt: '2026-12-13T14:00:00.000Z', precision: 'time' } }], nextCursor: null });
+			}
+			if (u.pathname.endsWith('/entries')) {
+				calls.entriesRead = (calls.entriesRead ?? 0) + 1;
+				if (timeline === 404) return json({ error: 'not found' }, 404);
+				if (timeline === 500) return json({ error: 'boom' }, 500);
+				return json({ storyId: STORY.id, items: timeline });
 			}
 			if (u.pathname.startsWith('/api/ingest/story/')) {
 				calls.readBack += 1;
@@ -598,4 +609,41 @@ test('allowedDomains limits web search to those sites', async () => {
 test('weekly with a time but no day keeps the scheduled weekday when a check runs late', () => {
 	// Due Mon Dec 14 9 AM, checked Tue Dec 15 12:30 AM ET: next is Mon Dec 21 9 AM, not Tue.
 	assert.equal(nextCheckAt('weekly, 9 AM', new Date('2026-12-15T05:30:00Z'), '2026-12-14T14:00:00.000Z'), '2026-12-21T09:00:00-05:00');
+});
+
+test('the prompt carries the story\'s recent timeline from the site, Story Desk\'s entries included (NEWS-420)', async () => {
+	const f = site();
+	const { code } = await run(env(), f);
+	assert.equal(code, EXIT.OK);
+	assert.equal(f.calls.entriesRead, 1);
+	assert.equal(f.calls.list, 0); // no need for the story-list fallback
+	const user = f.calls.claude[0].body.messages[0].content;
+	assert.match(user, /Story Desk earlier entry/);
+	assert.match(user, /Effective Friday/);
+	assert.equal(f.calls.ingest[0].items[0].id, 'storydesk:entry:us-borders:42');
+});
+
+test('an older site with no entries read (404), or a failing one: the latest entry plus own posts, and the check still runs', async () => {
+	for (const timeline of [404, 500]) {
+		const f = site({ timeline });
+		const { code, out } = await run(env(), f);
+		assert.equal(code, EXIT.OK, String(timeline));
+		assert.equal(f.calls.list, 1);
+		const user = f.calls.claude[0].body.messages[0].content;
+		assert.match(user, /Rule text published/);
+		assert.doesNotMatch(user, /Story Desk earlier entry/);
+		assert.match(out.join('\n'), timeline === 404 ? /no recent-entries read \(404\); using the fallback/ : /read failed .*using the fallback/);
+	}
+});
+
+test('our own remembered posts count for the next entry id even when the timeline read works (NEWS-420)', async () => {
+	const e = env();
+	const { mkdirSync } = await import('node:fs');
+	mkdirSync(join(e.dir, 'state'), { recursive: true });
+	const mine = { id: 'storydesk:entry:us-borders:43', headline: 'Ours, backdated out of the window', occurredAt: '2026-12-01T14:00:00.000Z', label: 'reported' };
+	writeFileSync(join(e.dir, 'state', 'runner.json'), JSON.stringify({ recent: { [STORY.id]: [mine] } }));
+	const f = site();
+	const { code } = await run(e, f);
+	assert.equal(code, EXIT.OK);
+	assert.equal(f.calls.ingest[0].items[0].id, 'storydesk:entry:us-borders:44');
 });

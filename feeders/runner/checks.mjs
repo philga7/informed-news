@@ -27,10 +27,23 @@ async function checkStory(due, job, site) {
 
 	state.recent ??= {};
 	const mine = state.recent[due.id] ?? [];
-	const latest = await site.latestEntry(due.id);
-	const recent = [...mine];
-	if (latest && !recent.some((e) => e.id === latest.id)) recent.push(latest);
-	recent.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
+	// The story's own recent timeline (NEWS-420), Story Desk's entries included. If the site can't
+	// give it (an older server, or the read failing), fall back to the latest entry plus our own posts.
+	let recent = null;
+	let readFailed = false;
+	try {
+		recent = await site.recentEntries(due.id, RECENT_KEEP);
+	} catch (err) {
+		readFailed = true;
+		job.log(`${due.id}: the recent-entries read failed (${err?.message ?? 'error'}); using the fallback`);
+	}
+	if (recent === null) {
+		if (!readFailed) job.log(`${due.id}: no recent-entries read (404); using the fallback`);
+		const latest = await site.latestEntry(due.id);
+		recent = [...mine];
+		if (latest && !recent.some((e) => e.id === latest.id)) recent.push(latest);
+	}
+	recent.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || (String(b.id) > String(a.id) ? 1 : String(b.id) < String(a.id) ? -1 : 0));
 
 	const prompt = buildPrompt({ story, recent, now });
 	const prices = pricesFrom(env);
@@ -53,7 +66,9 @@ async function checkStory(due, job, site) {
 		throw err;
 	}
 	// New ids in the story's pattern, skipping any the site already holds.
-	const ids = await allocateEntryIds(story, recent, parsed.reply.entries.length, now, (id) => site.entryExists(id));
+	// Our own posts count for the next id too, so a backfill by another writer can't hide our numbers.
+	const known = [...recent, ...mine.filter((m) => !recent.some((e) => e.id === m.id))];
+	const ids = await allocateEntryIds(story, known, parsed.reply.entries.length, now, (id) => site.entryExists(id));
 	const { story: storyPost, entries } = buildPosts({ story, recent, reply: parsed.reply, now, ids });
 	if (dryRun) return { storyPost, entries };
 

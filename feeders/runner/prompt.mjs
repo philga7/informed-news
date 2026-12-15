@@ -47,7 +47,12 @@ export function buildPrompt({ story, recent, now }) {
 	if (story.tags?.length) state.tags = story.tags.map((t) => t.name);
 	if (story.sources?.length) state.knownSources = story.sources.slice(0, 30).map((s) => s.outlet);
 	// The story list's latest entry carries no label; JSON leaves an undefined label out.
-	const entries = (recent ?? []).slice(0, 10).map((e) => ({ headline: e.headline, occurredAt: e.occurredAt, label: e.label }));
+	const entries = (recent ?? []).slice(0, 10).map((e) => ({
+		headline: e.headline,
+		occurredAt: e.occurredAt,
+		label: e.label,
+		...(Array.isArray(e.changes) && e.changes.length ? { changes: e.changes } : {})
+	}));
 
 	const system = [
 		'You check one tracked news story for Informed News, a private OSINT news site, and report only new, sourced developments.',
