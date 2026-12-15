@@ -64,13 +64,13 @@ Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product
 
 - Put pipeline/business logic in `mvp/server`; keep UI thin
 - TypeScript with strict checking where the package already uses it
-- Do not reintroduce Supabase, multi-tenant orgs, or full OSINT topic/watch/indicator models into the live path
+- Do not reintroduce Supabase (beyond Supabase Auth only: no Supabase database, data API or storage; see [docs/decisions/2026-12-14-public-api-name-and-supabase-auth-only.md](docs/decisions/2026-12-14-public-api-name-and-supabase-auth-only.md)), multi-tenant orgs, or full OSINT topic/watch/indicator models into the live path
 - Do not revive `_legacy/mvp-web` into the default product path without an explicit product decision
 
 ### Data & API
 
 - Persist the running Brief via `mvp/server` store helpers — flat JSON files
-- New UI records (stories and entries, Morning items, CFP roundups) go through the Postgres store. App code calls that store and does not write SQL. Postgres is chosen over SQLite and Supabase. The data-layer memo's SQLite recommendation is superseded, and the 2026-11-12 proposed Supabase entry is superseded. Do not call Supabase. Do not stand Postgres up on the VPS without Phil's approval. The password stays in `POSTGRES_PASSWORD` in the env file, not in the repo. The Postgres container receives only `POSTGRES_*` values from its own env file (`postgres.env` on the VPS). The QA app logs in as role `informed_news_qa` to database `informed_news_qa` on the shared `informed-news-db` network, and `instanceGuard` refuses the live database and the live role `informed_news`. The QA compose project does not define a Postgres service. `informed-news-db` is an external network, and neither project's `down` removes it.
+- New UI records (stories and entries, Morning items, CFP roundups) go through the Postgres store. App code calls that store and does not write SQL. Postgres is chosen over SQLite and Supabase. The data-layer memo's SQLite recommendation is superseded, and the 2026-11-12 proposed Supabase entry is superseded. Do not call Supabase for data: the live path uses Supabase Auth only: no Supabase database, data API or storage. Do not stand Postgres up on the VPS without Phil's approval. The password stays in `POSTGRES_PASSWORD` in the env file, not in the repo. The Postgres container receives only `POSTGRES_*` values from its own env file (`postgres.env` on the VPS). The QA app logs in as role `informed_news_qa` to database `informed_news_qa` on the shared `informed-news-db` network, and `instanceGuard` refuses the live database and the live role `informed_news`. The QA compose project does not define a Postgres service. `informed-news-db` is an external network, and neither project's `down` removes it.
 - Protect mutating/list APIs with session middleware (`requireApiSession`)
 - Env vars load from `mvp/.env` (see `mvp/.env.example`)
 - Dual citations on articles when scrape succeeds (`cfpUrl`, `publisherUrl`)
@@ -103,7 +103,7 @@ Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product
 ## Prohibited (unless explicitly requested)
 
 - Making `_legacy/` or `_legacy/mvp-web` the default `npm run dev` target
-- Calling Supabase from the live path
+- Calling Supabase from the live path for anything but sign-in (Supabase Auth only: no Supabase database, data API or storage)
 - Using SQLite for stories, Morning items, or CFP roundups
 - Porting full OSINT workflows into the product without a new epic decision
 - Committing `mvp/data/*.json` or `.env` files
@@ -125,7 +125,7 @@ Repo-local skills live under `.cursor/skills/` (see [docs/AGENT_SKILLS.md](docs/
 2. **Gate:** create or update a **NEWS** issue only when scope, UX direction, and open questions are resolved.
 3. **Build:** `/tdd` or `/subagent-driven-development` per `/news-ship-loop` Approach → `/agent-browser` / `/diagnosing-bugs` → `/skill-creator` / `/mcp-builder` as needed.
 4. **Ship:** `/news-ship-loop` — In Progress → (chosen approach) → update `docs/PRODUCT_SPEC.md` when behavior changes and add a `docs/whats-new.d/NEWS-<n>.md` fragment for what is true at merge (none when nothing changed for readers; never edit `docs/WHATS_NEW.md` or `docs/DECISIONS.md` in a feature PR, a collect PR folds the files in) → Claude Code review → resolve findings → merge when asked → Done → delete SDD plan. Do not bump Last checked on an unchanged spec. A stale `docs/PRODUCT_SPEC.md` line is corrected in this PR. A stale `docs/WHATS_NEW.md` line is listed in the PR body and corrected by hand in the next collect PR. ([docs/DECISIONS.md](docs/DECISIONS.md)).
-5. **Product invariants still win** (shell + `mvp/server`, no `_legacy/` default, no Supabase on the live path). Keep throwaway prototypes off the default `npm run dev` entrypoint.
+5. **Product invariants still win** (shell + `mvp/server`, no `_legacy/` default, Supabase Auth only: no Supabase database, data API or storage on the live path). Keep throwaway prototypes off the default `npm run dev` entrypoint.
 
 ### Skill cheat sheet
 

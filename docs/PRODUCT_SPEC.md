@@ -24,6 +24,8 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 **Scenario:** Given you sign in with an email that has no account, or with the wrong password, then you stay signed out and get the same refusal either way.
 
+**Scenario:** Given 10 failed sign-in tries from your network in 15 minutes, or 20 for your account, when you sign in again, even with the right password, then you are told "Too many failed sign-ins. Try again later." until 15 minutes after the first failed try. A successful sign-in clears the count for that account. Failures on the site's public address do not count against signing in to the same account over Tailscale. This holds for the sign-in page and the Topics password field.
+
 **Scenario:** Given you are on the sign-in page at `/shell/sign-in`, when you enter an account's email (in any case) and the right password, then you are signed in as that account and land on `/shell`, or back on the story page that sent you there when it did; given a wrong password or an email with no account, you stay on the page and get the same refusal either way.
 
 **Scenario:** Given the operator disables your account, or sets a new password for it, while you are signed in, when you next do something that needs a sign-in, then you are signed out.
