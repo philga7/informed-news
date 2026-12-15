@@ -581,3 +581,16 @@ test('a Claude call past its deadline stops', async () => {
 		(err) => err instanceof ClaudeError && /out of time/.test(err.message)
 	);
 });
+
+test('allowedDomains limits web search to those sites', async () => {
+	const { askClaude } = await import('./claude.mjs');
+	let sent;
+	const fetch = async (_url, init) => {
+		sent = JSON.parse(init.body);
+		return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', usage: {} }), { status: 200 });
+	};
+	await askClaude({ system: 's', user: 'u', env: { RUNNER_MODEL: 'm', ANTHROPIC_API_KEY: 'k' }, fetch, sleep: async () => {}, allowedDomains: ['reuters.com', 'thedrive.com/the-war-zone'] });
+	assert.deepEqual(sent.tools[0].allowed_domains, ['reuters.com', 'thedrive.com/the-war-zone']);
+	await askClaude({ system: 's', user: 'u', env: { RUNNER_MODEL: 'm', ANTHROPIC_API_KEY: 'k' }, fetch, sleep: async () => {} });
+	assert.equal('allowed_domains' in sent.tools[0], false);
+});
