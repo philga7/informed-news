@@ -20,6 +20,33 @@ The builder's rulings, recorded in the PR: the runner never closes a story (clos
 
 **What it rules out:** Story Desk Bot and the runner checking the same story, the runner closing stories, Claude spend without a daily cap, and Anthropic keys anywhere but the VPS env file.
 
+## 2026-12-14 — CFP plain list from a VPS feeder, Breaking dropped (NEWS-416)
+
+**Decision:** The CFP block's rows come from the CFP feeder (`feeders/cfp/`), an ingest agent of its own ("CFP feeder"), run every 15 minutes on the VPS. Phil decided the design on Mon Dec 14, 2026 ([feeders/cfp.md](feeders/cfp.md)):
+
+- **Plain list first.** Each new item of the Citizen Free Press RSS feed becomes one `cfp_item` with its title, link, publish time (`roundupAt`) and `sourceName` "Citizen Free Press". No topic, no status and no footer. Topic tags and confirmed/working labels can come later if Phil wants them.
+- **Stable ids** from the RSS guid (`cfp:<post number>`), so a re-post is `unchanged`, never a duplicate. A seen list in the feeder's state file skips what it has posted; a 200 `unchanged` counts as seen.
+- **First run.** With no seen list yet, only the last 24 hours post and older items are marked seen, because the feed holds about 1,900 items back to 2021 (the builder's default, which Phil agreed to on Dec 14, about 6:27 PM ET).
+- **Breaking is dropped** from this plan (Phil's default, Dec 14). Nothing posts Breaking items from the VPS.
+
+**Why:** No recurring job posts CFP to the site today; the live rows are old test items. News Desk's CFP routine sends to Telegram only, and stays.
+
+**What it rules out:** Topic or status labels on these rows for now, a CFP footer from the feeder, and Breaking items from the feeders.
+
+## 2026-12-14 — The Market card from a VPS feeder (NEWS-415)
+
+**Decision:** The Morning Market card (`market:<date>`) is posted by the Market feeder (`feeders/market/`), an ingest agent of its own ("Market feeder"), at about 6:45 AM ET on NYSE trading days, in place of Market Bot. Phil decided the design on Mon Dec 14, 2026; the card rules are Market Bot's, approved Dec 9 ([feeders/market.md](feeders/market.md)):
+
+- Quotes are fetched directly over HTTP from Yahoo Finance's public chart endpoint, the source Market Bot's `yfinance` uses, with no dependency.
+- NYSE trading days only; the holiday list lives in the repo (`feeders/lib/nyse.mjs`).
+- The body, quote labels and notes follow Market Bot's rules. **Holdings notes:** none until Phil decides; the feeder sends only a market-wide note (the crypto ETFs).
+
+The builder's choice, recorded in the PR: the premarket mover comes from a fixed list, `feeders/market/movers.json` (or `MARKET_MOVERS_FILE` on the VPS), which ships empty. Phil, Dec 14 (about 9:01 PM ET): leave it empty for now, with no holdings-based movers until he decides; the Bitcoin ETF and VIX fallback lines are fine.
+
+**Why:** Phil wants the morning cards to run without Grok Bot.
+
+**What it rules out:** Reading Market Bot's files, holdings notes before Phil decides, and posting on non-trading days.
+
 ## 2026-12-14 — Site feeds move off Grok Bot to feeders on the VPS (NEWS-414)
 
 **Decision:** The site's own feeds stop depending on Grok Bot. Phil approved the move on Mon Dec 14, 2026, about 5:59 PM ET, and the clean cut at 6:01 PM ET:

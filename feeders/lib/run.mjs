@@ -39,7 +39,7 @@ function defaults(deps) {
  * Run one feeder.
  * spec: { name, tokenKey, build(ctx) → item | { items } | { skip }, validate?(item) → error text | null,
  *         fix?(item, error) → item | null, onPosted?(results, ctx) }
- * ctx:  { env, now, fetch, sleep, log, dryRun, state: { data } }  — `state.data` is saved on success.
+ * ctx:  { env, argv, now, fetch, sleep, log, dryRun, state: { data } }  — `state.data` is saved on success.
  * Resolves to the exit code; never throws.
  */
 export async function runFeeder(spec, deps = {}) {
@@ -81,13 +81,14 @@ export async function runFeeder(spec, deps = {}) {
 			d.stderr(`${spec.name}: the state file could not be written`);
 		}
 	};
-	const ctx = { env, now: d.now, fetch: d.fetch, sleep: d.sleep, log, dryRun, state: { data: await store.read() } };
+	const ctx = { env, argv: d.argv, now: d.now, fetch: d.fetch, sleep: d.sleep, log, dryRun, state: { data: await store.read() } };
 
 	let built;
 	try {
 		built = await spec.build(ctx);
 	} catch (err) {
 		if (err instanceof DataError) return fail(EXIT.DATA, err.message);
+		if (err instanceof ConfigError) return fail(EXIT.CONFIG, err.message);
 		return fail(EXIT.ERROR, `unexpected error while building (${err?.message ?? 'unknown'})`);
 	}
 
