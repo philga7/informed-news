@@ -6,17 +6,32 @@ const VERSION = '2023-06-01';
 const RETRY = new Set([429, 500, 502, 503, 504, 529]);
 const MAX_CONTINUES = 3; // a long search can stop with `pause_turn`; it is continued at most this often
 
-/** Dollars for one call's usage. Prices come from the env file (RUNNER_PRICE_*). */
+/** Cache writes (5-minute) cost 1.25 times the input price. The runner sets no cache, so this is rare. */
+const CACHE_WRITE_FACTOR = 1.25;
+
+/**
+ * Dollars for one call's usage. Prices come from the env file (RUNNER_PRICE_*): input, output, cache hits
+ * (read), and web searches, which are counted too.
+ */
 export function costUsd(usage, prices) {
-	const input = (usage?.input_tokens ?? 0) + (usage?.cache_creation_input_tokens ?? 0) + (usage?.cache_read_input_tokens ?? 0);
+	const input = usage?.input_tokens ?? 0;
+	const cacheWrite = usage?.cache_creation_input_tokens ?? 0;
+	const cacheRead = usage?.cache_read_input_tokens ?? 0;
 	const output = usage?.output_tokens ?? 0;
 	const searches = usage?.server_tool_use?.web_search_requests ?? 0;
-	return (input * prices.inputPerMTok) / 1e6 + (output * prices.outputPerMTok) / 1e6 + (searches * prices.searchPer1k) / 1000;
+	return (
+		(input * prices.inputPerMTok) / 1e6 +
+		(cacheWrite * prices.inputPerMTok * CACHE_WRITE_FACTOR) / 1e6 +
+		(cacheRead * prices.cacheReadPerMTok) / 1e6 +
+		(output * prices.outputPerMTok) / 1e6 +
+		(searches * prices.searchPer1k) / 1000
+	);
 }
 
 export function pricesFrom(env) {
 	return {
 		inputPerMTok: Number(env.RUNNER_PRICE_INPUT_PER_MTOK),
+		cacheReadPerMTok: Number(env.RUNNER_PRICE_CACHE_READ_PER_MTOK),
 		outputPerMTok: Number(env.RUNNER_PRICE_OUTPUT_PER_MTOK),
 		searchPer1k: Number(env.RUNNER_PRICE_SEARCH_PER_1K)
 	};
@@ -70,12 +85,13 @@ export async function askClaude({ system, user, env, fetch, sleep, webSearch = t
 		const data = answer.data;
 		const u = data.usage ?? {};
 		const step = {
-			input_tokens: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
+			input_tokens: u.input_tokens ?? 0,
+			cache_creation_input_tokens: u.cache_creation_input_tokens ?? 0,
+			cache_read_input_tokens: u.cache_read_input_tokens ?? 0,
 			output_tokens: u.output_tokens ?? 0,
 			server_tool_use: { web_search_requests: u.server_tool_use?.web_search_requests ?? 0 }
 		};
-		usage.input_tokens += step.input_tokens;
-		usage.output_tokens += step.output_tokens;
+		for (const k of ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens']) usage[k] = (usage[k] ?? 0) + step[k];
 		usage.server_tool_use.web_search_requests += step.server_tool_use.web_search_requests;
 		await onUsage(step);
 		const blocks = Array.isArray(data.content) ? data.content : [];
