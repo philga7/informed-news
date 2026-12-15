@@ -57,7 +57,7 @@ gate ticket ready
   → In Progress
   → plan + feat branch + /tdd or /subagent-driven-development
   → follow-up Jira gate (propose → user confirms → file or none)
-  → update docs/PRODUCT_SPEC.md and docs/WHATS_NEW.md on the feat branch
+  → update docs/PRODUCT_SPEC.md and add a docs/whats-new.d fragment (and a docs/decisions file when something is decided) on the feat branch
   → delete SDD plan on the feat branch
   → (user) push + PR
   → (user) squash-merge + delete branch
@@ -122,16 +122,19 @@ The Oct 26, 2026 trial is over. The rule below is the standing rule ([docs/DECIS
 Every ship-loop pull request follows both steps in the same PR as the code:
 
 1. [docs/PRODUCT_SPEC.md](../../../docs/PRODUCT_SPEC.md) — plain-language list of what the product does now. Features and user scenarios. No implementation detail. Update it only when what a reader can do changes, and edit the scenarios. If behavior did not change, leave the file unchanged. Do not bump **Last checked** on an unchanged spec.
-2. [docs/WHATS_NEW.md](../../../docs/WHATS_NEW.md) — one dated entry for what is true at merge for a reader of the app, or the one line **No user-visible change.** Newest first. Deploy steps and post-merge steps stay in the pull request body, not in this file. No commit jargon and no ticket-key lists. If a `WHATS_NEW` or `PRODUCT_SPEC` line is no longer true, correct it in this pull request and list that correction under "Also in this PR".
+2. A [what's-new fragment](../../../docs/whats-new.d/README.md) — one file, `docs/whats-new.d/NEWS-<n>.md`, first line `date: YYYY-MM-DD` (the day it merges), then what is true at merge for a reader of the app. A change with nothing for readers adds **no fragment** and writes no "No user-visible change." line. Deploy steps and post-merge steps stay in the pull request body. No commit jargon and no ticket-key lists in the text. **Never edit `docs/WHATS_NEW.md` in a feature pull request** (NEWS-425). If a line already in `WHATS_NEW.md` or `PRODUCT_SPEC.md` is no longer true, say so in the fragment, correct `PRODUCT_SPEC.md` here, and list the correction under "Also in this PR".
+3. A [decision file](../../../docs/decisions/README.md) when the change records something Phil decided — `docs/decisions/YYYY-MM-DD-<slug>.md`, first line `# <title> (NEWS-<n>)`. **Never edit `docs/DECISIONS.md` in a feature pull request.**
+
+**Collect step.** After a batch ships, open one separate docs pull request (`docs(NEWS-<n>): collect what's new and the decisions index`, or no key) that runs `npm run docs:collect`. It folds the fragments into `WHATS_NEW.md` under their dates, deletes them, and regenerates the index in `DECISIONS.md`. It is the only pull request that edits those two files. Phil ships it like any other; nothing is pushed to `main`, and `.github/workflows` is not involved. Tests check only that the files are well formed, never that the index is current.
 
 Leave semantic-release's `CHANGELOG.md` and its config alone. Do not hand-edit `CHANGELOG.md` to mirror `WHATS_NEW.md`.
 
-The PR test plan includes both items. Tick the spec item when scenarios changed, or when the file was left unchanged because behavior did not change. Tick the changelog item when the new entry is in the diff. The CI item stays unticked until the green Actions run is linked.
+The PR test plan includes the spec and what's-new items. Tick the spec item when scenarios changed, or when the file was left unchanged because behavior did not change. Tick the what's-new item when the fragment is in the diff, or when the change has nothing for readers and adds none. The CI item stays unticked until the green Actions run is linked.
 
 ### 3. Ship to GitHub (only when asked)
 
 1. Ensure working tree is clean of secrets (never commit `mvp/.env`, `mvp/data/*.json`).
-2. Confirm `docs/PRODUCT_SPEC.md` and `docs/WHATS_NEW.md` are updated on this branch (see § Product spec and what's new).
+2. Confirm `docs/PRODUCT_SPEC.md` is updated and the what's-new fragment (and decision file, if any) is on this branch (see § Product spec and what's new).
 3. `git push -u origin HEAD`.
 4. `gh pr create` with:
    - **Title:** a Conventional Commit listing every ticket key in the scope, e.g. `fix(NEWS-131, NEWS-155, NEWS-174): …`. Use the highest bump type in the batch: breaking (`!`) > `feat` > `fix` / `perf` > no-release types; if every ticket is a no-release type, use the first ticket's type. The **PR title** check (`scripts/check-pr-title.mjs`) fails anything else. A key-less title is allowed only for an untracked `docs` / `chore` / `ci` / `test` / `style` / `build` change. See [CONTRIBUTING.md § Squash merges](../../../CONTRIBUTING.md#squash-merges-and-semantic-release-harn-10).
@@ -139,7 +142,7 @@ The PR test plan includes both items. Tick the spec item when scenarios changed,
    - Body: Summary + Test plan + `Closes NEWS-N` when the PR fully completes the story. When the prompt asked for a grill, record each question and the user's answer in the body.
    - Test plan includes:
      - [ ] `docs/PRODUCT_SPEC.md` updated in this PR when behavior changed (scenarios edited). Left unchanged when behavior did not change. No **Last checked** bump.
-     - [ ] `docs/WHATS_NEW.md` has a new entry for what is true at merge, or states **No user-visible change.** A line that is no longer true is corrected in this PR.
+     - [ ] `docs/whats-new.d/NEWS-<n>.md` has what is true at merge for a reader, or there is no fragment because nothing changed for readers. `docs/WHATS_NEW.md` and `docs/DECISIONS.md` are not edited. A line that is no longer true is corrected in this PR.
      - [ ] CI green (**MVP build & typecheck**), with the Actions run URL — tick only when that link is present
 5. Opening the PR starts **automatic Claude Code review** (`.github/workflows/claude-review.yml`, Opus, comments only, against the acceptance criteria in the linked GitHub issue body and the pull request body first, then against `CLAUDE.md` "When reviewing a PR"; the job has no Jira access). Resolve findings (push re-runs it) before Phil's ship request — never merge without that request.
 6. When the user asks to **merge**:
@@ -172,13 +175,14 @@ The repository ruleset rejects any update to `main` without a passing **MVP buil
 | Push/PR/merge without user ask | Yes — stop and ask |
 | Plan delete on the feat branch before merge | No (unless user says keep it) |
 | `docs/PRODUCT_SPEC.md` updated in the same PR when behavior changed; left unchanged when it did not. No **Last checked** bump | No |
-| `docs/WHATS_NEW.md` entry for what is true at merge (or "No user-visible change."). A line that is no longer true is corrected in that PR | No |
+| A `docs/whats-new.d/NEWS-<n>.md` fragment for what is true at merge (none when nothing changed for readers). A line that is no longer true is corrected in that PR | No |
+| Edit `docs/WHATS_NEW.md` or `docs/DECISIONS.md` in a feature PR | Yes — add a fragment or decision file; the collect PR folds them in |
 | Hand-edit `CHANGELOG.md` for the reader-facing note | Yes — leave it to semantic-release |
 
 ## Examples
 
 **User:** “Do NEWS-54 via /subagent-driven-development”  
-→ In Progress → plan/branch → SDD → follow-up Jira gate → update `docs/PRODUCT_SPEC.md` and `docs/WHATS_NEW.md` → stop at finish options (do not merge until asked).
+→ In Progress → plan/branch → SDD → follow-up Jira gate → update `docs/PRODUCT_SPEC.md` and add the what's-new fragment → stop at finish options (do not merge until asked).
 
 **User:** “Merge the PR to main”  
 → (if gate not done yet, run it first) → plan already deleted on the branch → required checks green → squash-merge → pull main → Done on the NEWS key.

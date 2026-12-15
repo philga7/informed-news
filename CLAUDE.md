@@ -44,7 +44,8 @@ Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without spending re
 | `mvp/.env` | Secrets (never commit); see `mvp/.env.example` |
 | `docs/ROADMAP.md` | Preferred item order; Jira wins on disagreement, except the 2026-11-12 next-wave pause |
 | `docs/PRODUCT_SPEC.md` | What the product does now, in plain language (updated when behavior changes) |
-| `docs/WHATS_NEW.md` | Reader-facing changelog (not semantic-release `CHANGELOG.md`) |
+| `docs/WHATS_NEW.md` | Reader-facing changelog (not semantic-release `CHANGELOG.md`). Written only by `npm run docs:collect` from `docs/whats-new.d/` |
+| `docs/whats-new.d/`, `docs/decisions/` | One file per change; the collect PR folds them into `WHATS_NEW.md` and the `DECISIONS.md` index |
 | `docs/` | Brief, triage, owned-brief, birdclaw, etc. |
 | `.cursor/skills/` | Repo skills; `news-ship-loop` is the ship entry point |
 | `AGENTS.md` | Product invariants for agents |
@@ -58,7 +59,7 @@ The full ritual is in `.cursor/skills/news-ship-loop/SKILL.md`. Repo skills win 
 - **Order:** take the current next item in `docs/ROADMAP.md` and confirm it in Jira. If they disagree, Jira wins; fix ROADMAP in the same change. The 2026-11-12 next-wave pause is the exception: NEWS-201, NEWS-202, NEWS-203, NEWS-219, NEWS-220, NEWS-222 and NEWS-223 stay To Do in Jira on purpose until the UI build order is proposed. NEWS-221 was unpaused on 2026-12-07 and done with UI-first step 6 (NEWS-344). Dev-tooling NEWS-139 and NEWS-121 are not paused. Do not start the paused tickets, and do not rewrite ROADMAP to match that To Do status. NEWS-128 is Done.
 - **Approach** per ticket (`ticket → approach → reason`). TDD for one module/seam, no new public interfaces or dependencies, about 3 tasks or fewer; otherwise SDD. An explicit `Approach:` in the prompt overrides.
 - Branch `feat/news-<N>-…` (or `ci/news-<N>-…` for tooling) from `main`. One Conventional Commit per ticket on the branch; the PR title is the squash subject on `main` and names every key, e.g. `fix(NEWS-131, NEWS-155): …`.
-- PR body: Summary, a Test plan with every item ticked, and `Closes NEWS-N` when the PR fully completes the story. The test plan includes a `docs/PRODUCT_SPEC.md` update when behavior changed (scenarios edited; leave the file unchanged when it did not; no **Last checked** bump) and a `docs/WHATS_NEW.md` entry for what is true at merge, or **No user-visible change.** Tick the CI item only with the green Actions run link. Do not hand-edit semantic-release `CHANGELOG.md` for that note.
+- PR body: Summary, a Test plan with every item ticked, and `Closes NEWS-N` when the PR fully completes the story. The test plan includes a `docs/PRODUCT_SPEC.md` update when behavior changed (scenarios edited; leave the file unchanged when it did not; no **Last checked** bump) and a `docs/whats-new.d/NEWS-<n>.md` fragment for what is true at merge (no fragment when nothing changed for readers; never edit `docs/WHATS_NEW.md` or `docs/DECISIONS.md` in a feature PR, decisions go in `docs/decisions/YYYY-MM-DD-<slug>.md`). After a batch ships, one separate docs PR runs `npm run docs:collect` to fold them in. Tick the CI item only with the green Actions run link. Do not hand-edit semantic-release `CHANGELOG.md` for that note.
 - Propose discovered tickets (type, epic, one line, why) or "None". File them in NEWS only after Phil confirms.
 - **PR flow:** open the PR → Claude Code reviews it → resolve findings (push re-runs the review) → Phil decides. **Never merge** without Phil's ship request.
 - Never commit `mvp/data/*.json`, `.env`, or secrets.
@@ -93,7 +94,7 @@ Rules for `claude-build`:
   - The check can't see the rest, so it is left to the builder. List every key the pull request completes, not just one, and use the highest bump type in the batch (`!`, then `feat`, then `fix`, `perf` or `revert`, then `refactor` and the other types that cut no release).
   - The title comes from the Jira ticket's "Conventional Commit / PR title" section, so tickets are written in this form. Claude cannot read Jira, so the `@claude` issue or comment quotes that title. When none is quoted, write it from the rules above with the keys the mention names.
 - CI green.
-- Update PRODUCT_SPEC and WHATS_NEW when the change is user-visible.
+- Update PRODUCT_SPEC and add a `docs/whats-new.d` fragment when the change is user-visible. Do not edit WHATS_NEW.md or DECISIONS.md.
 - Follow the work-hours hold: on weekdays 9 AM–6 PM ET, do not commit, push, open or update pull requests, merge, or write to Jira. A GitHub run cannot queue work. On a weekday from 9 AM–6 PM ET, if the mention is not from Phil (`@philga7`, the repo owner), comment that the hold applies and stop. Mention `@claude` again after 6 PM ET. Phil's own mention counts as do it now. The workflow does not enforce the clock. Only an `@claude` mention starts a run.
 - The build job installs Node 22 and runs `npm ci` at the repo root and `npm ci --prefix mvp/server` before Claude starts, with the setup-node npm cache. That is what `npm test` and `npm run test:repo` need. `npm ci` and `npm install` stay disallowed for Claude.
 - The build job installs Bun 1.4.3 and installs `apps/web` with `bun install --frozen-lockfile --cwd apps/web` before Claude starts. Claude may run `bun run --cwd apps/web test:unit` and `bun run --cwd apps/web check`. `bun install` stays disallowed for Claude.
@@ -123,7 +124,7 @@ The automatic job `claude-review` checks the diff against the acceptance criteri
 - CI is green with a GitHub Actions run link (do not tick CI without the link).
 - `docs/ROADMAP.md` row updated when the change touches ordering/status.
 - `docs/PRODUCT_SPEC.md` is updated in this PR when behavior changed (scenarios edited). It is left unchanged when behavior did not change. There is no **Last checked** bump.
-- `docs/WHATS_NEW.md` has a new dated entry for what is true at merge, or states **No user-visible change.** A line that is no longer true is corrected in this PR. `CHANGELOG.md` is left to semantic-release.
+- WHATS_NEW: the PR adds a `docs/whats-new.d/NEWS-<n>.md` fragment (first line `date: YYYY-MM-DD`) for what is true at merge, or adds none because nothing changed for readers. It does not edit `docs/WHATS_NEW.md` or `docs/DECISIONS.md` (the collect PR does); a decision is a `docs/decisions/YYYY-MM-DD-<slug>.md` file. A line that is no longer true is corrected in this PR. `CHANGELOG.md` is left to semantic-release.
 - No secrets, `.env`, or `mvp/data/*.json` in the diff.
 - Follow-up tickets proposed (or explicitly None).
 - Product path: the shell is the only UI (Kite is removed). `npm run dev` is server plus shell. No `_legacy/` default, no Supabase on the live path.

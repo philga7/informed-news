@@ -2,7 +2,7 @@
 
 Plain-English notes for someone who reads the app. Newest first.
 
-Each ship-loop pull request adds an entry for what is true at merge for that reader, or writes **No user-visible change.** A later pull request corrects a line that is no longer true. Deploy steps stay out of these notes.
+Each ship-loop pull request adds a fragment in [whats-new.d/](whats-new.d/README.md) for what is true at merge for that reader, or adds none. A collect pull request (`npm run docs:collect`) folds the fragments in under their dates. A later pull request corrects a line that is no longer true. Deploy steps stay out of these notes.
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
