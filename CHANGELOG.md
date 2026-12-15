@@ -1,3 +1,9 @@
+## [0.95.0](https://github.com/philga7/informed-news/compare/v0.94.0...v0.95.0) (2026-12-15)
+
+### Features
+
+* **NEWS-416:** CFP plain-list feeder on the VPS ([#437](https://github.com/philga7/informed-news/issues/437)) ([d3167d6](https://github.com/philga7/informed-news/commit/d3167d605df0204d0690a773a9c6ddbed0f85c72)), closes [#436](https://github.com/philga7/informed-news/issues/436) [#436](https://github.com/philga7/informed-news/issues/436) [#436](https://github.com/philga7/informed-news/issues/436) [#440](https://github.com/philga7/informed-news/issues/440) [#436](https://github.com/philga7/informed-news/issues/436)
+
 ## [0.94.0](https://github.com/philga7/informed-news/compare/v0.93.0...v0.94.0) (2026-12-15)
 
 ### Features
