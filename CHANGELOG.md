@@ -1,3 +1,9 @@
+## [0.96.0](https://github.com/philga7/informed-news/compare/v0.95.0...v0.96.0) (2026-12-15)
+
+### Features
+
+* **NEWS-417:** Claude runner for due story checks on the VPS ([#438](https://github.com/philga7/informed-news/issues/438)) ([8b706c2](https://github.com/philga7/informed-news/commit/8b706c2d0e0baf563afda6393ba978062d32c46e)), closes [#436](https://github.com/philga7/informed-news/issues/436) [#436](https://github.com/philga7/informed-news/issues/436) [#437](https://github.com/philga7/informed-news/issues/437) [#436](https://github.com/philga7/informed-news/issues/436) [#440](https://github.com/philga7/informed-news/issues/440) [#437](https://github.com/philga7/informed-news/issues/437) [#436](https://github.com/philga7/informed-news/issues/436)
+
 ## [0.95.0](https://github.com/philga7/informed-news/compare/v0.94.0...v0.95.0) (2026-12-15)
 
 ### Features
