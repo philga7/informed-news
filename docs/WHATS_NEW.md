@@ -8,7 +8,7 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-15
 
-- A long-running story can now carry up to 500 sources, up from 200, so stories like the Iran war keep updating instead of being refused once they pass 200 (NEWS-427).
+- One update to a story can now send up to 500 of its sources, up from 200, so a long-running story like the Iran war keeps updating when its writer sends the whole list each time (NEWS-427).
 
 ## 2026-12-14
 
