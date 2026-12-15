@@ -136,6 +136,7 @@ On Phil's go of Mon Dec 14, 2026 (about 5:59 PM ET): the site's feeds move from 
 | 2 | **To Do** | Market card feeder | [NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415) | Session, TDD |
 | 3 | **To Do** | CFP plain-list feeder | [NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416) | Session, TDD |
 | 4 | **In review** | Claude runner for due story checks, and `docs/STORY_DESK.md` | [NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417) | Session, SDD |
+| 4a | **To Do** | Agent read of a story's recent entries, used by the runner. Must be live before any story is reassigned to the runner (us-borders pilot due Dec 21) | [NEWS-420](https://informedcrew.atlassian.net/browse/NEWS-420) | Session, TDD |
 | 5 | **To Do** | BLUF card job on the runner | [NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418) | Session, TDD |
 | 6 | **To Do** | OSINT card job on the runner (its source list is agreed with Phil first) | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) | Session, TDD |
 
