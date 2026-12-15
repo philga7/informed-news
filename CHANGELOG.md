@@ -1,3 +1,9 @@
+## [0.99.0](https://github.com/philga7/informed-news/compare/v0.98.0...v0.99.0) (2026-12-15)
+
+### Features
+
+* **NEWS-420:** agent read of a story's recent entries, used by the Claude runner ([#442](https://github.com/philga7/informed-news/issues/442)) ([197c76b](https://github.com/philga7/informed-news/commit/197c76b7ccaec09021c50eafb6247d3a8d717476))
+
 ## [0.98.0](https://github.com/philga7/informed-news/compare/v0.97.0...v0.98.0) (2026-12-15)
 
 ### Features
