@@ -541,4 +541,4 @@ The files `informed_news` and `informed_news.pub` were tracked in this repo and 
 
 ## Out of scope
 
-Key rotation. Standing up the QA instance on the VPS is a separate operator step. Applying this Postgres env layout on the VPS needs Phil's approval. Do not delete the server `.env`. The repo change does not SSH to the host or create the QA instance.
+Rotation of the Postgres env credentials. (The removed SSH key's rotation is Phil's, see above.) Standing up the QA instance on the VPS is a separate operator step. Applying this Postgres env layout on the VPS needs Phil's approval. Do not delete the server `.env`. The repo change does not SSH to the host or create the QA instance.

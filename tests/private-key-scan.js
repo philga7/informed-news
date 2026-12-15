@@ -1,6 +1,9 @@
 import { readFileSync, lstatSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
+// Scope: tracked files in the working tree, a BEGIN line alone on its line. It does not
+// catch keys pasted mid-line, JSON-escaped or base64-wrapped, and it does not read history.
+// Any tracked .pem/.p12/.pfx fails, with no allowlist; add one here if a public cert is ever needed.
 // Built from parts so this file never holds a marker line itself.
 const BEGIN = '-----' + 'BEGIN ';
 const PRIVATE_KEY_LINE = new RegExp(`^\\s*${BEGIN}[A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----\\s*$`, 'm');
