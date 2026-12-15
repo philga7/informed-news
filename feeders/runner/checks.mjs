@@ -40,7 +40,7 @@ async function checkStory(due, job, site) {
 		recent = [...mine];
 		if (latest && !recent.some((e) => e.id === latest.id)) recent.push(latest);
 	}
-	recent.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || String(b.id).localeCompare(String(a.id)));
+	recent.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || (String(b.id) > String(a.id) ? 1 : String(b.id) < String(a.id) ? -1 : 0));
 
 	const prompt = buildPrompt({ story, recent, now });
 	const prices = pricesFrom(env);
@@ -63,7 +63,9 @@ async function checkStory(due, job, site) {
 		throw err;
 	}
 	// New ids in the story's pattern, skipping any the site already holds.
-	const ids = await allocateEntryIds(story, recent, parsed.reply.entries.length, now, (id) => site.entryExists(id));
+	// Our own posts count for the next id too, so a backfill by another writer can't hide our numbers.
+	const known = [...recent, ...mine.filter((m) => !recent.some((e) => e.id === m.id))];
+	const ids = await allocateEntryIds(story, known, parsed.reply.entries.length, now, (id) => site.entryExists(id));
 	const { story: storyPost, entries } = buildPosts({ story, recent, reply: parsed.reply, now, ids });
 	if (dryRun) return { storyPost, entries };
 

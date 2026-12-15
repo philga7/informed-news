@@ -1,4 +1,5 @@
-// The runner's reads from the site: the due list, a story's read-back, and a story's latest entry.
+// The runner's reads from the site: the due list, a story's read-back, its recent entries (NEWS-420),
+// and its latest entry (the fallback).
 import { IngestError } from '../lib/ingest.mjs';
 
 export function siteClient({ baseUrl, token, fetch, sleep }) {
