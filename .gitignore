@@ -33,7 +33,7 @@ postgres.env
 # MVP local JSON data store
 mvp/data/*.json
 
-# Committed SSH key material — rotate and untrack (separate security chore)
+# SSH key material: never track (NEWS-421; tests/no-tracked-private-keys.test.js guards this)
 informed_news
 informed_news.pub
 *.tsbuildinfo

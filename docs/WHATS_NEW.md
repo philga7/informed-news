@@ -8,6 +8,7 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-15
 
+- No user-visible change. The repo no longer carries an SSH key pair, and a test now fails if a private key is ever tracked (NEWS-421).
 - One update to a story can now send up to 500 of its sources, up from 200, so a long-running story like the Iran war keeps updating when its writer sends the whole list each time (NEWS-427).
 
 ## 2026-12-14

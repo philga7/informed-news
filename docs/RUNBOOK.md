@@ -535,6 +535,10 @@ From the checkout, after Postgres is running:
 scripts/pg-dump.sh <directory-that-holds-the-json-tarball>
 ```
 
+## Removed SSH key (NEWS-421)
+
+The files `informed_news` and `informed_news.pub` were tracked in this repo and have been removed. Treat the old key as exposed: **rotate it.** Remove its public half from every `authorized_keys` that trusts it (the VPS, and anywhere else it was added), then mint a new key and keep it off the repo. The old key stays in git history until history is rewritten, which is Phil's call; rotation is what makes it safe either way. `npm run test:repo` now fails if any tracked file holds a private key.
+
 ## Out of scope
 
 Key rotation. Standing up the QA instance on the VPS is a separate operator step. Applying this Postgres env layout on the VPS needs Phil's approval. Do not delete the server `.env`. The repo change does not SSH to the host or create the QA instance.

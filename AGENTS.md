@@ -86,7 +86,7 @@ Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product
 ### Security
 
 - Never commit secrets (`.env`, API keys, passwords)
-- SSH key files `informed_news` / `informed_news.pub` are a separate rotate-and-untrack chore
+- The SSH key pair `informed_news` / `informed_news.pub` was removed from the repo (NEWS-421) and is gitignored. Never track a private key; `tests/no-tracked-private-keys.test.js` fails if one is tracked.
 - Prefer `MVP_PASSWORD_HASH` over plaintext password in shared environments
 - Keep MIT attribution (`NOTICE`, `THIRD_PARTY.md`); do not ship Kagi trademarks as product chrome (NEWS-45)
 - Default brief API is owned `mvp/server` adapter ([docs/OWNED_BRIEF.md](docs/OWNED_BRIEF.md)); `kite.kagi.com` is opt-in CC BY-NC only
