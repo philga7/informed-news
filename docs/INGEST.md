@@ -138,7 +138,7 @@ Unknown fields are refused, so a misspelt field shows up as an error. Optional f
 | `panels` | list of `{ id, kind, title, payload, sort? }` | See Panels |
 | `links` | list of `{ toStoryId, note }` | Related stories, with a one-line reason |
 
-Nested rows are created or updated by their own id (tags by slug, links by the story they point at). Nothing is deleted by leaving it out of a later post. A nested id that already belongs to another story is a 409. Each nested list holds up to 200 rows.
+Nested rows are created or updated by their own id (tags by slug, links by the story they point at). Nothing is deleted by leaving it out of a later post. A nested id that already belongs to another story is a 409. Each nested list holds up to 200 rows, except a story's `sources`, which holds up to 500 ([NEWS-427](https://informedcrew.atlassian.net/browse/NEWS-427)). More answers **422** `invalid`. The cap is per post, not per story: sources left out of a later post are kept, so an agent can send only its new or changed sources. A story near 500 sources is best posted one per request, because a request writes up to 2,000 rows.
 
 ### `entry` (a story update)
 

@@ -6,6 +6,10 @@ Each ship-loop pull request adds an entry for what is true at merge for that rea
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-15
+
+- One update to a story can now send up to 500 of its sources, up from 200, so a long-running story like the Iran war keeps updating when its writer sends the whole list each time (NEWS-427).
+
 ## 2026-12-14
 
 **No user-visible change** from the recent-entries read for agents (NEWS-420): an agent checking a story can now read its latest entries, so the Claude runner sees the whole recent timeline before it checks a story.

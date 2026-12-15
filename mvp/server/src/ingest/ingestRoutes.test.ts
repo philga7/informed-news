@@ -601,7 +601,7 @@ test('review fixes: bearer in any case, null sort, names on a parse failure, the
   const tooMany = await post('/api/ingest', { json: { items: Array.from({ length: 11 }, () => wide(199)) } });
   assert.equal(tooMany.status, 422);
   assert.match(((await tooMany.json()) as { error: string }).error, /up to 2000 rows/);
-  assert.equal((await post('/api/ingest', { json: wide(201) })).status, 422, 'a nested list holds up to 200');
+  assert.equal((await post('/api/ingest', { json: wide(501) })).status, 422, "a story's sources hold up to 500 (NEWS-427)");
 
   const charset = await post('/api/ingest', {
     method: 'POST',
@@ -1252,4 +1252,39 @@ test('a time more than 2 minutes after now is refused for an entry and a Breakin
   const stored = entry(at(30 * 1000));
   assert.equal((await post('/api/ingest', { json: stored })).status, 201);
   assert.equal((await post('/api/ingest', { json: stored })).status, 200);
+});
+
+test('a story holds up to 500 sources; 501 is a 422 with the same shape, and the read-back returns all 500 (NEWS-427)', async (t) => {
+  const post = await serve(t, config());
+  const id = uid('story');
+  const sources = (n: number, from = 0) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: `${id}:src:${from + i}`,
+      outlet: `Outlet ${from + i}`,
+      title: `A source title ${from + i}`,
+      url: `https://example.com/${from + i}`,
+    }));
+  // 201 sources in one post was refused before NEWS-427; now 500 are taken.
+  const full = await post('/api/ingest', { json: story(id, { sources: sources(500) }) });
+  assert.equal(full.status, 201);
+  const over = await post('/api/ingest', { json: story(uid('story'), { sources: sources(501, 1000) }) });
+  const body = (await over.json()) as { error: string; reason: string };
+  assert.equal(over.status, 422);
+  assert.equal(body.reason, 'invalid');
+  assert.match(body.error, /sources holds more than 500 items/);
+  const read = await post(`/api/ingest/story/${encodeURIComponent(id)}`);
+  assert.equal(read.status, 200);
+  const back = (await read.json()) as { item: { sources: Array<{ id: string }> } };
+  assert.equal(back.item.sources.length, 500);
+  // Re-posting the same 500 is unchanged, as with any story.
+  const again = await post('/api/ingest', { json: story(id, { sources: sources(500) }) });
+  assert.equal(again.status, 200);
+});
+
+test('nested lists other than story sources keep the 200 cap (NEWS-427)', async (t) => {
+  const post = await serve(t, config());
+  const tags = Array.from({ length: 201 }, (_, i) => ({ slug: `t${i}`, name: `T${i}` }));
+  const res = await post('/api/ingest', { json: story(uid('story'), { tags }) });
+  assert.equal(res.status, 422);
+  assert.match(((await res.json()) as { error: string }).error, /tags holds more than 200 items/);
 });
