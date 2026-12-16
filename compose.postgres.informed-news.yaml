@@ -3,7 +3,9 @@ services:
   postgres:
     profiles:
       - ${COMPOSE_PROJECT_NAME:-informed-news}-postgres
-    image: postgres:16-alpine
+    # CI sets INFORMED_NEWS_POSTGRES_IMAGE to mirror.gcr.io's copy (Docker Hub refused CI pulls, Dec 16, 2026).
+    # The VPS leaves it unset.
+    image: ${INFORMED_NEWS_POSTGRES_IMAGE:-postgres:16-alpine}
     env_file:
       - ${INFORMED_NEWS_POSTGRES_ENV_FILE:-/opt/informed-news/postgres.env}
     environment:

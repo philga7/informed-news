@@ -367,7 +367,7 @@ describe('NEWS-224 postgres compose service', () => {
 	it('caps memory, sets shared_buffers, and does not publish the database port', () => {
 		const contents = readFileSync(join(root, 'compose.postgres.informed-news.yaml'), 'utf8');
 		const service = postgresServiceBlock(contents);
-		assert.match(service, /image: postgres:16-alpine/);
+		assert.match(service, /image: \$\{INFORMED_NEWS_POSTGRES_IMAGE:-postgres:16-alpine\}/);
 		assert.match(service, /mem_limit: 512m/);
 		assert.match(service, /shm_size: 256mb/);
 		assert.match(service, /shared_buffers=128MB/);

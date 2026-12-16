@@ -126,3 +126,24 @@ describe('CI Postgres service image comes from a mirror', () => {
 		}
 	});
 });
+
+describe('Dockerfile base images come from a mirror', () => {
+	it('pulls every FROM image from mirror.gcr.io and pulls no Dockerfile frontend', () => {
+		const dockerfile = readFileSync(join(root, 'Dockerfile'), 'utf8');
+		const froms = [...dockerfile.matchAll(/^FROM\s+(\S+)/gim)].map((match) => match[1]);
+		assert.deepEqual(froms, [
+			'mirror.gcr.io/library/node:22-bookworm-slim',
+			'mirror.gcr.io/oven/bun:1.4.3',
+			'mirror.gcr.io/library/node:22-bookworm-slim'
+		]);
+		assert.doesNotMatch(dockerfile, /^#\s*syntax=/im, 'a syntax line pulls a frontend from Docker Hub');
+	});
+});
+
+describe('CI container start pulls Postgres from a mirror', () => {
+	it('sets INFORMED_NEWS_POSTGRES_IMAGE to mirror.gcr.io in the container-start step', () => {
+		const contents = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
+		assert.match(configureAndStartStep(contents), /export INFORMED_NEWS_POSTGRES_IMAGE=mirror\.gcr\.io\/library\/postgres:16-alpine\n/);
+		assert.match(configureAndStartStep(contents), /grep -q 'image: mirror\.gcr\.io\/library\/postgres:16-alpine'/);
+	});
+});
