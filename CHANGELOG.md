@@ -1,3 +1,9 @@
+## [0.102.0](https://github.com/philga7/informed-news/compare/v0.101.0...v0.102.0) (2026-12-16)
+
+### Features
+
+* **NEWS-423:** build the shell for Cloudflare against the public API ([#447](https://github.com/philga7/informed-news/issues/447)) ([679a424](https://github.com/philga7/informed-news/commit/679a424e02025f3d39061d48d00ac49854cd3db6)), closes [#446](https://github.com/philga7/informed-news/issues/446)
+
 ## [0.101.0](https://github.com/philga7/informed-news/compare/v0.100.1...v0.101.0) (2026-12-15)
 
 ### Features
