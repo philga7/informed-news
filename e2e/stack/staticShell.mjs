@@ -30,7 +30,12 @@ export function createStaticShellServer(dir) {
 			res.end();
 			return;
 		}
-		const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
+		let pathname = '/';
+		try {
+			pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
+		} catch {
+			// A malformed address gets the shell, as an unknown one does.
+		}
 		let file = path.join(root, pathname);
 		if (!file.startsWith(root + path.sep) || !isFile(file)) file = path.join(root, 'index.html');
 		res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' });

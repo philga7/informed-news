@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { resolveApiBase } from '../../../apiBase.js';
+import { buildApiBase, resolveApiBase } from '../../../apiBase.js';
 import { API_BASE, apiUrl } from './apiUrl';
 
 describe('apiUrl (NEWS-423)', () => {
@@ -19,10 +19,29 @@ describe('apiUrl (NEWS-423)', () => {
 	it('refuses anything that is not an /api path', () => {
 		expect(() => apiUrl('/shell')).toThrow();
 		expect(() => apiUrl('api/me')).toThrow();
+		expect(() => apiUrl('/apix')).toThrow();
+		expect(() => apiUrl('https://news-api.example.com/api/me')).toThrow();
+		expect(apiUrl('/api')).toBe('/api');
+		expect(apiUrl('/api?x=1')).toBe('/api?x=1');
 	});
 });
 
 describe('PUBLIC_API_BASE at build time (NEWS-423)', () => {
+	it('is ignored by the default (VPS) build, so a stray value cannot change it', () => {
+		expect(buildApiBase({})).toBe('');
+		expect(buildApiBase({ PUBLIC_API_BASE: 'https://news-api.informedcrew.com' })).toBe('');
+		expect(buildApiBase({ SHELL_TARGET: 'node', PUBLIC_API_BASE: 'https://news-api.informedcrew.com' })).toBe('');
+	});
+
+	it('is required by the static (Cloudflare) build, which has no API of its own', () => {
+		expect(() => buildApiBase({ SHELL_TARGET: 'static' })).toThrow(/needs PUBLIC_API_BASE/);
+		expect(() => buildApiBase({ SHELL_TARGET: 'static', PUBLIC_API_BASE: ' ' })).toThrow(/needs PUBLIC_API_BASE/);
+		expect(buildApiBase({ SHELL_TARGET: 'static', PUBLIC_API_BASE: 'https://news-api.informedcrew.com/' })).toBe(
+			'https://news-api.informedcrew.com',
+		);
+		expect(() => buildApiBase({ SHELL_TARGET: 'static', PUBLIC_API_BASE: 'http://news-api.informedcrew.com' })).toThrow(/https/);
+	});
+
 	it('is empty when unset or blank', () => {
 		expect(resolveApiBase(undefined)).toBe('');
 		expect(resolveApiBase('  ')).toBe('');
@@ -93,6 +112,14 @@ describe('every API call in the shell (NEWS-423 guard)', () => {
 				.map(({ i }) => `${path.relative(SRC, file)}:${i + 1}`),
 		);
 		expect(bare).toEqual([]);
+	});
+
+	it('opens the live stream with the session cookie', () => {
+		const sources = files.flatMap((file) =>
+			[...readFileSync(file, 'utf8').matchAll(/new EventSource\(([^)]*)\)/g)].map((m) => ({ file, args: m[1] })),
+		);
+		expect(sources.length).toBeGreaterThan(0);
+		for (const { file, args } of sources) expect(args, path.relative(SRC, file)).toContain('withCredentials: true');
 	});
 
 	it('sends the session cookie (credentials or the shared read-marker init)', () => {

@@ -1,8 +1,10 @@
 // NEWS-423: where the shell sends its /api calls, fixed when the shell is built.
-// PUBLIC_API_BASE empty (or unset) keeps calls on the shell's own origin: the VPS
-// build and the Vite dev proxy. Set, it is an origin only, such as
-// https://news-api.informedcrew.com. Plain http is allowed only for localhost
-// (the cross-origin e2e stack). Anything else stops the build.
+// Only the static build (SHELL_TARGET=static, for Cloudflare) reads PUBLIC_API_BASE, and it
+// must be set there: a static shell has no API of its own. The default (VPS) build always
+// keeps calls on its own origin, so a stray PUBLIC_API_BASE in a shell cannot change it.
+// The value is an origin only, such as https://news-api.informedcrew.com; plain http is
+// allowed only for localhost (the cross-origin e2e stack). Anything else stops the build.
+// It is read from the process environment, not from an .env file.
 
 /**
  * @param {string | undefined} raw
@@ -25,4 +27,19 @@ export function resolveApiBase(raw) {
 		throw new Error(`PUBLIC_API_BASE must be an origin only (no path, query or credentials), got ${JSON.stringify(value)}`);
 	}
 	return url.origin;
+}
+
+/**
+ * The base for this build: '' for the default build; the checked PUBLIC_API_BASE, which
+ * must be set, for SHELL_TARGET=static.
+ * @param {Record<string, string | undefined>} env
+ * @returns {string}
+ */
+export function buildApiBase(env) {
+	if ((env.SHELL_TARGET?.trim() || 'node') !== 'static') return '';
+	const base = resolveApiBase(env.PUBLIC_API_BASE);
+	if (base === '') {
+		throw new Error('SHELL_TARGET=static needs PUBLIC_API_BASE (the API origin); use bun run build:cloudflare');
+	}
+	return base;
 }

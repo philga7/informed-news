@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -43,14 +43,37 @@ describe('NEWS-423 shell on Cloudflare', () => {
 	it('builds static with the API public name, and the default build stays adapter-node', () => {
 		const scripts = JSON.parse(read('apps/web/package.json')).scripts;
 		assert.equal(scripts.build, 'vite build');
-		assert.match(scripts['build:cloudflare'], /SHELL_TARGET=static/);
-		assert.match(scripts['build:cloudflare'], /PUBLIC_API_BASE=https:\/\/news-api\.informedcrew\.com /);
+		assert.equal(scripts['build:static'], 'SHELL_TARGET=static vite build && node cloudflare/add-headers.mjs');
+		assert.equal(scripts['build:cloudflare'], 'PUBLIC_API_BASE=https://news-api.informedcrew.com bun run build:static');
 		assert.match(scripts['deploy:cloudflare'], /^bun run build:cloudflare && bunx wrangler@\d+\.\d+\.\d+ deploy$/);
 		const svelteConfig = read('apps/web/svelte.config.js');
 		assert.match(svelteConfig, /process\.env\.SHELL_TARGET\?\.trim\(\) \|\| 'node'/);
 		assert.match(svelteConfig, /process\.env\.SHELL_STATIC_OUT\?\.trim\(\) \|\| 'build-static'/);
 		assert.match(svelteConfig, /pages: staticOut, assets: staticOut, fallback: 'index\.html'/);
 		assert.match(read('Dockerfile'), /RUN bun install --frozen-lockfile && bun run build\n/);
+	});
+
+	it('sends the VPS shell\'s security headers, plus HSTS, and caches hashed files for a year', () => {
+		const headers = read('apps/web/cloudflare/_headers');
+		const block = (pattern) => {
+			const start = headers.indexOf(`\n${pattern}\n`);
+			assert.ok(start >= 0, `no ${pattern} block`);
+			const rest = headers.slice(start + pattern.length + 2);
+			return rest.slice(0, rest.search(/\n(?!  )|$/));
+		};
+		const all = block('/*');
+		for (const line of [
+			'X-Content-Type-Options: nosniff',
+			'X-Frame-Options: DENY',
+			"Content-Security-Policy: frame-ancestors 'none'",
+			'Referrer-Policy: strict-origin-when-cross-origin',
+			'Strict-Transport-Security: max-age=31536000',
+		]) {
+			assert.ok(all.includes(`  ${line}`), line);
+		}
+		assert.ok(block('/shell/_app/immutable/*').includes('  Cache-Control: public, max-age=31536000, immutable'));
+		// Only the static build gets the file: nothing in static/ (served by the VPS build too).
+		assert.equal(existsSync(join(root, 'apps/web/static/_headers')), false);
 	});
 
 	it('keeps the static build and Wrangler state out of git and the image', () => {

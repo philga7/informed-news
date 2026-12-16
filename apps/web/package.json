@@ -5,8 +5,8 @@
 	"scripts": {
 		"dev": "vite dev --port 5176 --strictPort",
 		"build": "vite build",
-		"build:static": "SHELL_TARGET=static vite build",
-		"build:cloudflare": "SHELL_TARGET=static PUBLIC_API_BASE=https://news-api.informedcrew.com vite build",
+		"build:static": "SHELL_TARGET=static vite build && node cloudflare/add-headers.mjs",
+		"build:cloudflare": "PUBLIC_API_BASE=https://news-api.informedcrew.com bun run build:static",
 		"deploy:cloudflare": "bun run build:cloudflare && bunx wrangler@4.173.1 deploy",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"test:unit": "vitest run --config vitest.config.unit.ts"

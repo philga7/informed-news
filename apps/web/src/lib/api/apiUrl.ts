@@ -10,6 +10,6 @@ declare const __INFORMED_API_BASE__: string;
 export const API_BASE: string = typeof __INFORMED_API_BASE__ === 'string' ? __INFORMED_API_BASE__ : '';
 
 export function apiUrl(path: string, base: string = API_BASE): string {
-	if (!path.startsWith('/api')) throw new Error(`apiUrl takes an /api path, got ${path}`);
+	if (!/^\/api(\/|\?|$)/.test(path)) throw new Error(`apiUrl takes an /api path, got ${path}`);
 	return base === '' ? path : `${base}${path}`;
 }

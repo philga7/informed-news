@@ -657,7 +657,7 @@ A Workers custom domain needs the zone on Cloudflare; a CNAME at Hostinger (a pa
 1. In hPanel (Domains → `informedcrew.com` → DNS / Nameservers), copy every record: MX, SPF (`v=spf1 …`), DKIM (`…._domainkey`), DMARC (`_dmarc`), any autodiscover or autoconfig CNAMEs, the apex and `www`, `news-api`, and any verification TXT records.
 2. Turn **DNSSEC off** at Hostinger if it is on (otherwise the domain stops resolving when the nameservers change).
 3. At dash.cloudflare.com, **Add a domain** → `informedcrew.com` → **Free** plan. Check the imported records against step 1 and add what is missing (DKIM and `_dmarc` are often missed).
-4. Set every record to **DNS only** (grey cloud) for now. `news-api` stays DNS only: Caddy keeps its own Let's Encrypt certificate, live push stays direct, and the sign-in limit sees real client IPs. **Do not add a `news` record**; the custom domain in step 3 creates it.
+4. Set every record to **DNS only** (grey cloud) for now. `news-api` stays DNS only: Caddy keeps its own Let's Encrypt certificate, live push stays direct, and the sign-in limit sees real client IPs. **Do not add a `news` record**; the custom domain in step 4 creates it.
 5. In hPanel → Nameservers → **Use custom nameservers**, enter the two `….ns.cloudflare.com` names Cloudflare shows.
 6. Wait for **Active** on the Cloudflare overview (minutes, up to 24 hours), then:
 
@@ -669,7 +669,17 @@ dig +short news-api.informedcrew.com    # the VPS's public IPv4
 
 Send a test email to an address at the domain. Optionally turn DNSSEC on in Cloudflare (DNS → Settings) and paste its DS record into hPanel. **Undo:** set hPanel's nameservers back to Hostinger's; its records are still there.
 
-### 2. Build and deploy the Worker
+### 2. Let the shell's origin call the API
+
+In `/opt/informed-news/.env` on the VPS:
+
+```bash
+CORS_ORIGINS=https://news.informedcrew.com
+```
+
+Recreate the live container so it reads it ([Start, logs, stop](#start-logs-stop)). Only that origin; never a wildcard, `workers.dev` or a preview address. Do this before the first deploy: the deploy puts the shell on its address at once, and without this every API call from it fails. It is harmless before the shell exists.
+
+### 3. Build and deploy the Worker
 
 On Phil's machine, from a fresh `main` (Bun 1.4.3 and Node 22):
 
@@ -680,21 +690,11 @@ bunx wrangler@4.173.1 login          # once; opens the browser
 bun run deploy:cloudflare            # builds build-static/ against news-api, then wrangler deploy
 ```
 
-`deploy:cloudflare` always rebuilds, so the deploy never ships a build made for another API address. The Worker is `informed-news-shell` (`apps/web/wrangler.jsonc`): assets only, `index.html` for any address that is not a file, no `workers.dev` address and no preview URLs. To try the build locally first: `bun run build:cloudflare && bunx wrangler@4.173.1 dev`, then open `http://localhost:8787/shell/topics` (a deep link loads the shell; its API calls go to the public name).
+`deploy:cloudflare` always rebuilds, so the deploy never ships a build made for another API address; a static build without `PUBLIC_API_BASE` stops with an error. The build also writes `build-static/_headers` (from `apps/web/cloudflare/_headers`): the VPS shell's security headers (no framing, `nosniff`, the referrer policy) plus HSTS, and a one-year cache for the hashed files under `/shell/_app/immutable/`. The Worker is `informed-news-shell` (`apps/web/wrangler.jsonc`): assets only, `index.html` for any address that is not a file, no `workers.dev` address and no preview URLs. To try the build locally first: `bun run build:cloudflare && bunx wrangler@4.173.1 dev`, then open `http://localhost:8787/shell/topics` (a deep link loads the shell; its API calls go to the public name).
 
-### 3. The custom domain
+### 4. The custom domain
 
 Wrangler attaches `news.informedcrew.com` on the first deploy (the `routes` entry with `custom_domain: true`), once the zone is Active. Cloudflare creates the DNS record and the certificate. Check it in the dashboard: Workers & Pages → `informed-news-shell` → Settings → Domains & Routes. If the deploy said the zone was not found, finish step 1 and deploy again.
-
-### 4. Let the shell's origin call the API
-
-In `/opt/informed-news/.env` on the VPS:
-
-```bash
-CORS_ORIGINS=https://news.informedcrew.com
-```
-
-Recreate the live container so it reads it ([Start, logs, stop](#start-logs-stop)). Only that origin; never a wildcard, `workers.dev` or a preview address.
 
 ### 5. Checks
 
@@ -706,12 +706,15 @@ curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://news.informedcr
 curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://news.informedcrew.com/shell/_app/version.json
 # The page loads the shell's scripts
 curl -s https://news.informedcrew.com/ | grep -c 'shell/_app'          # 1 or more
+# Security headers from _headers: x-frame-options DENY, frame-ancestors 'none', nosniff,
+# referrer-policy and strict-transport-security
+curl -sSI https://news.informedcrew.com/shell | grep -iE '^(x-frame-options|content-security-policy|x-content-type-options|referrer-policy|strict-transport-security)'
 # The API allows the shell's origin with credentials
 curl -sSi -X OPTIONS https://news-api.informedcrew.com/api/me \
   -H 'Origin: https://news.informedcrew.com' -H 'Access-Control-Request-Method: GET' | grep -i '^access-control'
 ```
 
-In a browser at `https://news.informedcrew.com`: sign in; Home shows your dashboard and the header chip says LIVE; open a story, then reload it (a deep link); open `/brief` (lands on All topics). In the browser's network panel, every `/api` call goes to `news-api.informedcrew.com`. The Tailscale address still works the same.
+In a browser at `https://news.informedcrew.com`: sign in; Home shows your dashboard and the header chip says LIVE; open a story, then reload it (a deep link); open `/brief` (lands on All topics). In the browser's network panel, every `/api` call goes to `news-api.informedcrew.com`. The Tailscale address still works the same. Also in Safari (iPhone or Mac): open a story with new entries, scroll to the end, close the tab, then open the story again; the entries are no longer NEW. Read places are saved as the page closes, and across origins that save needs a CORS check first, which older Safari versions could drop.
 
 ### Cutover and rollback
 
@@ -726,7 +729,7 @@ Retiring the VPS-served shell (`WEB_BUILD_DIR`, the shell handler and the adapte
 
 ### Cross-origin e2e (local)
 
-`npm run test:e2e:cross-origin` builds the static shell against a localhost API and runs `e2e/cross-origin` with the shell and the API on two ports (sign-in, Home, live push, a story page, deep links). It needs a **scratch** Postgres (the database name is the live one, `informed_news`): set `E2E_POSTGRES_PASSWORD`, and `E2E_POSTGRES_HOST` (localhost or 127.0.0.1 only), `E2E_POSTGRES_PORT` and `E2E_POSTGRES_USER` if not the defaults. `E2E_CHROME_PATH` points Playwright at a local Chrome if needed. Each run adds its own account, agent and story.
+`npm run test:e2e:cross-origin` builds the static shell against a localhost API and runs `e2e/cross-origin` with the shell and the API on two ports (sign-in, Home, live push, a story page, deep links). It needs a **scratch** Postgres (the database name is the live one, `informed_news`; never a real one, a laptop copy or an SSH tunnel to the VPS): set `E2E_POSTGRES_SCRATCH=yes` to confirm that, `E2E_POSTGRES_PASSWORD`, and `E2E_POSTGRES_HOST` (localhost or 127.0.0.1 only), `E2E_POSTGRES_PORT` and `E2E_POSTGRES_USER` if not the defaults. `E2E_CHROME_PATH` points Playwright at a local Chrome if needed. Each run adds its own account, agent and story.
 
 ## Removed SSH key (NEWS-421)
 
