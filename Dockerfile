@@ -1,6 +1,8 @@
-# syntax=docker/dockerfile:1
+# Base images come from mirror.gcr.io, Google's mirror of Docker Hub: anonymous Docker Hub
+# pulls from GitHub's shared runners failed on Dec 16, 2026. No `# syntax=` line, so BuildKit
+# uses its built-in Dockerfile frontend instead of pulling one from Docker Hub.
 
-FROM node:22-bookworm-slim AS server-build
+FROM mirror.gcr.io/library/node:22-bookworm-slim AS server-build
 WORKDIR /src/mvp/server
 COPY mvp/server/package.json mvp/server/package-lock.json ./
 RUN npm ci
@@ -8,12 +10,12 @@ COPY mvp/server/tsconfig.json mvp/server/tsconfig.build.json ./
 COPY mvp/server/src ./src
 RUN npm run build
 
-FROM oven/bun:1.4.3 AS web-build
+FROM mirror.gcr.io/oven/bun:1.4.3 AS web-build
 WORKDIR /src/apps/web
 COPY apps/web /src/apps/web
 RUN bun install --frozen-lockfile && bun run build
 
-FROM node:22-bookworm-slim
+FROM mirror.gcr.io/library/node:22-bookworm-slim
 WORKDIR /app
 COPY mvp/server/package.json mvp/server/package-lock.json /app/mvp/server/
 WORKDIR /app/mvp/server
