@@ -1,3 +1,4 @@
+import { apiUrl } from '$lib/api/apiUrl';
 /**
  * Live push on Home (NEWS-384): the browser side of `GET /api/stream`.
  *
@@ -54,7 +55,7 @@ function parseKinds(data: unknown): string[] | null {
 }
 
 export function createLiveStream(options: LiveStreamOptions): LiveStream {
-	const url = options.url ?? '/api/stream';
+	const url = options.url ?? apiUrl('/api/stream');
 	const backoff = options.backoffMs ?? LIVE_BACKOFF_MS;
 	const createSource =
 		options.createSource ?? ((target: string) => new EventSource(target, { withCredentials: true }) as EventSourceLike);

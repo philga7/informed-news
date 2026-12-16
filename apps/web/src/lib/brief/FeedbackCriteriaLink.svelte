@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import { apiUrl } from '$lib/api/apiUrl';
 	/** Ids from one shared GET /api/feedback for citation links in advisory reasons. */
 	const knownIds = new Set<string>();
 	let loadPromise: Promise<'ok' | 'failed'> | null = null;
@@ -31,7 +32,7 @@
 		loadPromise ??= (async () => {
 			const gen = generation;
 			try {
-				const res = await fetch('/api/feedback', { credentials: 'include' });
+				const res = await fetch(apiUrl('/api/feedback'), { credentials: 'include' });
 				const body = (await res.json().catch(() => null)) as { entries?: unknown } | null;
 				if (gen !== generation) return 'failed';
 				if (!res.ok || !Array.isArray(body?.entries)) {

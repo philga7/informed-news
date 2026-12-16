@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { apiUrl } from '$lib/api/apiUrl';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
@@ -32,7 +33,7 @@
 		busy = true;
 		error = null;
 		try {
-			const response = await fetch('/api/my-stories', {
+			const response = await fetch(apiUrl('/api/my-stories'), {
 				method: 'POST',
 				credentials: 'include',
 				headers: { 'content-type': 'application/json' },

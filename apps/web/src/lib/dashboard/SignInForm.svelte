@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { apiUrl } from '$lib/api/apiUrl';
 	export const SIGN_IN_FAILED = 'Sign in failed. Try again.';
 	export const SIGN_IN_NETWORK = "Couldn't reach the server. Try again.";
 </script>
@@ -25,7 +26,7 @@
 		busy = true;
 		message = null;
 		try {
-			const response = await fetch('/api/login', {
+			const response = await fetch(apiUrl('/api/login'), {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				credentials: 'include',

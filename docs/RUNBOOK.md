@@ -537,11 +537,11 @@ scripts/pg-dump.sh <directory-that-holds-the-json-tarball>
 
 ## Public API name (NEWS-422)
 
-The API also answers on a public name, `news-api.informedcrew.com`, so the shell on Vercel (NEWS-423) can reach it without Tailscale. Ingest stays tailnet-only: Caddy refuses `/api/ingest*` on that name, and so does the app. Agents keep the Tailscale Serve URL and feeders keep `http://127.0.0.1:3001`. The app's publish stays `127.0.0.1:3001`. These are Phil's steps; this document does not claim they have run or passed.
+The API also answers on a public name, `news-api.informedcrew.com`, so the shell on Cloudflare (NEWS-423, [Shell on Cloudflare](#shell-on-cloudflare-news-423)) can reach it without Tailscale. Ingest stays tailnet-only: Caddy refuses `/api/ingest*` on that name, and so does the app. Agents keep the Tailscale Serve URL and feeders keep `http://127.0.0.1:3001`. The app's publish stays `127.0.0.1:3001`. These are Phil's steps; this document does not claim they have run or passed.
 
-### 1. DNS (Hostinger)
+### 1. DNS (Hostinger, or Cloudflare once the zone moves)
 
-In Hostinger's DNS zone for `informedcrew.com`, add an **A** record: name `news-api`, value the VPS's public IPv4, TTL 300. Do not add an **AAAA** record unless you also add the VPS's public IPv6 to Caddy's `default_bind` below (the Caddyfile binds the IPv4 only, so an AAAA record alone would point at nothing). Check from a laptop:
+In the DNS zone for `informedcrew.com` (Hostinger's, or Cloudflare's after [the zone moves](#1-move-the-zone-to-cloudflare); there, set the record to **DNS only**, the grey cloud), add an **A** record: name `news-api`, value the VPS's public IPv4, TTL 300. Do not add an **AAAA** record unless you also add the VPS's public IPv6 to Caddy's `default_bind` below (the Caddyfile binds the IPv4 only, so an AAAA record alone would point at nothing). Check from a laptop:
 
 ```bash
 dig +short news-api.informedcrew.com   # the VPS's public IPv4
@@ -642,7 +642,94 @@ Only failed sign-ins count: 10 per IP (an IPv6 client by its /64) and 20 per acc
 
 ### Still before the public name is shared
 
-Off-box database backups and uptime monitoring (design doc must-dos), and Vercel Pro before charging anyone.
+Off-box database backups and uptime monitoring (NEWS-428), and a fresh look at Cloudflare's terms before charging anyone (see [Shell on Cloudflare](#shell-on-cloudflare-news-423)).
+
+## Shell on Cloudflare (NEWS-423)
+
+The shell also runs on Cloudflare at `https://news.informedcrew.com`: plain files served by a Worker with Workers Static Assets and **no Worker script**, built with the API's public name fixed in ([decision](decisions/2026-12-15-shell-on-cloudflare-not-vercel.md)). The browser calls `https://news-api.informedcrew.com` directly with the session cookie; nothing on Cloudflare sits in the API path. The VPS keeps serving the shell over Tailscale, unchanged, so the cutover can be undone at any step. Do [Public API name](#public-api-name-news-422) first. These are Phil's steps, done by hand or through the Cloudflare plugin only on his yes; this document does not claim they have run or passed.
+
+**Free plan, checked Dec 15, 2026:** requests to static assets are free and unlimited ([billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)); up to 20,000 files per version and 25 MiB per file ([limits](https://developers.cloudflare.com/workers/platform/limits/)); the 100,000 Worker requests a day do not apply, since there is no script. The [Self-Serve agreement](https://www.cloudflare.com/terms/) has no non-commercial clause; a new version takes effect Jan 15, 2027, so read it again before charging anyone.
+
+### 1. Move the zone to Cloudflare
+
+A Workers custom domain needs the zone on Cloudflare; a CNAME at Hostinger (a partial setup) needs a Business plan. The domain stays registered at Hostinger; only its nameservers change.
+
+1. In hPanel (Domains → `informedcrew.com` → DNS / Nameservers), copy every record: MX, SPF (`v=spf1 …`), DKIM (`…._domainkey`), DMARC (`_dmarc`), any autodiscover or autoconfig CNAMEs, the apex and `www`, `news-api`, and any verification TXT records.
+2. Turn **DNSSEC off** at Hostinger if it is on (otherwise the domain stops resolving when the nameservers change).
+3. At dash.cloudflare.com, **Add a domain** → `informedcrew.com` → **Free** plan. Check the imported records against step 1 and add what is missing (DKIM and `_dmarc` are often missed).
+4. Set every record to **DNS only** (grey cloud) for now. `news-api` stays DNS only: Caddy keeps its own Let's Encrypt certificate, live push stays direct, and the sign-in limit sees real client IPs. **Do not add a `news` record**; the custom domain in step 4 creates it.
+5. In hPanel → Nameservers → **Use custom nameservers**, enter the two `….ns.cloudflare.com` names Cloudflare shows.
+6. Wait for **Active** on the Cloudflare overview (minutes, up to 24 hours), then:
+
+```bash
+dig +short NS informedcrew.com          # the two Cloudflare nameservers
+dig +short MX informedcrew.com          # as in step 1
+dig +short news-api.informedcrew.com    # the VPS's public IPv4
+```
+
+Send a test email to an address at the domain. Optionally turn DNSSEC on in Cloudflare (DNS → Settings) and paste its DS record into hPanel. **Undo:** set hPanel's nameservers back to Hostinger's; its records are still there.
+
+### 2. Let the shell's origin call the API
+
+In `/opt/informed-news/.env` on the VPS:
+
+```bash
+CORS_ORIGINS=https://news.informedcrew.com
+```
+
+Recreate the live container so it reads it ([Start, logs, stop](#start-logs-stop)). Only that origin; never a wildcard, `workers.dev` or a preview address. Do this before the first deploy: the deploy puts the shell on its address at once, and without this every API call from it fails. It is harmless before the shell exists.
+
+### 3. Build and deploy the Worker
+
+On Phil's machine, from a fresh `main` (Bun 1.4.3 and Node 22):
+
+```bash
+cd apps/web
+bun install --frozen-lockfile
+bunx wrangler@4.173.1 login          # once; opens the browser
+bun run deploy:cloudflare            # builds build-static/ against news-api, then wrangler deploy
+```
+
+`deploy:cloudflare` always rebuilds, so the deploy never ships a build made for another API address; a static build without `PUBLIC_API_BASE` stops with an error. The build also writes `build-static/_headers` (from `apps/web/cloudflare/_headers`): the VPS shell's security headers (no framing, `nosniff`, the referrer policy) plus HSTS, and a one-year cache for the hashed files under `/shell/_app/immutable/`. The Worker is `informed-news-shell` (`apps/web/wrangler.jsonc`): assets only, `index.html` for any address that is not a file, no `workers.dev` address and no preview URLs. To try the build locally first: `bun run build:cloudflare && bunx wrangler@4.173.1 dev`, then open `http://localhost:8787/shell/topics` (a deep link loads the shell; its API calls go to the public name).
+
+### 4. The custom domain
+
+Wrangler attaches `news.informedcrew.com` on the first deploy (the `routes` entry with `custom_domain: true`), once the zone is Active. Cloudflare creates the DNS record and the certificate. Check it in the dashboard: Workers & Pages → `informed-news-shell` → Settings → Domains & Routes. If the deploy said the zone was not found, finish step 1 and deploy again.
+
+### 5. Checks
+
+From a laptop **off** the tailnet:
+
+```bash
+# Any address loads the shell (200, text/html), and a real file is served as itself
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://news.informedcrew.com/shell/topics/anything
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://news.informedcrew.com/shell/_app/version.json
+# The page loads the shell's scripts
+curl -s https://news.informedcrew.com/ | grep -c 'shell/_app'          # 1 or more
+# Security headers from _headers: x-frame-options DENY, frame-ancestors 'none', nosniff,
+# referrer-policy and strict-transport-security
+curl -sSI https://news.informedcrew.com/shell | grep -iE '^(x-frame-options|content-security-policy|x-content-type-options|referrer-policy|strict-transport-security)'
+# The API allows the shell's origin with credentials
+curl -sSi -X OPTIONS https://news-api.informedcrew.com/api/me \
+  -H 'Origin: https://news.informedcrew.com' -H 'Access-Control-Request-Method: GET' | grep -i '^access-control'
+```
+
+In a browser at `https://news.informedcrew.com`: sign in; Home shows your dashboard and the header chip says LIVE; open a story, then reload it (a deep link); open `/brief` (lands on All topics). In the browser's network panel, every `/api` call goes to `news-api.informedcrew.com`. The Tailscale address still works the same. Also in Safari (iPhone or Mac): open a story with new entries, scroll to the end, close the tab, then open the story again; the entries are no longer NEW. Read places are saved as the page closes, and across origins that save needs a CORS check first, which older Safari versions could drop.
+
+### Cutover and rollback
+
+Tell readers the new address only after step 5 passes. Nothing on the VPS changes for the cutover: the Tailscale address keeps serving the same shell and data.
+
+- **Take the public shell off:** remove the custom domain (Workers & Pages → `informed-news-shell` → Settings → Domains & Routes), or delete the Worker with `bunx wrangler@4.173.1 delete`. Readers go back to the Tailscale address.
+- **Stop cross-origin calls too:** set `CORS_ORIGINS=` (empty) in `/opt/informed-news/.env` and recreate live.
+- **A bad deploy:** `bunx wrangler@4.173.1 rollback` returns the Worker to its previous version.
+- **The zone:** stays on Cloudflare; moving it back is step 1's undo.
+
+Retiring the VPS-served shell (`WEB_BUILD_DIR`, the shell handler and the adapter-node build) is a follow-up once the cutover holds, not part of NEWS-423.
+
+### Cross-origin e2e (local)
+
+`npm run test:e2e:cross-origin` builds the static shell against a localhost API and runs `e2e/cross-origin` with the shell and the API on two ports (sign-in, Home, live push, a story page, deep links). It needs a **scratch** Postgres (the database name is the live one, `informed_news`; never a real one, a laptop copy or an SSH tunnel to the VPS): set `E2E_POSTGRES_SCRATCH=yes` to confirm that, `E2E_POSTGRES_PASSWORD`, and `E2E_POSTGRES_HOST` (localhost or 127.0.0.1 only), `E2E_POSTGRES_PORT` and `E2E_POSTGRES_USER` if not the defaults. `E2E_CHROME_PATH` points Playwright at a local Chrome if needed. Each run adds its own account, agent and story.
 
 ## Removed SSH key (NEWS-421)
 

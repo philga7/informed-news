@@ -8,3 +8,6 @@ mvp/data
 informed_news
 informed_news.pub
 .superpowers
+apps/web/build-static
+apps/web/.wrangler
+apps/web/build-e2e-static

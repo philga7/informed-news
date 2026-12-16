@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { apiUrl } from '$lib/api/apiUrl';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
 	import { onMount } from 'svelte';
 	import TopicCard from '$lib/topics/TopicCard.svelte';
@@ -159,7 +160,7 @@
 		addPending = true;
 		addError = null;
 
-		const result = await mutate('/api/topics', 'POST', TOPICS_SAVE_ERROR, payload, {
+		const result = await mutate(apiUrl('/api/topics'), 'POST', TOPICS_SAVE_ERROR, payload, {
 			trackTopicsSeq: true,
 		});
 		addPending = false;
@@ -185,7 +186,7 @@
 		cardErrors[id] = null;
 
 		const result = await mutate(
-			`/api/topics/${encodeURIComponent(id)}`,
+			apiUrl(`/api/topics/${encodeURIComponent(id)}`),
 			method,
 			fallbackError,
 			payload,
@@ -248,7 +249,7 @@
 
 		muteActionError = null;
 		pendingMute = true;
-		const result = await mutate('/api/brief/mutes', 'POST', MUTES_SAVE_ERROR, {
+		const result = await mutate(apiUrl('/api/brief/mutes'), 'POST', MUTES_SAVE_ERROR, {
 			keyword: nextKeyword,
 			...(nextSource ? { source: nextSource } : {}),
 		});
@@ -264,7 +265,7 @@
 		pendingDeleteMute = true;
 		muteActionError = null;
 		const result = await mutate(
-			`/api/brief/mutes/${encodeURIComponent(id)}`,
+			apiUrl(`/api/brief/mutes/${encodeURIComponent(id)}`),
 			'DELETE',
 			MUTES_DELETE_ERROR,
 		);
@@ -280,7 +281,7 @@
 		loggingIn = true;
 
 		try {
-			const response = await fetch('/api/login', {
+			const response = await fetch(apiUrl('/api/login'), {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				credentials: 'include',
@@ -309,7 +310,7 @@
 
 	async function handleLogout(): Promise<void> {
 		try {
-			await fetch('/api/logout', {
+			await fetch(apiUrl('/api/logout'), {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				credentials: 'include',

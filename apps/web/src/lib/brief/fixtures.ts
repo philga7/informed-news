@@ -1,3 +1,4 @@
+import { apiUrl } from '$lib/api/apiUrl';
 export const FEEDBACK_COMMENT_MAX = 500;
 
 export type FeedbackSignal = 'like' | 'not_relevant';
@@ -59,7 +60,7 @@ export type LessLikeThisBody =
 	| { kind: 'subject'; name: string; keywords?: string[]; description?: string };
 
 export function lessLikeThisUrl(articleId: string): string {
-	return `/api/brief/stories/${encodeURIComponent(articleId)}/less-like-this`;
+	return apiUrl(`/api/brief/stories/${encodeURIComponent(articleId)}/less-like-this`);
 }
 
 export function lessLikeThisSavedBody(name: string, created = true) {
@@ -67,7 +68,7 @@ export function lessLikeThisSavedBody(name: string, created = true) {
 }
 
 export function removeSeedUrl(articleId: string): string {
-	return `/api/brief/stories/${encodeURIComponent(articleId)}/remove`;
+	return apiUrl(`/api/brief/stories/${encodeURIComponent(articleId)}/remove`);
 }
 
 export function removeSeedSavedBody() {

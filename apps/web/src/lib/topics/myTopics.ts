@@ -1,3 +1,4 @@
+import { apiUrl } from '$lib/api/apiUrl';
 /**
  * My topics (NEWS-312): the per-topic counts from `GET /api/brief/overview`
  * (`topics`), the reader's follow and hide from `GET /api/topic-states`, and the
@@ -138,7 +139,7 @@ async function readJson(url: string): Promise<{ status: number; body: unknown } 
 
 /** Counts for everyone; states only for a signed-in reader with an account. */
 export async function loadMyTopics(): Promise<MyTopicsData | null> {
-	const overview = await readJson('/api/brief/overview');
+	const overview = await readJson(apiUrl('/api/brief/overview'));
 	if (!overview || overview.status !== 200) return null;
 	return myTopicsFromOverview(overview.body);
 }
@@ -148,7 +149,7 @@ export async function myTopicsFromOverview(body: unknown): Promise<MyTopicsData>
 	const signedIn = isRecord(body) && body.signedIn === true;
 	const summaries = parseTopicSummaries(body);
 	if (!signedIn) return { summaries, states: new Map(), signedIn, canFollow: false };
-	const states = await readJson('/api/topic-states');
+	const states = await readJson(apiUrl('/api/topic-states'));
 	if (!states || states.status !== 200) {
 		// Without the reader's states, hidden topics would reappear and writes would fail: no controls.
 		// A 403 is a session with no account, which has no states; anything else is a failed read.
@@ -161,7 +162,7 @@ export async function myTopicsFromOverview(body: unknown): Promise<MyTopicsData>
 /** Set (follow or hide) or clear (null) one topic's state. True when the server took it. */
 export async function writeTopicState(topicId: string, state: TopicState | null): Promise<boolean> {
 	try {
-		const response = await fetch(`/api/topics/${encodeURIComponent(topicId)}/follow-state`, {
+		const response = await fetch(apiUrl(`/api/topics/${encodeURIComponent(topicId)}/follow-state`), {
 			method: state === null ? 'DELETE' : 'PUT',
 			credentials: 'include',
 			headers: state === null ? undefined : { 'content-type': 'application/json' },

@@ -43,3 +43,8 @@ informed_news.pub
 
 # Cloud Agent install lockfile hash (written by .cursor/install-deps.sh)
 .cursor/.install-lock-hash
+
+# NEWS-423: the Cloudflare build and Wrangler state
+apps/web/build-static
+apps/web/.wrangler
+apps/web/build-e2e-static

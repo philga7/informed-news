@@ -6,6 +6,7 @@
 import { formatTimeAgoShort } from '$lib/brief/assemble';
 import { CARD_TITLE, dayLabel, etDateOf, MORNING_CARDS, morningHref } from '$lib/morning/morningModel';
 import { SHELL_NAV } from './shellNav';
+import { apiUrl } from '$lib/api/apiUrl';
 
 /** Typing waits this long before reading. */
 export const SEARCH_DEBOUNCE_MS = 150;
@@ -84,7 +85,7 @@ export function parseSearchAnswer(body: unknown): SearchAnswer | null {
 
 /** Reads the matches for `q`. Throws on a failed read, including a non-200 answer. */
 export async function fetchSearch(q: string, signal?: AbortSignal): Promise<SearchAnswer> {
-	const response = await fetch(`/api/search?q=${encodeURIComponent(q)}`, {
+	const response = await fetch(apiUrl(`/api/search?q=${encodeURIComponent(q)}`), {
 		credentials: 'include',
 		cache: 'no-store',
 		signal,

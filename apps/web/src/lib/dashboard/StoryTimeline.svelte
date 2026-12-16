@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { apiUrl } from '$lib/api/apiUrl';
 	/**
 	 * Story body for /shell/story/<id>. The page owns the header and the load.
 	 * An account writes one openedAt on load. readUpTo follows only after the
@@ -572,7 +573,7 @@
 		const sendBody = async (body: MarkerWrite, keepalive: boolean): Promise<boolean> => {
 			try {
 				const response = await fetch(
-					`/api/stories/${encodeURIComponent(timeline.id)}/read-marker`,
+					apiUrl(`/api/stories/${encodeURIComponent(timeline.id)}/read-marker`),
 					markerPutInit(body, keepalive),
 				);
 				return response.ok;
@@ -887,7 +888,7 @@
 		const token = ++followRequest;
 		beginWrite();
 		try {
-			const res = await fetch(`/api/stories/${encodeURIComponent(timeline.id)}/follow-state`, {
+			const res = await fetch(apiUrl(`/api/stories/${encodeURIComponent(timeline.id)}/follow-state`), {
 				method,
 				credentials: 'include',
 				...(method === 'PUT'

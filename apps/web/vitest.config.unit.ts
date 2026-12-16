@@ -5,6 +5,8 @@ import path from 'path';
 
 export default defineConfig({
 	plugins: [sveltekit(), svelteTesting()],
+	// NEWS-423: unit tests always run with calls on the shell's own origin.
+	define: { __INFORMED_API_BASE__: JSON.stringify('') },
 	test: {
 		include: ['src/**/*.{test,spec}.{js,ts}'],
 		exclude: ['src/**/*.integration.test.{js,ts}'],

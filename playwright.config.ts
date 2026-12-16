@@ -6,6 +6,8 @@ const baseURL = `http://localhost:${E2E_KITE_PORT}`;
 
 export default defineConfig({
 	testDir: './e2e',
+	// NEWS-423: the cross-origin specs need their own stack (playwright.cross-origin.config.ts).
+	testIgnore: ['cross-origin/**'],
 	fullyParallel: false,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,

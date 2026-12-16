@@ -1,0 +1,13 @@
+# NEWS-423: response headers for the shell on Cloudflare (Workers Static Assets reads this
+# file from the build output; no Worker script). The same protections the VPS shell gets
+# from mvp/server/src/securityHeaders.ts, plus HSTS, since this name is public and HTTPS-only.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=31536000
+
+# Hashed build files never change, so browsers may keep them for a year.
+/shell/_app/immutable/*
+  Cache-Control: public, max-age=31536000, immutable
