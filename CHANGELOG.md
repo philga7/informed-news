@@ -1,3 +1,9 @@
+## [0.103.0](https://github.com/philga7/informed-news/compare/v0.102.0...v0.103.0) (2026-12-16)
+
+### Features
+
+* **NEWS-430:** a content security policy for the shell on Cloudflare ([#450](https://github.com/philga7/informed-news/issues/450)) ([612a553](https://github.com/philga7/informed-news/commit/612a553a1e09295f45b76d4f81c85a6292d09f03))
+
 ## [0.102.0](https://github.com/philga7/informed-news/compare/v0.101.0...v0.102.0) (2026-12-16)
 
 ### Features
