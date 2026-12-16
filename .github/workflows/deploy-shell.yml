@@ -1,0 +1,101 @@
+name: Deploy shell
+
+# NEWS-432: build the shell as plain static files and deploy them to Cloudflare
+# (news.informedcrew.com) for each release, so the public shell moves only with a release tag,
+# as the VPS does. The build step is host-neutral (build-static/ is kept as an artifact); only
+# the last step is Cloudflare's, so another static host would replace that one step.
+#
+# - release.yml calls it with the new tag after semantic-release cuts a release. (A tag push
+#   cannot start it: the release commit says [skip ci], which skips push-triggered runs.)
+# - Run it by hand from main (Actions -> Deploy shell -> Run workflow) with a tag to redeploy,
+#   or an older tag (v0.102.0 or later) to roll back until the next release.
+# - Needs the repo secret CLOUDFLARE_API_TOKEN and the repo variable CLOUDFLARE_ACCOUNT_ID
+#   (RUNBOOK "Shell on Cloudflare"). Without the token the run says so and deploys nothing.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to deploy (vX.Y.Z)
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to deploy (e.g. v0.102.0). An older tag rolls back.
+        required: true
+        type: string
+
+# One deploy at a time: a running deploy is never cancelled. GitHub keeps one more run waiting;
+# a later run replaces the waiting one, so the newest request wins.
+concurrency:
+  group: deploy-shell
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy the shell
+    runs-on: ubuntu-latest
+    environment: shell-production
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Check the release tag
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag input is not a release tag (expected vX.Y.Z)"
+            exit 1
+          fi
+
+      - name: Check the Cloudflare token
+        id: token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN is not set: building $RELEASE_TAG without deploying (RUNBOOK \"Shell on Cloudflare\")."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout the release
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - name: Install shell dependencies
+        run: bun install --frozen-lockfile --cwd apps/web
+
+      - name: Build the static shell
+        run: bun run --cwd apps/web build:cloudflare
+
+      - name: Keep the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-static-${{ env.RELEASE_TAG }}
+          path: apps/web/build-static
+          retention-days: 30
+
+      - name: Deploy to Cloudflare
+        if: steps.token.outputs.configured == 'true'
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: bunx wrangler@4.173.1 deploy --tag "$RELEASE_TAG" --message "informed-news $RELEASE_TAG"
