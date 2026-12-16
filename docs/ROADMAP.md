@@ -151,6 +151,8 @@ Decided by Phil on Mon Dec 14, 2026 ([decision](decisions/2026-12-14-public-api-
 | 3 | **Done** (#447) | The shell on Cloudflare (Workers Static Assets): static build, API base URL, credentialed `fetch` and `EventSource`, cross-origin e2e, RUNBOOK | [NEWS-423](https://informedcrew.atlassian.net/browse/NEWS-423) | Session, SDD |
 | 4 | To Do | Supabase Auth (grill and drawing first) | [NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424) | Session, SDD |
 
+Before the public names carry real use: [NEWS-428](https://informedcrew.atlassian.net/browse/NEWS-428) (In review): nightly dumps on the VPS with retention and a missed-dump alert, Hostinger's weekly image as the off-box copy for now, a restore drill and outside uptime monitoring ([decision](decisions/2026-12-16-backups-on-the-vps-and-uptime-monitoring.md)). An off-box copy of the dumps follows before real readers arrive.
+
 ### Combined order (Oct 23, 2026; citation guard added Oct 26)
 
 Product direction: [VISION.md](VISION.md). Binding choices: [DECISIONS.md](DECISIONS.md).
