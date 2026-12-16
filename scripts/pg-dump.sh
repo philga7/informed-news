@@ -16,6 +16,8 @@
 # date. PG_DUMP_TEST_DATE (YYYY-MM-DD) stands in for today's UTC date in tests
 # only. See docs/RUNBOOK.md "Postgres backups".
 set -eu
+# An exported CDPATH would make cd print paths into the captured values below.
+unset CDPATH
 
 hc_url=${PG_DUMP_HEALTHCHECK_URL:-}
 if [ -n "${PG_DUMP_ENV_FILE:-}" ]; then

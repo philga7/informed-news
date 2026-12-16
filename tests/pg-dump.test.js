@@ -88,9 +88,9 @@ describe('NEWS-224 and NEWS-428 nightly pg_dump', () => {
 		assert.deepEqual(readdirSync(dest).filter((f) => f.includes('.partial.')), []);
 	});
 
-	it('accepts a relative directory', () => {
+	it('accepts a relative directory, even with CDPATH exported', () => {
 		const { dir, dest, run } = sandbox();
-		const result = run(['backups'], {}, dir);
+		const result = run(['backups'], { CDPATH: `.:${dir}` }, dir);
 		assert.equal(result.status, 0, result.stderr);
 		assert.deepEqual(dumps(dest), ['informed-news-2026-12-16.dump']);
 	});
