@@ -728,7 +728,7 @@ After the first deploy by hand (step 3), GitHub deploys the shell for each relea
 
 Without the secret a run builds the shell and says it deployed nothing, so releases cut before setup are not failures (GitHub's Deployments page still lists them, so ignore it until the secret is set).
 
-- **Redeploy or roll back:** Actions → **Deploy shell** → Run workflow, from `main`, with the tag to put live. An older tag rolls back, as far as `v0.102.0` (older tags have no Cloudflare build). `bunx wrangler@4.173.1 rollback` from `apps/web` also still works. Either lasts only until the next release deploys over it: to keep a rollback, also disable the workflow. One deploy runs at a time; a run started while another is running waits for it.
+- **Redeploy or roll back:** Actions → **Deploy shell** → Run workflow, from `main`, with the tag to put live. An older tag rolls back, as far as `v0.102.0` (older tags have no Cloudflare build). `bunx wrangler@4.173.1 rollback` from `apps/web` also still works. Either lasts only until the next release deploys over it: to keep a rollback, also disable the workflow. One deploy runs at a time and is never cancelled; one more run can wait behind it, and a later run replaces the waiting one (so a rollback started while a release deploys can be replaced by the next release; check Actions after).
 - **Pause automatic deploys:** Actions → Deploy shell → ⋯ → Disable workflow, or delete the secret.
 - **Check a deploy:** the run's last step prints the Worker version; in the Cloudflare dashboard, Workers & Pages → `informed-news-shell` → Deployments shows it tagged with the release. Then run the step 5 checks.
 

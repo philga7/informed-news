@@ -26,7 +26,8 @@ on:
         required: true
         type: string
 
-# One deploy at a time; a newer release waits for the running one instead of cancelling it.
+# One deploy at a time: a running deploy is never cancelled. GitHub keeps one more run waiting;
+# a later run replaces the waiting one, so the newest request wins.
 concurrency:
   group: deploy-shell
   cancel-in-progress: false
