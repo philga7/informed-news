@@ -15,7 +15,8 @@ jobs:
     services:
       # Same service and env as .github/workflows/pre-release-validate.yml.
       postgres:
-        image: postgres:16-alpine
+        # Google's mirror of Docker Hub: anonymous Docker Hub pulls from shared runners hit 429s (Dec 16, 2026).
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_PASSWORD: ci-dummy
           POSTGRES_USER: informed_news

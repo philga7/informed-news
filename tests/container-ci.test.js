@@ -112,3 +112,17 @@ describe('NEWS-109 CI builds and starts the container', () => {
 		assert.match(block, /curl -fsS http:\/\/127\.0\.0\.1:3001\/healthz/);
 	});
 });
+
+describe('CI Postgres service image comes from a mirror', () => {
+	it('pulls postgres:16-alpine from mirror.gcr.io in CI and Pre-Release Validation', () => {
+		for (const file of ['.github/workflows/ci.yml', '.github/workflows/pre-release-validate.yml']) {
+			const contents = readFileSync(join(root, file), 'utf8');
+			assert.match(contents, /^ {8}image: mirror\.gcr\.io\/library\/postgres:16-alpine$/m, file);
+			assert.doesNotMatch(
+				contents,
+				/^\s*image:\s*["']?(docker\.io\/)?(library\/)?postgres:/m,
+				`${file} pulls from Docker Hub`
+			);
+		}
+	});
+});
