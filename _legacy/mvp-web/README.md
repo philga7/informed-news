@@ -12,4 +12,4 @@ npm run server   # from repo root
 npm run dev --prefix _legacy/mvp-web   # :5174
 ```
 
-Vercel still builds this static artifact until a hosting cutover (see root `vercel.json`).
+Nothing deploys this artifact; root `npm run build` still builds it, and `vercel.json` was removed in NEWS-429 (the shell is on Cloudflare).

@@ -108,10 +108,10 @@ Inspect the live ruleset with `gh api repos/philga7/informed-news/rulesets/24903
 | Concern | Where |
 |---------|--------|
 | **Versioning** | GitHub Release + tag + `CHANGELOG.md` + `package.json` bump via semantic-release |
-| **Web UI (Vercel)** | Not in use. Root `vercel.json` turns automatic deployments off (`git.deploymentEnabled: false`) until the hosting cutover |
-| **API** | Local `mvp/server` (`npm run server` / `npm run dev`). Not hosted on Vercel in this setup. |
+| **Web UI** | The shell (`apps/web`): served by the VPS over Tailscale, and by Cloudflare at `news.informedcrew.com` (`apps/web/wrangler.jsonc`, deployed by hand; [RUNBOOK](docs/RUNBOOK.md#shell-on-cloudflare-news-423)). Vercel is not used |
+| **API** | `mvp/server` on the VPS (`npm run server` / `npm run dev` locally) |
 
-`@semantic-release/npm` uses `npmPublish: false` (private app; no npm registry publish). Do not turn Vercel deployments back on while `vercel.json` still builds `_legacy/`, or restore the legacy monolith as the deploy entrypoint.
+`@semantic-release/npm` uses `npmPublish: false` (private app; no npm registry publish). Do not restore the legacy monolith as the deploy entrypoint.
 
 ### Version line (0.x)
 
