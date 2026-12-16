@@ -1,3 +1,9 @@
+## [0.104.0](https://github.com/philga7/informed-news/compare/v0.103.0...v0.104.0) (2026-12-16)
+
+### Features
+
+* **NEWS-428:** backups, restore drill and uptime monitoring in the RUNBOOK ([#452](https://github.com/philga7/informed-news/issues/452)) ([cf72587](https://github.com/philga7/informed-news/commit/cf725876871aad3c3b7c2ae2e5060e4977c9ec0f))
+
 ## [0.103.0](https://github.com/philga7/informed-news/compare/v0.102.0...v0.103.0) (2026-12-16)
 
 ### Features
