@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const script = join(root, 'scripts/pg-dump.sh');
 
+// The script needs GNU date, so these tests run on Linux (CI and the VPS), not macOS.
 // A temp folder with fake `docker` and `curl` on PATH. The fake docker records
 // its arguments and working directory, then prints DOCKER_OUT (or exits
 // DOCKER_EXIT). The fake curl records each URL and exits CURL_EXIT.
@@ -44,7 +45,7 @@ exit "\${CURL_EXIT:-0}"
 			env: {
 				PATH: `${bin}:${process.env.PATH}`,
 				HOME: dir,
-				PG_DUMP_DATE: '2026-12-16',
+				PG_DUMP_TEST_DATE: '2026-12-16',
 				...env
 			}
 		});
@@ -175,6 +176,56 @@ describe('NEWS-224 and NEWS-428 nightly pg_dump', () => {
 		const result = run([dest], { PG_DUMP_ENV_FILE: join(dir, 'missing.env') });
 		assert.equal(result.status, 66);
 		assert.match(result.stderr, /env file is not readable/);
+	});
+
+	it('stops before dumping or pruning when the date cannot be worked out', () => {
+		const { dest, run, read } = sandbox();
+		const files = ['informed-news-2026-12-10.dump', 'informed-news-2026-12-15.dump'];
+		for (const f of files) writeFileSync(join(dest, f), 'PGDMP-old');
+		for (const bad of ['2026-02-30', 'yesterday']) {
+			const result = run([dest], { PG_DUMP_TEST_DATE: bad });
+			assert.equal(result.status, 64, bad);
+			assert.match(result.stderr, /cannot work out dates/);
+			assert.deepEqual(readdirSync(dest).sort(), files);
+			assert.equal(read('docker-args'), '');
+		}
+	});
+
+	it('keeps the dump exit code when the failure ping also fails', () => {
+		const { dest, run } = sandbox();
+		const result = run([dest], { PG_DUMP_HEALTHCHECK_URL: 'https://hc-ping.example/uuid', DOCKER_EXIT: '2', CURL_EXIT: '7' });
+		assert.equal(result.status, 2);
+	});
+
+	it('runs compose from the checkout when called by a relative path from elsewhere', () => {
+		const { dir, dest, run, read } = sandbox();
+		const result = spawnSync('sh', ['-c', `cd "${root}/docs" && ../scripts/pg-dump.sh "${dest}"`], {
+			encoding: 'utf8',
+			env: { PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOME: dir, PG_DUMP_TEST_DATE: '2026-12-16' }
+		});
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(read('docker-cwd').trim(), root);
+	});
+
+	it('clears partial files a day old and leaves fresh ones', () => {
+		const { dest, run } = sandbox();
+		const old = join(dest, 'informed-news-2026-12-14.dump.partial.abc123');
+		const fresh = join(dest, 'informed-news-2026-12-16.dump.partial.def456');
+		writeFileSync(old, 'x');
+		writeFileSync(fresh, 'x');
+		const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000);
+		utimesSync(old, twoDaysAgo, twoDaysAgo);
+		assert.equal(run([dest]).status, 0);
+		assert.equal(existsSync(old), false);
+		assert.equal(existsSync(fresh), true);
+	});
+
+	it('reads the healthcheck URL from an env file with CRLF line ends and trailing spaces', () => {
+		const { dir, dest, run, pings } = sandbox();
+		const env = join(dir, 'backup.env');
+		writeFileSync(env, 'PG_DUMP_HEALTHCHECK_URL=https://hc-ping.example/uuid  \r\n');
+		assert.equal(run([dest], { PG_DUMP_ENV_FILE: env }).status, 0);
+		assert.deepEqual(pings(), ['https://hc-ping.example/uuid/start', 'https://hc-ping.example/uuid']);
 	});
 
 	it('picks no VPS path itself, and the RUNBOOK names the dump and the cron', () => {

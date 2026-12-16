@@ -538,17 +538,19 @@ Neither copy has the nightly dumps off the server: if the VPS is lost, everythin
 
 `scripts/pg-dump.sh DIRECTORY` dumps the live database `informed_news` with `pg_dump -Fc` (custom format, compressed; it restores with `pg_restore`) to `DIRECTORY/informed-news-YYYY-MM-DD.dump` (the UTC date). It writes to a `.partial` file first and refuses output that is not a custom-format dump, so a failed night leaves no file. It runs `docker compose` from the checkout it lives in, so it works from any directory. It never puts the database password on the command line; the Postgres container reads it from `postgres.env` ([Postgres env](#postgres-env)).
 
-**Retention.** After a good dump it keeps the last 14 days of dumps plus every Sunday dump from the last 8 weeks, about 22 files, and deletes older ones. It deletes only files named `informed-news-YYYY-MM-DD.dump`, and nothing on a night the dump fails. Older plain `.sql` dumps, if any, are never touched; delete them by hand once a `.dump` exists.
+**Retention.** After a good dump it keeps the last 14 days of dumps plus every Sunday dump from the last 8 weeks, which is always 20 files once it has run for 8 weeks, and deletes older ones. It deletes only files named `informed-news-YYYY-MM-DD.dump`, plus `.partial` files a day old left by a run that was killed, and nothing on a night the dump fails. Older plain `.sql` dumps, if any, are never touched; delete them by hand once a `.dump` exists.
 
-**Alerts.** With `PG_DUMP_HEALTHCHECK_URL` set (a line in the file named by `PG_DUMP_ENV_FILE`, which is read for that one key and never run as shell code), it pings Healthchecks.io: `/start` when it begins, the plain URL on success (with a one-line summary), `/<exit code>` on failure. Healthchecks.io also alerts when no ping arrives at all, which covers a cron that never ran. A failed ping never fails the backup. Each run prints one line, for example `dump ok: informed-news-2026-12-16.dump (4.1M); kept 22, removed 1; folder uses 88M`.
+**Alerts.** With `PG_DUMP_HEALTHCHECK_URL` set (a line in the file named by `PG_DUMP_ENV_FILE`, which is read for that one key and never run as shell code), it pings Healthchecks.io: `/start` when it begins, the plain URL on success (with a one-line summary), `/<exit code>` on failure. Healthchecks.io also alerts when no ping arrives at all, which covers a cron that never ran. A failed ping never fails the backup. Each run prints one line, for example `dump ok: informed-news-2026-12-16.dump (4.1M); kept 20, removed 1; folder uses 80M`.
 
-The script needs GNU `date`, `curl` and `docker` on the path (all on the VPS). Exit codes: 64 usage, 65 bad dump, 66 missing folder or unreadable env file, otherwise the exit code of `docker compose exec`.
+The script needs GNU `date`, `curl` and `docker` on the path (all on the VPS). Exit codes: 64 usage or a date it can't work out, 65 bad dump, 66 missing folder or unreadable env file, otherwise non-zero (usually the exit code of `docker compose exec`). The env file should hold the URL on one plain line.
+
+Cron runs the script as root from the `deploy`-owned checkout, as root already runs that checkout's compose files, so anyone who can edit the checkout can run commands as root. Keep the checkout writable by `deploy` and root only.
 
 ### Set up (Phil, once)
 
 1. **The folder.** `sudo install -d -m 700 -o root -g root /var/backups/informed-news`
 2. **Healthchecks.io.** Sign up on the free Hobbyist plan (20 checks). Add a check named `informed-news pg_dump`: schedule **Cron** `15 7 * * *`, time zone **UTC**, grace time **2 hours**. Under Integrations, email is on by default; also add **ntfy** with server `https://ntfy.informedcrew.com` and topic `<ntfy-topic>`. If ntfy runs on this VPS it goes down with it, so email is the channel that still works then. Copy the check's ping URL (`https://hc-ping.com/<check-uuid>`).
-3. **The env file.** `/etc/informed-news/backup.env`, owner `root:root`, mode `600`, one line:
+3. **The env file.** Create the folder if it isn't there yet (`sudo install -d -m 700 -o root -g root /etc/informed-news`; the feeders use it too), then `/etc/informed-news/backup.env`, owner `root:root`, mode `600`, one line:
 
    ```bash
    PG_DUMP_HEALTHCHECK_URL=https://hc-ping.com/<check-uuid>
@@ -560,9 +562,10 @@ The script needs GNU `date`, `curl` and `docker` on the path (all on the VPS). E
    sudo PG_DUMP_ENV_FILE=/etc/informed-news/backup.env /opt/informed-news/scripts/pg-dump.sh /var/backups/informed-news
    ```
 
-5. **The cron.** One file, `/etc/cron.d/informed-news-backups`, owner `root`, mode `644`. Cron runs in the server's zone; check it with `timedatectl`, and if it isn't UTC, convert 07:15 UTC (2:15 AM ET) and keep the Healthchecks schedule in the same zone.
+5. **The cron.** One file, `/etc/cron.d/informed-news-backups`, owner `root`, mode `644`, ending with a newline. Cron runs in the server's zone; check it with `timedatectl`, and if it isn't UTC, convert 07:15 UTC (2:15 AM ET) and keep the Healthchecks schedule in the same zone.
 
    ```cron
+   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
    15 7 * * * root PG_DUMP_ENV_FILE=/etc/informed-news/backup.env /opt/informed-news/scripts/pg-dump.sh /var/backups/informed-news >> /var/log/informed-news-backups.log 2>&1
    ```
 
@@ -574,25 +577,27 @@ The script needs GNU `date`, `curl` and `docker` on the path (all on the VPS). E
 
 ### Checks
 
+In a root shell (`sudo -i`), since the folder is root only:
+
 ```bash
 ls -lh /var/backups/informed-news        # one .dump per day, newest today (UTC)
 du -sh /var/backups/informed-news; df -h /
 tail -n 5 /var/log/informed-news-backups.log
 ```
 
-The Healthchecks.io check should show a success ping within the last day. Expect the folder to hold about 22 dumps; if `df -h /` shows the disk filling, say so before changing the retention.
+The Healthchecks.io check should show a success ping within the last day. Expect the folder to hold 20 dumps once it has run for 8 weeks; if `df -h /` shows the disk filling, say so before changing the retention.
 
 ### Hostinger weekly backup
 
-Hostinger makes a free weekly backup of the whole VPS and keeps it off the server. To check that it is on: hPanel → VPS → Manage → Backups & Monitoring → Snapshots & Backups. The newest backup should be no more than 7 days old (the first was Dec 16, 2026).
+Hostinger makes a free weekly backup of the whole VPS and keeps it off the server. To check that it is on: hPanel → VPS → Manage → Backups & Monitoring → Snapshots & Backups. The newest backup should be no more than 7 days old (Phil saw one dated Dec 16, 2026).
 
-- **What it is:** an image of the whole server: the database volume, `/opt/informed-news/.env`, `/etc/informed-news/`, feeder state, Caddy, Tailscale and the dumps in `/var/backups/informed-news/` as they were that day. Hostinger does not encrypt it at rest.
+- **What it is:** an image of the whole server: the database volume, `/opt/informed-news/.env`, `/etc/informed-news/`, feeder state, Caddy, Tailscale and the dumps in `/var/backups/informed-news/` as they were that day. Hostinger does not encrypt it at rest (as Phil found on Dec 16, 2026).
 - **Restoring it** replaces the whole server and takes about 30 minutes. Everything rolls back to that day, including any later dumps, posts and accounts.
 - **When to use it:** only when the VPS is lost or can't be repaired. For a database mistake, restore a dump into a scratch database first ([restore drill](#restore-drill)) and copy back what was lost; a full restore of the live database from a dump is its own step, on Phil's call.
 
 ### Restore drill
 
-Restore the newest dump into a scratch database, compare a few counts with live, then drop it. Live is not touched. Run it from the checkout:
+Restore the newest dump into a scratch database, compare a few counts with live, then drop it. Live is not touched. Run it in a root shell (`sudo -i`), since the folder and the live env files are root only:
 
 ```bash
 cd /opt/informed-news

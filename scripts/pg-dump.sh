@@ -13,7 +13,8 @@
 # file named by PG_DUMP_ENV_FILE), it pings that URL with /start, then with no
 # suffix on success or /<exit code> on failure. A failed ping never fails the
 # backup. Runs docker compose from the checkout this script lives in. Needs GNU
-# date. See docs/RUNBOOK.md "Postgres backups".
+# date. PG_DUMP_TEST_DATE (YYYY-MM-DD) stands in for today's UTC date in tests
+# only. See docs/RUNBOOK.md "Postgres backups".
 set -eu
 
 hc_url=${PG_DUMP_HEALTHCHECK_URL:-}
@@ -23,7 +24,7 @@ if [ -n "${PG_DUMP_ENV_FILE:-}" ]; then
     exit 66
   fi
   # Read the one key; the file is never run as shell code.
-  line=$(sed -n 's/^PG_DUMP_HEALTHCHECK_URL=//p' "$PG_DUMP_ENV_FILE" | tail -n 1)
+  line=$(tr -d '\r' < "$PG_DUMP_ENV_FILE" | sed -n 's/^PG_DUMP_HEALTHCHECK_URL=//p' | tail -n 1 | sed 's/[[:space:]]*$//')
   line=${line#\"}
   line=${line%\"}
   line=${line#\'}
@@ -67,14 +68,20 @@ if [ ! -d "$1" ]; then
 fi
 dest=$(cd "$1" && pwd)
 
-today=${PG_DUMP_DATE:-$(date -u +%Y-%m-%d)}
+today=${PG_DUMP_TEST_DATE:-$(date -u +%Y-%m-%d)}
+# Work out the retention window before dumping, so a bad date stops the run
+# before anything is written or deleted. Dates compare as YYYYMMDD numbers.
 case $today in
   [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
-  *)
-    echo "PG_DUMP_DATE must be YYYY-MM-DD" >&2
-    exit 64
-    ;;
+  *) today=bad ;;
 esac
+if ! today_n=$(date -u -d "$today" +%Y%m%d 2>/dev/null) ||
+  ! daily_from=$(date -u -d "$today -13 days" +%Y%m%d 2>/dev/null) ||
+  ! weekly_from=$(date -u -d "$today -55 days" +%Y%m%d 2>/dev/null) ||
+  [ -z "$today_n" ] || [ -z "$daily_from" ] || [ -z "$weekly_from" ]; then
+  echo "cannot work out dates (needs GNU date and a valid YYYY-MM-DD)" >&2
+  exit 64
+fi
 
 # docker compose finds the live project and its .env in the checkout.
 cd "$(dirname "$0")/.."
@@ -89,20 +96,19 @@ fi
 mv "$tmp" "$out"
 tmp=
 
-# Retention: 14 daily, plus Sundays for 8 weeks. Dates compare as YYYYMMDD numbers.
-num() { printf '%s' "$1" | tr -d '-'; }
-daily_from=$(num "$(date -u -d "$today -13 days" +%Y-%m-%d)")
-weekly_from=$(num "$(date -u -d "$today -55 days" +%Y-%m-%d)")
+# A dump cut off by a kill or reboot skips the EXIT trap; clear any a day old.
+find "$dest" -maxdepth 1 -type f -name 'informed-news-*.dump.partial.*' -mmin +1440 -exec rm -f {} +
+
+# Retention: 14 daily, plus Sundays for 8 weeks.
 kept=0
 removed=0
 for f in "$dest"/informed-news-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].dump; do
   [ -f "$f" ] || continue
   day=${f##*/informed-news-}
   day=${day%.dump}
-  if ! weekday=$(date -u -d "$day" +%u 2>/dev/null); then
+  if ! weekday=$(date -u -d "$day" +%u 2>/dev/null) || ! n=$(date -u -d "$day" +%Y%m%d 2>/dev/null); then
     continue
   fi
-  n=$(num "$day")
   if [ "$n" -ge "$daily_from" ] || { [ "$weekday" = 7 ] && [ "$n" -ge "$weekly_from" ]; }; then
     kept=$((kept + 1))
   else
