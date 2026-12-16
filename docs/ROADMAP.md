@@ -148,7 +148,7 @@ Decided by Phil on Mon Dec 14, 2026 ([decision](decisions/2026-12-14-public-api-
 |---|---|---|---|---|
 | 1 | **Done** (#444) | Remove the tracked SSH key; a test guards against tracked private keys | [NEWS-421](https://informedcrew.atlassian.net/browse/NEWS-421) | Session, TDD |
 | 2 | **Done** (#446) | The API on a public name: CORS for the shell, `Secure` cookie, `trust proxy`, security headers, sign-in rate limiting, ingest 404 on the public name, RUNBOOK DNS and Caddy | [NEWS-422](https://informedcrew.atlassian.net/browse/NEWS-422) | Session, SDD |
-| 3 | **In Progress** | The shell on Cloudflare (Workers Static Assets): static build, API base URL, credentialed `fetch` and `EventSource`, cross-origin e2e, RUNBOOK | [NEWS-423](https://informedcrew.atlassian.net/browse/NEWS-423) | Session, SDD |
+| 3 | **Done** (#447) | The shell on Cloudflare (Workers Static Assets): static build, API base URL, credentialed `fetch` and `EventSource`, cross-origin e2e, RUNBOOK | [NEWS-423](https://informedcrew.atlassian.net/browse/NEWS-423) | Session, SDD |
 | 4 | To Do | Supabase Auth (grill and drawing first) | [NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424) | Session, SDD |
 
 ### Combined order (Oct 23, 2026; citation guard added Oct 26)
