@@ -8,6 +8,8 @@ This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic
 
 ## 2026-12-15
 
+- Not open yet: once Phil switches it on, the site will also open on the open web at news.informedcrew.com, served by Cloudflare and talking to the API at news-api.informedcrew.com, with no Tailscale needed. Links to a story, a topic or an old Brief address will open there as they do today. The Tailscale address stays as it is (NEWS-423).
+- After 10 failed sign-in tries from one place in 15 minutes, or 20 for one account, the sign-in page and the Topics password field say "Too many failed sign-ins. Try again later." until the 15 minutes are up. A successful sign-in is never counted (NEWS-422).
 - No user-visible change. The repo no longer carries an SSH key pair, and a test now fails if a private key is ever tracked (NEWS-421).
 - One update to a story can now send up to 500 of its sources, up from 200, so a long-running story like the Iran war keeps updating when its writer sends the whole list each time (NEWS-427).
 
