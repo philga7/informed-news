@@ -50,6 +50,8 @@ describe('NEWS-423 shell on Cloudflare', () => {
 		assert.match(svelteConfig, /process\.env\.SHELL_TARGET\?\.trim\(\) \|\| 'node'/);
 		assert.match(svelteConfig, /process\.env\.SHELL_STATIC_OUT\?\.trim\(\) \|\| 'build-static'/);
 		assert.match(svelteConfig, /pages: staticOut, assets: staticOut, fallback: 'index\.html'/);
+		// NEWS-430: only the static build gets the Content-Security-Policy.
+		assert.match(svelteConfig, /target === 'static' \?[^\n]*csp: \{ mode: 'hash', directives: shellCsp\(buildApiBase\(process\.env\)\)/);
 		assert.match(read('Dockerfile'), /RUN bun install --frozen-lockfile && bun run build\n/);
 	});
 

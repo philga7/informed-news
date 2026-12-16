@@ -690,7 +690,7 @@ bunx wrangler@4.173.1 login          # once; opens the browser
 bun run deploy:cloudflare            # builds build-static/ against news-api, then wrangler deploy
 ```
 
-`deploy:cloudflare` always rebuilds, so the deploy never ships a build made for another API address; a static build without `PUBLIC_API_BASE` stops with an error. The build also writes `build-static/_headers` (from `apps/web/cloudflare/_headers`): the VPS shell's security headers (no framing, `nosniff`, the referrer policy) plus HSTS, and a one-year cache for the hashed files under `/shell/_app/immutable/`. The Worker is `informed-news-shell` (`apps/web/wrangler.jsonc`): assets only, `index.html` for any address that is not a file, no `workers.dev` address and no preview URLs. To try the build locally first: `bun run build:cloudflare && bunx wrangler@4.173.1 dev`, then open `http://localhost:8787/shell/topics` (a deep link loads the shell; its API calls go to the public name).
+`deploy:cloudflare` always rebuilds, so the deploy never ships a build made for another API address; a static build without `PUBLIC_API_BASE` stops with an error. The build also writes `build-static/_headers` (from `apps/web/cloudflare/_headers`): the VPS shell's security headers (no framing, `nosniff`, the referrer policy) plus HSTS, and a one-year cache for the hashed files under `/shell/_app/immutable/`. Since NEWS-430 the static build's `index.html` also carries a Content-Security-Policy meta tag (`shellCsp()` in `apps/web/apiBase.js`): scripts only from the shell itself (plus the hash of its start script), calls only to the shell and `PUBLIC_API_BASE`, images from any https site, fonts and styles from the shell. A new outside origin the shell must call (Supabase in NEWS-424, say) goes into `shellCsp()` first. Keep Rocket Loader, Web Analytics auto-injection and Zaraz **off** for `news.informedcrew.com` (Speed and Analytics settings of the zone): the policy would block the scripts they inject. The Worker is `informed-news-shell` (`apps/web/wrangler.jsonc`): assets only, `index.html` for any address that is not a file, no `workers.dev` address and no preview URLs. To try the build locally first: `bun run build:cloudflare && bunx wrangler@4.173.1 dev`, then open `http://localhost:8787/shell/topics` (a deep link loads the shell; its API calls go to the public name).
 
 ### 4. The custom domain
 
@@ -709,12 +709,14 @@ curl -s https://news.informedcrew.com/ | grep -c 'shell/_app'          # 1 or mo
 # Security headers from _headers: x-frame-options DENY, frame-ancestors 'none', nosniff,
 # referrer-policy and strict-transport-security
 curl -sSI https://news.informedcrew.com/shell | grep -iE '^(x-frame-options|content-security-policy|x-content-type-options|referrer-policy|strict-transport-security)'
+# The page's Content-Security-Policy names the API (NEWS-430)
+curl -s https://news.informedcrew.com/ | grep -o 'connect-src [^;]*'      # 'self' https://news-api.informedcrew.com
 # The API allows the shell's origin with credentials
 curl -sSi -X OPTIONS https://news-api.informedcrew.com/api/me \
   -H 'Origin: https://news.informedcrew.com' -H 'Access-Control-Request-Method: GET' | grep -i '^access-control'
 ```
 
-In a browser at `https://news.informedcrew.com`: sign in; Home shows your dashboard and the header chip says LIVE; open a story, then reload it (a deep link); open `/brief` (lands on All topics). In the browser's network panel, every `/api` call goes to `news-api.informedcrew.com`. The Tailscale address still works the same. Also in Safari (iPhone or Mac): open a story with new entries, scroll to the end, close the tab, then open the story again; the entries are no longer NEW. Read places are saved as the page closes, and across origins that save needs a CORS check first, which older Safari versions could drop.
+In a browser at `https://news.informedcrew.com`: sign in; Home shows your dashboard and the header chip says LIVE; open a story, then reload it (a deep link); open `/brief` (lands on All topics). In the browser's network panel, every `/api` call goes to `news-api.informedcrew.com`, and the console shows no "Content Security Policy" errors; if it does, `bunx wrangler@4.173.1 rollback` and report them. The Tailscale address still works the same. Also in Safari (iPhone or Mac): open a story with new entries, scroll to the end, close the tab, then open the story again; the entries are no longer NEW. Read places are saved as the page closes, and across origins that save needs a CORS check first, which older Safari versions could drop.
 
 ### Automatic deploys on release (NEWS-432)
 

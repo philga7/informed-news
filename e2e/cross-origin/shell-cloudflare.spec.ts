@@ -20,18 +20,50 @@ function recordApiCalls(page: Page): Request[] {
 	return calls;
 }
 
+/**
+ * Content-Security-Policy violations (NEWS-430): the browser's `securitypolicyviolation`
+ * events, kept on the page, plus Chromium's console reports. There must be none.
+ */
+async function recordCspViolations(page: Page): Promise<() => Promise<string[]>> {
+	const logged: string[] = [];
+	page.on('console', (message) => {
+		if (/Content Security Policy/i.test(message.text())) logged.push(message.text());
+	});
+	await page.addInitScript(() => {
+		const store = ((window as unknown as { __csp?: string[] }).__csp ??= []);
+		document.addEventListener('securitypolicyviolation', (event) =>
+			store.push(`${event.violatedDirective} ${event.blockedURI}`),
+		);
+	});
+	return async () => [
+		...logged,
+		...(await page.evaluate(() => (window as unknown as { __csp?: string[] }).__csp ?? [])),
+	];
+}
+
 const chip = (page: Page) => page.locator('[data-header-slot="live"] button');
 
 test('a deep link and the old Brief address load the static shell (SPA fallback)', async ({ page }) => {
 	const { storyId, apiOrigin } = run();
 	const calls = recordApiCalls(page);
+	const violations = await recordCspViolations(page);
 	const response = await page.goto(`/shell/story/${encodeURIComponent(storyId)}`);
 	expect(response?.status()).toBe(200);
+	await expect(page.locator('meta[http-equiv="content-security-policy"]')).toHaveCount(1);
 	await expect(page.getByRole('link', { name: /sign in/i }).first()).toBeVisible();
 	await page.goto('/brief');
 	await expect(page).toHaveURL(/\/shell\/topics/);
 	expect(calls.length).toBeGreaterThan(0);
 	expect(calls.map((call) => new URL(call.url()).origin)).toEqual(calls.map(() => apiOrigin));
+	expect(await violations()).toEqual([]);
+});
+
+test('the policy is enforced: a call to another origin is blocked and reported', async ({ page }) => {
+	const violations = await recordCspViolations(page);
+	await page.goto('/shell/topics');
+	await expect(page.locator('meta[http-equiv="content-security-policy"]')).toHaveCount(1);
+	await page.evaluate(() => fetch('https://elsewhere.example.invalid/x').catch(() => undefined));
+	await expect.poll(async () => (await violations()).some((v) => /connect-src/.test(v))).toBe(true);
 });
 
 test('signing in on the shell sets the session on the API name; Home, live push and a story page work', async ({
@@ -39,6 +71,7 @@ test('signing in on the shell sets the session on the API name; Home, live push 
 }) => {
 	const { email, password, token, storyId, storyTitle, apiOrigin } = run();
 	const calls = recordApiCalls(page);
+	const violations = await recordCspViolations(page);
 
 	await page.goto('/shell/sign-in');
 	await page.getByLabel('Email').fill(email);
@@ -89,4 +122,5 @@ test('signing in on the shell sets the session on the API name; Home, live push 
 	for (const call of after) {
 		expect((await call.allHeaders()).cookie ?? '', call.url()).toContain('mvp_session=');
 	}
+	expect(await violations()).toEqual([]);
 });
