@@ -81,8 +81,8 @@ describe('the static shell\'s Content-Security-Policy (NEWS-430)', () => {
 		expect(csp['form-action']).toEqual(['self']);
 	});
 
-	it('allows publisher images over https, own fonts, and inline style attributes', () => {
-		expect(csp['img-src']).toEqual(['self', 'https:', 'data:']);
+	it('allows https images, own fonts, and inline style attributes', () => {
+		expect(csp['img-src']).toEqual(['self', 'https:']);
 		expect(csp['font-src']).toEqual(['self']);
 		expect(csp['style-src']).toEqual(['self', 'unsafe-inline']);
 	});

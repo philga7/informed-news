@@ -50,8 +50,11 @@ export function buildApiBase(env) {
  * and writes the policy into index.html as a meta tag; frame-ancestors cannot go in a meta
  * tag, so it stays in cloudflare/_headers.
  * - connect-src: the shell's own origin and the API (fetch and the live stream).
- * - img-src https: story and Brief images come from publishers' sites.
- * - style-src 'unsafe-inline': Svelte writes style attributes.
+ * - img-src https: any publisher's https images (Phil, Dec 15), ready for when the shell shows them.
+ * - style-src 'unsafe-inline': app.html's style="display: contents" and any other style
+ *   attribute (SvelteKit adds no style hashes while 'unsafe-inline' is present).
+ * Cloudflare features that inject scripts (Rocket Loader, Web Analytics auto-injection,
+ * Zaraz) would be blocked: keep them off for the shell's domain, or add their origins here.
  * @param {string} apiBase an origin from buildApiBase (must not be empty)
  */
 export function shellCsp(apiBase) {
@@ -61,7 +64,7 @@ export function shellCsp(apiBase) {
 		'script-src': ['self'],
 		'style-src': ['self', 'unsafe-inline'],
 		'connect-src': ['self', apiBase],
-		'img-src': ['self', 'https:', 'data:'],
+		'img-src': ['self', 'https:'],
 		'font-src': ['self'],
 		'base-uri': ['self'],
 		'form-action': ['self'],
