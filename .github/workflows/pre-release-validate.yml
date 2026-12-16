@@ -23,7 +23,8 @@ jobs:
       # Same dummy CI database as .github/workflows/ci.yml. Do not point this
       # at a live database. Services cannot move into a composite action.
       postgres:
-        image: postgres:16-alpine
+        # Google's mirror of Docker Hub: anonymous Docker Hub pulls from shared runners hit 429s (Dec 16, 2026).
+        image: mirror.gcr.io/library/postgres:16-alpine
         env:
           POSTGRES_PASSWORD: ci-dummy
           POSTGRES_USER: informed_news
