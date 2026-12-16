@@ -127,6 +127,7 @@ jobs:
           export INFORMED_NEWS_POSTGRES_ENV_FILE="$postgres_env_file"
           export COMPOSE_PROFILES=informed-news-postgres
           export INFORMED_NEWS_IMAGE=informed-news:ci
+          export INFORMED_NEWS_POSTGRES_IMAGE=mirror.gcr.io/library/postgres:16-alpine
           rendered=$(docker compose config)
           echo "$rendered" | grep -q 'http://searxng:8080'
           echo "$rendered" | grep -q 'TOPIC_SEARCH_ENABLED'

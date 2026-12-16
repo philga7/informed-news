@@ -519,7 +519,7 @@ Create `/opt/informed-news/postgres.env`, owner `root:root`, mode `600`, by copy
 
 Before the next live `docker compose up` or `docker compose down`, add `COMPOSE_PROFILES=informed-news-postgres` to `/opt/informed-news/.env`. Leave owner `root:root` and mode `600`. Do not print the file. Without that line, `up` does not start Postgres, and `down` can stop the container that is already running.
 
-Set `INFORMED_NEWS_POSTGRES_ENV_FILE=/opt/informed-news/postgres.env` only if the file is not at that default path. The default in compose is that path.
+Set `INFORMED_NEWS_POSTGRES_ENV_FILE=/opt/informed-news/postgres.env` only if the file is not at that default path. The default in compose is that path. Leave `INFORMED_NEWS_POSTGRES_IMAGE` unset on the VPS: the image stays `postgres:16-alpine`. Only CI sets it, to the same image on `mirror.gcr.io`.
 
 After that, `docker compose config --services` includes `app` and `postgres`. Check key names on the postgres service only. The keys are `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. Do not print the rendered config.
 
