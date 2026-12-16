@@ -118,7 +118,11 @@ describe('CI Postgres service image comes from a mirror', () => {
 		for (const file of ['.github/workflows/ci.yml', '.github/workflows/pre-release-validate.yml']) {
 			const contents = readFileSync(join(root, file), 'utf8');
 			assert.match(contents, /^ {8}image: mirror\.gcr\.io\/library\/postgres:16-alpine$/m, file);
-			assert.doesNotMatch(contents, /^ {8}image: postgres:/m, `${file} pulls from Docker Hub`);
+			assert.doesNotMatch(
+				contents,
+				/^\s*image:\s*["']?(docker\.io\/)?(library\/)?postgres:/m,
+				`${file} pulls from Docker Hub`
+			);
 		}
 	});
 });
