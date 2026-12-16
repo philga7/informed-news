@@ -81,7 +81,7 @@ Brief guide: [docs/BRIEF.md](docs/BRIEF.md). Owned brief: [docs/OWNED_BRIEF.md](
 | `npm test` | MVP server unit tests, run against a fresh temp `MVP_DATA_DIR` (never `mvp/data`); fails if a test leaves files there |
 | `npm run test:repo` | Provenance + default-entrypoint checks |
 | `npm run test:e2e` | Playwright smoke on its own seeded stack (shell dashboard at `/`, All topics at `/shell/topics`, via :5174, API :3101) |
-| `npm run build` | Build archived `_legacy/mvp-web` (the build in `vercel.json`) |
+| `npm run build` | Build archived `_legacy/mvp-web` |
 
 ## Versioning & CI
 
@@ -94,7 +94,7 @@ Process model matches HARN: **`main` + short-lived branches**, Conventional Comm
 
 ## Hosting
 
-The API and Postgres run on the VPS; the shell is served there too, over Tailscale. The shell can also run on Cloudflare (Workers Static Assets) at `news.informedcrew.com` against the API's public name, `news-api.informedcrew.com` ([decision](docs/decisions/2026-12-15-shell-on-cloudflare-not-vercel.md); steps in [RUNBOOK](docs/RUNBOOK.md#shell-on-cloudflare-news-423)). Vercel is not used: automatic deployments are off in [`vercel.json`](vercel.json), which only keeps the archived `_legacy/mvp-web` build settings. Local `npm run dev` UI is the shell.
+The API and Postgres run on the VPS; the shell is served there too, over Tailscale. The shell can also run on Cloudflare (Workers Static Assets) at `news.informedcrew.com` against the API's public name, `news-api.informedcrew.com` ([decision](docs/decisions/2026-12-15-shell-on-cloudflare-not-vercel.md); steps in [RUNBOOK](docs/RUNBOOK.md#shell-on-cloudflare-news-423)). Vercel is not used (its config was removed in NEWS-429). Local `npm run dev` UI is the shell.
 
 | Concern | Where |
 |---------|--------|

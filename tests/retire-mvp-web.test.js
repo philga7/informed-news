@@ -26,16 +26,8 @@ describe('NEWS-46 retire mvp/web', () => {
 		assert.match(pkg.scripts.build, /_legacy\/mvp-web/);
 	});
 
-	it('points Vercel at the archived feed until hosting cutover', () => {
-		const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
-		assert.match(vercel.outputDirectory, /_legacy\/mvp-web/);
-		assert.match(vercel.installCommand, /_legacy\/mvp-web/);
-		assert.doesNotMatch(vercel.outputDirectory, /mvp\/web/);
-	});
-
-	it('turns off Vercel auto-deployments until hosting cutover', () => {
-		const vercel = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
-		assert.equal(vercel.git?.deploymentEnabled, false);
+	it('has no Vercel config: the shell is on Cloudflare (NEWS-423, NEWS-429)', () => {
+		assert.equal(existsSync(join(root, 'vercel.json')), false);
 	});
 
 	it('documents archive in README and AGENTS.md', () => {

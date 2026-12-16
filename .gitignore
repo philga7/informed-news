@@ -28,7 +28,6 @@ playwright/.cache
 *.sw?
 .env
 postgres.env
-.vercel
 
 # MVP local JSON data store
 mvp/data/*.json
