@@ -43,3 +43,28 @@ export function buildApiBase(env) {
 	}
 	return base;
 }
+
+/**
+ * NEWS-430: the Content-Security-Policy for the static (Cloudflare) shell, as SvelteKit
+ * `kit.csp.directives`. SvelteKit adds the hash of the inline start script to script-src
+ * and writes the policy into index.html as a meta tag; frame-ancestors cannot go in a meta
+ * tag, so it stays in cloudflare/_headers.
+ * - connect-src: the shell's own origin and the API (fetch and the live stream).
+ * - img-src https: story and Brief images come from publishers' sites.
+ * - style-src 'unsafe-inline': Svelte writes style attributes.
+ * @param {string} apiBase an origin from buildApiBase (must not be empty)
+ */
+export function shellCsp(apiBase) {
+	if (apiBase === '') throw new Error('shellCsp needs the API origin');
+	return {
+		'default-src': ['self'],
+		'script-src': ['self'],
+		'style-src': ['self', 'unsafe-inline'],
+		'connect-src': ['self', apiBase],
+		'img-src': ['self', 'https:', 'data:'],
+		'font-src': ['self'],
+		'base-uri': ['self'],
+		'form-action': ['self'],
+		'object-src': ['none'],
+	};
+}

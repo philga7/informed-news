@@ -47,7 +47,9 @@ run('bun', ['run', '--cwd', 'apps/web', 'build:static'], root, {
 // 2. A fresh MVP data dir and env file (no AI keys, refresh off), plus the scratch database.
 rmSync(E2E_XO_DATA_DIR, { recursive: true, force: true });
 mkdirSync(E2E_XO_DATA_DIR, { recursive: true });
-writeScenario(E2E_XO_DATA_DIR, 'topics', { imageBaseUrl: apiOrigin });
+// Images point at an https host that never answers: the shell's CSP allows https images
+// only (NEWS-430), and the API serves none.
+writeScenario(E2E_XO_DATA_DIR, 'topics', { imageBaseUrl: 'https://images.example.invalid' });
 const envFile = path.join(E2E_XO_DATA_DIR, '.env.e2e');
 writeFileSync(
 	envFile,

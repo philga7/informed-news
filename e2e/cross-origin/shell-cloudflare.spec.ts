@@ -20,18 +20,30 @@ function recordApiCalls(page: Page): Request[] {
 	return calls;
 }
 
+/** Console reports of Content-Security-Policy violations (NEWS-430): there must be none. */
+function recordCspViolations(page: Page): string[] {
+	const violations: string[] = [];
+	page.on('console', (message) => {
+		if (/Content Security Policy/i.test(message.text())) violations.push(message.text());
+	});
+	return violations;
+}
+
 const chip = (page: Page) => page.locator('[data-header-slot="live"] button');
 
 test('a deep link and the old Brief address load the static shell (SPA fallback)', async ({ page }) => {
 	const { storyId, apiOrigin } = run();
 	const calls = recordApiCalls(page);
+	const violations = recordCspViolations(page);
 	const response = await page.goto(`/shell/story/${encodeURIComponent(storyId)}`);
 	expect(response?.status()).toBe(200);
+	await expect(page.locator('meta[http-equiv="content-security-policy"]')).toHaveCount(1);
 	await expect(page.getByRole('link', { name: /sign in/i }).first()).toBeVisible();
 	await page.goto('/brief');
 	await expect(page).toHaveURL(/\/shell\/topics/);
 	expect(calls.length).toBeGreaterThan(0);
 	expect(calls.map((call) => new URL(call.url()).origin)).toEqual(calls.map(() => apiOrigin));
+	expect(violations).toEqual([]);
 });
 
 test('signing in on the shell sets the session on the API name; Home, live push and a story page work', async ({
@@ -39,6 +51,7 @@ test('signing in on the shell sets the session on the API name; Home, live push 
 }) => {
 	const { email, password, token, storyId, storyTitle, apiOrigin } = run();
 	const calls = recordApiCalls(page);
+	const violations = recordCspViolations(page);
 
 	await page.goto('/shell/sign-in');
 	await page.getByLabel('Email').fill(email);
@@ -89,4 +102,5 @@ test('signing in on the shell sets the session on the API name; Home, live push 
 	for (const call of after) {
 		expect((await call.allHeaders()).cookie ?? '', call.url()).toContain('mvp_session=');
 	}
+	expect(violations).toEqual([]);
 });

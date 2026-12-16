@@ -1,6 +1,7 @@
 import adapterNode from '@sveltejs/adapter-node';
 import adapterStatic from '@sveltejs/adapter-static';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+import { buildApiBase, shellCsp } from './apiBase.js';
 
 // NEWS-423: two builds of the same shell.
 // - default (SHELL_TARGET unset or "node"): adapter-node, served by mvp/server on the VPS.
@@ -25,6 +26,9 @@ const config = {
 				? adapterStatic({ pages: staticOut, assets: staticOut, fallback: 'index.html', strict: true })
 				: adapterNode(),
 		appDir: 'shell/_app',
+		// NEWS-430: the static build carries a Content-Security-Policy (index.html meta tag,
+		// with the start script's hash); the VPS build is unchanged.
+		...(target === 'static' ? { csp: { mode: 'hash', directives: shellCsp(buildApiBase(process.env)) } } : {}),
 	},
 };
 

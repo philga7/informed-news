@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildApiBase, resolveApiBase } from '../../../apiBase.js';
+import { buildApiBase, resolveApiBase, shellCsp } from '../../../apiBase.js';
 import { API_BASE, apiUrl } from './apiUrl';
 
 describe('apiUrl (NEWS-423)', () => {
@@ -63,6 +63,36 @@ describe('PUBLIC_API_BASE at build time (NEWS-423)', () => {
 		expect(() => resolveApiBase('https://news-api.informedcrew.com?x=1')).toThrow(/origin only/);
 		expect(() => resolveApiBase('https://u:p@news-api.informedcrew.com')).toThrow(/origin only/);
 		expect(() => resolveApiBase('news-api.informedcrew.com')).toThrow(/origin such as/);
+	});
+});
+
+describe('the static shell\'s Content-Security-Policy (NEWS-430)', () => {
+	const csp = shellCsp('https://news-api.informedcrew.com');
+
+	it('lets the page talk only to itself and the API', () => {
+		expect(csp['connect-src']).toEqual(['self', 'https://news-api.informedcrew.com']);
+		expect(csp['default-src']).toEqual(['self']);
+	});
+
+	it('runs only its own scripts (SvelteKit adds the start script\'s hash)', () => {
+		expect(csp['script-src']).toEqual(['self']);
+		expect(csp['object-src']).toEqual(['none']);
+		expect(csp['base-uri']).toEqual(['self']);
+		expect(csp['form-action']).toEqual(['self']);
+	});
+
+	it('allows publisher images over https, own fonts, and inline style attributes', () => {
+		expect(csp['img-src']).toEqual(['self', 'https:', 'data:']);
+		expect(csp['font-src']).toEqual(['self']);
+		expect(csp['style-src']).toEqual(['self', 'unsafe-inline']);
+	});
+
+	it('leaves frame-ancestors to _headers (a meta tag cannot carry it)', () => {
+		expect(Object.keys(csp)).not.toContain('frame-ancestors');
+	});
+
+	it('needs the API origin', () => {
+		expect(() => shellCsp('')).toThrow();
 	});
 });
 
