@@ -511,9 +511,9 @@ If that inspect fails, create the network with the command above. Do not run `do
 
 ## Postgres env
 
-Postgres is already running on the VPS as container `informed-news-postgres-1` (`postgres:16-alpine`, 512 MB cap) on network `informed-news-db`, with databases `informed_news` and `informed_news_qa`, and no published port. No schema is applied. The app is not wired to Postgres yet.
+Postgres runs on the VPS as container `informed-news-postgres-1` (`postgres:16-alpine`, 512 MB cap) on network `informed-news-db`, with databases `informed_news` (live) and `informed_news_qa`, and no published port. The app applies its own schema on startup.
 
-This section is the layout for VPS Manager Bot to apply later, with Phil's approval. This repo change does not SSH, does not edit the server `.env`, and does not delete it.
+This section is the env layout. Changing it on the VPS waits for Phil's approval; this document does not SSH, edit the server `.env`, or delete it.
 
 Create `/opt/informed-news/postgres.env`, owner `root:root`, mode `600`, by copying `mvp/postgres.env.example` and setting the three values from the live `.env`: `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB=informed_news`. Copy the three lines exactly as written in the live `.env`, including any quotes or `$$`. Compose reads `postgres.env` with the same `$` rules, so the value is unchanged. Do not add any other key. Do not print the values. Compose passes this file only to the Postgres container. The app keeps the full `.env`.
 
@@ -523,17 +523,119 @@ Set `INFORMED_NEWS_POSTGRES_ENV_FILE=/opt/informed-news/postgres.env` only if th
 
 After that, `docker compose config --services` includes `app` and `postgres`. Check key names on the postgres service only. The keys are `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. Do not print the rendered config.
 
-`scripts/pg-dump.sh` is unchanged and is not installed. It runs `docker compose exec -T postgres pg_dump`, which sees the service when `COMPOSE_PROFILES=informed-news-postgres` is in the live env file. Do not install the cron.
+`scripts/pg-dump.sh` runs `docker compose exec -T postgres pg_dump` from the checkout, which sees the service when `COMPOSE_PROFILES=informed-news-postgres` is in the live env file. Its cron is in [Postgres backups](#postgres-backups-news-428).
 
-## Postgres backups
+## Postgres backups (NEWS-428)
 
-A nightly dump writes `informed-news-YYYY-MM-DD.sql` into a directory you pass to `scripts/pg-dump.sh`. Pass the directory that already holds the JSON data tarball, so the dump lands next to that tarball. This repo does not name that directory. The script exits if the directory is missing. It dumps the live database `informed_news` with `docker compose exec -T postgres pg_dump`. Do not install the cron on the VPS in this change. Do not put the database password in the command line. The Postgres container reads its password from `postgres.env`. See [Postgres env](#postgres-env) for the profile and env file layout.
+Backups stay on the VPS for now, because that is free ([decision](decisions/2026-12-16-backups-on-the-vps-and-uptime-monitoring.md)). There are two copies:
 
-From the checkout, after Postgres is running:
+- **A nightly dump on the VPS**, in `/var/backups/informed-news/`, made by `scripts/pg-dump.sh`. Use it for a database mistake (a bad delete, a bad migration) and for the [restore drill](#restore-drill).
+- **Hostinger's free weekly VPS backup**, a whole-server image Hostinger keeps off the server ([below](#hostinger-weekly-backup)). Use it only when the VPS itself is lost or broken.
+
+Neither copy has the nightly dumps off the server: if the VPS is lost, everything since the last weekly image is lost with it. Copying the dumps off the box, encrypted, is a follow-up before real readers arrive. These are Phil's steps; this document does not claim they have run or passed.
+
+### What the script does
+
+`scripts/pg-dump.sh DIRECTORY` dumps the live database `informed_news` with `pg_dump -Fc` (custom format, compressed; it restores with `pg_restore`) to `DIRECTORY/informed-news-YYYY-MM-DD.dump` (the UTC date). It writes to a `.partial` file first and refuses output that is not a custom-format dump, so a failed night leaves no file. It runs `docker compose` from the checkout it lives in, so it works from any directory. It never puts the database password on the command line; the Postgres container reads it from `postgres.env` ([Postgres env](#postgres-env)).
+
+**Retention.** After a good dump it keeps the last 14 days of dumps plus every Sunday dump from the last 8 weeks, which is always 20 files once it has run for 8 weeks, and deletes older ones. It deletes only files named `informed-news-YYYY-MM-DD.dump`, plus `.partial` files a day old left by a run that was killed, and nothing on a night the dump fails. Older plain `.sql` dumps, if any, are never touched; delete them by hand once a `.dump` exists.
+
+**Alerts.** With `PG_DUMP_HEALTHCHECK_URL` set (a line in the file named by `PG_DUMP_ENV_FILE`, which is read for that one key and never run as shell code), it pings Healthchecks.io: `/start` when it begins, the plain URL on success (with a one-line summary), `/<exit code>` on failure. Healthchecks.io also alerts when no ping arrives at all, which covers a cron that never ran. A failed ping never fails the backup. Each run prints one line, for example `dump ok: informed-news-2026-12-16.dump (4.1M); kept 20, removed 1; folder uses 80M`.
+
+The script needs GNU `date`, `curl` and `docker` on the path (all on the VPS). Exit codes: 64 usage or a date it can't work out, 65 bad dump, 66 missing folder or unreadable env file, otherwise non-zero (usually the exit code of `docker compose exec`). The env file should hold the URL on one plain line.
+
+Cron runs the script as root from the `deploy`-owned checkout, as root already runs that checkout's compose files, so anyone who can edit the checkout can run commands as root. Keep the checkout writable by `deploy` and root only.
+
+### Set up (Phil, once)
+
+1. **The folder.** `sudo install -d -m 700 -o root -g root /var/backups/informed-news`
+2. **Healthchecks.io.** Sign up on the free Hobbyist plan (20 checks). Add a check named `informed-news pg_dump`: schedule **Cron** `15 7 * * *`, time zone **UTC**, grace time **2 hours**. Under Integrations, email is on by default; also add **ntfy** with server `https://ntfy.informedcrew.com` and topic `<ntfy-topic>`. If ntfy runs on this VPS it goes down with it, so email is the channel that still works then. Copy the check's ping URL (`https://hc-ping.com/<check-uuid>`).
+3. **The env file.** Create the folder if it isn't there yet (`sudo install -d -m 700 -o root -g root /etc/informed-news`; the feeders use it too), then `/etc/informed-news/backup.env`, owner `root:root`, mode `600`, one line:
+
+   ```bash
+   PG_DUMP_HEALTHCHECK_URL=https://hc-ping.com/<check-uuid>
+   ```
+
+4. **A first run by hand**, which should print `dump ok: …` and turn the check green:
+
+   ```bash
+   sudo PG_DUMP_ENV_FILE=/etc/informed-news/backup.env /opt/informed-news/scripts/pg-dump.sh /var/backups/informed-news
+   ```
+
+5. **The cron.** One file, `/etc/cron.d/informed-news-backups`, owner `root`, mode `644`, ending with a newline. Cron runs in the server's zone; check it with `timedatectl`, and if it isn't UTC, convert 07:15 UTC (2:15 AM ET) and keep the Healthchecks schedule in the same zone.
+
+   ```cron
+   PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+   15 7 * * * root PG_DUMP_ENV_FILE=/etc/informed-news/backup.env /opt/informed-news/scripts/pg-dump.sh /var/backups/informed-news >> /var/log/informed-news-backups.log 2>&1
+   ```
+
+6. **A test alert.** Point the script at a folder that doesn't exist. It exits 66, the check goes down, and the email (and ntfy push) should arrive within a minute. Then run step 4 again to turn the check green.
+
+   ```bash
+   sudo PG_DUMP_ENV_FILE=/etc/informed-news/backup.env /opt/informed-news/scripts/pg-dump.sh /var/backups/no-such-folder; echo "exit $?"
+   ```
+
+### Checks
+
+In a root shell (`sudo -i`), since the folder is root only:
 
 ```bash
-scripts/pg-dump.sh <directory-that-holds-the-json-tarball>
+ls -lh /var/backups/informed-news        # one .dump per day, newest today (UTC)
+du -sh /var/backups/informed-news; df -h /
+tail -n 5 /var/log/informed-news-backups.log
 ```
+
+The Healthchecks.io check should show a success ping within the last day. Expect the folder to hold 20 dumps once it has run for 8 weeks; if `df -h /` shows the disk filling, say so before changing the retention.
+
+### Hostinger weekly backup
+
+Hostinger makes a free weekly backup of the whole VPS and keeps it off the server. To check that it is on: hPanel → VPS → Manage → Backups & Monitoring → Snapshots & Backups. The newest backup should be no more than 7 days old (Phil saw one dated Dec 16, 2026).
+
+- **What it is:** an image of the whole server: the database volume, `/opt/informed-news/.env`, `/etc/informed-news/`, feeder state, Caddy, Tailscale and the dumps in `/var/backups/informed-news/` as they were that day. Hostinger does not encrypt it at rest (as Phil found on Dec 16, 2026).
+- **Restoring it** replaces the whole server and takes about 30 minutes. Everything rolls back to that day, including any later dumps, posts and accounts.
+- **When to use it:** only when the VPS is lost or can't be repaired. For a database mistake, restore a dump into a scratch database first ([restore drill](#restore-drill)) and copy back what was lost; a full restore of the live database from a dump is its own step, on Phil's call.
+
+### Restore drill
+
+Restore the newest dump into a scratch database, compare a few counts with live, then drop it. Live is not touched. Run it in a root shell (`sudo -i`), since the folder and the live env files are root only:
+
+```bash
+cd /opt/informed-news
+latest=$(ls -1 /var/backups/informed-news/informed-news-*.dump | tail -n 1); echo "$latest"
+docker compose exec -T postgres psql -U informed_news -d postgres -v ON_ERROR_STOP=1 \
+  -c 'DROP DATABASE IF EXISTS informed_news_restore_drill' -c 'CREATE DATABASE informed_news_restore_drill'
+docker compose exec -T postgres pg_restore -U informed_news --no-owner --no-acl --exit-on-error \
+  -d informed_news_restore_drill < "$latest"; echo "pg_restore exit $?"
+for db in informed_news informed_news_restore_drill; do
+  docker compose exec -T postgres psql -U informed_news -d "$db" -Atc \
+    "select current_database(), (select version from dashboard_schema_version), (select count(*) from stories), (select count(*) from story_entries), (select count(*) from users)"
+done
+docker compose exec -T postgres psql -U informed_news -d postgres -c 'DROP DATABASE informed_news_restore_drill'
+```
+
+It passes when `pg_restore` exits 0, the schema versions match, and each restored count is no more than live (live may have gained rows since the dump). Record the date and the dump's name in the drill log below.
+
+**Drill log**
+
+- Not yet run.
+
+## Uptime monitoring (NEWS-428)
+
+An outside service checks the public API and the shell every minute and emails Phil when either fails or a certificate is near expiry ([decision](decisions/2026-12-16-backups-on-the-vps-and-uptime-monitoring.md)). It runs outside Cloudflare, so it still alerts when Cloudflare is the thing that is down. These are Phil's steps; this document does not claim they have run or passed.
+
+1. **`news-api` is DNS only.** In Cloudflare, informedcrew.com → DNS → the `news-api` record → Proxy status **DNS only** (grey cloud), as [Public API name](#public-api-name-news-422) says. Until then an outside check reaches Cloudflare, not Caddy, and the certificate it sees is Cloudflare's. Check:
+
+   ```bash
+   dig +short news-api.informedcrew.com                                   # the VPS's public IPv4, not a Cloudflare address
+   curl -sSI https://news-api.informedcrew.com/healthz | grep -iE '^(server|via):'   # via: 1.1 Caddy, no "server: cloudflare"
+   ```
+
+2. **HetrixTools.** Sign up on the free plan (15 uptime monitors, 1-minute checks, certificate expiry included, commercial use allowed). Log in at least every 90 days, or the free account lapses. Add a contact list with Phil's email.
+3. **Monitor: API.** Website monitor, `https://news-api.informedcrew.com/healthz`, keyword `"status":"ok"`, every 1 minute, from all locations, certificate expiry alert on, alerting the contact list. Caddy renews its certificate about 30 days before expiry, so an expiry warning means renewal has been failing for a while.
+4. **Monitor: shell.** Website monitor, `https://news.informedcrew.com/`, expecting 200, every 1 minute, certificate expiry alert on (Cloudflare renews this one).
+5. **A test alert.** Change the API monitor's keyword to `will-not-match`, wait for the down email, then put `"status":"ok"` back and wait for the up email.
+
+The tailnet addresses, ingest and the feeders are not watched from outside; the Docker health check covers the app container.
 
 ## Public API name (NEWS-422)
 
@@ -642,7 +744,7 @@ Only failed sign-ins count: 10 per IP (an IPv6 client by its /64) and 20 per acc
 
 ### Still before the public name is shared
 
-Off-box database backups and uptime monitoring (NEWS-428), and a fresh look at Cloudflare's terms before charging anyone (see [Shell on Cloudflare](#shell-on-cloudflare-news-423)).
+The nightly dump, the restore drill and both uptime monitors set up and checked ([Postgres backups](#postgres-backups-news-428), [Uptime monitoring](#uptime-monitoring-news-428)); an off-box copy of the dumps before real readers arrive (a follow-up to NEWS-428); and a fresh look at Cloudflare's terms before charging anyone (see [Shell on Cloudflare](#shell-on-cloudflare-news-423)).
 
 ## Shell on Cloudflare (NEWS-423)
 
