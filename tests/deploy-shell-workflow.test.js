@@ -19,13 +19,39 @@ function stepBlock(name) {
 }
 
 describe('NEWS-432 deploy the shell on release', () => {
-	it('runs on a release tag or by hand with a tag, never on a branch or pull request', () => {
+	it('is called by the release workflow with the new tag, or run by hand with a tag', () => {
 		const on = workflow.slice(workflow.indexOf('\non:\n'), workflow.indexOf('\nconcurrency:'));
-		assert.match(on, /push:\n {4}tags:\n {6}- 'v\*\.\*\.\*'\n/);
+		assert.match(on, /workflow_call:\n {4}inputs:\n {6}tag:\n/);
 		assert.match(on, /workflow_dispatch:\n {4}inputs:\n {6}tag:\n/);
-		assert.doesNotMatch(on, /branches|pull_request/);
+		// A tag push cannot start it: the release commit says [skip ci].
+		assert.doesNotMatch(on, /push:|branches|pull_request/);
+		assert.match(workflow, /RELEASE_TAG: \$\{\{ inputs\.tag \}\}/);
+
+		const release = read('.github/workflows/release.yml');
+		assert.match(release, /outputs:\n {6}tag: \$\{\{ steps\.tag\.outputs\.tag \}\}/);
+		assert.match(release, /git tag --points-at HEAD \| grep -E '\^v\[0-9\]\+/);
+		const job = release.slice(release.indexOf('\n  deploy-shell:\n'));
+		assert.match(job, /needs: release\n/);
+		assert.match(job, /if: needs\.release\.outputs\.tag != ''\n/);
+		assert.match(job, /uses: \.\/\.github\/workflows\/deploy-shell\.yml\n/);
+		assert.match(job, /tag: \$\{\{ needs\.release\.outputs\.tag \}\}\n/);
+		assert.match(job, /secrets: inherit/);
+	});
+
+	it('checks the tag before checking it out, and the token before deploying', () => {
+		const at = (name) => workflow.indexOf(`- name: ${name}`);
+		assert.ok(at('Check the release tag') < at('Checkout the release'));
+		assert.ok(at('Check the Cloudflare token') < at('Deploy to Cloudflare'));
 		assert.match(stepBlock('Check the release tag'), /\^v\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$/);
-		assert.match(stepBlock('Checkout the release'), /ref: refs\/tags\/\$\{\{ env\.RELEASE_TAG \}\}/);
+		const checkout = stepBlock('Checkout the release');
+		assert.match(checkout, /ref: refs\/tags\/\$\{\{ env\.RELEASE_TAG \}\}/);
+		assert.match(checkout, /persist-credentials: false/);
+	});
+
+	it('never puts an input or event value straight into a shell script', () => {
+		for (const [, script] of workflow.matchAll(/run: \|?\n?([\s\S]*?)(?=\n {6}- name:|\n*$)/g)) {
+			assert.doesNotMatch(script, /\$\{\{\s*(inputs|github\.event)/, script);
+		}
 	});
 
 	it('runs one deploy at a time without cancelling one, with read-only repo access', () => {

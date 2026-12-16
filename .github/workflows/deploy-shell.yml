@@ -5,16 +5,20 @@ name: Deploy shell
 # as the VPS does. The build step is host-neutral (build-static/ is kept as an artifact); only
 # the last step is Cloudflare's, so another static host would replace that one step.
 #
-# - A release tag (vX.Y.Z) pushed by semantic-release starts it. The tag arrives over the release
-#   deploy key, so it triggers workflows (a GITHUB_TOKEN push would not).
-# - Run it by hand (Actions -> Deploy shell -> Run workflow) with an older tag to roll back.
+# - release.yml calls it with the new tag after semantic-release cuts a release. (A tag push
+#   cannot start it: the release commit says [skip ci], which skips push-triggered runs.)
+# - Run it by hand from main (Actions -> Deploy shell -> Run workflow) with a tag to redeploy,
+#   or an older tag (v0.102.0 or later) to roll back until the next release.
 # - Needs the repo secret CLOUDFLARE_API_TOKEN and the repo variable CLOUDFLARE_ACCOUNT_ID
 #   (RUNBOOK "Shell on Cloudflare"). Without the token the run says so and deploys nothing.
 
 on:
-  push:
-    tags:
-      - 'v*.*.*'
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to deploy (vX.Y.Z)
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       tag:
@@ -36,12 +40,12 @@ jobs:
     runs-on: ubuntu-latest
     environment: shell-production
     env:
-      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - name: Check the release tag
         run: |
           if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Not a release tag: $RELEASE_TAG (expected vX.Y.Z)"
+            echo "::error::The tag input is not a release tag (expected vX.Y.Z)"
             exit 1
           fi
 
@@ -61,6 +65,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -91,4 +96,5 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
         run: bunx wrangler@4.173.1 deploy --tag "$RELEASE_TAG" --message "informed-news $RELEASE_TAG"

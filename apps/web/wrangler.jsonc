@@ -1,7 +1,8 @@
 // NEWS-423: the shell on Cloudflare as an assets-only Worker (no Worker script, so every
 // request is a free static-asset request). Build first with `bun run build:cloudflare`,
-// which writes build-static/ with the API's public name fixed in. Deploy by hand with
-// `bun run deploy:cloudflare` (RUNBOOK "Shell on Cloudflare"), which runs a pinned Wrangler with
+// which writes build-static/ with the API's public name fixed in. Each release deploys from
+// .github/workflows/deploy-shell.yml (NEWS-432); by hand, `bun run deploy:cloudflare`
+// (RUNBOOK "Shell on Cloudflare"), which runs a pinned Wrangler with
 // bunx so it stays out of the VPS image and CI installs. Wrangler, not cf: cf 1.1
 // does not support SvelteKit projects yet.
 {
