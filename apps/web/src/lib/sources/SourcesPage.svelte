@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { apiUrl } from '$lib/api/apiUrl';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
@@ -112,7 +113,7 @@
 		const generation = ++loadGeneration;
 		range = next;
 		try {
-			const res = await fetch(`/api/sources?range=${next}`, { credentials: 'include', cache: 'no-store' });
+			const res = await fetch(apiUrl(`/api/sources?range=${next}`), { credentials: 'include', cache: 'no-store' });
 			if (generation !== loadGeneration || !alive) return;
 			if (res.status === 401) {
 				view = { kind: 'signed-out' };

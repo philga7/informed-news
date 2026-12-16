@@ -1,4 +1,5 @@
 <script module lang="ts">
+	import { apiUrl } from '$lib/api/apiUrl';
 	import { SvelteMap } from 'svelte/reactivity';
 
 	/**
@@ -35,7 +36,7 @@
 	function loadOnce(): Promise<void> {
 		loadPromise ??= (async () => {
 			try {
-				const res = await fetch('/api/feedback', { credentials: 'include' });
+				const res = await fetch(apiUrl('/api/feedback'), { credentials: 'include' });
 				const body = (await res.json().catch(() => null)) as { entries?: unknown } | null;
 				if (!res.ok || !Array.isArray(body?.entries)) throw new Error('load failed');
 				for (const raw of body.entries) if (isEntry(raw)) entries.set(raw.itemId, raw);
@@ -50,7 +51,7 @@
 
 	async function call(method: string, path: string, payload?: unknown): Promise<Outcome> {
 		try {
-			const res = await fetch(`/api/feedback${path}`, {
+			const res = await fetch(apiUrl(`/api/feedback${path}`), {
 				method,
 				headers: { 'Content-Type': 'application/json' },
 				credentials: 'include',

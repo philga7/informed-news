@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { apiUrl } from '$lib/api/apiUrl';
 	import { isRemovedStub, liveRows, type RemovedStub } from './removal';
 
 	/**
@@ -201,7 +202,7 @@
 			let ok = false;
 			try {
 				const response = await fetch(
-					'/api/cfp/read-marker',
+					apiUrl('/api/cfp/read-marker'),
 					markerPutInit({ readUpTo: time }, keepalive),
 				);
 				ok = response.ok;

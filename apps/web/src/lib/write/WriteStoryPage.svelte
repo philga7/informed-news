@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { apiUrl } from '$lib/api/apiUrl';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
@@ -109,8 +110,8 @@
 		}
 		try {
 			const [detailsRes, timelineRes] = await Promise.all([
-				fetch(`/api/my-stories/${encodeURIComponent(id)}`, { credentials: 'include', cache: 'no-store' }),
-				fetch(`/api/stories/${encodeURIComponent(id)}/timeline`, { credentials: 'include', cache: 'no-store' }),
+				fetch(apiUrl(`/api/my-stories/${encodeURIComponent(id)}`), { credentials: 'include', cache: 'no-store' }),
+				fetch(apiUrl(`/api/stories/${encodeURIComponent(id)}/timeline`), { credentials: 'include', cache: 'no-store' }),
 			]);
 			if (detailsRes.status === 401) {
 				view = { kind: 'signed-out' };
@@ -151,7 +152,7 @@
 		entryAheadNote = null;
 		const ahead = entryDatedAhead(entryForm, new Date());
 		try {
-			const response = await fetch(`/api/my-stories/${encodeURIComponent(storyId)}/entries`, {
+			const response = await fetch(apiUrl(`/api/my-stories/${encodeURIComponent(storyId)}/entries`), {
 				method: 'POST',
 				credentials: 'include',
 				headers: { 'content-type': 'application/json' },
@@ -196,7 +197,7 @@
 		detailsBusy = true;
 		detailsError = null;
 		try {
-			const response = await fetch(`/api/my-stories/${encodeURIComponent(storyId)}`, {
+			const response = await fetch(apiUrl(`/api/my-stories/${encodeURIComponent(storyId)}`), {
 				method: 'PUT',
 				credentials: 'include',
 				headers: { 'content-type': 'application/json' },
@@ -234,7 +235,7 @@
 		}
 		removeBusy = true;
 		removeError = null;
-		const base = `/api/my-stories/${encodeURIComponent(storyId)}`;
+		const base = apiUrl(`/api/my-stories/${encodeURIComponent(storyId)}`);
 		const path = target === 'story' ? `${base}/remove` : `${base}/entries/${encodeURIComponent(target)}/remove`;
 		try {
 			const response = await fetch(path, {

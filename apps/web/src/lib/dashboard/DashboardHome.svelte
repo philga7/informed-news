@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { apiUrl } from '$lib/api/apiUrl';
 	import { onMount } from 'svelte';
 	import DevelopingList, {
 		isDashboardCategory,
@@ -218,7 +219,7 @@
 		seriesStale = false;
 		const generation = ++seriesGeneration;
 		try {
-			const response = await fetch('/api/morning/market/series?days=7', { credentials: 'include' });
+			const response = await fetch(apiUrl('/api/morning/market/series?days=7'), { credentials: 'include' });
 			if (!response.ok) return;
 			const parsed = parseMarketSeries(await response.json().catch(() => null));
 			if (generation === seriesGeneration && alive && parsed !== null) marketSeries = parsed;
@@ -289,7 +290,7 @@
 		};
 		const generation = ++loadGeneration;
 		try {
-			const me = await fetch('/api/me', { credentials: 'include' });
+			const me = await fetch(apiUrl('/api/me'), { credentials: 'include' });
 			if (generation !== loadGeneration) return;
 			if (me.status === 401) {
 				signedOut();
@@ -298,7 +299,7 @@
 			const meBody: unknown = await me.json().catch(() => null);
 			if (generation !== loadGeneration) return;
 			const account = isRecord(meBody) && isRecord(meBody.user);
-			const dashboard = await fetch('/api/dashboard', { credentials: 'include' });
+			const dashboard = await fetch(apiUrl('/api/dashboard'), { credentials: 'include' });
 			if (generation !== loadGeneration) return;
 			if (dashboard.status === 401) {
 				signedOut();

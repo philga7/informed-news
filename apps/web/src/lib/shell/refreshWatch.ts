@@ -11,6 +11,7 @@ import {
 import { fetchHeaderUpdates } from './headerClient';
 import type { HeaderUpdates } from './headerTimes';
 import { writesPending } from './pendingWrites';
+import { apiUrl } from '$lib/api/apiUrl';
 
 /**
  * The shell header's refresh watch (NEWS-345), shared by every shell page: the overview
@@ -110,7 +111,7 @@ export function createRefreshWatch(options: RefreshWatchOptions): RefreshWatch {
 	async function readStatus(): Promise<{ read: boolean; status: BriefStatus | null; stale?: true }> {
 		const mine = ++readsStarted;
 		try {
-			const response = await fetch('/api/brief/overview', { credentials: 'include', cache: 'no-store' });
+			const response = await fetch(apiUrl('/api/brief/overview'), { credentials: 'include', cache: 'no-store' });
 			if (mine < newestApplied) return { read: false, status: null, stale: true };
 			if (!response.ok) return { read: false, status: null };
 			const body: unknown = await response.json();

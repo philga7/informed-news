@@ -92,15 +92,15 @@ Process model matches HARN: **`main` + short-lived branches**, Conventional Comm
 - **Release:** merge to `main` re-validates, then semantic-release (`npmPublish: false`).
 - **Release ≠ deploy:** GitHub Release/tag is versioning only.
 
-## Hosting (Vercel)
+## Hosting
 
-Vercel is not in use. Automatic deployments are off (`git.deploymentEnabled` is `false` in [`vercel.json`](vercel.json)) until the hosting cutover. The file keeps the build settings for the **archived** `_legacy/mvp-web` static build. The UI runs on the VPS, and moves to Vercel only once it is running well ([DECISIONS](docs/DECISIONS.md), 2026-11-24). Local `npm run dev` UI is the shell.
+The API and Postgres run on the VPS; the shell is served there too, over Tailscale. The shell can also run on Cloudflare (Workers Static Assets) at `news.informedcrew.com` against the API's public name, `news-api.informedcrew.com` ([decision](docs/decisions/2026-12-15-shell-on-cloudflare-not-vercel.md); steps in [RUNBOOK](docs/RUNBOOK.md#shell-on-cloudflare-news-423)). Vercel is not used: automatic deployments are off in [`vercel.json`](vercel.json), which only keeps the archived `_legacy/mvp-web` build settings. Local `npm run dev` UI is the shell.
 
 | Concern | Where |
 |---------|--------|
 | **Local product UI** | `apps/web` via `npm run dev` |
-| **Vercel (today)** | Not in use; automatic deployments are off |
-| **API** | Local `mvp/server` — not on Vercel serverless |
+| **Public shell** | Cloudflare, `apps/web/wrangler.jsonc` (`bun run --cwd apps/web deploy:cloudflare`, by hand) |
+| **API** | `mvp/server` on the VPS |
 | **Versioning** | GitHub Release via semantic-release |
 
 ## Roadmap (NEWS)

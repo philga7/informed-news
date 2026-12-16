@@ -11,6 +11,7 @@ import type {
 	TopicBriefLevel,
 } from './assemble';
 import type { InformedCitationMark } from './citationMarks';
+import { apiUrl } from '$lib/api/apiUrl';
 
 export type BriefStory = Story & {
 	suggested_qna?: unknown[];
@@ -312,21 +313,21 @@ function categoryNameFrom(body: unknown): { id: string; name: string } | null {
 
 /** Latest batch, its Brief category, stories (`limit=12`), and overview. */
 export async function loadBrief(): Promise<LoadedBrief> {
-	const latest = await getJson('/api/batches/latest');
+	const latest = await getJson(apiUrl('/api/batches/latest'));
 	const batchId = isRecord(latest) && typeof latest.id === 'string' ? latest.id : '';
 	const categories = batchId
-		? await getJson(`/api/batches/${encodeURIComponent(batchId)}/categories`)
+		? await getJson(apiUrl(`/api/batches/${encodeURIComponent(batchId)}/categories`))
 		: null;
 	const category = categoryNameFrom(categories);
 	const storiesBody = category
 		? await getJson(
-				`/api/batches/${encodeURIComponent(batchId)}/categories/${encodeURIComponent(category.id)}/stories?limit=12`,
+				apiUrl(`/api/batches/${encodeURIComponent(batchId)}/categories/${encodeURIComponent(category.id)}/stories?limit=12`),
 			)
 		: null;
 	let overview: TopicOverview | null = null;
 	let status: BriefStatus | null = null;
 	try {
-		const response = await fetch('/api/brief/overview', {
+		const response = await fetch(apiUrl('/api/brief/overview'), {
 			credentials: 'include',
 			// The provider status line must reflect the server now, never a cached copy.
 			cache: 'no-store',
@@ -351,7 +352,7 @@ export async function loadBrief(): Promise<LoadedBrief> {
 
 export async function postRefresh(): Promise<{ ok: true } | { ok: false; unauthenticated: boolean }> {
 	try {
-		const response = await fetch('/api/fetch', {
+		const response = await fetch(apiUrl('/api/fetch'), {
 			method: 'POST',
 			credentials: 'include',
 			headers: { 'Content-Type': 'application/json' },
@@ -377,7 +378,7 @@ export const REFRESH_POLL_MAX_MS = 30 * 60 * 1000;
  */
 export async function fetchRefreshState(): Promise<RefreshState | null> {
 	try {
-		const response = await fetch('/api/brief/overview', { credentials: 'include', cache: 'no-store' });
+		const response = await fetch(apiUrl('/api/brief/overview'), { credentials: 'include', cache: 'no-store' });
 		if (!response.ok) return null;
 		const body: unknown = await response.json();
 		if (!isRecord(body)) return null;
@@ -437,7 +438,7 @@ export async function settleRefresh(
 
 export async function postSummary(articleId: string): Promise<SummaryPostResult> {
 	try {
-		const response = await fetch(`/api/brief/stories/${encodeURIComponent(articleId)}/summary`, {
+		const response = await fetch(apiUrl(`/api/brief/stories/${encodeURIComponent(articleId)}/summary`), {
 			method: 'POST',
 			credentials: 'include',
 			headers: { 'Content-Type': 'application/json' },
@@ -464,7 +465,7 @@ export async function postSummary(articleId: string): Promise<SummaryPostResult>
 
 export async function postFullStory(articleId: string): Promise<FullStoryPostResult> {
 	try {
-		const response = await fetch(`/api/brief/stories/${encodeURIComponent(articleId)}/full`, {
+		const response = await fetch(apiUrl(`/api/brief/stories/${encodeURIComponent(articleId)}/full`), {
 			method: 'POST',
 			credentials: 'include',
 			headers: { 'Content-Type': 'application/json' },
@@ -494,7 +495,7 @@ export async function postFullStory(articleId: string): Promise<FullStoryPostRes
 
 export async function postBriefSeen(articleIds: string[]): Promise<void> {
 	if (articleIds.length === 0) return;
-	const response = await fetch('/api/brief/seen', {
+	const response = await fetch(apiUrl('/api/brief/seen'), {
 		method: 'POST',
 		credentials: 'include',
 		headers: { 'Content-Type': 'application/json' },
@@ -506,7 +507,7 @@ export async function postBriefSeen(articleIds: string[]): Promise<void> {
 
 /** Clears one seen mark. Throws on a network error or a non-2xx answer (401 when signed out). */
 export async function deleteBriefSeen(articleId: string): Promise<void> {
-	const response = await fetch(`/api/brief/seen/${encodeURIComponent(articleId)}`, {
+	const response = await fetch(apiUrl(`/api/brief/seen/${encodeURIComponent(articleId)}`), {
 		method: 'DELETE',
 		credentials: 'include',
 	});
@@ -515,7 +516,7 @@ export async function deleteBriefSeen(articleId: string): Promise<void> {
 
 export async function fetchFilteredVerdicts(): Promise<FilteredVerdictResult> {
 	try {
-		const response = await fetch('/api/triage/filtered?scope=last', { credentials: 'include' });
+		const response = await fetch(apiUrl('/api/triage/filtered?scope=last'), { credentials: 'include' });
 		if (response.status === 401) return { ok: false, unauthenticated: true };
 		const body = (await response.json().catch(() => null)) as { items?: unknown } | null;
 		if (!response.ok || !Array.isArray(body?.items)) return { ok: false, unauthenticated: false };
@@ -557,7 +558,7 @@ function seedTopics(body: unknown): SeedTopic[] {
 
 export async function fetchSeedTopics(): Promise<SeedTopicsResult> {
 	try {
-		const response = await fetch('/api/topics', { credentials: 'include' });
+		const response = await fetch(apiUrl('/api/topics'), { credentials: 'include' });
 		if (response.status === 401) return { ok: false, unauthenticated: true, error: SEED_LOGIN };
 		const body: unknown = await response.json().catch(() => null);
 		if (!response.ok || !isRecord(body) || body.ok !== true) {
@@ -571,7 +572,7 @@ export async function fetchSeedTopics(): Promise<SeedTopicsResult> {
 
 export async function postSeed(payload: SeedPayload): Promise<SeedPostResult> {
 	try {
-		const response = await fetch('/api/brief/seed', {
+		const response = await fetch(apiUrl('/api/brief/seed'), {
 			method: 'POST',
 			credentials: 'include',
 			headers: { 'Content-Type': 'application/json' },

@@ -2,6 +2,7 @@
 
 import { PRODUCT_NAME } from '$lib/brand';
 import { shownServerError } from './serverError';
+import { apiUrl } from '$lib/api/apiUrl';
 
 /** Display order: `muted` covers every `muted:<id>` reason; `blocklist` covers every `blocklist:<term>` (mirrors mvp/server). */
 export const FILTERED_REASON_GROUPS = [
@@ -239,7 +240,7 @@ export async function fetchFilteredOut(
 	fetchFn: typeof fetch = fetch,
 ): Promise<FilteredOutResult> {
 	try {
-		const response = await fetchFn(`/api/triage/filtered?scope=${encodeURIComponent(scope)}`, {
+		const response = await fetchFn(apiUrl(`/api/triage/filtered?scope=${encodeURIComponent(scope)}`), {
 			credentials: 'include',
 		});
 		if (response.status === 401) {

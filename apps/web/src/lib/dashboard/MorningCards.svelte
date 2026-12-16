@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { apiUrl } from '$lib/api/apiUrl';
 	import { cardPageHref, etDateOf, idDay, sectionsOf } from '$lib/morning/morningModel';
 	import Sparkline from './Sparkline.svelte';
 	import type { MarketSeriesView } from './sparkline';
@@ -506,7 +507,7 @@
 			inFlight = true;
 			let ok = false;
 			try {
-				const response = await fetch('/api/weather/read-marker', markerPutInit({ readUpTo: card.postedAt }, keepalive));
+				const response = await fetch(apiUrl('/api/weather/read-marker'), markerPutInit({ readUpTo: card.postedAt }, keepalive));
 				ok = response.ok;
 			} catch {
 				ok = false;

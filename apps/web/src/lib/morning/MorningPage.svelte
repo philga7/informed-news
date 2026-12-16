@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { apiUrl } from '$lib/api/apiUrl';
 	import { page } from '$app/state';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
 	import { storyEntryPath } from '$lib/dashboard/storyEntryLink';
@@ -51,7 +52,7 @@
 	const signIn = $derived(signInHref(`${page.url.pathname}${page.url.search}`));
 
 	async function read(card: MorningCard, date: string): Promise<{ status: number; data: MorningAnswer | null }> {
-		const res = await fetch(`/api/morning/${card}/${date}`, { credentials: 'include', cache: 'no-store' });
+		const res = await fetch(apiUrl(`/api/morning/${card}/${date}`), { credentials: 'include', cache: 'no-store' });
 		const body: unknown = await res.json().catch(() => null);
 		return { status: res.status, data: res.ok && isMorningAnswer(body) ? body : null };
 	}

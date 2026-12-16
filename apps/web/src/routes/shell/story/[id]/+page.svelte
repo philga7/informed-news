@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { apiUrl } from '$lib/api/apiUrl';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import { onMount, untrack } from 'svelte';
@@ -58,7 +59,7 @@
 	/** A string is the removal line: the story was removed after the timeline read. */
 	async function loadRail(id: string): Promise<StoryRail | string | null> {
 		try {
-			const response = await fetch(`/api/stories/${encodeURIComponent(id)}/rail`, {
+			const response = await fetch(apiUrl(`/api/stories/${encodeURIComponent(id)}/rail`), {
 				credentials: 'include',
 				cache: 'no-store',
 			});
@@ -76,7 +77,7 @@
 		view = { kind: 'loading' };
 		fromTelegram = untrack(() => fromTelegramLink(page.url.href, id));
 		try {
-			const me = await fetch('/api/me', { credentials: 'include', cache: 'no-store' });
+			const me = await fetch(apiUrl('/api/me'), { credentials: 'include', cache: 'no-store' });
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
 			if (me.status === 401) {
 				view = { kind: 'signed-out' };
@@ -86,7 +87,7 @@
 				view = { kind: 'unavailable' };
 				return;
 			}
-			const timeline = await fetch(`/api/stories/${encodeURIComponent(id)}/timeline`, {
+			const timeline = await fetch(apiUrl(`/api/stories/${encodeURIComponent(id)}/timeline`), {
 				credentials: 'include',
 				cache: 'no-store',
 			});

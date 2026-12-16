@@ -16,6 +16,6 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["*.spec.ts", "stack/**/*.mjs", "stack/**/*.ts"],
+  "include": ["*.spec.ts", "cross-origin/*.spec.ts", "stack/**/*.mjs", "stack/**/*.ts"],
   "exclude": ["node_modules"]
 }

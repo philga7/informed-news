@@ -535,6 +535,16 @@ The Brief can keep running while this computer is off. Stories already saved are
 
 **Scenario:** Given you are on the public internet, when you try to open the always-on copy, then it does not open.
 
+## Public address
+
+The site also has a public address, `https://news.informedcrew.com`, once Phil switches it on. The pages there are the same shell, served by Cloudflare, and they read and write through the API's public name, `https://news-api.informedcrew.com`, with your sign-in. Any address on the site opens directly: a story, a topic page, a Morning page, and the old `/brief` and `/latest/…` links, which go where they go on the Tailscale address. The Tailscale address keeps working with the same account and data. Adding stories by bot is not open on the public address.
+
+**Scenario:** Given the public address is on, when you open a story link at `https://news.informedcrew.com/shell/story/<id>`, then the story page loads, and signed out it links to the sign-in page.
+
+**Scenario:** Given you sign in at the public address, when you open Home, then the dashboard shows with your read places and Live updates shows LIVE, and a Breaking item posted by a bot appears behind "Show 1 new row" without a reload.
+
+**Scenario:** Given you open `https://news.informedcrew.com/brief`, then you land on All topics.
+
 ## Filtered out
 
 Filtered out (`/shell/filtered`) lists stories the last refresh dropped, and why. It uses the dashboard's dark look and header. It is for spot checks. There is no action to put a story back. You must be signed in; otherwise the page says “Log in on Topics to see filtered stories.”

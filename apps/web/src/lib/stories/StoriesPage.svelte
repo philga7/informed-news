@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { apiUrl } from '$lib/api/apiUrl';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
@@ -81,7 +82,7 @@
 	async function load(): Promise<void> {
 		const generation = ++loadGeneration;
 		try {
-			const me = await fetch('/api/me', { credentials: 'include', cache: 'no-store' });
+			const me = await fetch(apiUrl('/api/me'), { credentials: 'include', cache: 'no-store' });
 			if (generation !== loadGeneration || !alive) return;
 			if (me.status === 401) {
 				view = { kind: 'signed-out' };
@@ -89,7 +90,7 @@
 			}
 			const meBody: unknown = await me.json().catch(() => null);
 			const hasAccount = isRecord(meBody) && isRecord(meBody.user);
-			const res = await fetch(includeClosed ? '/api/stories?closed=1' : '/api/stories', {
+			const res = await fetch(includeClosed ? apiUrl('/api/stories?closed=1') : apiUrl('/api/stories'), {
 				credentials: 'include',
 				cache: 'no-store',
 			});

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { apiUrl } from '$lib/api/apiUrl';
 	/**
 	 * Developing and quiet rows for the home shell, plus category chips,
 	 * follow / hide, and the hidden foot.
@@ -321,7 +322,7 @@
 		onPending?.(true);
 		beginWrite();
 		try {
-			const res = await fetch(`/api/stories/${encodeURIComponent(id)}/follow-state`, {
+			const res = await fetch(apiUrl(`/api/stories/${encodeURIComponent(id)}/follow-state`), {
 				method,
 				credentials: 'include',
 				...(method === 'PUT'

@@ -1,3 +1,4 @@
+import { apiUrl } from '$lib/api/apiUrl';
 /**
  * Who may write a private story (NEWS-343), and the categories to choose from. An account
  * signed in with its email writes; a sign-in with no account, or the password-only
@@ -32,11 +33,11 @@ export function canWrite(me: unknown): boolean {
 
 export async function loadWriter(): Promise<WriterState> {
 	try {
-		const me = await fetch('/api/me', { credentials: 'include', cache: 'no-store' });
+		const me = await fetch(apiUrl('/api/me'), { credentials: 'include', cache: 'no-store' });
 		if (me.status === 401) return { kind: 'signed-out' };
 		if (!me.ok) return { kind: 'unavailable' };
 		if (!canWrite(await me.json().catch(() => null))) return { kind: 'no-writing' };
-		const stories = await fetch('/api/stories', { credentials: 'include', cache: 'no-store' });
+		const stories = await fetch(apiUrl('/api/stories'), { credentials: 'include', cache: 'no-store' });
 		if (stories.status === 401) return { kind: 'signed-out' };
 		const body: unknown = await stories.json().catch(() => null);
 		if (!stories.ok || !isRecord(body) || !Array.isArray(body.categories)) return { kind: 'unavailable' };

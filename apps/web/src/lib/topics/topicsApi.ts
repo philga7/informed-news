@@ -1,6 +1,7 @@
 /** Topics page + mute fetch helpers (NEWS-116); server text only for 400/409. */
 
 import { shownServerError } from './serverError';
+import { apiUrl } from '$lib/api/apiUrl';
 import {
 	MUTES_LOAD_ERROR,
 	TOPICS_LOAD_ERROR,
@@ -46,8 +47,8 @@ async function readBody(response: Response): Promise<TopicsApiBody> {
 export async function fetchTopicsPage(fetchFn: typeof fetch = fetch): Promise<TopicsLoadResult> {
 	try {
 		const [topicsResponse, mutesResponse] = await Promise.all([
-			fetchFn('/api/topics', { credentials: 'include' }),
-			fetchFn('/api/brief/mutes', { credentials: 'include' }),
+			fetchFn(apiUrl('/api/topics'), { credentials: 'include' }),
+			fetchFn(apiUrl('/api/brief/mutes'), { credentials: 'include' }),
 		]);
 
 		if (topicsResponse.status === 401 || mutesResponse.status === 401) {
