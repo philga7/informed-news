@@ -716,6 +716,22 @@ curl -sSi -X OPTIONS https://news-api.informedcrew.com/api/me \
 
 In a browser at `https://news.informedcrew.com`: sign in; Home shows your dashboard and the header chip says LIVE; open a story, then reload it (a deep link); open `/brief` (lands on All topics). In the browser's network panel, every `/api` call goes to `news-api.informedcrew.com`. The Tailscale address still works the same. Also in Safari (iPhone or Mac): open a story with new entries, scroll to the end, close the tab, then open the story again; the entries are no longer NEW. Read places are saved as the page closes, and across origins that save needs a CORS check first, which older Safari versions could drop.
 
+### Automatic deploys on release (NEWS-432)
+
+After the first deploy by hand (step 3), GitHub deploys the shell for each release: `.github/workflows/deploy-shell.yml` runs when semantic-release pushes a `vX.Y.Z` tag. It checks out the tag, builds `build-static/` with `bun run --cwd apps/web build:cloudflare` (kept 30 days as the run's `shell-static-vX.Y.Z` artifact), and runs the pinned Wrangler `deploy`. The build is host-neutral; only the last step is Cloudflare's. Setup, once (Phil's ops):
+
+1. **A Cloudflare API token:** dash.cloudflare.com → My Profile → API Tokens → Create Token → the **Edit Cloudflare Workers** template. Limit **Account Resources** to your account and **Zone Resources** to `informedcrew.com`. Copy the token (it is shown once).
+2. **GitHub:** repo Settings → Secrets and variables → Actions:
+   - Secrets: add `CLOUDFLARE_API_TOKEN` with the token.
+   - Variables: add `CLOUDFLARE_ACCOUNT_ID` (the Account ID on the right of any zone's Overview page).
+3. **Optional approval:** the job runs in the GitHub environment `shell-production`, created on its first run. Under Settings → Environments → `shell-production` you can require your approval before each deploy, or limit it to tags `v*`.
+
+Without the secret a run builds the shell and says it deployed nothing, so releases cut before setup are not failures.
+
+- **Redeploy or roll back:** Actions → **Deploy shell** → Run workflow, with the tag to put live (an older tag rolls back). `bunx wrangler@4.173.1 rollback` from `apps/web` also still works.
+- **Pause automatic deploys:** Actions → Deploy shell → ⋯ → Disable workflow, or delete the secret.
+- **Check a deploy:** the run's last step prints the Worker version; in the Cloudflare dashboard, Workers & Pages → `informed-news-shell` → Deployments shows it tagged with the release. Then run the step 5 checks.
+
 ### Cutover and rollback
 
 Tell readers the new address only after step 5 passes. Nothing on the VPS changes for the cutover: the Tailscale address keeps serving the same shell and data.
