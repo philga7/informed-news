@@ -73,6 +73,9 @@ describe('NEWS-435 the shell deploys only to a version the live API runs', () =>
 		assert.match(check, /is newer than the live API[\s\S]*?exit 1/);
 		// An unreadable API refuses (the shell would be built against it); no `|| true` on curl.
 		assert.match(check, /if ! body="\$\(curl -fsS[^\n]*\)"; then\n[^\n]*Could not read[^\n]*\n\s*exit 1/);
+		// So does a body that isn't JSON (a wrong origin answering 200); only JSON with no version passes.
+		assert.match(check, /if ! have="\$\(jq -er [^\n]*\)"; then\n[^\n]*Could not parse[^\n]*\n\s*exit 1/);
+		assert.doesNotMatch(check, /\|\| true/);
 		assert.match(check, /guard was skipped[\s\S]*GITHUB_STEP_SUMMARY/);
 	});
 
