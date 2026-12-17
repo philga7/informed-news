@@ -16,6 +16,8 @@ export const FIRST_RUN_HOURS = 24;
 /** The seen list keeps the newest ids. Items older than the floor are never posted, so it need not hold the archive. */
 export const SEEN_MAX = 5000;
 const POST_PAGE_TIMEOUT_MS = 10_000;
+/** At most this many post pages per run, so a slow CFP can't push a run past the next 15-minute one. */
+export const MAX_POST_PAGES = 25;
 const USER_AGENT = 'informed-news-feeders (+https://github.com/philga7/informed-news)';
 
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -215,9 +217,15 @@ async function linkSources(items, ctx) {
 		ctx.log(`${err.message}; items use their post pages or CFP links`);
 	}
 	let postPages = true;
+	let opened = 0;
 	for (const item of items) {
 		let href = links.get(titleKey(item.title)) ?? null;
+		if (!href && postPages && opened >= MAX_POST_PAGES) {
+			ctx.log(`opened ${MAX_POST_PAGES} CFP post pages; the rest keep CFP links this run`);
+			postPages = false;
+		}
 		if (!href && postPages) {
+			opened += 1;
 			try {
 				const page = await getPostPage(item.url, ctx);
 				href = page === null ? null : parsePostLink(page);

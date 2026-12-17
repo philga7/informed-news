@@ -19,7 +19,8 @@ import {
 	sourceLabel,
 	FEED_URL,
 	HOME_URL,
-	FIRST_RUN_HOURS
+	FIRST_RUN_HOURS,
+	MAX_POST_PAGES
 } from './feed.mjs';
 import { runFeeder, EXIT } from '../lib/run.mjs';
 
@@ -509,4 +510,19 @@ test('post pages: a feed link off CFP is never opened', async () => {
 	assert.equal(r.code, EXIT.OK);
 	assert.ok(!seen.includes('https://elsewhere.example/buffett'));
 	assert.equal(f.calls.ingest[0].items.find((i) => i.id === 'cfp:825601').url, 'https://elsewhere.example/buffett');
+});
+
+test(`post pages: at most ${MAX_POST_PAGES} per run, then one log line and CFP links for the rest`, async () => {
+	const many = Array.from({ length: 40 }, (_, i) => {
+		const t = new Date(NOW.getTime() - (i + 1) * 60_000).toUTCString().replace('GMT', '+0000');
+		return `<item><title>Item ${i}</title><link>https://citizenfreepress.com/breaking/i-${i}/</link><pubDate>${t}</pubDate><guid isPermaLink="false">https://citizenfreepress.com/?p=${900000 + i}</guid></item>`;
+	});
+	const s = setup();
+	const f = fakeFetch({ feed: `<rss><channel>${many.join('')}</channel></rss>`, home: '<html></html>' });
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.posts.length, MAX_POST_PAGES);
+	assert.equal(f.calls.ingest[0].items.length, 40);
+	assert.equal(r.out.filter((l) => /post pages/.test(l)).length, 1);
+	assert.equal(f.calls.telegram.length, 0);
 });
