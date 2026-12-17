@@ -162,7 +162,7 @@ function remember(data, ids) {
 	data.seen = [...new Set([...ids, ...old])].slice(0, SEEN_MAX);
 }
 
-/** GET a CFP post page once (it's only a fallback): its text, null for a 4xx, or a DataError when CFP is down. */
+/** GET a CFP post page once (it's only a fallback): its text, null when it's missing (404, 410, …), or a DataError when CFP is down or refusing us (5xx, 403, 429, network, timeout). */
 async function getPostPage(url, ctx) {
 	let res;
 	try {
@@ -177,7 +177,12 @@ async function getPostPage(url, ctx) {
 			throw new DataError('a CFP post page could not be read');
 		}
 	}
-	if (res.status >= 500) throw new DataError(`a CFP post page answered HTTP ${res.status}`);
+	// Free the connection now; the body of a refused page is never used.
+	await res.body?.cancel().catch(() => {});
+	// 403 and 429 mean CFP is refusing or rate-limiting the feeder, so stop like a 5xx.
+	if (res.status >= 500 || res.status === 403 || res.status === 429) {
+		throw new DataError(`a CFP post page answered HTTP ${res.status}`);
+	}
 	return null;
 }
 
@@ -185,8 +190,8 @@ async function getPostPage(url, ctx) {
  * Point each item at the story's own source (NEWS-436). The homepage's headline links come first; an item
  * not found there uses its post page's "Go To Article" link; failing that it keeps CFP's own link and
  * "Citizen Free Press". The homepage failing or giving no links is a log line only, never a failure. A post
- * page that is missing (4xx) only skips that item; one that fails (5xx, network, timeout) stops the run
- * opening post pages, since CFP is likely down.
+ * page that is missing (404, 410, …) only skips that item; one that fails or refuses (5xx, 403, 429, network,
+ * timeout) stops the run opening post pages, since CFP is down or blocking the feeder.
  */
 async function linkSources(items, ctx) {
 	let links = new Map();

@@ -484,3 +484,15 @@ test('a post page whose body fails to read is a source failure, never a failed r
 	assert.equal(base.calls.telegram.length, 0);
 	assert.equal(base.calls.ingest[0].items.find((i) => i.id === 'cfp:825601').sourceName, 'Citizen Free Press');
 });
+
+for (const status of [403, 429]) {
+	test(`post pages: a ${status} stops the lookups like a 5xx`, async () => {
+		const s = setup();
+		const links = parseFeed(FEED).map((i) => i.link);
+		const f = fakeFetch({ home: '<html></html>', posts: Object.fromEntries(links.map((l) => [l, status])) });
+		const r = await runCfp(s, f);
+		assert.equal(r.code, EXIT.OK);
+		assert.deepEqual(f.calls.posts, [links[0]]);
+		assert.equal(f.calls.telegram.length, 0);
+	});
+}
