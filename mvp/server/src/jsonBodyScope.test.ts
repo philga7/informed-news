@@ -77,7 +77,7 @@ test('JSON bodies are parsed only for /api', async () => {
 
     const healthz = await realFetch(`${baseUrl}/healthz`);
     assert.equal(healthz.status, 200);
-    assert.deepEqual(await healthz.json(), { status: 'ok' });
+    assert.equal(((await healthz.json()) as { status: string }).status, 'ok');
 
     assert.equal(fetchCalls, 0);
     assert.equal(runCalls, 0);

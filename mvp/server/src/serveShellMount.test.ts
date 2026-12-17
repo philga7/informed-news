@@ -70,7 +70,7 @@ test('shell paths hit the shell, other pages are 404, Express keeps healthz and 
 
     const healthz = await fetch(`${baseUrl}/healthz`);
     assert.equal(healthz.status, 200);
-    assert.deepEqual(await healthz.json(), { status: 'ok' });
+    assert.equal(((await healthz.json()) as { status: string }).status, 'ok');
 
     const fetchResp = await fetch(`${baseUrl}/api/fetch`, {
       method: 'POST',

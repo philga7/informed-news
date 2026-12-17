@@ -1,30 +1,33 @@
 name: Deploy shell
 
-# NEWS-432: build the shell as plain static files and deploy them to Cloudflare
-# (news.informedcrew.com) for each release, so the public shell moves only with a release tag,
-# as the VPS does. The build step is host-neutral (build-static/ is kept as an artifact); only
-# the last step is Cloudflare's, so another static host would replace that one step.
+# NEWS-435: the shell follows live. Build the shell as plain static files and deploy them to
+# Cloudflare (news.informedcrew.com), but only for the version the live API already runs, so the
+# public shell never gets ahead of what QA passed. The order is QA -> live -> shell.
 #
-# - release.yml calls it with the new tag after semantic-release cuts a release. (A tag push
-#   cannot start it: the release commit says [skip ci], which skips push-triggered runs.)
-# - Run it by hand from main (Actions -> Deploy shell -> Run workflow) with a tag to redeploy,
-#   or an older tag (v0.102.0 or later) to roll back until the next release.
-# - Needs the repo secret CLOUDFLARE_API_TOKEN and the repo variable CLOUDFLARE_ACCOUNT_ID
-#   (RUNBOOK "Shell on Cloudflare"). Without the token the run says so and deploys nothing.
+# - Run by hand only, from main, after live is promoted and checked: Actions -> Deploy shell ->
+#   Run workflow, or `gh workflow run deploy-shell.yml -f tag=vX.Y.Z` (Grok Bot). A release no
+#   longer calls it (NEWS-432 did; release.yml now cuts the tag and stops).
+# - The guard reads <PUBLIC_API_BASE>/healthz and refuses unless its version is the tag.
+#   rollback: true skips the guard, to put an older shell back (an older shell on a newer API is
+#   the normal rollback case); the run summary says so.
+# - The build step is host-neutral (build-static/ is kept as an artifact); only the last step is
+#   Cloudflare's, so another static host would replace that one step.
+# - Needs the repo variable PUBLIC_API_BASE (the API origin the guard checks and the build calls),
+#   the repo secret CLOUDFLARE_API_TOKEN and the repo variable CLOUDFLARE_ACCOUNT_ID (RUNBOOK
+#   "Deploying the shell"). Without the token the run says so and deploys nothing.
 
 on:
-  workflow_call:
-    inputs:
-      tag:
-        description: Release tag to deploy (vX.Y.Z)
-        required: true
-        type: string
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to deploy (e.g. v0.102.0). An older tag rolls back.
+        description: Release tag to deploy (vX.Y.Z). Live must already run it, unless rollback.
         required: true
         type: string
+      rollback:
+        description: Roll back to an older tag (v0.102.0 or later), skipping the live-version guard
+        required: false
+        type: boolean
+        default: false
 
 # One deploy at a time: a running deploy is never cancelled. GitHub keeps one more run waiting;
 # a later run replaces the waiting one, so the newest request wins.
@@ -42,6 +45,7 @@ jobs:
     environment: shell-production
     env:
       RELEASE_TAG: ${{ inputs.tag }}
+      PUBLIC_API_BASE: ${{ vars.PUBLIC_API_BASE }}
     steps:
       - name: Check the release tag
         run: |
@@ -49,6 +53,58 @@ jobs:
             echo "::error::The tag input is not a release tag (expected vX.Y.Z)"
             exit 1
           fi
+
+      - name: Check the API address
+        run: |
+          if [[ ! "$PUBLIC_API_BASE" =~ ^https://[a-z0-9.-]+(:[0-9]+)?$ ]]; then
+            echo "::error::The repo variable PUBLIC_API_BASE must be the API origin, such as https://news-api.example.com (RUNBOOK \"Deploying the shell\")"
+            exit 1
+          fi
+
+      # NEWS-435: the shell follows live. Refuse unless the live API already runs this tag;
+      # a failed read refuses too. Only rollback skips it.
+      - name: Check that live runs this version
+        if: inputs.rollback != true
+        run: |
+          want="${RELEASE_TAG#v}"
+          if ! body="$(curl -fsS --max-time 15 --retry 2 --retry-delay 5 "$PUBLIC_API_BASE/healthz")"; then
+            echo "::error::Could not read $PUBLIC_API_BASE/healthz, so the live version is unknown: deploying nothing"
+            exit 1
+          fi
+          if ! have="$(jq -er '(.version? // "") | if type == "string" then . else "" end' <<<"$body" 2>/dev/null)"; then
+            echo "::error::Could not parse $PUBLIC_API_BASE/healthz as JSON, so the live version is unknown: deploying nothing"
+            exit 1
+          fi
+          if [ "$have" != "$want" ]; then
+            if [[ "$have" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then live="v$have"; else live="${have:-an unknown version}"; fi
+            echo "::error::live API is at $live, not $RELEASE_TAG: promote live first"
+            exit 1
+          fi
+          echo "Live API runs $RELEASE_TAG: the guard passed." >> "$GITHUB_STEP_SUMMARY"
+
+      # Rollback skips the guard, but never ships a tag newer than live: if live's version can be
+      # read, a newer tag refuses. An API that can't be reached refuses too: the shell would be
+      # built against it, so a wrong PUBLIC_API_BASE must not ship. A live API with no version
+      # (older than v0.106.0) is the one case that goes ahead.
+      - name: Check the rollback
+        if: inputs.rollback == true
+        run: |
+          want="${RELEASE_TAG#v}"
+          if ! body="$(curl -fsS --max-time 15 --retry 2 --retry-delay 5 "$PUBLIC_API_BASE/healthz")"; then
+            echo "::error::Could not read $PUBLIC_API_BASE/healthz: check PUBLIC_API_BASE and the API (bunx wrangler rollback from apps/web is the way back without it)"
+            exit 1
+          fi
+          if ! have="$(jq -er '(.version? // "") | if type == "string" then . else "" end' <<<"$body" 2>/dev/null)"; then
+            echo "::error::Could not parse $PUBLIC_API_BASE/healthz as JSON: check PUBLIC_API_BASE (bunx wrangler rollback from apps/web is the way back without it)"
+            exit 1
+          fi
+          if [[ "$have" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$want" != "$have" ] \
+            && [ "$(printf '%s\n' "$want" "$have" | sort -V | tail -n 1)" = "$want" ]; then
+            echo "::error::$RELEASE_TAG is newer than the live API (v$have): rollback only goes back; promote live first"
+            exit 1
+          fi
+          echo "::warning::Rollback to $RELEASE_TAG: the live-version guard was skipped (live: ${have:-no version})."
+          echo "**Rollback to $RELEASE_TAG:** the live-version guard was skipped (live: ${have:-no version})." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check the Cloudflare token
         id: token
@@ -81,8 +137,9 @@ jobs:
       - name: Install shell dependencies
         run: bun install --frozen-lockfile --cwd apps/web
 
+      # The same PUBLIC_API_BASE the guard checked, so the build and the guard can't differ.
       - name: Build the static shell
-        run: bun run --cwd apps/web build:cloudflare
+        run: bun run --cwd apps/web build:static
 
       - name: Keep the build
         uses: actions/upload-artifact@v4

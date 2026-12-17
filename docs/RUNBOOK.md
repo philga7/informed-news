@@ -820,21 +820,38 @@ curl -sSi -X OPTIONS https://news-api.informedcrew.com/api/me \
 
 In a browser at `https://news.informedcrew.com`: sign in; Home shows your dashboard and the header chip says LIVE; open a story, then reload it (a deep link); open `/brief` (lands on All topics). In the browser's network panel, every `/api` call goes to `news-api.informedcrew.com`, and the console shows no "Content Security Policy" errors; if it does, `bunx wrangler@4.173.1 rollback` and report them. The Tailscale address still works the same. Also in Safari (iPhone or Mac): open a story with new entries, scroll to the end, close the tab, then open the story again; the entries are no longer NEW. Read places are saved as the page closes, and across origins that save needs a CORS check first, which older Safari versions could drop.
 
-### Automatic deploys on release (NEWS-432)
+### Deploying the shell (NEWS-435)
 
-After the first deploy by hand (step 3), GitHub deploys the shell for each release: when semantic-release cuts a release, `.github/workflows/release.yml` calls `.github/workflows/deploy-shell.yml` with the new `vX.Y.Z` tag (a tag push can't start it, because the release commit says `[skip ci]`). It checks out the tag, builds `build-static/` with `bun run --cwd apps/web build:cloudflare` (kept 30 days as the run's `shell-static-vX.Y.Z` artifact), and runs the pinned Wrangler `deploy`. The build is host-neutral; only the last step is Cloudflare's. Setup, once (Phil's ops):
+**The shell follows live.** A release no longer deploys the shell ([decision](decisions/2026-12-17-the-shell-follows-live.md)). The order for every release is **QA → live → shell**: QA passes on the VPS, live is promoted ([Live promotion](#live-promotion)) and checked, and only then is the shell deployed with the same tag. `.github/workflows/deploy-shell.yml` runs by hand only (`workflow_dispatch`, from `main`):
+
+1. Checks the tag is `vX.Y.Z` and that the repo variable `PUBLIC_API_BASE` is an https origin.
+2. **The guard:** reads `<PUBLIC_API_BASE>/healthz` and refuses unless its `version` is the tag: `live API is at vA, not vB: promote live first`. A failed read refuses too, and so does a live API older than v0.106.0, whose `/healthz` has no version.
+3. Checks out the tag and builds `build-static/` with `bun run --cwd apps/web build:static`, using the same `PUBLIC_API_BASE` the guard checked (kept 30 days as the run's `shell-static-vX.Y.Z` artifact).
+4. Runs the pinned Wrangler `deploy`, tagged with the release. The build is host-neutral; only this step is Cloudflare's.
+
+**Run it** after live shows the new version (`curl -s https://news-api.informedcrew.com/healthz` gives `{"status":"ok","version":"X.Y.Z"}`):
+
+```bash
+gh workflow run deploy-shell.yml -R philga7/informed-news -f tag=vX.Y.Z      # Grok Bot, or Phil
+gh run list -R philga7/informed-news --workflow deploy-shell.yml --limit 1    # then: gh run watch <id>
+```
+
+Or Actions → **Deploy shell** → Run workflow, with the tag. Then run the [step 5 checks](#5-checks).
+
+**Roll back:** run it with an older tag (`v0.102.0` or later; older tags have no Cloudflare build) and **rollback** ticked (`-f rollback=true`). Rollback skips the guard, since an older shell on a newer API is the normal rollback case; the run's summary and a warning say the guard was skipped. It still refuses a tag newer than the version live reports, so rollback can't get ahead of QA. It also refuses when `/healthz` can't be read or isn't JSON, since the shell would be built against that address; then fix `PUBLIC_API_BASE` or the API, or use `bunx wrangler@4.173.1 rollback`. The rollback holds until the next deploy. `bunx wrangler@4.173.1 rollback` from `apps/web` also still works. One deploy runs at a time and is never cancelled; one more run can wait behind it, and a later run replaces the waiting one.
+
+**Check a deploy:** the run's summary says the guard passed (or was skipped for a rollback), and its last step prints the Worker version. In the Cloudflare dashboard, Workers & Pages → `informed-news-shell` → Deployments shows it tagged with the release; `https://news.informedcrew.com/shell/_app/version.json` changes with each build.
+
+Setup, once (Phil's ops):
 
 1. **A Cloudflare API token:** dash.cloudflare.com → My Profile → API Tokens → Create Token → the **Edit Cloudflare Workers** template. Limit **Account Resources** to your account and **Zone Resources** to `informedcrew.com`. Copy the token (it is shown once).
 2. **GitHub:** repo Settings → Secrets and variables → Actions:
-   - Secrets: add `CLOUDFLARE_API_TOKEN` with the token.
-   - Variables: add `CLOUDFLARE_ACCOUNT_ID` (the Account ID on the right of any zone's Overview page).
-3. **Optional, recommended:** the job runs in the GitHub environment `shell-production`, created on its first run. Under Settings → Environments → `shell-production`, set **Deployment branches and tags** to **Selected branches and tags** with branch `main` only (both the release call and a run by hand run from `main`; a tags-only rule would refuse them). Add yourself as a required reviewer if you want to approve each deploy.
+   - Secrets: `CLOUDFLARE_API_TOKEN` with the token.
+   - Variables: `CLOUDFLARE_ACCOUNT_ID` (the Account ID on the right of any zone's Overview page), and `PUBLIC_API_BASE` = `https://news-api.informedcrew.com` (no trailing slash). The guard and the build both read it, so they can't point at different APIs. A run without it stops at its first check.
+3. **The `shell-production` environment:** Settings → Environments → `shell-production`. Keep **Deployment branches and tags** at **Selected branches and tags** with branch `main` only. **Remove the required reviewer:** the guard is the gate now, so a run goes straight through once live matches.
+4. **Grok Bot's token:** github.com → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate. Resource owner `philga7`, **Only select repositories** → `philga7/informed-news`, Repository permissions **Actions: Read and write** (Metadata: Read-only is added for you), nothing else, with an expiry (90 days, say). Put it on Grok Bot's machine only, for example `GH_TOKEN` in its environment for `gh`; never in the repo or a chat. Check it from that machine: `gh workflow list -R philga7/informed-news` lists Deploy shell. A token with only Actions write can start, re-run and cancel workflow runs, delete runs and artifacts, and enable or disable workflows; it cannot change code, secrets or settings.
 
-Without the secret a run builds the shell and says it deployed nothing, so releases cut before setup are not failures (GitHub's Deployments page still lists them, so ignore it until the secret is set).
-
-- **Redeploy or roll back:** Actions → **Deploy shell** → Run workflow, from `main`, with the tag to put live. An older tag rolls back, as far as `v0.102.0` (older tags have no Cloudflare build). `bunx wrangler@4.173.1 rollback` from `apps/web` also still works. Either lasts only until the next release deploys over it: to keep a rollback, also disable the workflow. One deploy runs at a time and is never cancelled; one more run can wait behind it, and a later run replaces the waiting one (so a rollback started while a release deploys can be replaced by the next release; check Actions after).
-- **Pause automatic deploys:** Actions → Deploy shell → ⋯ → Disable workflow, or delete the secret.
-- **Check a deploy:** the run's last step prints the Worker version; in the Cloudflare dashboard, Workers & Pages → `informed-news-shell` → Deployments shows it tagged with the release. Then run the step 5 checks.
+Without the Cloudflare token a run builds the shell and says it deployed nothing. **To stop deploys:** Actions → Deploy shell → ⋯ → Disable workflow, or revoke Grok Bot's token. `bun run deploy:cloudflare` by hand skips the guard, since it builds on your machine against the fixed `news-api` address; use the workflow instead.
 
 ### Cutover and rollback
 

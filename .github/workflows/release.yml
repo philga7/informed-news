@@ -21,8 +21,6 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
     steps:
       # The "main requires CI" ruleset rejects direct pushes to main.
       # The release deploy key is the bypass for this push, so the release
@@ -47,22 +45,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx semantic-release
 
-      # NEWS-432: the tag semantic-release just put on the release commit, if it cut one.
-      - name: Find the release tag
-        id: tag
+      # NEWS-435: a release cuts the tag and stops. The shell deploys only after live runs it
+      # (deploy-shell.yml, by hand or by Grok Bot), so it never gets ahead of QA.
+      - name: Say what comes next
         run: |
           tag="$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-
-  # NEWS-432: deploy the public shell for each new release. Not on the tag push: the release
-  # commit says [skip ci], which skips push-triggered workflows.
-  deploy-shell:
-    name: Deploy shell
-    needs: release
-    if: needs.release.outputs.tag != ''
-    permissions:
-      contents: read
-    uses: ./.github/workflows/deploy-shell.yml
-    with:
-      tag: ${{ needs.release.outputs.tag }}
-    secrets: inherit
+          if [ -n "$tag" ]; then
+            echo "Released $tag. After QA passes and live is promoted, run Deploy shell with tag $tag." >> "$GITHUB_STEP_SUMMARY"
+          fi

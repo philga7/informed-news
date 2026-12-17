@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { Server } from 'node:http';
 
 import { createApp } from './app.js';
+import { readAppVersion } from './appVersion.js';
 import type { RefreshRunner } from './services/refreshRunner.js';
 
 async function startServer(app: { listen: (...args: any[]) => Server }): Promise<{
@@ -55,7 +56,13 @@ test('GET /healthz is 200 with no session and no outside calls', async () => {
   try {
     const healthz = await realFetch(`${baseUrl}/healthz`);
     assert.equal(healthz.status, 200);
-    assert.deepEqual(await healthz.json(), { status: 'ok' });
+    // NEWS-435: the running version rides along; `status` stays first, so the uptime keyword
+    // "status":"ok" and the Docker health check (r.ok) keep matching.
+    const text = await healthz.text();
+    assert.ok(text.startsWith('{"status":"ok",'), text);
+    const body = JSON.parse(text);
+    assert.deepEqual(body, { status: 'ok', version: readAppVersion() });
+    assert.match(body.version, /^\d+\.\d+\.\d+/);
     assert.equal(fetchCalls, 0);
     assert.equal(runCalls, 0);
 
