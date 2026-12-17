@@ -1,5 +1,6 @@
 // CFP plain-list feeder (NEWS-416): each new Citizen Free Press RSS item becomes one `cfp_item`.
-// No topic, no status, no footer (docs/feeders/cfp.md).
+// No topic, no status, no footer. Each item links to the story's own source, read from CFP's
+// homepage headlines (NEWS-436). See docs/feeders/cfp.md.
 import { createHash } from 'node:crypto';
 import { DataError, fetchSource } from '../lib/http.mjs';
 import { ConfigError } from '../lib/env.mjs';
@@ -7,11 +8,16 @@ import { isId, isText, isZonedTime } from '../lib/checks.mjs';
 import { etIso } from '../lib/time.mjs';
 
 export const FEED_URL = 'https://citizenfreepress.com/feed/';
+/** The homepage: every headline is an `a.headline-link` whose href is the story's own source. */
+export const HOME_URL = 'https://citizenfreepress.com/';
 export const SOURCE_NAME = 'Citizen Free Press';
 /** With no seen list yet (the first run), only items this recent post; older ones are marked seen. */
 export const FIRST_RUN_HOURS = 24;
 /** The seen list keeps the newest ids. Items older than the floor are never posted, so it need not hold the archive. */
 export const SEEN_MAX = 5000;
+const POST_PAGE_TIMEOUT_MS = 10_000;
+/** At most this many post pages per run, so a slow CFP can't push a run past the next 15-minute one. */
+export const MAX_POST_PAGES = 25;
 const USER_AGENT = 'informed-news-feeders (+https://github.com/philga7/informed-news)';
 
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -60,6 +66,62 @@ export function itemId({ guid, link }) {
 	return `cfp:g-${createHash('sha256').update(guid || link).digest('hex').slice(0, 16)}`;
 }
 
+/** Lowercased headline text with tags dropped, entities decoded and spaces collapsed, for matching. */
+export function titleKey(text) {
+	return decode(String(text).replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function attr(tagText, name) {
+	const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>"']+))`, 'i').exec(tagText);
+	return m ? decode(m[1] ?? m[2] ?? m[3]) : null;
+}
+
+/** An http(s) link that is not on CFP itself, or null. */
+function sourceHref(href) {
+	if (!href) return null;
+	try {
+		const u = new URL(href);
+		if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+		if (/(^|\.)citizenfreepress\.com$/i.test(u.hostname)) return null;
+		// The parsed form: trimmed, scheme lowercased, so it always passes validateCfp's link check.
+		return u.href;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The homepage's headlines as a Map of titleKey → source href, from every `<a class="headline-link">`.
+ * The page lists newest first, so the first of a repeated headline wins. Links back to CFP are left out.
+ */
+export function parseHomeLinks(html) {
+	const links = new Map();
+	for (const [, open, text] of String(html).matchAll(/<a(\s[^>]*)>([\s\S]*?)<\/a>/gi)) {
+		const cls = attr(open, 'class');
+		if (!cls || !cls.split(/\s+/).includes('headline-link')) continue;
+		const href = sourceHref(attr(open, 'href'));
+		const key = titleKey(text);
+		if (!href || !key || links.has(key)) continue;
+		links.set(key, href);
+	}
+	return links;
+}
+
+/** A CFP post page's "Go To Article" link, or null when it has none (some posts are only a video). */
+export function parsePostLink(html) {
+	for (const [, open, text] of String(html).matchAll(/<a(\s[^>]*)>([\s\S]*?)<\/a>/gi)) {
+		if (!/^\s*go to article\b/i.test(decode(text.replace(/<[^>]*>/g, '')))) continue;
+		const href = sourceHref(attr(open, 'href'));
+		if (href) return href;
+	}
+	return null;
+}
+
+/** `nbcnews.com (CFP)`: the link's host without `www.`, marked as found through CFP. */
+export function sourceLabel(href) {
+	return `${new URL(href).hostname.replace(/^www\./i, '')} (CFP)`;
+}
+
 export function toCfpItems(parsed) {
 	const seen = new Set();
 	const out = [];
@@ -103,11 +165,89 @@ function remember(data, ids) {
 	data.seen = [...new Set([...ids, ...old])].slice(0, SEEN_MAX);
 }
 
+/** GET a CFP post page once (it's only a fallback): its text, null when it's missing (404, 410, …), or a DataError when CFP is down or refusing us (5xx, 403, 429, network, timeout). */
+async function getPostPage(url, ctx) {
+	// Only CFP's own post pages are opened; a feed link to anywhere else is treated as missing.
+	try {
+		if (!/(^|\.)citizenfreepress\.com$/i.test(new URL(url).hostname)) return null;
+	} catch {
+		return null;
+	}
+	let res;
+	try {
+		res = await ctx.fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(POST_PAGE_TIMEOUT_MS) });
+	} catch {
+		throw new DataError('a CFP post page could not be fetched');
+	}
+	if (res.ok) {
+		try {
+			return await res.text();
+		} catch {
+			throw new DataError('a CFP post page could not be read');
+		}
+	}
+	// Free the connection now; the body of a refused page is never used.
+	await res.body?.cancel().catch(() => {});
+	// 403 and 429 mean CFP is refusing or rate-limiting the feeder, so stop like a 5xx.
+	if (res.status >= 500 || res.status === 403 || res.status === 429) {
+		throw new DataError(`a CFP post page answered HTTP ${res.status}`);
+	}
+	return null;
+}
+
+/**
+ * Point each item at the story's own source (NEWS-436). The homepage's headline links come first; an item
+ * not found there uses its post page's "Go To Article" link; failing that it keeps CFP's own link and
+ * "Citizen Free Press". The homepage failing or giving no links is a log line only, never a failure. A post
+ * page that is missing (404, 410, …) only skips that item; one that fails or refuses (5xx, 403, 429, network,
+ * timeout) stops the run opening post pages, since CFP is down or blocking the feeder.
+ */
+async function linkSources(items, ctx) {
+	let links = new Map();
+	try {
+		const home = await fetchSource('the CFP homepage', HOME_URL, {
+			fetch: ctx.fetch,
+			sleep: ctx.sleep,
+			as: 'text',
+			headers: { 'user-agent': USER_AGENT }
+		});
+		links = parseHomeLinks(home);
+		if (!links.size) ctx.log('the CFP homepage had no headline links; items use their post pages or CFP links');
+	} catch (err) {
+		if (!(err instanceof DataError)) throw err;
+		ctx.log(`${err.message}; items use their post pages or CFP links`);
+	}
+	let postPages = true;
+	let opened = 0;
+	for (const item of items) {
+		let href = links.get(titleKey(item.title)) ?? null;
+		if (!href && postPages && opened >= MAX_POST_PAGES) {
+			ctx.log(`opened ${MAX_POST_PAGES} CFP post pages; the rest keep CFP links this run`);
+			postPages = false;
+		}
+		if (!href && postPages) {
+			opened += 1;
+			try {
+				const page = await getPostPage(item.url, ctx);
+				href = page === null ? null : parsePostLink(page);
+			} catch (err) {
+				if (!(err instanceof DataError)) throw err;
+				postPages = false;
+			}
+		}
+		if (href) {
+			item.url = href;
+			item.sourceName = sourceLabel(href);
+		}
+	}
+}
+
 async function build(ctx) {
 	if (!ctx.dryRun && !ctx.env.FEEDERS_STATE_DIR) throw new ConfigError('FEEDERS_STATE_DIR is required for the CFP seen list');
 	const xml = await fetchSource('the CFP feed', FEED_URL, { fetch: ctx.fetch, sleep: ctx.sleep, as: 'text', headers: { 'user-agent': USER_AGENT } });
 	const items = toCfpItems(parseFeed(xml));
 	const { post, seenOnly, since } = newItems(items, ctx.state.data, ctx.now());
+	if (post.length) await linkSources(post, ctx);
 	// An item that breaks the ingest rules is logged and marked seen, so it can't block the ones after it.
 	const good = [];
 	const skipped = [];
