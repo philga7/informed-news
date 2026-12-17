@@ -1,3 +1,9 @@
+## [0.106.0](https://github.com/philga7/informed-news/compare/v0.105.0...v0.106.0) (2026-12-17)
+
+### Features
+
+* **NEWS-435:** ship the shell only to a version the live API runs ([#457](https://github.com/philga7/informed-news/issues/457)) ([cb2901e](https://github.com/philga7/informed-news/commit/cb2901e974db7370b2096e6b919ba219fabcce04))
+
 ## [0.105.0](https://github.com/philga7/informed-news/compare/v0.104.0...v0.105.0) (2026-12-17)
 
 ### Features
