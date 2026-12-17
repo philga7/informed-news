@@ -1,3 +1,9 @@
+## [0.105.0](https://github.com/philga7/informed-news/compare/v0.104.0...v0.105.0) (2026-12-17)
+
+### Features
+
+* **NEWS-436:** CFP items link to the story's own source ([#456](https://github.com/philga7/informed-news/issues/456)) ([5d4a463](https://github.com/philga7/informed-news/commit/5d4a4635a8e192b4bd79cca2a4e4660f627d0c90))
+
 ## [0.104.0](https://github.com/philga7/informed-news/compare/v0.103.0...v0.104.0) (2026-12-16)
 
 ### Features
