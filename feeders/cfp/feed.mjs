@@ -164,6 +164,12 @@ function remember(data, ids) {
 
 /** GET a CFP post page once (it's only a fallback): its text, null when it's missing (404, 410, …), or a DataError when CFP is down or refusing us (5xx, 403, 429, network, timeout). */
 async function getPostPage(url, ctx) {
+	// Only CFP's own post pages are opened; a feed link to anywhere else is treated as missing.
+	try {
+		if (!/(^|\.)citizenfreepress\.com$/i.test(new URL(url).hostname)) return null;
+	} catch {
+		return null;
+	}
 	let res;
 	try {
 		res = await ctx.fetch(url, { headers: { 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(POST_PAGE_TIMEOUT_MS) });

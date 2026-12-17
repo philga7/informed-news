@@ -496,3 +496,17 @@ for (const status of [403, 429]) {
 		assert.equal(f.calls.telegram.length, 0);
 	});
 }
+
+test('post pages: a feed link off CFP is never opened', async () => {
+	const s = setup();
+	const feed = FEED.replace(BUFFETT_POST, 'https://elsewhere.example/buffett');
+	const f = fakeFetch({ feed, home: '<html></html>' });
+	const seen = [];
+	const r = await runCfp(s, async (url, init) => {
+		seen.push(String(url));
+		return f(url, init);
+	});
+	assert.equal(r.code, EXIT.OK);
+	assert.ok(!seen.includes('https://elsewhere.example/buffett'));
+	assert.equal(f.calls.ingest[0].items.find((i) => i.id === 'cfp:825601').url, 'https://elsewhere.example/buffett');
+});
