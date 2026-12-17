@@ -6,11 +6,28 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseFeed, itemId, toCfpItems, newItems, cfpSpec, validateCfp, FEED_URL, FIRST_RUN_HOURS } from './feed.mjs';
+import {
+	parseFeed,
+	itemId,
+	toCfpItems,
+	newItems,
+	cfpSpec,
+	validateCfp,
+	parseHomeLinks,
+	parsePostLink,
+	titleKey,
+	sourceLabel,
+	FEED_URL,
+	HOME_URL,
+	FIRST_RUN_HOURS
+} from './feed.mjs';
 import { runFeeder, EXIT } from '../lib/run.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FEED = readFileSync(join(here, 'fixtures', 'feed.xml'), 'utf8');
+const HOME = readFileSync(join(here, 'fixtures', 'home.html'), 'utf8');
+const POST = readFileSync(join(here, 'fixtures', 'post.html'), 'utf8');
+const BUFFETT_POST = 'https://citizenfreepress.com/breaking/warren-buffett-last-will-and-testament/';
 // 7 PM ET on Dec 14, 2026
 const NOW = new Date('2026-12-15T00:00:00Z');
 
@@ -95,14 +112,31 @@ function setup() {
 	return { dir, file };
 }
 
-function fakeFetch({ feed = FEED, feedStatus = 200, answer = () => ({ status: 201, outcome: 'created' }) } = {}) {
-	const calls = { feed: 0, ingest: [], telegram: [] };
+function fakeFetch({
+	feed = FEED,
+	feedStatus = 200,
+	home = HOME,
+	homeStatus = 200,
+	posts = { [BUFFETT_POST]: POST },
+	answer = () => ({ status: 201, outcome: 'created' })
+} = {}) {
+	const calls = { feed: 0, home: 0, posts: [], ingest: [], telegram: [] };
 	const fn = async (url, init = {}) => {
 		const u = String(url);
 		if (u === FEED_URL) {
 			calls.feed += 1;
 			calls.ua = init.headers?.['user-agent'];
 			return new Response(feed, { status: feedStatus });
+		}
+		if (u === HOME_URL) {
+			calls.home += 1;
+			calls.homeUa = init.headers?.['user-agent'];
+			return new Response(home, { status: homeStatus });
+		}
+		if (u.startsWith('https://citizenfreepress.com/')) {
+			calls.posts.push(u);
+			const page = u in posts ? posts[u] : 404;
+			return typeof page === 'number' ? new Response('error', { status: page }) : new Response(page, { status: 200 });
 		}
 		if (u === 'https://site.example/api/ingest') {
 			const body = JSON.parse(init.body);
@@ -290,4 +324,163 @@ test('no FEEDERS_STATE_DIR: settings exit, nothing posted', async () => {
 	const r = await runCfp(s, f);
 	assert.equal(r.code, EXIT.CONFIG);
 	assert.equal(f.calls.ingest.length, 0);
+});
+
+// ---- source links (NEWS-436) ----
+
+test('parses a saved homepage fixture into headline → href', () => {
+	const links = parseHomeLinks(HOME);
+	assert.equal(links.size, 8);
+	assert.equal(
+		links.get(titleKey('Criminal charges dismissed against James Comey.')),
+		'https://www.nbcnews.com/politics/justice-department/judge-tosses-another-trump-administration-effort-charge-james-comey-rcna614601'
+	);
+	// Plain links (the About link) are not headlines.
+	assert.ok(![...links.values()].some((href) => href.includes('/about/')));
+});
+
+test('homepage links: & in an href is decoded, CFP\'s own links and non-http links are left out, the first of a repeated headline wins', () => {
+	const html = `<a href="https://x.example/a?b=1&amp;c=2" class="headline-link">One</a>
+		<a target="_blank" class="headline-link big" href="https://y.example/b">Two</a>
+		<a href="https://citizenfreepress.com/breaking/three/" class="headline-link">Three</a>
+		<a href="javascript:alert(1)" class="headline-link">Four</a>
+		<a href="https://z.example/first" class="headline-link">Five</a>
+		<a href="https://z.example/second" class="headline-link">Five</a>
+		<a href='https://q.example/six' class='headline-link'>Six</a>
+		<a href=https://u.example/seven class=headline-link>Seven</a>`;
+	const links = parseHomeLinks(html);
+	assert.equal(links.get(titleKey('One')), 'https://x.example/a?b=1&c=2');
+	assert.equal(links.get(titleKey('Two')), 'https://y.example/b');
+	assert.equal(links.has(titleKey('Three')), false);
+	assert.equal(links.has(titleKey('Four')), false);
+	assert.equal(links.get(titleKey('Five')), 'https://z.example/first');
+	assert.equal(links.get(titleKey('Six')), 'https://q.example/six');
+	assert.equal(links.get(titleKey('Seven')), 'https://u.example/seven');
+});
+
+test('title matching ignores entities, extra spaces, tags and case', () => {
+	assert.equal(titleKey('Comey still faces charges in &#8217;86 47&#8242; seashell case.'), titleKey('comey  still faces charges in ’86 47′ seashell case.'));
+	assert.equal(titleKey('Most Influential. &#124; Top 25.'), titleKey('MOST INFLUENTIAL. | <em>Top</em> 25.'));
+});
+
+test('domain label drops www. and adds (CFP)', () => {
+	assert.equal(sourceLabel('https://www.nbcnews.com/politics/x'), 'nbcnews.com (CFP)');
+	assert.equal(sourceLabel('https://finance.yahoo.com/a'), 'finance.yahoo.com (CFP)');
+	assert.equal(sourceLabel('https://x.com/i/broadcasts/1'), 'x.com (CFP)');
+});
+
+test('post page: the "Go To Article" link; none, or only CFP links, gives null', () => {
+	assert.equal(parsePostLink(POST), 'https://finance.yahoo.com/markets/stocks/articles/warren-buffett-160-billion-fortune-164243120.html');
+	assert.equal(parsePostLink('<a href="https://citizenfreepress.com/">Go To Article -- citizenfreepress.com</a>'), null);
+	assert.equal(parsePostLink('<html><body>video only</body></html>'), null);
+});
+
+test('a run posts each item with its source link and "<domain> (CFP)"; an item missing from the homepage uses its post page', async () => {
+	const s = setup();
+	const f = fakeFetch();
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.home, 1);
+	assert.match(f.calls.homeUa, /informed-news-feeders/);
+	// Only the Buffett item is missing from the homepage fixture.
+	assert.deepEqual(f.calls.posts, [BUFFETT_POST]);
+	const byId = Object.fromEntries(f.calls.ingest[0].items.map((i) => [i.id, i]));
+	assert.deepEqual(byId['cfp:825603'], {
+		kind: 'cfp_item',
+		id: 'cfp:825603',
+		roundupAt: '2026-12-14T17:24:01-05:00',
+		title: 'Criminal charges dismissed against James Comey.',
+		url: 'https://www.nbcnews.com/politics/justice-department/judge-tosses-another-trump-administration-effort-charge-james-comey-rcna614601',
+		sourceName: 'nbcnews.com (CFP)'
+	});
+	assert.equal(byId['cfp:825605'].sourceName, 'lite.cnn.com (CFP)');
+	assert.equal(byId['cfp:825595'].url, 'https://www.mediaite.com/media/news/mediaites-most-influential-in-news-media-2026/6/');
+	assert.equal(byId['cfp:825601'].url, 'https://finance.yahoo.com/markets/stocks/articles/warren-buffett-160-billion-fortune-164243120.html');
+	assert.equal(byId['cfp:825601'].sourceName, 'finance.yahoo.com (CFP)');
+	assert.equal(f.calls.telegram.length, 0);
+});
+
+test('a failed post page keeps CFP\'s own link and "Citizen Free Press"', async () => {
+	const s = setup();
+	const f = fakeFetch({ posts: {} });
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	const buffett = f.calls.ingest[0].items.find((i) => i.id === 'cfp:825601');
+	assert.equal(buffett.url, BUFFETT_POST);
+	assert.equal(buffett.sourceName, 'Citizen Free Press');
+	assert.equal(f.calls.telegram.length, 0);
+});
+
+test('a homepage that fails: one log line, no Telegram line, items still post through the fallbacks', async () => {
+	const s = setup();
+	// CFP is down: the post pages answer 503 too.
+	const down = Object.fromEntries(parseFeed(FEED).map((i) => [i.link, 503]));
+	const f = fakeFetch({ homeStatus: 503, posts: down });
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.ingest[0].items.length, 6);
+	assert.ok(f.calls.ingest[0].items.every((i) => i.sourceName === 'Citizen Free Press'));
+	assert.equal(f.calls.telegram.length, 0);
+	assert.equal(r.out.filter((l) => /homepage/.test(l)).length, 1);
+	// After the first post page fails, the run stops trying the others.
+	assert.deepEqual(f.calls.posts, [f.calls.ingest[0].items[0].url]);
+});
+
+test('a homepage with no headline links: one log line, no Telegram line, items still post', async () => {
+	const s = setup();
+	const f = fakeFetch({ home: '<html><body>Just a moment...</body></html>' });
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.ingest[0].items.length, 6);
+	assert.equal(f.calls.telegram.length, 0);
+	assert.equal(r.out.filter((l) => /homepage/.test(l)).length, 1);
+	// A missing post page (404) only skips that item: the Buffett post page still gives its link.
+	assert.equal(f.calls.posts.length, 6);
+	assert.equal(f.calls.ingest[0].items.find((i) => i.id === 'cfp:825601').sourceName, 'finance.yahoo.com (CFP)');
+});
+
+test('nothing new: the homepage is not fetched', async () => {
+	const s = setup();
+	await runCfp(s, fakeFetch());
+	const f = fakeFetch();
+	await runCfp(s, f);
+	assert.equal(f.calls.home, 0);
+	assert.equal(f.calls.posts.length, 0);
+});
+
+test('dry run shows the source links and posts nothing', async () => {
+	const s = setup();
+	const f = fakeFetch();
+	const r = await runCfp(s, f, ['--dry-run']);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.ingest.length, 0);
+	assert.match(r.out.join('\n'), /nbcnews\.com \(CFP\)/);
+});
+
+test('post pages: a 4xx skips only that item, a later 5xx stops the lookups for the rest', async () => {
+	const s = setup();
+	const links = parseFeed(FEED).map((i) => i.link);
+	// No homepage links, so every item would try its post page: 404, then 503, then the rest are not opened.
+	const f = fakeFetch({ home: '<html></html>', posts: { [links[0]]: 404, [links[1]]: 503 } });
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	assert.deepEqual(f.calls.posts, [links[0], links[1]]);
+	assert.ok(f.calls.ingest[0].items.every((i) => i.sourceName === 'Citizen Free Press'));
+	assert.equal(f.calls.telegram.length, 0);
+});
+
+test('a post page whose body fails to read is a source failure, never a failed run', async () => {
+	const s = setup();
+	const base = fakeFetch({ home: '<html></html>' });
+	const f = async (url, init) => {
+		if (String(url) === BUFFETT_POST) {
+			base.calls.posts.push(String(url));
+			return { ok: true, status: 200, text: async () => { throw new TypeError('terminated'); } };
+		}
+		return base(url, init);
+	};
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(base.calls.telegram.length, 0);
+	assert.equal(base.calls.ingest[0].items.find((i) => i.id === 'cfp:825601').sourceName, 'Citizen Free Press');
 });
