@@ -83,20 +83,25 @@ jobs:
           echo "Live API runs $RELEASE_TAG: the guard passed." >> "$GITHUB_STEP_SUMMARY"
 
       # Rollback skips the guard, but never ships a tag newer than live: if live's version can be
-      # read, a newer tag refuses. An unreadable live goes ahead, with the warning.
+      # read, a newer tag refuses. An API that can't be reached refuses too: the shell would be
+      # built against it, so a wrong PUBLIC_API_BASE must not ship. A live API with no version
+      # (older than v0.106.0) is the one case that goes ahead.
       - name: Check the rollback
         if: inputs.rollback == true
         run: |
           want="${RELEASE_TAG#v}"
-          body="$(curl -fsS --max-time 15 "$PUBLIC_API_BASE/healthz" 2>/dev/null || true)"
+          if ! body="$(curl -fsS --max-time 15 --retry 2 --retry-delay 5 "$PUBLIC_API_BASE/healthz")"; then
+            echo "::error::Could not read $PUBLIC_API_BASE/healthz: check PUBLIC_API_BASE and the API (bunx wrangler rollback from apps/web is the way back without it)"
+            exit 1
+          fi
           have="$(jq -r 'if (.version | type) == "string" then .version else empty end' <<<"$body" 2>/dev/null || true)"
           if [[ "$have" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$want" != "$have" ] \
             && [ "$(printf '%s\n' "$want" "$have" | sort -V | tail -n 1)" = "$want" ]; then
             echo "::error::$RELEASE_TAG is newer than the live API (v$have): rollback only goes back; promote live first"
             exit 1
           fi
-          echo "::warning::Rollback to $RELEASE_TAG: the live-version guard was skipped (live: ${have:-unreadable})."
-          echo "**Rollback to $RELEASE_TAG:** the live-version guard was skipped (live: ${have:-unreadable})." >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::Rollback to $RELEASE_TAG: the live-version guard was skipped (live: ${have:-no version})."
+          echo "**Rollback to $RELEASE_TAG:** the live-version guard was skipped (live: ${have:-no version})." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check the Cloudflare token
         id: token
