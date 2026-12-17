@@ -4,11 +4,13 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-// NEWS-432: the public shell deploys from GitHub on each release tag (or by hand with a tag to
-// roll back), built host-neutral, with only the last step on Cloudflare.
+// NEWS-432: the public shell deploys from GitHub, built host-neutral, with only the last step on
+// Cloudflare.
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const read = (file) => readFileSync(join(root, file), 'utf8');
 const workflow = read('.github/workflows/deploy-shell.yml');
+// The workflow without its comment lines, for checks that comments may mention.
+const code = (text) => text.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
 
 function stepBlock(name) {
 	const marker = `- name: ${name}`;
@@ -18,28 +20,61 @@ function stepBlock(name) {
 	return next === -1 ? workflow.slice(start) : workflow.slice(start, next);
 }
 
-describe('NEWS-432 deploy the shell on release', () => {
-	it('is called by the release workflow with the new tag, or run by hand with a tag', () => {
-		const on = workflow.slice(workflow.indexOf('\non:\n'), workflow.indexOf('\nconcurrency:'));
-		assert.match(on, /workflow_call:\n {4}inputs:\n {6}tag:\n/);
-		assert.match(on, /workflow_dispatch:\n {4}inputs:\n {6}tag:\n/);
-		// A tag push cannot start it: the release commit says [skip ci].
-		assert.doesNotMatch(on, /push:|branches|pull_request/);
-		assert.match(workflow, /RELEASE_TAG: \$\{\{ inputs\.tag \}\}/);
+// NEWS-435: the shell follows live. It is never deployed by a release; it runs by hand (or by
+// Grok Bot) after live is promoted, and a guard refuses any tag the live API does not run.
+describe('NEWS-435 the shell deploys only to a version the live API runs', () => {
+	const release = read('.github/workflows/release.yml');
+	const at = (name) => workflow.indexOf(`- name: ${name}`);
 
-		const release = read('.github/workflows/release.yml');
-		assert.match(release, /outputs:\n {6}tag: \$\{\{ steps\.tag\.outputs\.tag \}\}/);
-		assert.match(release, /git tag --points-at HEAD \| grep -E '\^v\[0-9\]\+/);
-		const job = release.slice(release.indexOf('\n  deploy-shell:\n'));
-		assert.match(job, /needs: release\n/);
-		assert.match(job, /if: needs\.release\.outputs\.tag != ''\n/);
-		assert.match(job, /uses: \.\/\.github\/workflows\/deploy-shell\.yml\n/);
-		assert.match(job, /tag: \$\{\{ needs\.release\.outputs\.tag \}\}\n/);
-		assert.match(job, /secrets: inherit/);
+	it('is not called by the release workflow, which cuts the tag and stops', () => {
+		assert.doesNotMatch(code(release), /deploy-shell/);
+	});
+
+	it('runs only by hand, with a tag and a rollback switch that defaults to off', () => {
+		const on = workflow.slice(workflow.indexOf('\non:\n'), workflow.indexOf('\nconcurrency:'));
+		assert.doesNotMatch(on, /workflow_call/);
+		assert.doesNotMatch(workflow, /workflow_call/);
+		assert.doesNotMatch(on, /push:|branches|pull_request|schedule/);
+		assert.match(on, /\n {2}workflow_dispatch:\n {4}inputs:\n {6}tag:\n/);
+		assert.match(on, /\n {6}rollback:\n[\s\S]*?type: boolean\n {8}default: false\n/);
+		assert.match(workflow, /RELEASE_TAG: \$\{\{ inputs\.tag \}\}/);
+	});
+
+	it('reads the API address from the repo variable, for the guard and the build alike', () => {
+		assert.match(workflow, /\n {6}PUBLIC_API_BASE: \$\{\{ vars\.PUBLIC_API_BASE \}\}\n/);
+		assert.match(stepBlock('Check the API address'), /\^https:\/\//);
+		// Not build:cloudflare, whose address is fixed in package.json.
+		assert.match(stepBlock('Build the static shell'), /bun run --cwd apps\/web build:static\n/);
+		assert.doesNotMatch(code(workflow), /news-api\.informedcrew\.com/);
+	});
+
+	it('checks the live version before the checkout and the build, skipped only by rollback', () => {
+		const guard = stepBlock('Check that live runs this version');
+		assert.ok(at('Check the API address') < at('Check that live runs this version'));
+		assert.ok(at('Check that live runs this version') < at('Checkout the release'));
+		assert.ok(at('Check that live runs this version') < at('Build the static shell'));
+		assert.match(guard, /if: inputs\.rollback != true\n/);
+		assert.match(guard, /"\$PUBLIC_API_BASE\/healthz"/);
+		assert.match(guard, /curl -fsS --max-time \d+/);
+		assert.match(guard, /live API is at \$live, not \$RELEASE_TAG: promote live first/);
+		assert.match(guard, /exit 1/);
+		// Only the guard and the rollback check look at rollback; no other step is skipped by it.
+		const rollbackIfs = [...workflow.matchAll(/if: .*rollback.*/g)].map((m) => m[0]);
+		assert.deepEqual(rollbackIfs, ['if: inputs.rollback != true', 'if: inputs.rollback == true']);
+	});
+
+	it('lets rollback skip the guard but never go past the version live reports', () => {
+		const at = (name) => workflow.indexOf(`- name: ${name}`);
+		const check = stepBlock('Check the rollback');
+		assert.ok(at('Check the rollback') < at('Checkout the release'));
+		assert.match(check, /if: inputs\.rollback == true\n/);
+		assert.match(check, /"\$PUBLIC_API_BASE\/healthz"/);
+		assert.match(check, /sort -V/);
+		assert.match(check, /is newer than the live API[\s\S]*?exit 1/);
+		assert.match(check, /guard was skipped[\s\S]*GITHUB_STEP_SUMMARY/);
 	});
 
 	it('checks the tag before checking it out, and the token before deploying', () => {
-		const at = (name) => workflow.indexOf(`- name: ${name}`);
 		assert.ok(at('Check the release tag') < at('Checkout the release'));
 		assert.ok(at('Check the Cloudflare token') < at('Deploy to Cloudflare'));
 		assert.match(stepBlock('Check the release tag'), /\^v\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$/);
@@ -64,7 +99,6 @@ describe('NEWS-432 deploy the shell on release', () => {
 		assert.ok(ciBun);
 		assert.match(stepBlock('Setup Bun'), new RegExp(`bun-version: '${ciBun.replace(/\./g, '\\.')}'`));
 		assert.match(stepBlock('Install shell dependencies'), /bun install --frozen-lockfile --cwd apps\/web/);
-		assert.match(stepBlock('Build the static shell'), /bun run --cwd apps\/web build:cloudflare/);
 		assert.match(stepBlock('Keep the build'), /path: apps\/web\/build-static/);
 	});
 

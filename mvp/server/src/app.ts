@@ -91,6 +91,7 @@ import { createPrivateStoryRouter } from './dashboard/privateStoryRoutes.js';
 import { createSearchRouter } from './dashboard/searchRoutes.js';
 import type { TopicSummary } from './services/topicSummaries.js';
 import { createIngestRouter } from './ingest/ingestRoutes.js';
+import { readAppVersion } from './appVersion.js';
 import { isTrustedPeer } from './auth/sessionCookie.js';
 import { createSignInLimiter, type SignInLimits } from './auth/signInLimiter.js';
 import { isPublicHostRequest, publicApiHost } from './publicHost.js';
@@ -455,8 +456,10 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     res.json({ status: 'ok', app: 'mvp-server' });
   });
 
+  // NEWS-435: the version lets the shell deploy check what live runs. `status` stays first, so
+  // the Docker health check (r.ok) and the uptime keyword "status":"ok" keep matching.
   app.get('/healthz', (_req, res) => {
-    res.json({ status: 'ok' });
+    res.json({ status: 'ok', version: readAppVersion() });
   });
 
   if (!deps.shellHandler) {
