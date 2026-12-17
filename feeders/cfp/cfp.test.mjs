@@ -523,6 +523,6 @@ test(`post pages: at most ${MAX_POST_PAGES} per run, then one log line and CFP l
 	assert.equal(r.code, EXIT.OK);
 	assert.equal(f.calls.posts.length, MAX_POST_PAGES);
 	assert.equal(f.calls.ingest[0].items.length, 40);
-	assert.equal(r.out.filter((l) => /post pages/.test(l)).length, 1);
+	assert.equal(r.out.filter((l) => /opened 25 CFP post pages/.test(l)).length, 1);
 	assert.equal(f.calls.telegram.length, 0);
 });
