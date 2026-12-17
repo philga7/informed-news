@@ -526,3 +526,13 @@ test(`post pages: at most ${MAX_POST_PAGES} per run, then one log line and CFP l
 	assert.equal(r.out.filter((l) => /opened 25 CFP post pages/.test(l)).length, 1);
 	assert.equal(f.calls.telegram.length, 0);
 });
+
+test('homepage links are normalized: a padded or upper-case href still posts as the source', async () => {
+	const links = parseHomeLinks(`<a href=" https://x.example/a\n" class="headline-link">Padded</a><a href="HTTPS://Y.example/b" class="headline-link">Upper</a>`);
+	assert.equal(links.get(titleKey('Padded')), 'https://x.example/a');
+	assert.equal(links.get(titleKey('Upper')), 'https://y.example/b');
+	for (const href of links.values()) {
+		assert.equal(validateCfp({ kind: 'cfp_item', id: 'cfp:1', roundupAt: '2026-12-14T10:00:00-05:00', title: 'x', url: href }), null);
+	}
+	assert.equal(parsePostLink('<a href=" HTTPS://z.example/c">Go To Article -- z.example</a>'), 'https://z.example/c');
+});

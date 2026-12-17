@@ -83,7 +83,8 @@ function sourceHref(href) {
 		const u = new URL(href);
 		if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
 		if (/(^|\.)citizenfreepress\.com$/i.test(u.hostname)) return null;
-		return href;
+		// The parsed form: trimmed, scheme lowercased, so it always passes validateCfp's link check.
+		return u.href;
 	} catch {
 		return null;
 	}
