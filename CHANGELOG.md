@@ -1,3 +1,9 @@
+## [0.112.1](https://github.com/philga7/informed-news/compare/v0.112.0...v0.112.1) (2026-12-18)
+
+### Bug Fixes
+
+* **NEWS-469:** Breaking explainer counts only a source the row shows ([#466](https://github.com/philga7/informed-news/issues/466)) ([4cbba60](https://github.com/philga7/informed-news/commit/4cbba606d17d42a864760adee6469aec1f406894))
+
 ## [0.112.0](https://github.com/philga7/informed-news/compare/v0.111.0...v0.112.0) (2026-12-18)
 
 ### Features
