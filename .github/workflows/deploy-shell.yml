@@ -7,7 +7,11 @@ name: Deploy shell
 # - Run by hand only, from main, after live is promoted and checked: Actions -> Deploy shell ->
 #   Run workflow, or `gh workflow run deploy-shell.yml -f tag=vX.Y.Z` (Grok Bot). A release no
 #   longer calls it (NEWS-432 did; release.yml now cuts the tag and stops).
-# - The guard reads <PUBLIC_API_BASE>/healthz and refuses unless its version is the tag.
+# - The guard reads the live version and refuses unless it is the tag. It reads LIVE_VERSION_URL
+#   when that repo variable is set (NEWS-472: a Cloudflare-proxied check hostname, because some
+#   GitHub runners can't reach the VPS directly), else <PUBLIC_API_BASE>/healthz. With
+#   LIVE_VERSION_URL set it also checks that PUBLIC_API_BASE answers the same version when the
+#   runner can reach it (a warning when it can't).
 #   rollback: true skips the guard, to put an older shell back (an older shell on a newer API is
 #   the normal rollback case); the run summary says so.
 # - The build step is host-neutral (build-static/ is kept as an artifact); only the last step is
@@ -46,6 +50,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ inputs.tag }}
       PUBLIC_API_BASE: ${{ vars.PUBLIC_API_BASE }}
+      LIVE_VERSION_URL: ${{ vars.LIVE_VERSION_URL }}
     steps:
       - name: Check the release tag
         run: |
@@ -60,6 +65,16 @@ jobs:
             echo "::error::The repo variable PUBLIC_API_BASE must be the API origin, such as https://news-api.example.com (RUNBOOK \"Deploying the shell\")"
             exit 1
           fi
+          # NEWS-472: where the guard reads the live version.
+          if [ -n "$LIVE_VERSION_URL" ]; then
+            if [[ ! "$LIVE_VERSION_URL" =~ ^https://[a-z0-9.-]+(:[0-9]+)?/healthz$ ]]; then
+              echo "::error::The repo variable LIVE_VERSION_URL must be an https /healthz address, such as https://news-api-version.example.com/healthz (RUNBOOK \"If the guard times out\")"
+              exit 1
+            fi
+            echo "VERSION_URL=$LIVE_VERSION_URL" >> "$GITHUB_ENV"
+          else
+            echo "VERSION_URL=$PUBLIC_API_BASE/healthz" >> "$GITHUB_ENV"
+          fi
 
       # NEWS-435: the shell follows live. Refuse unless the live API already runs this tag;
       # a failed read refuses too. Only rollback skips it.
@@ -67,18 +82,44 @@ jobs:
         if: inputs.rollback != true
         run: |
           want="${RELEASE_TAG#v}"
-          if ! body="$(curl -fsS --max-time 15 --retry 2 --retry-delay 5 "$PUBLIC_API_BASE/healthz")"; then
-            echo "::error::Could not read $PUBLIC_API_BASE/healthz, so the live version is unknown: deploying nothing"
+          rc=0
+          body="$(curl -fsS --max-time 15 --retry 2 --retry-delay 5 "$VERSION_URL")" || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            hint=""
+            # 28 timed out, 7 could not connect: the runner likely can't reach the VPS (NEWS-472).
+            if [ "$rc" -eq 28 ] || [ "$rc" -eq 7 ]; then
+              hint=" (this runner could not connect; re-running is safe; RUNBOOK \"If the guard times out\")"
+            fi
+            echo "::error::Could not read $VERSION_URL, so the live version is unknown: deploying nothing$hint"
             exit 1
           fi
           if ! have="$(jq -er '(.version? // "") | if type == "string" then . else "" end' <<<"$body" 2>/dev/null)"; then
-            echo "::error::Could not parse $PUBLIC_API_BASE/healthz as JSON, so the live version is unknown: deploying nothing"
+            echo "::error::Could not parse $VERSION_URL as JSON, so the live version is unknown: deploying nothing"
             exit 1
           fi
           if [ "$have" != "$want" ]; then
             if [[ "$have" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then live="v$have"; else live="${have:-an unknown version}"; fi
             echo "::error::live API is at $live, not $RELEASE_TAG: promote live first"
             exit 1
+          fi
+          # NEWS-472: the build calls PUBLIC_API_BASE, so with a separate check address make sure
+          # it is the same live API. Only a dropped connection (curl 7 or 28, the upstream drop
+          # this check address works around) warns; any other failure refuses.
+          if [ "$VERSION_URL" != "$PUBLIC_API_BASE/healthz" ]; then
+            arc=0
+            api="$(curl -fsS --max-time 10 "$PUBLIC_API_BASE/healthz" 2>/dev/null)" || arc=$?
+            if [ "$arc" -eq 7 ] || [ "$arc" -eq 28 ]; then
+              echo "::warning::This runner could not connect to $PUBLIC_API_BASE/healthz to confirm it matches LIVE_VERSION_URL; deploying on the check address's answer"
+            elif [ "$arc" -ne 0 ]; then
+              echo "::error::Could not read $PUBLIC_API_BASE/healthz (curl $arc): check the repo variable PUBLIC_API_BASE, which the build calls"
+              exit 1
+            else
+              apiv="$(jq -r '(.version? // "") | if type == "string" then . else "" end' <<<"$api" 2>/dev/null)" || apiv="not the API"
+              if [ "$apiv" != "$have" ]; then
+                echo "::error::PUBLIC_API_BASE answers ${apiv:-no version}, but LIVE_VERSION_URL answers $have: they must be the same live API"
+                exit 1
+              fi
+            fi
           fi
           echo "Live API runs $RELEASE_TAG: the guard passed." >> "$GITHUB_STEP_SUMMARY"
 
@@ -90,13 +131,41 @@ jobs:
         if: inputs.rollback == true
         run: |
           want="${RELEASE_TAG#v}"
-          if ! body="$(curl -fsS --max-time 15 --retry 2 --retry-delay 5 "$PUBLIC_API_BASE/healthz")"; then
-            echo "::error::Could not read $PUBLIC_API_BASE/healthz: check PUBLIC_API_BASE and the API (bunx wrangler rollback from apps/web is the way back without it)"
+          rc=0
+          body="$(curl -fsS --max-time 15 --retry 2 --retry-delay 5 "$VERSION_URL")" || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            hint=""
+            if [ "$rc" -eq 28 ] || [ "$rc" -eq 7 ]; then
+              hint=" (this runner could not connect; re-running is safe; RUNBOOK \"If the guard times out\")"
+            fi
+            echo "::error::Could not read $VERSION_URL: check the API (bunx wrangler rollback from apps/web is the way back without it)$hint"
             exit 1
           fi
           if ! have="$(jq -er '(.version? // "") | if type == "string" then . else "" end' <<<"$body" 2>/dev/null)"; then
-            echo "::error::Could not parse $PUBLIC_API_BASE/healthz as JSON: check PUBLIC_API_BASE (bunx wrangler rollback from apps/web is the way back without it)"
+            echo "::error::Could not parse $VERSION_URL as JSON: check PUBLIC_API_BASE and LIVE_VERSION_URL (bunx wrangler rollback from apps/web is the way back without it)"
             exit 1
+          fi
+          # NEWS-472: as in the guard, the build address must be the same live API. Every live
+          # API reports a version now, so through the check address an answer with none refuses.
+          if [ "$VERSION_URL" != "$PUBLIC_API_BASE/healthz" ]; then
+            if [ -z "$have" ]; then
+              echo "::error::LIVE_VERSION_URL answered no version: check that it points at the live API's /healthz"
+              exit 1
+            fi
+            arc=0
+            api="$(curl -fsS --max-time 10 "$PUBLIC_API_BASE/healthz" 2>/dev/null)" || arc=$?
+            if [ "$arc" -eq 7 ] || [ "$arc" -eq 28 ]; then
+              echo "::warning::This runner could not connect to $PUBLIC_API_BASE/healthz to confirm it matches LIVE_VERSION_URL"
+            elif [ "$arc" -ne 0 ]; then
+              echo "::error::Could not read $PUBLIC_API_BASE/healthz (curl $arc): check the repo variable PUBLIC_API_BASE, which the build calls"
+              exit 1
+            else
+              apiv="$(jq -r '(.version? // "") | if type == "string" then . else "" end' <<<"$api" 2>/dev/null)" || apiv="not the API"
+              if [ "$apiv" != "$have" ]; then
+                echo "::error::PUBLIC_API_BASE answers ${apiv:-no version}, but LIVE_VERSION_URL answers $have: they must be the same live API"
+                exit 1
+              fi
+            fi
           fi
           if [[ "$have" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [ "$want" != "$have" ] \
             && [ "$(printf '%s\n' "$want" "$have" | sort -V | tail -n 1)" = "$want" ]; then
@@ -137,7 +206,8 @@ jobs:
       - name: Install shell dependencies
         run: bun install --frozen-lockfile --cwd apps/web
 
-      # The same PUBLIC_API_BASE the guard checked, so the build and the guard can't differ.
+      # The PUBLIC_API_BASE the guard checked. With LIVE_VERSION_URL set, the guard confirms it
+      # answers the same version unless this runner could not connect to it (NEWS-472).
       - name: Build the static shell
         run: bun run --cwd apps/web build:static
 

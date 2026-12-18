@@ -718,7 +718,7 @@ news-api.informedcrew.com {
 }
 ```
 
-Keep this the only site block: with no catch-all, a request for any other host on the public IP never reaches the app. Caddy gets the certificate from Let's Encrypt on first start and renews it. It sends the original `Host` and sets `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` itself. Caddy's own security headers are not needed: the app sets them.
+Keep this the only site block for the app's API (the check hostname in [If the guard times out](#if-the-guard-times-out) serves only `/healthz`): with no catch-all, a request for any other host on the public IP never reaches the app. Caddy gets the certificate from Let's Encrypt on first start and renews it. It sends the original `Host` and sets `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` itself. Caddy's own security headers are not needed: the app sets them.
 
 ```bash
 sudo caddy validate --config /etc/caddy/Caddyfile
@@ -866,8 +866,8 @@ In a browser at `https://news.informedcrew.com`: sign in; Home shows your dashbo
 **The shell follows live.** A release no longer deploys the shell ([decision](decisions/2026-12-17-the-shell-follows-live.md)). The order for every release is **QA → live → shell**: QA passes on the VPS, live is promoted ([Live promotion](#live-promotion)) and checked, and only then is the shell deployed with the same tag. `.github/workflows/deploy-shell.yml` runs by hand only (`workflow_dispatch`, from `main`):
 
 1. Checks the tag is `vX.Y.Z` and that the repo variable `PUBLIC_API_BASE` is an https origin.
-2. **The guard:** reads `<PUBLIC_API_BASE>/healthz` and refuses unless its `version` is the tag: `live API is at vA, not vB: promote live first`. A failed read refuses too, and so does a live API older than v0.106.0, whose `/healthz` has no version.
-3. Checks out the tag and builds `build-static/` with `bun run --cwd apps/web build:static`, using the same `PUBLIC_API_BASE` the guard checked (kept 30 days as the run's `shell-static-vX.Y.Z` artifact).
+2. **The guard:** reads the live version from `LIVE_VERSION_URL` when that variable is set ([If the guard times out](#if-the-guard-times-out)), else `<PUBLIC_API_BASE>/healthz`, and refuses unless its `version` is the tag: `live API is at vA, not vB: promote live first`. A failed read refuses too, and so does a live API older than v0.106.0, whose `/healthz` has no version.
+3. Checks out the tag and builds `build-static/` with `bun run --cwd apps/web build:static`, using `PUBLIC_API_BASE` (the guard checks it is the live API; with `LIVE_VERSION_URL` set, it only warns when the runner can't connect to it) (kept 30 days as the run's `shell-static-vX.Y.Z` artifact).
 4. Runs the pinned Wrangler `deploy`, tagged with the release. The build is host-neutral; only this step is Cloudflare's.
 
 **Run it** after live shows the new version (`curl -s https://news-api.informedcrew.com/healthz` gives `{"status":"ok","version":"X.Y.Z"}`):
@@ -893,6 +893,42 @@ Setup, once (Phil's ops):
 4. **Grok Bot's token:** github.com → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate. Resource owner `philga7`, **Only select repositories** → `philga7/informed-news`, Repository permissions **Actions: Read and write** (Metadata: Read-only is added for you), nothing else, with an expiry (90 days, say). Put it on Grok Bot's machine only, for example `GH_TOKEN` in its environment for `gh`; never in the repo or a chat. Check it from that machine: `gh workflow list -R philga7/informed-news` lists Deploy shell. A token with only Actions write can start, re-run and cancel workflow runs, delete runs and artifacts, and enable or disable workflows; it cannot change code, secrets or settings.
 
 Without the Cloudflare token a run builds the shell and says it deployed nothing. **To stop deploys:** Actions → Deploy shell → ⋯ → Disable workflow, or revoke Grok Bot's token. `bun run deploy:cloudflare` by hand skips the guard, since it builds on your machine against the fixed `news-api` address; use the workflow instead.
+
+### If the guard times out
+
+**What happened (NEWS-472):** some GitHub-hosted runners (Azure addresses) can't reach the VPS on 443. Their packets are dropped upstream, in Hostinger's network, not by anything on the VPS:
+- UFW, iptables, fail2ban and Caddy were checked on Dec 18 and filter nothing on 443;
+- Hostinger has no firewall rule;
+- readers, HetrixTools and other runners connect fine.
+
+The guard then fails with `Could not read …/healthz … (this runner could not connect; re-running is safe; RUNBOOK "If the guard times out")` and deploys nothing.
+
+**Right away:** re-run the failed job (Actions → the run → Re-run failed jobs). A re-run usually lands on another runner that gets through. It deploys nothing unless live already runs the tag.
+
+**For good:** set the repo variable `LIVE_VERSION_URL` to a check hostname that Cloudflare proxies, so the runner reaches Cloudflare and Cloudflare reaches the VPS. news-api itself stays DNS-only, so HetrixTools' certificate check and the live stream are unchanged. Phil's ops, once:
+
+1. **Cloudflare DNS:** add an `A` record, `news-api-version` → `177.7.51.143`, **Proxied** (orange cloud). Check that SSL/TLS → Overview is **Full (strict)** for the zone: Flexible would send plain HTTP to Caddy and loop on its redirect. news.informedcrew.com is a Worker, so the setting doesn't affect it.
+2. **Caddy on the VPS:** add this second site block to `/etc/caddy/Caddyfile`, below the `news-api` block, then `sudo systemctl reload caddy`. It serves only the live app's `/healthz` and answers 404 to everything else. Caddy gets its certificate through the proxy on port 80, which UFW already allows.
+
+   ```caddyfile
+   news-api-version.informedcrew.com {
+   	@health path /healthz
+   	handle @health {
+   		reverse_proxy 127.0.0.1:3001
+   	}
+   	respond 404
+   }
+   ```
+
+3. **Check it from outside:** `curl -s https://news-api-version.informedcrew.com/healthz` gives the same `{"status":"ok","version":"X.Y.Z"}` as news-api, with a `cf-ray` header (`curl -sI`). `curl -s -o /dev/null -w '%{http_code}' https://news-api-version.informedcrew.com/api/me` gives `404`.
+4. **GitHub:** repo Settings → Secrets and variables → Actions → Variables: `LIVE_VERSION_URL` = `https://news-api-version.informedcrew.com/healthz`.
+
+With `LIVE_VERSION_URL` set, the guard (and the rollback check) read the live version there. Because the build still calls `PUBLIC_API_BASE`, the guard then checks that `PUBLIC_API_BASE/healthz` answers the same version, and refuses if it answers a different one or isn't the API. If the runner can't connect to `PUBLIC_API_BASE` (a timeout or refused connection), the run warns and goes on. Any other failure refuses, such as a host that doesn't exist, an HTTP error or a bad certificate. A rollback through `LIVE_VERSION_URL` also refuses an answer with no version. Unset `LIVE_VERSION_URL` to go back to reading `PUBLIC_API_BASE/healthz`.
+
+Cloudflare settings to check for the check hostname:
+- **The certificate.** Behind the proxy, Caddy can only use the HTTP challenge on port 80. If the zone has **Always Use HTTPS** or an HTTPS redirect rule covering this hostname, the challenge fails and Cloudflare shows 526. Exempt the hostname, or put a Cloudflare Origin CA certificate in the Caddy block with `tls /etc/caddy/origin.pem /etc/caddy/origin-key.pem`.
+- **No bot challenge.** Bot Fight Mode or a WAF rule that challenges cloud addresses would block GitHub's runners on this hostname too. A challenge or 403 shows as a plain `Could not read` with no hint. So do Cloudflare's 522 and 524, which mean it can't reach the VPS.
+- **No caching.** Make sure no Cache Everything rule covers `/healthz`. A cached older version fails safe in the guard, but could let a rollback through that it should refuse.
 
 ### Cutover and rollback
 
