@@ -38,6 +38,12 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 **Scenario:** Given the operator re-enables your disabled account, when you sign in with the password you had, then you are signed in again. Your follows and read places are as you left them. A device that was signed in before the account was disabled stays signed out and must sign in again.
 
+You can change your own password (`POST /api/me/password` with your current and new password, signed in with an account). The new one needs at least 12 characters (the same rule as the users script). A wrong current password is refused and counts as a failed sign-in, like a wrong password on the sign-in page: after 10 failed tries from your network, or 20 for your account, in 15 minutes (sign-in page tries included), it is refused with "Too many failed sign-ins" until the window passes. When it works, the device you used stays signed in and every other device signed in to your account is signed out. It needs a sign-in with your email: the Topics password (MVP password) cannot change a password, even the operator's.
+
+**Scenario:** Given you are signed in on two devices, when you change your password on one with your current password and a new one of 12 characters or more, then that device stays signed in, the other is signed out, and only the new password signs in from then on.
+
+**Scenario:** Given you give the wrong current password, or a new one under 12 characters, then nothing changes and you stay signed in.
+
 **Scenario:** Given the server has no database, when you sign in with an email, then it says accounts are not set up, and the Topics password works as before.
 
 ## Dashboard

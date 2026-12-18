@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import type { Pool } from 'pg';
-import { generatePassword, hashPassword } from '../auth/accounts.js';
+import { generatePassword, hashPassword, MIN_PASSWORD_LENGTH } from '../auth/accounts.js';
 import { seedFollowReadPlaces } from '../store/postgres/readMarkerStore.js';
 import {
   createUser,
@@ -48,7 +48,6 @@ export const USERS_USAGE = [
   'enable lets a disabled account sign in again with the password it had.',
 ].join('\n');
 
-const MIN_PASSWORD_LENGTH = 12;
 
 class UsageError extends Error {}
 
