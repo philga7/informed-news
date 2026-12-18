@@ -11,6 +11,11 @@ export const BLUF_MAX = 320;
 const WINDOW_START = 6 * 60 + 30; // 6:30 AM ET
 const WINDOW_END = 7 * 60 + 59; // 7:59 AM ET (Phil, Dec 14: two more fallback tries after 7:30)
 const FALLBACK_FROM = 7 * 60 + 30; // from 7:30 AM ET a missing card is replaced by the latest on file
+// The last scheduled tick (cron every 10 minutes; the window ends 7:59). A refused reply alerts only from
+// here, or on --any-time, since an earlier run still has a later one to try again (NEWS-471).
+const LAST_TICK = 7 * 60 + 50;
+const CALL_MS = 5 * 60_000; // both Claude calls of one run share this deadline
+const RETRY_MIN_LEFT_MS = 60_000; // no retry with less than this left of it
 const LOOK_BACK_DAYS = 7;
 const STORY_HOURS = 24;
 
@@ -176,30 +181,45 @@ export function runBluf(deps = {}) {
 				...(stories.length ? ['```json', JSON.stringify(stories, null, 2).replace(/```/g, "'''"), '```'] : [])
 			].join('\n');
 			const prices = pricesFrom(env);
-			const { text } = await askClaude({
-				system: SYSTEM,
-				user,
-				env,
-				fetch: d.fetch,
-				sleep: d.sleep,
-				webSearch: false,
-				maxTokens: 400,
-				// Ends well before the next tick, so a slow call can't post after 7:59 or hold the lock past it.
-				deadline: Date.now() + 5 * 60_000,
-				onUsage: async (usage) => {
-					await spend.add(costUsd(usage, prices), d.now());
-					await job.touch();
-				}
-			});
-			let body = text.trim().replace(/^`+|`+$/g, '').trim();
-			if (body.length > 1 && body[0] === '"' && body.at(-1) === '"' && !body.slice(1, -1).includes('"')) body = body.slice(1, -1).trim();
-			const problem = checkBluf(body);
+			// Ends well before the next tick, so a slow call can't post after 7:59 or hold the lock past it.
+			const deadline = Date.now() + CALL_MS;
+			const ask = async (prompt) => {
+				const { text } = await askClaude({
+					system: SYSTEM,
+					user: prompt,
+					env,
+					fetch: d.fetch,
+					sleep: d.sleep,
+					webSearch: false,
+					maxTokens: 400,
+					deadline,
+					onUsage: async (usage) => {
+						await spend.add(costUsd(usage, prices), d.now());
+						await job.touch();
+					}
+				});
+				let out = text.trim().replace(/^`+|`+$/g, '').trim();
+				if (out.length > 1 && out[0] === '"' && out.at(-1) === '"' && !out.slice(1, -1).includes('"')) out = out.slice(1, -1).trim();
+				return out;
+			};
+			let body = await ask(user);
+			let problem = checkBluf(body);
 			if (problem) {
-				// The next tick tries again; the Telegram line goes once a day.
-				if (state.alertedDay !== today) {
+				// One retry in the same run (NEWS-471): told the measured result and why, never its earlier text.
+				if (await spend.capReached(cap, d.now())) log(`${problem}; daily spend cap reached, so no retry`);
+				else if (deadline - Date.now() < RETRY_MIN_LEFT_MS) log(`${problem}; too little time left for a retry`);
+				else {
+					log(`${problem}; asking once more`);
+					body = await ask(`${user}\n\nYour first reply was refused: ${problem}. Write the BLUF again, keeping every rule in your instructions. Your first reply is not shown here.`);
+					problem = checkBluf(body);
+				}
+			}
+			if (problem) {
+				// A later run in the window tries again, so only the last one (or --any-time) alerts, once a day.
+				if ((anyTime || minutes >= LAST_TICK) && state.alertedDay !== today) {
 					await notify(`informed-news bluf failed: ${problem}; nothing posted for ${today} yet`);
 					if (!dryRun) state.alertedDay = today;
-				} else log(problem);
+				} else log(`${problem}; nothing posted for ${today} yet`);
 				return EXIT.INVALID;
 			}
 

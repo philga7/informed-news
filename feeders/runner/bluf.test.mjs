@@ -102,7 +102,9 @@ function site({ cards = CARDS, reply = 'Freeze watch tonight in Dahlonega. Iran 
 		if (u.hostname === 'api.anthropic.com') {
 			const body = JSON.parse(init.body);
 			calls.claude.push(body);
-			return json({ content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', usage: { input_tokens: 1000, output_tokens: 100 } });
+			const replies = Array.isArray(reply) ? reply : [reply];
+			const text = replies[Math.min(calls.claude.length, replies.length) - 1];
+			return json({ content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 1000, output_tokens: 100 } });
 		}
 		if (u.hostname === 'api.telegram.org') {
 			calls.telegram.push(JSON.parse(init.body));
@@ -195,10 +197,11 @@ test('already posted today: no second post', async () => {
 	assert.equal(f3.calls.ingest.length, 0);
 });
 
-test('a BLUF that breaks the rules is not posted: one Telegram line, exit 4', async () => {
+test('a BLUF that breaks the rules is not posted: one Telegram line, exit 4 (on the last run in the window, NEWS-471)', async () => {
 	const f = site({ reply: 'One. Two. Three. Four. See https://x.example.' });
-	const { code } = await run(env(), f, at('07:30'));
+	const { code } = await run(env(), f, at('07:50'));
 	assert.equal(code, EXIT.INVALID);
+	assert.equal(f.calls.claude.length, 2); // the reply and its one retry
 	assert.equal(f.calls.ingest.length, 0);
 	assert.equal(f.calls.telegram.length, 1);
 	assert.match(f.calls.telegram[0].text, /bluf/);
@@ -321,16 +324,16 @@ test('nothing on file in the 7-day look-back: it goes ahead with what it has', a
 	assert.equal(f.calls.ingest.length, 1);
 });
 
-test('a refused BLUF alerts once a day; later ticks try again quietly', async () => {
+test('a refused BLUF alerts once a day; later ticks try again quietly (NEWS-471: from 7:50)', async () => {
 	const e = env();
 	const bad = 'One. Two. Three. Four.';
 	const f1 = site({ reply: bad });
-	await run(e, f1, at('07:30'));
+	await run(e, f1, at('07:50'));
 	assert.equal(f1.calls.telegram.length, 1);
 	const f2 = site({ reply: bad });
-	const r2 = await run(e, f2, at('07:31'));
+	const r2 = await run(e, f2, at('07:55'));
 	assert.equal(r2.code, EXIT.INVALID);
-	assert.equal(f2.calls.claude.length, 1);
+	assert.equal(f2.calls.claude.length, 2);
 	assert.equal(f2.calls.telegram.length, 0);
 });
 
@@ -346,4 +349,96 @@ test('the window runs to 7:59: a failed 7:30 run gets two more tries (7:40 and 7
 	const f3 = site();
 	await run(env(), f3, at('07:59'));
 	assert.equal(f3.calls.ingest.length, 1);
+});
+
+// ---------- in-run retry and the end-of-window alert (NEWS-471) ----------
+
+const LONG = `${'Freeze watch tonight in Dahlonega with lows near 25 and black ice likely on the ridge roads. '.repeat(4)}`.slice(0, 361).trim() + '.';
+const GOOD_BLUF = 'Freeze watch tonight in Dahlonega. Iran talks resume. Stocks closed mixed Friday.';
+
+test('a 362-character reply, then a valid retry: posted, two Claude calls, no Telegram line (NEWS-471)', async () => {
+	assert.equal(LONG.length, 362);
+	const f = site({ reply: [LONG, GOOD_BLUF] });
+	const { code } = await run(env(), f, at('07:30'));
+	assert.equal(code, EXIT.OK);
+	assert.equal(f.calls.claude.length, 2);
+	assert.equal(f.calls.ingest.length, 1);
+	assert.equal(f.calls.ingest[0].items[0].body, GOOD_BLUF);
+	assert.equal(f.calls.telegram.length, 0);
+	// The retry is told the measured result and the reason, and is not sent its earlier text.
+	const retry = f.calls.claude[1].messages;
+	assert.equal(retry.length, 1);
+	assert.match(retry[0].content, /362 characters/);
+	assert.match(retry[0].content, /at most 320/);
+	assert.doesNotMatch(retry[0].content, /black ice/);
+	assert.equal(f.calls.claude[1].system, f.calls.claude[0].system);
+});
+
+test('both replies refused at 7:30 or 7:40: nothing posted, exit 4, no Telegram line (NEWS-471)', async () => {
+	for (const t of ['07:30', '07:40']) {
+		const f = site({ reply: [LONG, LONG] });
+		const { code, out } = await run(env(), f, at(t));
+		assert.equal(code, EXIT.INVALID, t);
+		assert.equal(f.calls.claude.length, 2, t);
+		assert.equal(f.calls.ingest.length, 0, t);
+		assert.equal(f.calls.telegram.length, 0, t);
+		assert.match(out.join('\n'), /362 characters/, t); // still in the log
+	}
+});
+
+test('refused at 7:50: one Telegram line saying nothing is posted for the day yet (NEWS-471)', async () => {
+	const f = site({ reply: [LONG, LONG] });
+	const { code } = await run(env(), f, at('07:50'));
+	assert.equal(code, EXIT.INVALID);
+	assert.equal(f.calls.telegram.length, 1);
+	assert.match(f.calls.telegram[0].text, /^informed-news bluf failed: the BLUF is 362 characters \(at most 320\); nothing posted for 2026-12-14 yet$/);
+});
+
+test('refused at 7:30, 7:40, 7:50 and 7:55: one Telegram line that day (NEWS-471)', async () => {
+	const e = env();
+	let lines = 0;
+	for (const t of ['07:30', '07:40', '07:50', '07:55']) {
+		const f = site({ reply: [LONG, LONG] });
+		await run(e, f, at(t));
+		lines += f.calls.telegram.length;
+	}
+	assert.equal(lines, 1);
+});
+
+test('a refused reply with --any-time: one Telegram line (NEWS-471)', async () => {
+	const f = site({ reply: [LONG, LONG] });
+	const { code } = await run(env(), f, at('12:00'), ['--any-time']);
+	assert.equal(code, EXIT.INVALID);
+	assert.equal(f.calls.telegram.length, 1);
+});
+
+test('the retry is skipped when the spend cap is reached: one Claude call, refused (NEWS-471)', async () => {
+	const e = env();
+	mkdirSync(join(e.dir, 'state'), { recursive: true });
+	// The first call (1000 in, 100 out at $3 and $15 per MTok: $0.0045) takes the day past the $2 cap.
+	writeFileSync(join(e.dir, 'state', 'spend.log'), `${DAY} 1.999\n`);
+	const f = site({ reply: [LONG, GOOD_BLUF] });
+	const { code, out } = await run(e, f, at('07:30'));
+	assert.equal(code, EXIT.INVALID);
+	assert.equal(f.calls.claude.length, 1);
+	assert.equal(f.calls.ingest.length, 0);
+	assert.equal(f.calls.telegram.length, 0);
+	assert.match(out.join('\n'), /spend cap/);
+});
+
+test('a link or too many sentences gets the one retry too (NEWS-471)', async () => {
+	const f = site({ reply: ['Read more at reuters.com today.', GOOD_BLUF] });
+	const { code } = await run(env(), f, at('07:30'));
+	assert.equal(code, EXIT.OK);
+	assert.match(f.calls.claude[1].messages[0].content, /has a link/);
+	assert.doesNotMatch(f.calls.claude[1].messages[0].content, /reuters\.com today/);
+});
+
+test('Claude down at 7:30 still sends its Telegram line at once, with no retry of the reply (NEWS-471)', async () => {
+	const f = site();
+	const failing = async (url, init) => (String(url).includes('anthropic') ? new Response('{}', { status: 500 }) : f(url, init));
+	failing.calls = f.calls;
+	const { code } = await run(env(), failing, at('07:30'));
+	assert.equal(code, EXIT.CLAUDE);
+	assert.equal(f.calls.telegram.length, 1);
 });
