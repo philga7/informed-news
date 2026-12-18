@@ -233,7 +233,7 @@
 								</span>
 							</span>
 							<span class="meta">
-								<LabelExplainer label={entry.label} sourceCount={entry.sourceName || entry.url ? 1 : 0} />
+								<LabelExplainer label={entry.label} sourceCount={entry.sourceName || linked ? 1 : 0} />
 								{#if entry.sourceName || entry.via || (linked && !entry.sourceName)}
 									<span class="source" data-source
 										>{#if entry.sourceName}{#if linked}<a href={entry.url}>{entry.sourceName}</a>{:else}{entry.sourceName}{/if}{/if}{#if entry.sourceName && entry.via}{' '}{/if}{#if entry.via}via {entry.via}{/if}{#if linked && !entry.sourceName}{entry.via ? ' ' : ''}<a href={entry.url} aria-label="Open source">↗</a>{/if}</span

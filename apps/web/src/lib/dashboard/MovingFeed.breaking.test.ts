@@ -118,6 +118,33 @@ describe('feed Breaking label explainer (NEWS-461)', () => {
 			'/how-it-works#label-working',
 		);
 	});
+
+	// NEWS-469: the count matches what the row shows, not just any url field.
+	it('counts no source when the row shows none (no name, url not a web address)', async () => {
+		renderList([item('a', { label: 'working', url: 't.me/somechannel/1' })]);
+		expect(row().querySelector('[data-source]')).toBeNull();
+		await fireEvent.click(within(row()).getByRole('button', { name: /WORKING/ }));
+		expect(within(row()).queryByText(/This update:/)).not.toBeInTheDocument();
+	});
+
+	it('counts no source for a "via" alone: it names the channel, not a source', async () => {
+		renderList([item('a', { label: 'working', via: 'CFP' })]);
+		expect(within(row()).getByText('via CFP')).toBeVisible();
+		await fireEvent.click(within(row()).getByRole('button', { name: /WORKING/ }));
+		expect(within(row()).queryByText(/This update:/)).not.toBeInTheDocument();
+	});
+
+	it('counts one source for a web link with no name', async () => {
+		renderList([item('a', { label: 'working', url: 'https://r.example/a' })]);
+		await fireEvent.click(within(row()).getByRole('button', { name: /WORKING/ }));
+		expect(within(row()).getByText('This update: 1 source.')).toBeVisible();
+	});
+
+	it('counts one source for a name with a url that is not a web address', async () => {
+		renderList([item('a', { label: 'working', sourceName: 'Reuters', url: 'not a url' })]);
+		await fireEvent.click(within(row()).getByRole('button', { name: /WORKING/ }));
+		expect(within(row()).getByText('This update: 1 source.')).toBeVisible();
+	});
 });
 
 describe('feed Breaking headline links', () => {
