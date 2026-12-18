@@ -271,12 +271,12 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * contract (NEWS-228) was 4, agents with written_by (NEWS-263) were 5, and the
  * confirmed CFP status (NEWS-270) was 6, corrections with soft removes
  * (NEWS-265) were 7, closed stories with the due-read index (NEWS-404,
- * NEWS-402) were 8, the story owner changes (NEWS-411) were 9, and the per-account Home panel
- * settings (NEWS-447) are 10. Bump it in the same change as any edit to schema.sql: a database whose version row is
+ * NEWS-402) were 8, the story owner changes (NEWS-411) were 9, the per-account Home panel
+ * settings (NEWS-447) were 10, and the account session epoch (NEWS-466) is 11. Bump it in the same change as any edit to schema.sql: a database whose version row is
  * current runs nothing, so an edit without a bump never reaches it. A test
  * pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 10;
+export const DASHBOARD_SCHEMA_VERSION = 11;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an

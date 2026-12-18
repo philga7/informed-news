@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { after, before, test, type TestContext } from 'node:test';
 import type { Pool } from 'pg';
-import { createAccounts, hashPassword } from './accounts.js';
+import { createAccounts, hashPassword, sessionStamp } from './accounts.js';
 import { createApp, type CreateAppDeps } from '../app.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { createStory, ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
@@ -305,6 +305,40 @@ test('disable signs the account out on its next request and stops sign-in; enabl
   assert.equal(enabled.body.password, undefined);
   const back = await login(w.base, { email: w.reader.email, password: 'secret' });
   assert.equal((await send(w.base, 'GET', '/api/me', back)).body.user.id, w.reader.id);
+  // NEWS-466: the cookie from before the disable stays signed out after the enable.
+  assert.equal((await send(w.base, 'GET', '/api/me', w.readerCookie)).status, 401);
+});
+
+test('re-enabling does not revive a session made before the disable; a fresh sign-in works (NEWS-466)', async (t) => {
+  const w = await world(t);
+  await send(w.base, 'POST', `/api/admin/users/${w.reader.id}/disable`, w.adminCookie, {});
+  await send(w.base, 'POST', `/api/admin/users/${w.reader.id}/enable`, w.adminCookie, {});
+  assert.equal((await send(w.base, 'GET', '/api/me', w.readerCookie)).status, 401);
+  const fresh = await login(w.base, { email: w.reader.email, password: 'secret' });
+  assert.equal((await send(w.base, 'GET', '/api/me', fresh)).status, 200);
+  // A second disable and enable also ends the fresh one.
+  await send(w.base, 'POST', `/api/admin/users/${w.reader.id}/disable`, w.adminCookie, {});
+  await send(w.base, 'POST', `/api/admin/users/${w.reader.id}/enable`, w.adminCookie, {});
+  assert.equal((await send(w.base, 'GET', '/api/me', fresh)).status, 401);
+});
+
+test('another account\'s disable leaves this account\'s sessions alone (NEWS-466)', async (t) => {
+  const w = await world(t);
+  const other = await user(w.pool, 'other');
+  const otherCookie = await login(w.base, { email: other.email, password: 'secret' });
+  await send(w.base, 'POST', `/api/admin/users/${other.id}/disable`, w.adminCookie, {});
+  await send(w.base, 'POST', `/api/admin/users/${other.id}/enable`, w.adminCookie, {});
+  assert.equal((await send(w.base, 'GET', '/api/me', otherCookie)).status, 401);
+  assert.equal((await send(w.base, 'GET', '/api/me', w.readerCookie)).status, 200);
+  assert.equal((await send(w.base, 'GET', '/api/admin/users', w.adminCookie)).status, 200);
+});
+
+test('at epoch 0 the session stamp is the one sessions already hold, so the rollout signs nobody out (NEWS-466)', () => {
+  const hash = '$2b$10$abcdefghijklmnopqrstuuJ4N6Z8b0c2e4g6i8k0m2o4q6s8u0w2y';
+  const before = createHash('sha256').update(hash).digest('base64url').slice(0, 22);
+  assert.equal(sessionStamp(hash, 0), before);
+  assert.notEqual(sessionStamp(hash, 1), before);
+  assert.notEqual(sessionStamp(hash, 1), sessionStamp(hash, 2));
 });
 
 test('the admin cannot disable their own account (409); it stays active', async (t) => {
