@@ -31,6 +31,7 @@ describe('ShellFrame header (NEWS-340)', () => {
 		let running = true;
 		const mock = installBriefFetchMock(({ url }) => {
 			if (url === '/api/brief/overview') return jsonResponse(200, overview(running));
+			if (url === '/api/me') return jsonResponse(200, { ok: true, user: null, admin: true });
 			if (url === '/api/dashboard/updates') {
 				return jsonResponse(200, { ok: true, updates: { storiesAt: null, cfpAt: null, alertsAt: null } });
 			}
@@ -52,6 +53,7 @@ describe('ShellFrame header on a phone (NEWS-344)', () => {
 	it('has one short "Updated … · next …" line that opens the other times', async () => {
 		const mock = installBriefFetchMock(({ url }) => {
 			if (url === '/api/brief/overview') return jsonResponse(200, { ...overview(false), refresh: { ...overview(false).refresh, nextAt: '2026-12-05T14:00:00.000Z' } });
+			if (url === '/api/me') return jsonResponse(200, { ok: true, user: null, admin: true });
 			if (url === '/api/dashboard/updates') {
 				return jsonResponse(200, {
 					ok: true,

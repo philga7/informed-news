@@ -50,6 +50,8 @@
 		| { kind: 'ready'; dashboard: DashboardOk; hasAccount: boolean };
 
 	let view = $state<View>({ kind: 'loading' });
+	/** NEWS-445: from /api/me; the header shows Refresh to the admin only. */
+	let admin = $state(false);
 	/** The Topics heatmap's data (My topics, NEWS-312 and NEWS-386), read after the dashboard is ready. */
 	let myTopics = $state<MyTopicsData | null>(null);
 	let myTopicsLoaded = $state(false);
@@ -165,6 +167,7 @@
 		stream?.stop();
 		stream = null;
 		live = null;
+		admin = false;
 		view = { kind: 'signed-out' };
 	}
 
@@ -299,6 +302,8 @@
 			const meBody: unknown = await me.json().catch(() => null);
 			if (generation !== loadGeneration) return;
 			const account = isRecord(meBody) && isRecord(meBody.user);
+			// NEWS-445: the header shows Refresh to the admin only.
+			admin = isRecord(meBody) && meBody.admin === true;
 			const dashboard = await fetch(apiUrl('/api/dashboard'), { credentials: 'include' });
 			if (generation !== loadGeneration) return;
 			if (dashboard.status === 401) {
@@ -385,6 +390,7 @@
 		{onLoaded}
 		onRecheck={recheck}
 		{live}
+		{admin}
 	/>
 
 	{#if view.kind === 'loading'}

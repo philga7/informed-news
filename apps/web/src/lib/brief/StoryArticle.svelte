@@ -46,6 +46,8 @@
 		onReadToggle: () => void;
 		onLoadFull: () => void;
 		onRemoved: () => void;
+		/** NEWS-445: Less like this and Remove change the shared Brief, so only the admin gets them. */
+		admin?: boolean;
 	}
 
 	let {
@@ -66,6 +68,7 @@
 		onReadToggle,
 		onLoadFull,
 		onRemoved,
+		admin = false,
 	}: Props = $props();
 
 	const key = $derived(storyKey(story));
@@ -235,9 +238,10 @@
 			{/if}
 			{#if articleId}
 				<FeedbackButtons itemId={articleId} />
-				{#if manual}
+				<!-- NEWS-445: Less like this and Remove are the admin's. -->
+				{#if admin && manual}
 					<SeedRemove {articleId} {onRemoved} />
-				{:else}
+				{:else if admin}
 					<LessLikeThis
 						story={{ title: story.title, informed_publisher_domain: story.informed_publisher_domain }}
 						{articleId}
