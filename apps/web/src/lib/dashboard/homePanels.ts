@@ -69,6 +69,11 @@ export function defaultScope(stored: FeedScope | null, followsAny: boolean): Fee
 	return stored ?? (followsAny ? 'yours' : 'all');
 }
 
+/**
+ * The followed stories Home knows of: Developing and Quiet hold every story the reader has not
+ * hidden, so a story the reader follows but also hid (or one the server leaves out of both) is not
+ * counted, and its Breaking items stay out of Yours.
+ */
 export function followedIds(developing: readonly DashboardStory[], quiet: readonly DashboardStory[]): Set<string> {
 	const ids = new Set<string>();
 	for (const story of [...developing, ...quiet]) if (story.followState === 'follow') ids.add(story.id);

@@ -318,11 +318,15 @@
 			// NEWS-445: the header shows Refresh to the admin only.
 			admin = isRecord(meBody) && meBody.admin === true;
 			// NEWS-459: the account's Home panels, read alongside the dashboard. No account (the
-			// password-only sign-in) or a failed read: none, and Home uses the defaults.
-			const panelsRead: Promise<PanelSettings | null> = account
+			// password-only sign-in): none, and Home uses the defaults. A failed read ('failed') keeps
+			// the panels already on screen, as a failed re-check keeps the last good view (NEWS-366);
+			// only a first view with nothing to keep falls back to the defaults.
+			const panelsRead: Promise<PanelSettings | null | 'failed'> = account
 				? fetch(apiUrl('/api/me/settings'), { credentials: 'include' })
-						.then(async (settings) => (settings.ok ? parsePanelSettings(await settings.json().catch(() => null)) : null))
-						.catch(() => null)
+						.then(async (settings) =>
+							settings.ok ? (parsePanelSettings(await settings.json().catch(() => null)) ?? 'failed') : 'failed',
+						)
+						.catch(() => 'failed' as const)
 				: Promise.resolve(null);
 			const dashboard = await fetch(apiUrl('/api/dashboard'), { credentials: 'include' });
 			if (generation !== loadGeneration) return;
@@ -336,8 +340,9 @@
 				unavailable();
 				return;
 			}
-			const panels = await panelsRead;
+			const read = await panelsRead;
 			if (generation !== loadGeneration || !alive) return;
+			const panels = read !== 'failed' ? read : view.kind === 'ready' && view.hasAccount ? view.panels : null;
 			// A push read that lands while a Follow or Hide is in flight would show data from before
 			// the write: drop it and read again once the action is done.
 			if (pushed && (pendingActions > 0 || foregroundLoads > 0)) {

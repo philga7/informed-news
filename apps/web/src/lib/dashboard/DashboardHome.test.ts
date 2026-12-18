@@ -1611,6 +1611,30 @@ describe('one Home for every account (NEWS-459)', () => {
 		expect(style).toContain("--areas-narrow: 'trackers' 'developing' 'topics' 'cfp' 'quiet'");
 	});
 
+	it('keeps the last good settings when a later settings read fails, so a hidden panel stays hidden (NEWS-459)', async () => {
+		let settingsReads = 0;
+		install(({ url, method }) => {
+			if (url === '/api/me') return jsonResponse(200, tester);
+			if (url === '/api/me/settings') {
+				settingsReads += 1;
+				return settingsReads === 1 ? jsonResponse(200, settings({ ...testerPanels, quiet: false })) : jsonResponse(503, { ok: false });
+			}
+			if (url === '/api/dashboard') return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks] });
+			if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
+				return jsonResponse(200, { ok: true, state: 'follow', updatedAt: '2026-12-18T15:00:00.000Z' });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Stories · following first' });
+		expect(screen.queryByRole('heading', { name: /^Quiet/ })).not.toBeInTheDocument();
+		// Follow reloads Home; this time the settings read fails.
+		await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
+		await vi.waitFor(() => expect(settingsReads).toBeGreaterThanOrEqual(2));
+		await flushPaint();
+		expect(screen.queryByRole('heading', { name: /^Quiet/ })).not.toBeInTheDocument();
+	});
+
 	it('leaves out a panel the settings turn off', async () => {
 		serve(tester, settings({ ...testerPanels, quiet: false }), emptyDashboard);
 		render(DashboardHome);
