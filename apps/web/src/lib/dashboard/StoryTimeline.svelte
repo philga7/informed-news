@@ -7,7 +7,9 @@
 	 * Chips, "New only" and paging (NEWS-280) only choose which entries are drawn.
 	 */
 
-	import { entryLabelChip, isEntryLabel, type EntryLabel } from './entryLabels';
+	import { isEntryLabel, type EntryLabel } from './entryLabels';
+	import LabelExplainer from './LabelExplainer.svelte';
+	import { reportHref } from './reportLink';
 	import { isRemovedStub, liveRows, operatorRemovalText, type RemovedStub } from './removal';
 	import { entryCount } from './WhatChanged.svelte';
 
@@ -1054,7 +1056,6 @@
 			<p>{item.text}</p>
 		</article>
 		{:else}
-		{@const chip = entryLabelChip(item.label)}
 		{@const entryMark = operatorRemovalText(item)}
 		{@const when = entryWhen(item)}
 		{@const isNew = newIds.has(item.id)}
@@ -1084,9 +1085,7 @@
 					{#if isNew}
 						<span class="chip new">NEW</span>
 					{/if}
-					<span class="chip" class:green={chip.tone === 'green'} class:neutral={chip.tone === 'neutral'} class:amber={chip.tone === 'amber'}>
-						{chip.text}
-					</span>
+					<LabelExplainer label={item.label} sourceCount={item.citations.length} />
 					{#each item.tags as tag (tag.slug)}
 						<span class="tag">#{tag.slug}</span>
 					{/each}
@@ -1115,6 +1114,7 @@
 						{/each}
 					</p>
 				{/if}
+				<p class="report"><a href={reportHref(timeline.id, item.id)}>Report</a></p>
 			</div>
 		</article>
 		{/if}
@@ -1624,19 +1624,24 @@
 		color: var(--tl-body);
 	}
 
-	.chip.green {
-		color: var(--tl-green);
-		border-color: color-mix(in srgb, var(--tl-green) 45%, transparent);
+	.report {
+		margin: 0.3rem 0 0;
+		text-align: right;
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
 	}
 
-	.chip.neutral {
-		color: var(--tl-body);
-		border-color: color-mix(in srgb, var(--tl-body) 45%, transparent);
+	.report a {
+		color: #8b8b93;
+		text-decoration: none;
+		display: inline-flex;
+		align-items: center;
+		min-height: 1.5rem;
 	}
 
-	.chip.amber {
-		color: var(--tl-amber);
-		border-color: color-mix(in srgb, var(--tl-amber) 45%, transparent);
+	.report a:hover,
+	.report a:focus-visible {
+		color: var(--tl-blue);
 	}
 
 	/* The entry a Telegram link opened (NEWS-301): blue, with a faint blue fill. */
@@ -1788,6 +1793,10 @@
 			display: inline-flex;
 			align-items: center;
 			box-sizing: border-box;
+		}
+
+		.report a {
+			min-height: 44px;
 		}
 
 		.when time {

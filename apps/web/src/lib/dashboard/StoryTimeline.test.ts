@@ -278,6 +278,43 @@ describe('entry label map', () => {
 	});
 });
 
+describe('label explainer and Report link (NEWS-461)', () => {
+	it('opens the explainer from the entry chip and links the label row', async () => {
+		renderStory(
+			timeline({
+				entries: [
+					entry({
+						id: 'n1',
+						label: 'single_outlet',
+						citations: [{ outlet: 'KAN', url: 'https://kan.example/a' }],
+					}),
+				],
+			}),
+		);
+		await screen.findByRole('heading', { name: 'Iran talks' });
+		const chip = within(entryEl('n1')).getByRole('button', { name: /SINGLE OUTLET/ });
+		await fireEvent.click(chip);
+		expect(within(entryEl('n1')).getByText('This update: 1 source.')).toBeVisible();
+		expect(within(entryEl('n1')).getByRole('link', { name: /How labels are set/ })).toHaveAttribute(
+			'href',
+			'/how-it-works#label-single_outlet',
+		);
+		await fireEvent.keyDown(document, { key: 'Escape' });
+		expect(chip).toHaveAttribute('aria-expanded', 'false');
+	});
+
+	it('gives each entry a Report mailto with the story and entry ids', async () => {
+		renderStory(timeline({ entries: [entry({ id: 'n1' }), entry({ id: 'n2' })] }));
+		await screen.findByRole('heading', { name: 'Iran talks' });
+		const link = within(entryEl('n2')).getByRole('link', { name: 'Report' });
+		const href = link.getAttribute('href') ?? '';
+		expect(href.startsWith('mailto:informednewsbugs+informedcrewbot@mail.grokbot.com?subject=')).toBe(true);
+		const subject = decodeURIComponent(href.split('subject=')[1]);
+		expect(subject).toContain(STORY_ID);
+		expect(subject).toContain('n2');
+	});
+});
+
 describe('entry date column (NEWS-298)', () => {
 	const now = new Date('2026-11-30T15:00:00.000Z');
 
@@ -366,7 +403,7 @@ describe('Story timeline layout (NEWS-298)', () => {
 		const chips = n1.querySelector('.chips');
 		expect(Array.from(chips?.children ?? []).map((el) => el.textContent?.trim())).toEqual([
 			'NEW',
-			'REPORTED',
+			'REPORTED \u25BE',
 			'#knesset',
 		]);
 		const link = within(n1).getByRole('link', { name: 'Reuters' });

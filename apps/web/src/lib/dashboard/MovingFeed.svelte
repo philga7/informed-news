@@ -9,7 +9,7 @@
 	import { breakingHref, type BreakingItem } from './breakingItem';
 	import { cfpTimeLabel, isHttpUrl } from './cfpFormat';
 	import type { DashboardStory, StoryStatus } from './DevelopingList.svelte';
-	import { entryLabelChip } from './entryLabels';
+	import LabelExplainer from './LabelExplainer.svelte';
 	import {
 		displayRows,
 		FEED_LIMIT,
@@ -218,7 +218,6 @@
 						{#if row.kind === 'breaking'}
 							{@const entry = row.item}
 							{@const href = breakingHref(entry)}
-							{@const chip = entryLabelChip(entry.label)}
 							{@const linked = isHttpUrl(entry.url)}
 							{@const mark = operatorRemovalText(entry)}
 							{#if mark !== null}<span class="removal-mark">{mark}</span>{/if}
@@ -234,7 +233,7 @@
 								</span>
 							</span>
 							<span class="meta">
-								<span class="chip" class:long={chip.text.length > 16} data-tone={chip.tone}>{chip.text}</span>
+								<LabelExplainer label={entry.label} sourceCount={entry.sourceName || entry.url ? 1 : 0} />
 								{#if entry.sourceName || entry.via || (linked && !entry.sourceName)}
 									<span class="source" data-source
 										>{#if entry.sourceName}{#if linked}<a href={entry.url}>{entry.sourceName}</a>{:else}{entry.sourceName}{/if}{/if}{#if entry.sourceName && entry.via}{' '}{/if}{#if entry.via}via {entry.via}{/if}{#if linked && !entry.sourceName}{entry.via ? ' ' : ''}<a href={entry.url} aria-label="Open source">↗</a>{/if}</span
@@ -479,33 +478,6 @@
 		gap: 0.25rem;
 		text-align: right;
 		min-width: 0;
-	}
-
-	.chip {
-		font-family: var(--font-mono);
-		font-size: 0.64rem;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		border: 1px solid #3f3f46;
-		border-radius: 4px;
-		padding: 0 0.35rem;
-		color: #a6a6ad;
-		white-space: nowrap;
-	}
-
-	/* A long label ("Claim · no evidence shown") wraps rather than spill out of the column. */
-	.chip.long {
-		white-space: normal;
-	}
-
-	.chip[data-tone='green'] {
-		color: #3fcf8e;
-		border-color: #2b6b50;
-	}
-
-	.chip[data-tone='amber'] {
-		color: #e5a53d;
-		border-color: #6b5226;
 	}
 
 	.source,
