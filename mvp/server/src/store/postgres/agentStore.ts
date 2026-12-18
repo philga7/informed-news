@@ -72,10 +72,45 @@ export async function findAgentByTokenHash(
   return row ? { ...fromRow(row), tokenHash: row.token_hash } : null;
 }
 
-/** Turns an agent off for good: its token stops working at once. Its rows keep naming it. */
+/** Turns an agent off: its token stops working at once. Its rows keep naming it. */
 export async function disableAgent(pool: Pool, id: string): Promise<boolean> {
   const result = await pool.query('UPDATE agents SET enabled = false WHERE id = $1 AND enabled', [id]);
   return result.rowCount === 1;
+}
+
+/**
+ * Turns a disabled agent back on (NEWS-453). The same token works again; no
+ * new token is made. False when the agent is unknown or already enabled.
+ */
+export async function enableAgent(pool: Pool, id: string): Promise<boolean> {
+  const result = await pool.query('UPDATE agents SET enabled = true WHERE id = $1 AND NOT enabled', [id]);
+  return result.rowCount === 1;
+}
+
+export type AgentActivity = AgentRecord & { lastWroteAt: string | null };
+
+/**
+ * Every agent with the time of the newest row it wrote (NEWS-453), by the
+ * row's own time: a story entry's or breaking item's `occurred_at`, a morning
+ * item's `posted_at`, a roundup item's `roundup_at`, a CFP footer note's day
+ * (at 00:00 UTC). The other written tables (stories, tags, sources, links and
+ * so on) have no time of their own, so they are not counted. No schema change, so an
+ * entry written about an earlier moment counts as that moment. Null when it
+ * has written none of these. The token hash is never read.
+ */
+export async function listAgentsWithActivity(pool: Pool): Promise<AgentActivity[]> {
+  const result = await pool.query<AgentRow & { last_wrote_at: Date | null }>(
+    `SELECT a.id, a.name, a.enabled, a.created_at,
+            (SELECT max(t) FROM (
+               SELECT max(occurred_at) AS t FROM story_entries WHERE written_by_agent_id = a.id
+               UNION ALL SELECT max(occurred_at) FROM breaking_items WHERE written_by_agent_id = a.id
+               UNION ALL SELECT max(posted_at) FROM morning_items WHERE written_by_agent_id = a.id
+               UNION ALL SELECT max(roundup_at) FROM cfp_roundup_items WHERE written_by_agent_id = a.id
+               UNION ALL SELECT max(day)::timestamp AT TIME ZONE 'UTC' FROM cfp_day_notes WHERE written_by_agent_id = a.id
+             ) w) AS last_wrote_at
+       FROM agents a ORDER BY a.created_at, a.name`,
+  );
+  return result.rows.map((row) => ({ ...fromRow(row), lastWroteAt: row.last_wrote_at?.toISOString() ?? null }));
 }
 
 /** Replaces an agent's token hash: the old token stops working at once. Does not re-enable. */

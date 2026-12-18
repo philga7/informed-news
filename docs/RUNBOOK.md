@@ -431,6 +431,20 @@ Add or list categories with `npm run categories --prefix mvp/server -- <command>
 
 There is no rename or delete, and readers have no category editor.
 
+### Admin agents and categories routes (NEWS-453)
+
+The admin (the account whose email is `OPERATOR_EMAIL`) can read agents and categories, turn an agent off or on, and add a category, through the admin API routes below (no page for them yet). Any other signed-in account gets `404 { ok: false, error: "not found" }` from all of these, signed out is `401`, and without a database, or when the account check cannot reach it, they answer `404` to everyone. A session made with the MVP password alone reads but gets `403 { ok: false, error: "sign in with your email to change agents and categories" }` from every change. Every answer is `Cache-Control: private, no-store`.
+
+| Method | Path | Answer |
+|--------|------|--------|
+| GET | `/api/admin/agents` | `{ ok, agents }`, oldest first. Each: `id`, `name`, `enabled`, `createdAt`, `lastWroteAt` (the time of the newest story entry, Breaking item, Morning card or CFP roundup item it wrote, by that row's own time; null when none) |
+| POST | `/api/admin/agents/:name/disable` | `{ ok, agent }`. Its token answers `401` at ingest from now on. Name matches in any case; unknown is `404 { ok: false, error: "no agent with that name" }` |
+| POST | `/api/admin/agents/:name/enable` | `{ ok, agent }`. The same token works again; no new secret is made or shown |
+| GET | `/api/admin/categories` | `{ ok, categories }`: `id`, `name`, `sort`, in display order |
+| POST | `/api/admin/categories` | Body `{ id, name, sort? }`. `201 { ok, category }`. Same rules as `categories add`: `400` for a bad id or a blank name or a `sort` that is not a whole number, 0 or more; `409` for an id or a name already in use (any case) |
+
+No answer carries a token or its hash. Making a token (`agents add`) and giving one anew (`agents rotate`) stay in the CLI, and `rotate` still does not turn a disabled agent back on. `agents enable --name <name>` does the same as the route. There is no category rename or delete.
+
 ## Story checks (NEWS-400, NEWS-404, NEWS-411)
 
 Operators steer tracked-story checks with `npm run checks --prefix mvp/server -- <command>`, run like `npm run agents` (`docker exec -w /app informed-news-app-1` on live, `docker exec -w /app informed-news-qa-app-1` on QA; `checks:dev` in a local checkout with no build). The commands are in [INGEST.md](INGEST.md#due-checks): `list`, `now`, `skip`, `close`, and `reassign`.
