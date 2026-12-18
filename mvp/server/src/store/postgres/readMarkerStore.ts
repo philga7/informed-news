@@ -175,3 +175,47 @@ export async function listReadMarkers(pool: Pool, userId: string): Promise<ReadM
   );
   return result.rows.map(toRecord);
 }
+
+/** How many of a story's latest entries a new follow starts with as new (NEWS-449). */
+export const FOLLOW_START_NEW_ENTRIES = 3;
+
+/**
+ * Give a story the user has just followed a read place, so only its latest 3
+ * entries count as new (NEWS-449). It does nothing when the user already has a
+ * read_up_to for the story. Entries are counted as the dashboard counts them:
+ * unremoved and dated at or before `now`. The place is the time of the 4th
+ * newest entry; with 1 to 3 entries it is 1 ms before the oldest, so they all
+ * count. With no entries nothing is written: a story with no read place counts
+ * every entry, and every later entry is new to this follower.
+ * Entries sharing the 4th newest entry's time are not counted as new.
+ * Returns true when it wrote a place.
+ */
+export async function seedFollowReadPlace(
+  pool: Pool,
+  userId: string,
+  storyId: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  const user = requiredText(userId, 'userId');
+  const story = requiredText(storyId, 'storyId');
+  const existing = await readMarker(pool, user, { kind: 'story', storyId: story });
+  if (existing?.readUpTo != null) return false;
+  const entries = await pool.query<{ occurred_at: Date }>(
+    `SELECT occurred_at FROM story_entries
+     WHERE story_id = $1 AND removed_at IS NULL AND occurred_at <= $2::timestamptz
+     ORDER BY occurred_at DESC, id DESC
+     LIMIT ${FOLLOW_START_NEW_ENTRIES + 1}`,
+    [story, now.toISOString()],
+  );
+  const rows = entries.rows;
+  let place: Date;
+  if (rows.length > FOLLOW_START_NEW_ENTRIES) {
+    place = rows[FOLLOW_START_NEW_ENTRIES]!.occurred_at;
+  } else if (rows.length > 0) {
+    place = new Date(rows[rows.length - 1]!.occurred_at.getTime() - 1);
+  } else {
+    return false;
+  }
+  await markRead(pool, user, { kind: 'story', storyId: story }, place.toISOString());
+  return true;
+}
