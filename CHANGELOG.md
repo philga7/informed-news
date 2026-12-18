@@ -1,3 +1,9 @@
+## [0.113.0](https://github.com/philga7/informed-news/compare/v0.112.4...v0.113.0) (2026-12-18)
+
+### Features
+
+* **NEWS-448:** readers can change their own password ([#475](https://github.com/philga7/informed-news/issues/475)) ([78cff48](https://github.com/philga7/informed-news/commit/78cff480234c2ee35ff9f9b26d04aebccf24180f))
+
 ## [0.112.4](https://github.com/philga7/informed-news/compare/v0.112.3...v0.112.4) (2026-12-18)
 
 ### Bug Fixes
