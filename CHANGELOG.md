@@ -1,3 +1,9 @@
+## [0.107.0](https://github.com/philga7/informed-news/compare/v0.106.1...v0.107.0) (2026-12-18)
+
+### Features
+
+* **NEWS-451:** admin accounts routes ([#459](https://github.com/philga7/informed-news/issues/459)) ([6ae0073](https://github.com/philga7/informed-news/commit/6ae0073eda33294f172ec21ed217b2a6eda473ed))
+
 ## [0.106.1](https://github.com/philga7/informed-news/compare/v0.106.0...v0.106.1) (2026-12-18)
 
 ### Bug Fixes
