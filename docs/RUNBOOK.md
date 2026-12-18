@@ -403,6 +403,7 @@ Accounts are invite-only. Manage them with `npm run users --prefix mvp/server --
 - `disable --email <email>` stops the account signing in. A session it already holds is signed out on its next request. Its follows, read places and private stories stay.
 - `enable --email <email>` lets a disabled account sign in again with the password it had. Enabling an active account changes nothing.
 - `set-password --email <email> [--password-stdin]` sets a new password and signs out every session made with the old one.
+- `seed-follow-places [--email <email>]` gives every followed story with no read place the start a new follow gets: only its latest 3 entries count as new (NEWS-468). It is for follows made before v0.109.0 (NEWS-449), which otherwise count every entry. **Run it once on live (and QA) right after deploying the release that adds it.** It never moves a read place that exists and skips hidden stories and stories with no entries, so running it again sets nothing new. It prints `Set a read place on N of M followed stories with none (…)`. M also counts followed stories with no entries yet, which never get a place, so a second run can print `0 of M` with M above 0. That is expected.
 
 A refusal (no account for that email, an email already taken) exits 1 and changes nothing; a usage mistake prints the usage and exits 2.
 
