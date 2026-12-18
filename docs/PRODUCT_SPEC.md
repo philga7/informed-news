@@ -8,7 +8,13 @@ The home page is the dashboard, on the shell at `/` and at `/shell`. The topic B
 
 ## Sign in
 
-There are two places to sign in: the sign-in page at `/shell/sign-in` (email and password), and Topics (a password field labeled “MVP password,” password only). Signing in is what unlocks refresh, filtered-out stories, Feedback, adding or removing a story, “Less like this,” on-demand summaries, on-demand full stories, and remembering what you have read. You can read a Brief that is already loaded without signing in. **Log out** is on the Topics page.
+There are two places to sign in: the sign-in page at `/shell/sign-in` (email and password), and Topics (a password field labeled “MVP password,” password only). Signing in is what unlocks filtered-out stories, Feedback, on-demand summaries, on-demand full stories, and remembering what you have read; for the admin, it also unlocks refresh, adding or removing a story, and “Less like this” (below). You can read a Brief that is already loaded without signing in. **Log out** is on the Topics page.
+
+The topics, the mute rules and the Brief are shared by every reader, and a refresh spends the operator's budget. So **Refresh**, **Add story**, **Remove**, **Less like this**, **Edit topics** and its topic and mute forms are for the admin only: the account named by `OPERATOR_EMAIL`, or, on a server without user accounts, the site password's sign-in. Anyone else signed in does not see them, and the server answers those writes with “not found,” as it does for someone else's private story. Reading the topics, the mutes and the Brief, Follow and Hide on a topic, Feedback, and marking stories read stay open to every signed-in reader.
+
+**Scenario:** Given you are signed in with an account that is not the admin's, when you open Home, a story page, All topics, a topic page or Edit topics, then there is no Refresh, Add story, Less like this, Remove or Edit topics, and Edit topics has no topic or mute forms; a write sent anyway is answered “not found” and changes nothing.
+
+**Scenario:** Given you are the admin, when you open the same pages, then Refresh, Add story, Less like this, Remove, Edit topics and its forms are there as before.
 
 **Scenario:** Given you are not signed in, when you open Topics, then you see a sign-in form and no topic list.
 
@@ -30,13 +36,15 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 **Scenario:** Given the operator disables your account, or sets a new password for it, while you are signed in, when you next do something that needs a sign-in, then you are signed out.
 
+**Scenario:** Given the operator re-enables your disabled account, when you sign in with the password you had, then you are signed in again. Your follows and read places are as you left them.
+
 **Scenario:** Given the server has no database, when you sign in with an email, then it says accounts are not set up, and the Topics password works as before.
 
 ## Dashboard
 
 The dashboard is at `/` and at `/shell`. Opening `/` stays on `/`. The dashboard follows the Round 4 feed-first layout, in the Round 2 look: dark, with boxed blocks. On a wide screen the trackers line comes first, then the Morning strip (the four cards in one row), then two columns: on the left the "What's moving" feed and Developing stories, and on the right the Topics heatmap, CFP and Quiet. Below 960px wide everything is one column in this order: trackers, What's moving, Morning, Developing, Topics, CFP, Quiet. The page's reading order (for the keyboard and screen readers) is that same order at every width. While the dashboard loads it shows grey placeholder shapes in the same places (still, with no shimmer); assistive tech hears "Loading…" once. The placeholder for the Topics heatmap shows plain tiles with no topic names. The dashboard waits up to 1.5 seconds after its own read for your topics, so on a usual reload the Topics heatmap appears with its tiles (or its one-line note) together with the rest, and CFP and Quiet below it do not move. When your topics take longer, the heatmap shows plain tiles until they arrive, and the blocks below it can move once. Signed out, the placeholders give way to the sign-in link; a refresh or the 5-minute re-check never brings them back. The nav is Home, Stories, Topics and Sources.
 
-Every shell page (dashboard, story page, Stories, Topics, Sources, Filtered, Sign in) has the same header: the name, the nav, and, when you are signed in, a status dot, the update times and Refresh, with today's date and time (hours and minutes) on the line below. The name links to the home page, and the nav lights only the page you are on (a story page lights Stories). The date line and the update times appear a moment after the page loads, in your local time (the server draws none, so a server clock never flashes), then the date line ticks on the minute and catches up when you return to a tab left in the background. The browser tab title names the page: "Topics · Informed News" on All topics, and "<topic name> · Topics · Informed News" on a topic page. A page left open re-reads the update times and run status every 5 minutes and when you return to the tab; it never starts a refresh itself. The dot is green after a successful run, red after a failed one, and amber while one is running. The times read "Updated · CFP · alerts · next" (stories, CFP, weather alerts and the next run; the short labels leave room on the row for Search and the live chip): the newest story entry you can see that is not dated after now (an entry dated a few minutes ahead is left out until its time comes), the newest CFP item, the weather card's alerts time, and the next scheduled run, each in your local time with the short weekday when it is not today. A part with no value is left out. The header holds its height from the first paint, so the status row landing a moment later does not push the page down or move the nav. On a phone the folded times line's row is kept empty until the times arrive (NEWS-403). On Home and a story page, which show the status only once their own read is ready, the Search button waits with Refresh and the times, so they land together and nothing slides; if the page fails to load, Search still shows. Moving from one story page to another, Search, Refresh and the times step out together while the next story loads (⌘K / Ctrl-K does nothing in that moment). The browser keeps the shell's fonts for a year, so on a reload it uses its stored copy instead of checking them again; a first visit still loads them.
+Every shell page (dashboard, story page, Stories, Topics, Sources, Filtered, Sign in) has the same header: the name, the nav, and, when you are signed in, a status dot, the update times and (for the admin) Refresh, with today's date and time (hours and minutes) on the line below. The name links to the home page, and the nav lights only the page you are on (a story page lights Stories). The date line and the update times appear a moment after the page loads, in your local time (the server draws none, so a server clock never flashes), then the date line ticks on the minute and catches up when you return to a tab left in the background. The browser tab title names the page: "Topics · Informed News" on All topics, and "<topic name> · Topics · Informed News" on a topic page. A page left open re-reads the update times and run status every 5 minutes and when you return to the tab; it never starts a refresh itself. The dot is green after a successful run, red after a failed one, and amber while one is running. The times read "Updated · CFP · alerts · next" (stories, CFP, weather alerts and the next run; the short labels leave room on the row for Search and the live chip): the newest story entry you can see that is not dated after now (an entry dated a few minutes ahead is left out until its time comes), the newest CFP item, the weather card's alerts time, and the next scheduled run, each in your local time with the short weekday when it is not today. A part with no value is left out. The header holds its height from the first paint, so the status row landing a moment later does not push the page down or move the nav. On a phone the folded times line's row is kept empty until the times arrive (NEWS-403). On Home and a story page, which show the status only once their own read is ready, the Search button waits with Refresh and the times, so they land together and nothing slides; if the page fails to load, Search still shows. Moving from one story page to another, Search, Refresh and the times step out together while the next story loads (⌘K / Ctrl-K does nothing in that moment). The browser keeps the shell's fonts for a year, so on a reload it uses its stored copy instead of checking them again; a first visit still loads them.
 
 **Scenario:** Given you are signed in, when you reload Home or a story page on a phone or at 1280, then Search, Refresh and the update times appear together once the page has loaded, and Search does not slide.
 
@@ -330,7 +338,7 @@ Topics with nothing to show are one line at the bottom: `Nothing new: …` (Core
 
 Stories are from about the last two days. Older ones drop off.
 
-**Scenario:** Given you have no desired topics, when you open All topics, then it says “No topics yet” and links to Edit topics.
+**Scenario:** Given you have no desired topics, when you open All topics, then it says “No topics yet” and, for the admin, links to Edit topics.
 
 **Scenario:** Given you have topics and nothing new for them, when you open All topics, then it says “No new stories for your topics” and lists the quiet topics.
 
@@ -404,11 +412,11 @@ A few strong stories may get a full story during refresh (important stories, wit
 
 ## Add a story and remove it
 
-**Add story** (in the header, and when the plain list is empty) puts a story you found into the Brief. You must be signed in. Otherwise the form says “Log in to add stories” and links to Topics.
+**Add story** (in the header, and when the plain list is empty) puts a story you found into the Brief. Only the admin has it: signed out, or signed in as anyone else, there is no Add story. If the admin's session has ended when they save, the form says “Log in to add stories” and links to Topics.
 
 The form asks for a title, one desired topic (Core, then Watch; nothing is pre-selected), an optional note, and at least one http(s) URL. **Add to Brief** saves it and reloads the Brief.
 
-The saved story is pinned at the top of that topic, with an **Added by you** badge. It follows the same two-day window, mutes, summaries, and full stories as other stories. An expanded card for it offers **Remove** instead of Less like this. Remove deletes it from the Brief immediately. It does not appear under Filtered out.
+The saved story is pinned at the top of that topic, with an **Added by you** badge. It follows the same two-day window, mutes, summaries, and full stories as other stories. For the admin, an expanded card for it offers **Remove** instead of Less like this. Remove deletes it from the Brief immediately. It does not appear under Filtered out.
 
 **Scenario:** Given you have no desired topics, when you open Add story, then it says “Add a desired topic first” and links to Topics.
 
@@ -422,14 +430,14 @@ The saved story is pinned at the top of that topic, with an **Added by you** bad
 
 ## Less like this
 
-An expanded topic Brief card, other than a story you added, has **Less like this**. It needs a sign-in. The panel offers:
+An expanded topic Brief card, other than a story you added, has **Less like this** for the admin; no one else has it. The panel offers:
 
 - **Not interested in this subject.** The undesired-topic name starts as the headline, shortened to the name limit. Keywords are optional. Saving adds an undesired topic.
 - **Block this outlet.** Shown when the story has an outlet such as `bbc.co.uk`. Saving blocks that outlet. If it is already blocked, the panel says so and does not save a second topic.
 
 On success the card says the topic was added, that matching stories hide the next time the Brief loads, and that they are filtered out from the next refresh. A **View Topics** link is included. Escape cancels and returns focus to Less like this.
 
-**Scenario:** Given you are not signed in, when you open Less like this, then the panel says “Log in on Topics to use Less like this.”
+**Scenario:** Given you are signed out, or signed in as anyone but the admin, when you expand a topic Brief card, then there is no Less like this and no Remove.
 
 **Scenario:** Given a topic with that name already exists, when you save, then nothing is saved and the panel says a topic with that name already exists.
 
@@ -489,7 +497,7 @@ Before the first successful refresh, nothing is hidden as already seen.
 
 While the server is running, the Brief refreshes on a timer. The bar above the sections shows when it last updated and when the next refresh is due. A status line shows the app version.
 
-Signed out, there is no **Refresh** control. The status line shows the app version only.
+Signed out, there is no **Refresh** control. The status line shows the app version only. Signed in as anyone but the admin, the status shows but there is no Refresh.
 
 Signed in and the provider keys are off: **Refresh** is disabled and the page says `Provider keys off`. It does not start a fetch.
 

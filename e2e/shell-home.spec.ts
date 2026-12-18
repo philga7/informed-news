@@ -48,6 +48,8 @@ test('opening / shows the shell dashboard and the address stays /', async ({ pag
 });
 
 test('the older Brief address goes to All topics, which keeps the Brief tools (NEWS-312)', async ({ page }) => {
+	// NEWS-445: Add story is the admin's.
+	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: null, admin: true } }));
 	await page.goto('/brief');
 	await expect(page).toHaveURL('/shell/topics');
 	await expect(page.getByRole('heading', { name: 'All topics' })).toBeVisible();
