@@ -1,3 +1,9 @@
+## [0.112.3](https://github.com/philga7/informed-news/compare/v0.112.2...v0.112.3) (2026-12-18)
+
+### Bug Fixes
+
+* **NEWS-474:** drop Reuters and AP from the OSINT source list ([#469](https://github.com/philga7/informed-news/issues/469)) ([eb01962](https://github.com/philga7/informed-news/commit/eb01962a5f1bae76435c7039d3081e01d4745268)), closes [#468](https://github.com/philga7/informed-news/issues/468)
+
 ## [0.112.2](https://github.com/philga7/informed-news/compare/v0.112.1...v0.112.2) (2026-12-18)
 
 ### Bug Fixes
