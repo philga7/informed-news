@@ -1,3 +1,9 @@
+## [0.114.0](https://github.com/philga7/informed-news/compare/v0.113.0...v0.114.0) (2026-12-18)
+
+### Features
+
+* **NEWS-459:** one Home for every account, built from panel settings ([#474](https://github.com/philga7/informed-news/issues/474)) ([38d5816](https://github.com/philga7/informed-news/commit/38d5816319df16335b0698c2299262f694cc003b)), closes [#475](https://github.com/philga7/informed-news/issues/475)
+
 ## [0.113.0](https://github.com/philga7/informed-news/compare/v0.112.4...v0.113.0) (2026-12-18)
 
 ### Features
