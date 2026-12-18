@@ -1602,7 +1602,7 @@
 	.chips {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
+		align-items: flex-start;
 		gap: 0.45rem;
 		margin: 0;
 	}
