@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import type { Pool } from 'pg';
 import { generatePassword, hashPassword } from '../auth/accounts.js';
+import { seedFollowReadPlaces } from '../store/postgres/readMarkerStore.js';
 import {
   createUser,
   disableUser,
@@ -18,6 +19,7 @@ import {
  *   disable --email <email>
  *   enable --email <email>
  *   set-password --email <email> [--password-stdin]
+ *   seed-follow-places [--email <email>]   (NEWS-468, run once after deploying NEWS-449)
  *
  * Without --password-stdin a password is generated and printed once.
  */
@@ -40,6 +42,7 @@ export const USERS_USAGE = [
   '  disable --email <email>',
   '  enable --email <email>',
   '  set-password --email <email> [--password-stdin]',
+  '  seed-follow-places [--email <email>]   (once: followed stories with no read place start with their latest 3 entries new)',
   'Without --password-stdin a password is generated and printed once.',
   'set-password signs out every session made with the old password.',
   'enable lets a disabled account sign in again with the password it had.',
@@ -141,6 +144,23 @@ export async function runUsersCli(argv: string[], pool: Pool, io: UsersCliIo): P
         await setUserPasswordHash(pool, user.id, await hash(password));
         io.out(`Set a new password for ${user.email}`);
         if (generated) io.out(`Password (shown once): ${password}`);
+        return 0;
+      }
+      case 'seed-follow-places': {
+        let userId: string | undefined;
+        let scope = 'all accounts';
+        if (values.email !== undefined) {
+          const email = required(values.email, '--email');
+          const user = await findUserByEmail(pool, email);
+          if (!user) {
+            io.err(`No account for ${email}`);
+            return 1;
+          }
+          userId = user.id;
+          scope = user.email;
+        }
+        const { checked, seeded } = await seedFollowReadPlaces(pool, { userId });
+        io.out(`Set a read place on ${seeded} of ${checked} followed stories with none (${scope})`);
         return 0;
       }
       default:
