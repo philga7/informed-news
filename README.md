@@ -89,7 +89,7 @@ Process model matches HARN: **`main` + short-lived branches**, Conventional Comm
 
 - **Version line:** stay on **`0.x`** until an intentional `1.0.0` (baseline tag `v0.1.0`). See [CONTRIBUTING.md](CONTRIBUTING.md).
 - **CI:** PRs to `main` run install → typecheck → test → provenance tests → build.
-- **Release:** merge to `main` re-validates, then semantic-release (`npmPublish: false`).
+- **Release:** after CI passes on `main`, semantic-release runs on the tested commit (`npmPublish: false`); the tests are not run a second time (NEWS-475).
 - **Release ≠ deploy:** GitHub Release/tag is versioning only.
 
 ## Hosting
