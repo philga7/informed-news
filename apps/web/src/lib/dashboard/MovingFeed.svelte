@@ -223,7 +223,16 @@
 			>
 		{/if}
 		{#if drawn.length === 0}
-			<p class="nothing">nothing yet</p>
+			{#if scope === 'yours'}
+				<!-- NEWS-459: Yours can be empty while All is not; offer All (Phil, Dec 18). -->
+				<p class="nothing">
+					Nothing new in the stories you follow · <button type="button" class="show-all" onclick={() => onScope?.('all')}
+						>Show all</button
+					>
+				</p>
+			{:else}
+				<p class="nothing">nothing yet</p>
+			{/if}
 		{:else}
 			<ul id="{uid}-rows" bind:this={listEl}>
 				{#each shown as row (row.key)}
@@ -320,6 +329,22 @@
 		justify-content: space-between;
 		gap: 0.25rem 1rem;
 		padding: 0 0.9rem;
+	}
+
+	/* NEWS-459: an empty Yours links to All, in the feed's link blue. */
+	.show-all {
+		background: none;
+		border: none;
+		padding: 0;
+		color: #8fb3ff;
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.show-all:focus-visible {
+		outline: 2px solid #8fb3ff;
+		outline-offset: 2px;
+		border-radius: 4px;
 	}
 
 	/* NEWS-459: the Yours/All switch, as drawn (HomeOne): the chosen word bright, the other dim. */

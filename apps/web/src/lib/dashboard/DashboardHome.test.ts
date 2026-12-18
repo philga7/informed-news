@@ -1668,6 +1668,19 @@ describe('one Home for every account (NEWS-459)', () => {
 		);
 	});
 
+	it('an empty Yours says so and offers All (NEWS-459)', async () => {
+		const quietFollow = { ...iranTalks, followState: 'follow' as const };
+		serve(tester, settings(testerPanels), { ...emptyDashboard, quiet: [quietFollow], breaking: [item('b-other', 'elsewhere')] });
+		render(DashboardHome);
+		const moving = await screen.findByRole('heading', { name: "What's moving · yours" });
+		const feed = within(moving.closest('section') as HTMLElement);
+		expect(feed.getByText(/Nothing new in the stories you follow/)).toBeVisible();
+		expect(feed.queryByText('nothing yet')).not.toBeInTheDocument();
+		await fireEvent.click(feed.getByRole('button', { name: 'Show all' }));
+		expect(await feed.findByText('Headline b-other')).toBeVisible();
+		expect(feed.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+	});
+
 	it('starts on All for an account that follows nothing', async () => {
 		serve(tester, settings(testerPanels), { ...emptyDashboard, breaking: [item('b-other', 'elsewhere')] });
 		render(DashboardHome);
