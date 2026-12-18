@@ -407,7 +407,7 @@ There is no rename or delete, and readers have no category editor.
 
 ### Admin agents and categories routes (NEWS-453)
 
-The admin (the account whose email is `OPERATOR_EMAIL`) can read agents and categories, and turn an agent off or on, and add a category, from the site. Any other signed-in account gets `404 { ok: false, error: "not found" }` from all of these, signed out is `401`, and without a database, or when the account check cannot reach it, they answer `404` to everyone. A session made with the MVP password alone reads but gets `403 { ok: false, error: "sign in with your email to change agents and categories" }` from every change. Every answer is `Cache-Control: private, no-store`.
+The admin (the account whose email is `OPERATOR_EMAIL`) can read agents and categories, turn an agent off or on, and add a category, through the admin API routes below (no page for them yet). Any other signed-in account gets `404 { ok: false, error: "not found" }` from all of these, signed out is `401`, and without a database, or when the account check cannot reach it, they answer `404` to everyone. A session made with the MVP password alone reads but gets `403 { ok: false, error: "sign in with your email to change agents and categories" }` from every change. Every answer is `Cache-Control: private, no-store`.
 
 | Method | Path | Answer |
 |--------|------|--------|
