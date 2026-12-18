@@ -10,11 +10,23 @@ const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const script = join(root, 'scripts/stage-claude-checkout-auth.mjs');
 const token = 'ghs_stage_token_not_a_secret';
 
+/**
+ * `base` without git config passed through env vars (GIT_CONFIG_COUNT, GIT_CONFIG_KEY_n,
+ * GIT_CONFIG_VALUE_n, GIT_CONFIG_PARAMETERS). A Claude cloud session sets an insteadOf rule that
+ * way, which turns the SSH origin below into https (NEWS-473). Only the test repo's own config,
+ * and what each test sets, applies.
+ */
+function withoutEnvGitConfig(base) {
+	return Object.fromEntries(
+		Object.entries(base).filter(([key]) => !/^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/.test(key)),
+	);
+}
+
 function git(cwd, args) {
 	const result = spawnSync('git', args, {
 		cwd,
 		encoding: 'utf8',
-		env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' },
+		env: { ...withoutEnvGitConfig(process.env), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' },
 	});
 	assert.equal(result.status, 0, `${args.join(' ')}\n${result.stderr}`);
 	return result.stdout.trim();
@@ -27,12 +39,12 @@ function initRepo() {
 	return dir;
 }
 
-function run(cwd, env = {}) {
+function run(cwd, env = {}, base = process.env) {
 	return spawnSync('node', [script], {
 		cwd,
 		encoding: 'utf8',
 		env: {
-			...process.env,
+			...withoutEnvGitConfig(base),
 			GIT_CONFIG_GLOBAL: '/dev/null',
 			GIT_CONFIG_SYSTEM: '/dev/null',
 			GITHUB_TOKEN: token,
@@ -79,6 +91,24 @@ describe('NEWS-237 stage Claude checkout auth', () => {
 		const ssh = initRepo();
 		git(ssh, ['remote', 'set-url', 'origin', 'git@github.com:philga7/informed-news.git']);
 		const refused = run(ssh);
+		assert.notEqual(refused.status, 0);
+		assert.equal(refused.stdout.includes(token), false);
+		assert.equal(refused.stderr.includes(token), false);
+		assert.equal(git(ssh, ['remote', 'get-url', 'origin']), 'git@github.com:philga7/informed-news.git');
+	});
+
+	it('ignores git config passed through env vars: an SSH origin is still refused (NEWS-473)', () => {
+		// A Claude cloud session rewrites git@github.com: to https through GIT_CONFIG_COUNT/KEY/VALUE.
+		const rewriting = {
+			...process.env,
+			GIT_CONFIG_COUNT: '1',
+			GIT_CONFIG_KEY_0: 'url.https://github.com/.insteadOf',
+			GIT_CONFIG_VALUE_0: 'git@github.com:',
+			GIT_CONFIG_PARAMETERS: "'url.https://github.com/.insteadof'='ssh://git@github.com/'",
+		};
+		const ssh = initRepo();
+		git(ssh, ['remote', 'set-url', 'origin', 'git@github.com:philga7/informed-news.git']);
+		const refused = run(ssh, {}, rewriting);
 		assert.notEqual(refused.status, 0);
 		assert.equal(refused.stdout.includes(token), false);
 		assert.equal(refused.stderr.includes(token), false);
