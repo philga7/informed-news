@@ -22,6 +22,7 @@
 	} from './movingFeed';
 	import { readUpToLine, relativePhrase, utcMonthDay } from './relativeTime';
 	import { operatorRemovalText } from './removal';
+	import type { FeedScope } from './homePanels';
 
 	interface Props {
 		breaking: BreakingItem[];
@@ -31,9 +32,15 @@
 		 * "↑ N new · show" instead of going in at once. Read when the lists change.
 		 */
 		pushed?: boolean;
+		/**
+		 * NEWS-459: the Yours/All switch. `scope` names the list the parent passed in (it filters
+		 * Yours itself); null draws no switch. `onScope` asks the parent to change it.
+		 */
+		scope?: FeedScope | null;
+		onScope?: (scope: FeedScope) => void;
 	}
 
-	let { breaking, developing, pushed = false }: Props = $props();
+	let { breaking, developing, pushed = false, scope = null, onScope }: Props = $props();
 
 	/** The browser's clock, null until mount so nothing time-dependent is drawn on the server. */
 	let nowMs = $state<number | null>(null);
@@ -195,8 +202,15 @@
 
 <div class="feed" bind:this={feedEl}>
 	<div class="head">
-		<h2>What's moving</h2>
-		{#if rows.length > 0}<p class="note">newest first</p>{/if}
+		<h2>What's moving{scope === 'yours' ? ' · yours' : ''}</h2>
+		{#if scope !== null}
+			<!-- NEWS-459: Yours = followed stories with news and Breaking about them; All = everything. -->
+			<div class="scope" role="group" aria-label="Show in What's moving">
+				{#each [['yours', 'Yours'], ['all', 'All']] as const as [value, word] (value)}
+					<button type="button" aria-pressed={scope === value} onclick={() => onScope?.(value)}>{word}</button>
+				{/each}
+			</div>
+		{:else if rows.length > 0}<p class="note">newest first</p>{/if}
 	</div>
 	{#if nowMs !== null}
 		{#if waiting > 0}
@@ -209,7 +223,16 @@
 			>
 		{/if}
 		{#if drawn.length === 0}
-			<p class="nothing">nothing yet</p>
+			{#if scope === 'yours'}
+				<!-- NEWS-459: Yours can be empty while All is not; offer All (Phil, Dec 18). -->
+				<p class="nothing">
+					Nothing new in the stories you follow · <button type="button" class="show-all" onclick={() => onScope?.('all')}
+						>Show all</button
+					>
+				</p>
+			{:else}
+				<p class="nothing">nothing yet</p>
+			{/if}
 		{:else}
 			<ul id="{uid}-rows" bind:this={listEl}>
 				{#each shown as row (row.key)}
@@ -306,6 +329,50 @@
 		justify-content: space-between;
 		gap: 0.25rem 1rem;
 		padding: 0 0.9rem;
+	}
+
+	/* NEWS-459: an empty Yours links to All, in the feed's link blue. */
+	.show-all {
+		background: none;
+		border: none;
+		padding: 0;
+		color: #8fb3ff;
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.show-all:focus-visible {
+		outline: 2px solid #8fb3ff;
+		outline-offset: 2px;
+		border-radius: 4px;
+	}
+
+	/* NEWS-459: the Yours/All switch, as drawn (HomeOne): the chosen word bright, the other dim. */
+	.scope {
+		display: flex;
+		gap: 0.15rem;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+	}
+
+	.scope button {
+		background: none;
+		border: none;
+		padding: 0.1rem 0.35rem;
+		color: #8b8b93;
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.scope button[aria-pressed='true'] {
+		color: #ededed;
+		font-weight: 600;
+	}
+
+	.scope button:focus-visible {
+		outline: 2px solid #8fb3ff;
+		outline-offset: 1px;
+		border-radius: 4px;
 	}
 
 	h2 {

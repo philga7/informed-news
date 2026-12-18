@@ -23,9 +23,21 @@
 	import { createLiveStream, type LiveStream } from '$lib/shell/liveStream';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import { myTopicsFromOverview, type MyTopicsData } from '$lib/topics/myTopics';
+	import {
+		defaultScope,
+		followedIds,
+		parsePanelSettings,
+		readScope,
+		shownPanels,
+		yoursOnly,
+		SCOPE_KEY,
+		type FeedScope,
+		type PanelSettings,
+	} from './homePanels';
 
 	/**
-	 * Home at / and /shell. The nav is in the first render. Block headings appear
+	 * Home at / and /shell, the same page for every account (NEWS-459): its panels come from the
+	 * account's settings (`/api/me/settings`). The nav is in the first render. Block headings appear
 	 * after /api/me and /api/dashboard. A 401 skips the blocks.
 	 */
 
@@ -36,7 +48,8 @@
 		hidden: HiddenStory[];
 		categories: DashboardCategory[];
 		trackers: Trackers;
-		morning: MorningDeck;
+		/** Left out for an account that may not see Morning (NEWS-446); Home then draws no Morning. */
+		morning?: MorningDeck;
 		breaking: BreakingItem[];
 		cfp: CfpBlock;
 		/** The header's update times (NEWS-340). An older server omits them. */
@@ -47,7 +60,7 @@
 		| { kind: 'loading' }
 		| { kind: 'signed-out' }
 		| { kind: 'unavailable' }
-		| { kind: 'ready'; dashboard: DashboardOk; hasAccount: boolean };
+		| { kind: 'ready'; dashboard: DashboardOk; hasAccount: boolean; panels: PanelSettings | null };
 
 	let view = $state<View>({ kind: 'loading' });
 	/** NEWS-445: from /api/me; the header shows Refresh to the admin only. */
@@ -247,7 +260,7 @@
 		if (!Array.isArray(value.hidden) || !value.hidden.every(isHiddenStory)) return false;
 		if (!Array.isArray(value.categories) || !value.categories.every(isDashboardCategory)) return false;
 		if (!isRecord(value.trackers) || !Array.isArray(value.trackers.stories)) return false;
-		if (!isRecord(value.morning)) return false;
+		if (value.morning !== undefined && !isRecord(value.morning)) return false;
 		if (!isBreakingList(value.breaking)) return false;
 		if (!isCfpBlock(value.cfp)) return false;
 		if (value.updates !== undefined && !isHeaderUpdates(value.updates)) return false;
@@ -255,8 +268,8 @@
 	}
 
 	/** Same key, same block: item ids, newCount and readUpTo. */
-	function weatherKey(dashboard: { morning: { weather: { id: string; postedAt: string } | null } }): string | null {
-		const card = dashboard.morning.weather;
+	function weatherKey(dashboard: { morning?: { weather: { id: string; postedAt: string } | null } }): string | null {
+		const card = dashboard.morning?.weather ?? null;
 		return card === null ? null : `${card.id}@${card.postedAt}`;
 	}
 
@@ -304,6 +317,17 @@
 			const account = isRecord(meBody) && isRecord(meBody.user);
 			// NEWS-445: the header shows Refresh to the admin only.
 			admin = isRecord(meBody) && meBody.admin === true;
+			// NEWS-459: the account's Home panels, read alongside the dashboard. No account (the
+			// password-only sign-in): none, and Home uses the defaults. A failed read ('failed') keeps
+			// the panels already on screen, as a failed re-check keeps the last good view (NEWS-366);
+			// only a first view with nothing to keep falls back to the defaults.
+			const panelsRead: Promise<PanelSettings | null | 'failed'> = account
+				? fetch(apiUrl('/api/me/settings'), { credentials: 'include' })
+						.then(async (settings) =>
+							settings.ok ? (parsePanelSettings(await settings.json().catch(() => null)) ?? 'failed') : 'failed',
+						)
+						.catch(() => 'failed' as const)
+				: Promise.resolve(null);
 			const dashboard = await fetch(apiUrl('/api/dashboard'), { credentials: 'include' });
 			if (generation !== loadGeneration) return;
 			if (dashboard.status === 401) {
@@ -316,7 +340,9 @@
 				unavailable();
 				return;
 			}
+			const read = await panelsRead;
 			if (generation !== loadGeneration || !alive) return;
+			const panels = read !== 'failed' ? read : view.kind === 'ready' && view.hasAccount ? view.panels : null;
 			// A push read that lands while a Follow or Hide is in flight would show data from before
 			// the write: drop it and read again once the action is done.
 			if (pushed && (pendingActions > 0 || foregroundLoads > 0)) {
@@ -334,8 +360,9 @@
 			fromPush = pushed || (background && stream?.state === 'live');
 			lastGoodAt = Date.now();
 			if (live !== null) live = { ...live, asOf: lastGoodAt };
-			view = { kind: 'ready', dashboard: body, hasAccount: account };
-			if (body.morning.market !== null && (!seriesRequested || seriesStale)) void loadSeries();
+			view = { kind: 'ready', dashboard: body, hasAccount: account, panels };
+			const showsMorning = shownPanels(panels, { admin, morningSent: body.morning !== undefined }).has('morning');
+			if (showsMorning && body.morning?.market != null && (!seriesRequested || seriesStale)) void loadSeries();
 			startLive();
 			// A good read after the stream gave up: try live again (a deploy can outlast the backoff).
 			if (stream?.state === 'off') stream.retry();
@@ -367,8 +394,62 @@
 		await header?.reload();
 	}
 
+	/** NEWS-459: What's moving's Yours/All choice in this browser, or null for the default. */
+	let storedScope = $state<FeedScope | null>(null);
+
+	function setScope(scope: FeedScope): void {
+		storedScope = scope;
+		// A tap is the reader's own change: the new list shows at once, never behind "N new".
+		fromPush = false;
+		try {
+			window.localStorage.setItem(SCOPE_KEY, scope);
+		} catch {
+			// Storage can be off; the switch still works for this visit.
+		}
+	}
+
+	const shown = $derived(
+		view.kind === 'ready'
+			? shownPanels(view.panels, { admin, morningSent: view.dashboard.morning !== undefined })
+			: new Set<string>(),
+	);
+	const followed = $derived(
+		view.kind === 'ready' ? followedIds(view.dashboard.developing, view.dashboard.quiet) : new Set<string>(),
+	);
+	/** Yours/All only for an account; the password-only sign-in follows nothing. */
+	const scope = $derived<FeedScope | null>(
+		view.kind === 'ready' && view.hasAccount ? defaultScope(storedScope, followed.size > 0) : null,
+	);
+	const feed = $derived(
+		view.kind !== 'ready'
+			? { breaking: [], developing: [] }
+			: scope === 'yours'
+				? yoursOnly(view.dashboard.breaking, view.dashboard.developing, followed)
+				: { breaking: view.dashboard.breaking, developing: view.dashboard.developing },
+	);
+
+	/**
+	 * NEWS-459: the grid rows for the panels drawn, so a hidden panel leaves no empty row and no
+	 * doubled gap. Wide: trackers, Morning, then the feed and Stories beside the rail. Narrow: the
+	 * phone order (NEWS-382).
+	 */
+	function gridAreas(panels: ReadonlySet<string>): string {
+		const wide = [
+			"'trackers trackers'",
+			...(panels.has('morning') ? ["'morning morning'"] : []),
+			...(panels.has('moving') ? ["'moving right'"] : []),
+			"'developing right'",
+		];
+		const rows = [...wide.slice(0, -1).map(() => 'auto'), '1fr'].join(' ');
+		const narrow = ['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet']
+			.filter((area) => area === 'trackers' || area === 'developing' || panels.has(area))
+			.map((area) => `'${area}'`);
+		return `--areas-wide: ${wide.join(' ')}; --rows-wide: ${rows}; --areas-narrow: ${narrow.join(' ')}`;
+	}
+
 	onMount(() => {
 		onlyWithNews = readOnlyWithNews();
+		storedScope = readScope(window.localStorage);
 		void load();
 		return () => {
 			alive = false;
@@ -471,10 +552,11 @@
 		<!-- The Round 4 feed-first layout (NEWS-382). The DOM order is the phone's visual order
 		     (NEWS-391): trackers, feed, Morning, Developing, then the rail. At 960px and up the grid
 		     puts Morning above the feed; below that the rail wrapper is `display: contents`. -->
-		<div class="grid">
+		<div class="grid" style={gridAreas(shown)}>
 			<div class="area trackers" data-area="trackers">
 				<TrackersLine
-					trackers={weatherClearedKey !== null && weatherClearedKey === weatherKey(view.dashboard)
+					trackers={!shown.has('morning') ||
+					(weatherClearedKey !== null && weatherClearedKey === weatherKey(view.dashboard))
 						? { ...view.dashboard.trackers, weather: null }
 						: view.dashboard.trackers}
 					cfpNew={view.hasAccount && cfpClearedKey !== cfpKey(view.dashboard.cfp) ? view.dashboard.cfp.newCount : 0}
@@ -485,9 +567,18 @@
 			</div>
 			<!-- "What's moving" (NEWS-383): Breaking items and the stories with news, newest first. A failed
 			     background re-check keeps the last dashboard, so the feed keeps its last list. -->
-			<section class="area moving" data-area="moving">
-				<MovingFeed breaking={view.dashboard.breaking} developing={view.dashboard.developing} pushed={fromPush} />
-			</section>
+			{#if shown.has('moving')}
+				<section class="area moving" data-area="moving">
+					<MovingFeed
+						breaking={feed.breaking}
+						developing={feed.developing}
+						pushed={fromPush}
+						{scope}
+						onScope={setScope}
+					/>
+				</section>
+			{/if}
+			{#if shown.has('morning') && view.dashboard.morning !== undefined}
 			<section class="area morning" data-area="morning">
 				<!-- No hours: the cards carry their own times, which are right in any zone (NEWS-344, Dec 8). -->
 				<h2>Morning</h2>
@@ -502,9 +593,10 @@
 					}}
 				/>
 			</section>
+			{/if}
 			<section class="area box developing" data-area="developing">
 				<div class="box-head">
-					<h2>Developing stories</h2>
+					<h2>Stories · following first</h2>
 					<p class="hint">+N clears once you scroll past the new entries</p>
 				</div>
 				<DevelopingList
@@ -524,10 +616,13 @@
 			</section>
 			<div class="column right" data-column="right">
 				<!-- The Topics heatmap (NEWS-386) draws its own box, with neutral tiles until My topics loads. -->
-				<div class="area topics" data-area="topics">
-					<TopicsHeatmap data={myTopics} loaded={myTopicsLoaded} />
-				</div>
+				{#if shown.has('topics')}
+					<div class="area topics" data-area="topics">
+						<TopicsHeatmap data={myTopics} loaded={myTopicsLoaded} />
+					</div>
+				{/if}
 				<!-- CfpList draws its own box. -->
+				{#if shown.has('cfp')}
 				<section class="area cfp" id="cfp" data-area="cfp">
 					<!-- A reload with new CFP data remounts the block, so its clearing starts afresh. -->
 					{#key cfpKey(view.dashboard.cfp)}
@@ -541,7 +636,9 @@
 						/>
 					{/key}
 				</section>
+				{/if}
 				<!-- Quiet folds in the rail (NEWS-382); its rows are unchanged inside. -->
+				{#if shown.has('quiet')}
 				<section class="area box quiet" data-area="quiet">
 					<details>
 						<summary
@@ -563,6 +660,7 @@
 						/>
 					</details>
 				</section>
+				{/if}
 			</div>
 		</div>
 	{/if}
@@ -583,14 +681,16 @@
 	.grid {
 		display: grid;
 		grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-		grid-template-areas:
+		grid-template-areas: var(
+			--areas-wide,
 			'trackers trackers'
 			'morning morning'
 			'moving right'
-			'developing right';
+			'developing right'
+		);
 		/* The last row takes any extra height, so a tall rail never opens a gap between the feed
-		   and Developing (NEWS-391). */
-		grid-template-rows: auto auto auto 1fr;
+		   and Developing (NEWS-391). The loaded view sets the rows for the panels it draws (NEWS-459). */
+		grid-template-rows: var(--rows-wide, auto auto auto 1fr);
 		gap: 1rem;
 		align-items: start;
 	}
@@ -770,14 +870,16 @@
 	@media (max-width: 59.99rem) {
 		.grid {
 			grid-template-columns: minmax(0, 1fr);
-			grid-template-areas:
+			grid-template-areas: var(
+				--areas-narrow,
 				'trackers'
 				'moving'
 				'morning'
 				'developing'
 				'topics'
 				'cfp'
-				'quiet';
+				'quiet'
+			);
 			grid-template-rows: none;
 		}
 

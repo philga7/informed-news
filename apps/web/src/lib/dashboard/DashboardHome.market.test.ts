@@ -88,7 +88,7 @@ beforeEach(() => {
 	vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], shouldAdvanceTime: true });
 	vi.stubGlobal('EventSource', FakeSource);
 	const mock = installBriefFetchMock(({ url }) => {
-		if (url === '/api/me') return meStatus === 200 ? jsonResponse(200, { ok: true, user: { id: 'u1' } }) : jsonResponse(401, { ok: false });
+		if (url === '/api/me') return meStatus === 200 ? jsonResponse(200, { ok: true, user: { id: 'u1' }, admin: true }) : jsonResponse(401, { ok: false });
 		if (url === '/api/dashboard') return jsonResponse(meStatus === 200 ? 200 : 401, served);
 		if (url === '/api/brief/overview') return jsonResponse(200, overview);
 		if (url.startsWith('/api/morning/market/series')) return seriesResponse();
@@ -113,7 +113,7 @@ const boxes = () => [...document.querySelectorAll<HTMLElement>('[data-spark-box]
 
 async function ready(): Promise<void> {
 	render(DashboardHome);
-	await screen.findByRole('heading', { name: 'Developing stories' });
+	await screen.findByRole('heading', { name: 'Stories · following first' });
 	await vi.advanceTimersByTimeAsync(0);
 }
 

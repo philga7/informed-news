@@ -46,7 +46,7 @@ const series = {
 };
 
 async function serve(page: Page, seriesMode: 'ok' | 'fail', delayMs = 0) {
-	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'r@example.com' } } }));
+	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'r@example.com' }, admin: true } }));
 	await page.route('**/api/dashboard', (route) => route.fulfill({ json: dashboard }));
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { ok: true } }));
 	await page.route('**/api/morning/market/series*', async (route) => {
