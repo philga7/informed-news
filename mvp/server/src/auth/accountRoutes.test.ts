@@ -447,3 +447,12 @@ test('a session with no account is 403; signed out is 401 (NEWS-448)', async (t)
   assert.equal((await changePassword(base, passwordOnly, { currentPassword: 'pw', newPassword: 'new password 22' })).status, 403);
   assert.equal((await changePassword(base, '', { currentPassword: 'x', newPassword: 'new password 22' })).status, 401);
 });
+
+test('with the account check down, changing the password is 503, not "sign in with your email" (NEWS-448)', async (t) => {
+  const healthy = fakeAccounts();
+  const signIn = await serve(t, healthy.accounts);
+  const cookie = cookieOf(await post(signIn, { email: PHIL.email, password: 'secret' }));
+  const down = await serve(t, fakeAccounts({ failing: true }).accounts);
+  const resp = await changePassword(down, cookie, { currentPassword: 'secret', newPassword: 'new password 22' });
+  assert.equal(resp.status, 503);
+});

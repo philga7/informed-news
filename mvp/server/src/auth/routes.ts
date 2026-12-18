@@ -216,8 +216,13 @@ export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions
   router.post('/me/password', async (req, res) => {
     const checked = res.locals.checkedUser as CheckedUser;
     const userId = text(req.session?.userId);
-    if (!userId || !checked?.user) {
+    if (!userId) {
       res.status(403).json({ ok: false, error: 'sign in with your email to change your password' });
+      return;
+    }
+    // The guard could not check the account (database down): as /api/me does, 503.
+    if (checked === undefined || !checked.user) {
+      res.status(503).json({ ok: false, error: 'Accounts are unavailable' });
       return;
     }
     const current = text(req.body?.currentPassword);
