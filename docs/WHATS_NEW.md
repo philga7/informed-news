@@ -24,7 +24,7 @@ CFP rows on Home now link to the story itself, not to Citizen Free Press's own p
 
 ## 2026-12-15
 
-- The site also opens on the open web at news.informedcrew.com, served by Cloudflare and talking to the API at news-api.informedcrew.com, with no Tailscale needed. Links to a story, a topic or an old Brief address open there as they do on the Tailscale address, which stays as it is (NEWS-423).
+- The site also opens on the open web at news.informedcrew.com (live since 2026-12-17), served by Cloudflare and talking to the API at news-api.informedcrew.com, with no Tailscale needed. Links to a story, a topic or an old Brief address open there as they do on the Tailscale address, which stays as it is (NEWS-423).
 - After 10 failed sign-in tries from one place in 15 minutes, or 20 for one account, the sign-in page and the Topics password field say "Too many failed sign-ins. Try again later." until the 15 minutes are up. A successful sign-in is never counted (NEWS-422).
 - No user-visible change. The repo no longer carries an SSH key pair, and a test now fails if a private key is ever tracked (NEWS-421).
 - One update to a story can now send up to 500 of its sources, up from 200, so a long-running story like the Iran war keeps updating when its writer sends the whole list each time (NEWS-427).
