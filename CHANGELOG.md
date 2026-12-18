@@ -1,3 +1,9 @@
+## [0.111.0](https://github.com/philga7/informed-news/compare/v0.110.0...v0.111.0) (2026-12-18)
+
+### Features
+
+* **NEWS-461:** label explainer and report link ([#463](https://github.com/philga7/informed-news/issues/463)) ([2b50c37](https://github.com/philga7/informed-news/commit/2b50c37b021fa4a214512b9a4d98e99689392d4f))
+
 ## [0.110.0](https://github.com/philga7/informed-news/compare/v0.109.0...v0.110.0) (2026-12-18)
 
 ### Features
