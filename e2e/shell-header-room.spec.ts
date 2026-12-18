@@ -45,6 +45,8 @@ async function holdOverview(page: Page) {
 	await page.route('**/api/dashboard/updates', (route) =>
 		route.fulfill({ json: { ok: true, updates: dashboard().updates } }),
 	);
+	// NEWS-445: Refresh is the admin's; a test that routes /api/me itself overrides this.
+	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: null, admin: true } }));
 }
 
 async function watchShifts(page: Page) {
@@ -103,7 +105,7 @@ for (const row of ROWS) {
 			alertsAt: await local(row.times.alertsAt),
 		};
 		await page.route('**/api/me', (route) =>
-			route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+			route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }),
 		);
 		await page.route('**/api/dashboard', (route) => route.fulfill({ json: { ...dashboard(), updates: times } }));
 		await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: times } }));
@@ -186,7 +188,7 @@ for (const width of [1280, 390]) {
 			await watchShifts(page);
 			await holdOverview(page);
 			await page.route('**/api/me', (route) =>
-				route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+				route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }),
 			);
 			await page.route('**/api/dashboard', async (route) => {
 				await delay(HOLD_MS);
@@ -235,7 +237,7 @@ test('a Home that fails to load at 390 drops the reserved row, so no empty row s
 	await page.setViewportSize({ width: 390, height: 900 });
 	await holdOverview(page);
 	await page.route('**/api/me', (route) =>
-		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }),
 	);
 	await page.route('**/api/dashboard', (route) => route.fulfill({ status: 503, json: { ok: false } }));
 	await page.goto('/');
@@ -304,7 +306,7 @@ for (const width of [1280, 390]) {
 				(window as unknown as { EventSource: unknown }).EventSource = StandIn;
 			});
 			await page.route('**/api/me', (route) =>
-				route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+				route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }),
 			);
 			await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { version: 'test', ...STATUS } }));
 			await page.route('**/api/dashboard/updates', (route) =>

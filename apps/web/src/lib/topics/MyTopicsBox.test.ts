@@ -25,7 +25,7 @@ afterEach(cleanup);
 
 describe('MyTopics', () => {
 	it('lists each topic with a link, counts and a closed "why shown"', () => {
-		render(MyTopics, { props: { data: data() } });
+		render(MyTopics, { props: { data: data(), admin: true } });
 		const box = screen.getByTestId('my-topics');
 		const link = within(box).getByRole('link', { name: 'Israel politics' });
 		expect(link.getAttribute('href')).toBe('/shell/topics/israel');
@@ -57,6 +57,13 @@ describe('MyTopics', () => {
 		expect(onState).toHaveBeenCalledWith('iran', null);
 		// The side column links to Filtered-out stories.
 		expect(screen.getByRole('link', { name: 'Filtered-out stories' }).getAttribute('href')).toBe('/shell/filtered');
+	});
+
+	it('leaves Edit topics out for a signed-in reader who is not the admin (NEWS-445)', () => {
+		render(MyTopics, { props: { data: data(), admin: false } });
+		const box = screen.getByTestId('my-topics');
+		expect(within(box).queryByRole('link', { name: 'Edit topics' })).toBeNull();
+		expect(within(box).getByRole('link', { name: 'Israel politics' })).toBeTruthy();
 	});
 
 	it('marks the current topic', () => {
@@ -125,7 +132,7 @@ describe('MyTopics', () => {
 
 		it('keeps why shown closed, Edit topics and the Following tag', () => {
 			const states = new Map<string, TopicState>([['iran', 'follow']]);
-			render(MyTopics, { props: { data: data({ states }) } });
+			render(MyTopics, { props: { data: data({ states }), admin: true } });
 			const box = screen.getByTestId('my-topics');
 			expect([...box.querySelectorAll('details')].every((d) => !d.open)).toBe(true);
 			expect(within(box).getByRole('link', { name: 'Edit topics' })).toBeTruthy();

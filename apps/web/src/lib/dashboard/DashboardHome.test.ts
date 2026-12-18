@@ -18,7 +18,7 @@ const emptyDashboard = {
 };
 
 const signedOut = { ok: false, error: 'Unauthorized' };
-const signedIn = { ok: true, user: null };
+const signedIn = { ok: true, user: null, admin: true };
 
 const iranTalks = {
 	id: 's1',
@@ -786,6 +786,21 @@ describe('DashboardHome refresh status', () => {
 		expect(posts).toBe(0);
 	});
 
+	it('shows the status but no Refresh to a signed-in reader who is not the admin (NEWS-445)', async () => {
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, { ...signedIn, admin: false });
+			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
+			if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+			return jsonResponse(404, { ok: false });
+		});
+
+		render(DashboardHome);
+
+		expect(await screen.findByText('No fetch yet')).toBeVisible();
+		await flushPaint();
+		expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+	});
+
 	it('keeps the previous line and Refresh button when the overview after a click fails', async () => {
 		let posts = 0;
 		let overviewReads = 0;
@@ -1164,7 +1179,7 @@ describe('DashboardHome refresh status', () => {
 		function failThenLoad(laterRun: () => { ok: boolean; completedAt: string } | null) {
 			let failed = false;
 			install(({ url, method }) => {
-				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' }, admin: true });
 				if (url === '/api/dashboard') return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks] });
 				if (url === '/api/brief/overview') {
 					return jsonResponse(
@@ -1202,7 +1217,7 @@ describe('DashboardHome refresh status', () => {
 			// The server clock runs ten minutes ahead of the browser's, so this run looks "later" to Date.now().
 			const known = { ok: true, completedAt: new Date(Date.now() + 600_000).toISOString() };
 			install(({ url, method }) => {
-				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' }, admin: true });
 				if (url === '/api/dashboard') return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks] });
 				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false, last: known }));
 				if (url === '/api/fetch' && method === 'POST') return jsonResponse(502, { ok: false });

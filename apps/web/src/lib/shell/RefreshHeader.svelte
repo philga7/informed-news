@@ -6,6 +6,7 @@
 	import type { HeaderUpdates } from './headerTimes';
 	import { createRefreshWatch, type RefreshWatchState } from './refreshWatch';
 	import type { ShellPage } from './shellNav';
+	import { readViewerAdmin } from './viewerAdmin';
 
 	/**
 	 * The shell header with its refresh watch (NEWS-345). Every shell page uses this one
@@ -30,11 +31,25 @@
 		 * that settles without showing the status (missing, removed, unavailable) turns this off.
 		 */
 		pending?: boolean;
+		/**
+		 * NEWS-445: whether the reader is the admin (Refresh is theirs alone). A page that reads
+		 * /api/me itself passes it; otherwise the header reads it. Fixed for the page's life.
+		 */
+		admin?: boolean;
 		children?: Snippet;
 	}
 
-	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, live = null, pending = false, children }: Props = $props();
+	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, live = null, pending = false, admin, children }: Props = $props();
 
+	/** NEWS-445: Refresh is the admin's alone; hidden until /api/me says this reader is the admin. */
+	let readAdmin = $state(false);
+	const readsAdmin = untrack(() => admin) === undefined;
+	const canRefresh = $derived(readsAdmin ? readAdmin : admin === true);
+	/**
+	 * NEWS-445 with NEWS-403: the status row waits for the admin answer too, so Refresh lands with it
+	 * instead of sliding in after.
+	 */
+	let adminSettled = $state(untrack(() => admin) !== undefined);
 	let view = $state<RefreshWatchState>({ status: null, updates: null, refreshing: false, message: null });
 	/** NEWS-403: false until the first overview read is back, signed in or not. */
 	let read = $state(false);
@@ -42,7 +57,7 @@
 	const reserveStatus = $derived(!read || (view.status !== null && !active && pending));
 	// NEWS-403: while the page's own read is loading, Search waits with Refresh and the status, so
 	// it lands with them instead of sliding over when they join it. A page that fails still gets it.
-	const showSearch = $derived(view.status !== null && (active || !pending));
+	const showSearch = $derived(view.status !== null && adminSettled && (active || !pending));
 	const watch = createRefreshWatch({
 		onChange: (next) => {
 			view = next;
@@ -63,7 +78,13 @@
 	});
 
 	onMount(() => {
-		void watch.load().finally(() => {
+		const adminRead = readsAdmin
+			? readViewerAdmin().then((value) => {
+					readAdmin = value;
+					adminSettled = true;
+				})
+			: Promise.resolve();
+		void Promise.all([watch.load(), adminRead]).finally(() => {
 			read = true;
 		});
 		watch.start();
@@ -73,9 +94,10 @@
 
 <ShellHeader
 	{current}
-	status={active ? view.status : null}
+	status={active && adminSettled ? view.status : null}
 	updates={view.updates}
 	running={view.refreshing}
+	{canRefresh}
 	live={active ? live : null}
 	signedIn={showSearch}
 	{reserveStatus}
