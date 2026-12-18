@@ -356,6 +356,10 @@ test('newCount, readUpTo, and quiet follow the viewer marker', async (t) => {
   await entry(pool, fresh.id, '2026-11-01T10:00:00Z');
   await entry(pool, fresh.id, '2026-11-10T10:00:00Z');
   await markRead(pool, reader.id, { kind: 'story', storyId: fresh.id }, '2026-11-01T10:00:00Z');
+  // Only followed stories carry a count (NEWS-449).
+  for (const story of [fresh, unread, quiet]) {
+    await setFollowState(pool, reader.id, { kind: 'story', storyId: story.id }, 'follow');
+  }
 
   const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
   const cookie = await login(base, { email: reader.email, password: 'secret' });
@@ -369,11 +373,13 @@ test('newCount, readUpTo, and quiet follow the viewer marker', async (t) => {
         latestEntryPrecision: 'time',
         newCount: 1,
         readUpTo: '2026-11-01T10:00:00.000Z',
+        followState: 'follow',
       }),
       bare(unread, {
         latestEntryAt: '2026-11-04T10:00:00.000Z',
         latestEntryPrecision: 'time',
         newCount: 2,
+        followState: 'follow',
       }),
       bare(empty),
     ],
@@ -382,6 +388,7 @@ test('newCount, readUpTo, and quiet follow the viewer marker', async (t) => {
         latestEntryAt: '2026-11-06T10:00:00.000Z',
         latestEntryPrecision: 'time',
         readUpTo: '2026-11-06T10:00:00.000Z',
+        followState: 'follow',
       }),
     ],
     trackers: {
@@ -401,6 +408,7 @@ test('an opened marker with no read time is not read', async (t) => {
   await entry(pool, opened.id, '2026-11-02T10:00:00Z');
   await entry(pool, opened.id, '2026-11-04T10:00:00Z');
   await markOpened(pool, reader.id, { kind: 'story', storyId: opened.id }, '2026-11-05T10:00:00Z');
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: opened.id }, 'follow');
   const weatherData: JsonObject = {
     unit: 'F',
     issuedAt: '2026-11-20T11:32:00Z',
@@ -429,6 +437,7 @@ test('an opened marker with no read time is not read', async (t) => {
         latestEntryPrecision: 'time',
         newCount: 2,
         readUpTo: null,
+        followState: 'follow',
       }),
     ],
     trackers: {
@@ -472,16 +481,14 @@ test('a branch row has hubTitle and the latest entry precision', async (t) => {
       bare(child, {
         latestEntryAt: '2026-11-12T00:00:00.000Z',
         latestEntryPrecision: 'time',
-        newCount: 2,
+        newCount: 0,
         hubTitle: 'Election',
         hubId: parent.id,
       }),
       bare(parent),
     ],
-    trackers: {
-      stories: [{ id: child.id, title: 'Recount', newCount: 2 }],
-      weather: null,
-    },
+    // Unfollowed: no count, so no tracker (NEWS-449).
+    trackers: { stories: [], weather: null },
   });
 });
 
@@ -639,20 +646,17 @@ test('stories are ordered by latest entry, nulls last, then title, then id', asy
   const { status, body } = await getDashboard(base, cookie);
   assert.equal(status, 200);
   const developing = [
-    bare(apple, { latestEntryAt: '2026-11-21T12:00:00.000Z', latestEntryPrecision: 'time', newCount: 1 }),
-    bare(mango, { latestEntryAt: '2026-11-21T12:00:00.000Z', latestEntryPrecision: 'time', newCount: 1 }),
-    bare(firstTied, { latestEntryAt: '2026-11-20T12:00:00.000Z', latestEntryPrecision: 'time', newCount: 1 }),
-    bare(secondTied, { latestEntryAt: '2026-11-20T12:00:00.000Z', latestEntryPrecision: 'time', newCount: 1 }),
-    bare(middle, { latestEntryAt: '2026-11-19T12:00:00.000Z', latestEntryPrecision: 'time', newCount: 1 }),
+    bare(apple, { latestEntryAt: '2026-11-21T12:00:00.000Z', latestEntryPrecision: 'time' }),
+    bare(mango, { latestEntryAt: '2026-11-21T12:00:00.000Z', latestEntryPrecision: 'time' }),
+    bare(firstTied, { latestEntryAt: '2026-11-20T12:00:00.000Z', latestEntryPrecision: 'time' }),
+    bare(secondTied, { latestEntryAt: '2026-11-20T12:00:00.000Z', latestEntryPrecision: 'time' }),
+    bare(middle, { latestEntryAt: '2026-11-19T12:00:00.000Z', latestEntryPrecision: 'time' }),
     bare(zebra),
   ];
   assert.deepEqual(body, {
     ...EMPTY,
     developing,
-    trackers: {
-      stories: developing.slice(0, 5).map((row) => ({ id: row.id, title: row.title, newCount: 1 })),
-      weather: null,
-    },
+    trackers: { stories: [], weather: null },
   });
 });
 
@@ -962,6 +966,10 @@ test('latestEntryAt and newCount skip a removed entry for every viewer', async (
   const quietNewer = await entry(pool, quieted.id, '2026-11-10T10:00:00Z');
   await markRead(pool, reader.id, { kind: 'story', storyId: quieted.id }, '2026-11-02T10:00:00Z');
   await softRemove(pool, TEST_WRITER, 'entry', quietNewer.id, 'superseded', REMOVED_AT);
+  // Counts show only for followed stories (NEWS-449).
+  for (const story of [kept, quieted]) {
+    await setFollowState(pool, reader.id, { kind: 'story', storyId: story.id }, 'follow');
+  }
 
   const emptied = await hub(pool, 'Emptied');
   const only = await entry(pool, emptied.id, '2026-11-08T10:00:00Z');
@@ -995,7 +1003,7 @@ test('latestEntryAt and newCount skip a removed entry for every viewer', async (
   const anonKept = anon.developing.find((row) => row.id === kept.id);
   assert.ok(anonKept);
   assert.equal(anonKept.latestEntryAt, '2026-11-02T10:00:00.000Z');
-  assert.equal(anonKept.newCount, 1);
+  assert.equal(anonKept.newCount, 0);
   assert.equal(anonKept.readUpTo, null);
 });
 
@@ -1316,7 +1324,7 @@ test('PUT /api/weather/read-marker: 503 with no database (NEWS-347)', async (t) 
   assert.equal(put.status, 503);
 });
 
-test('followed stories sort first in developing, each group newest first; the trackers keep plain recency (NEWS-405)', async (t) => {
+test('followed stories sort first in developing, each group newest first; trackers list only followed stories (NEWS-405, NEWS-449)', async (t) => {
   const pool = await scratch(t);
   const reader = await user(pool, 'reader');
   const newest = await hub(pool, 'Newest');
@@ -1340,16 +1348,161 @@ test('followed stories sort first in developing, each group newest first; the tr
 
   assert.deepEqual(await titles(), {
     developing: ['Newest', 'Middle', 'Oldest', 'No entries'],
-    trackers: ['Newest', 'Middle', 'Oldest'],
+    trackers: [],
   });
 
   assert.equal((await followState(base, 'PUT', oldest.id, cookie, { state: 'follow' })).status, 200);
   assert.equal((await followState(base, 'PUT', noEntries.id, cookie, { state: 'follow' })).status, 200);
   assert.deepEqual(await titles(), {
     developing: ['Oldest', 'No entries', 'Newest', 'Middle'],
-    trackers: ['Newest', 'Middle', 'Oldest'],
+    trackers: ['Oldest'],
   });
 
   assert.equal((await followState(base, 'DELETE', oldest.id, cookie)).status, 204);
   assert.deepEqual((await titles()).developing, ['No entries', 'Newest', 'Middle', 'Oldest']);
+});
+
+type CountedDashboard = {
+  developing: { id: string; newCount: number; readUpTo: string | null }[];
+  quiet: { id: string; newCount: number }[];
+  trackers: { stories: { id: string; newCount: number }[] };
+};
+
+async function counted(base: string, cookie: string): Promise<CountedDashboard> {
+  return (await getDashboard(base, cookie)).body as CountedDashboard;
+}
+
+test('NEWS-449: an unfollowed story has no new-entry count, even with entries past the marker', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const plain = await hub(pool, 'Plain');
+  await entry(pool, plain.id, '2026-11-02T10:00:00Z');
+  await entry(pool, plain.id, '2026-11-03T10:00:00Z');
+  const marked = await hub(pool, 'Marked');
+  await entry(pool, marked.id, '2026-11-02T10:00:00Z');
+  await entry(pool, marked.id, '2026-11-05T10:00:00Z');
+  await markRead(pool, reader.id, { kind: 'story', storyId: marked.id }, '2026-11-02T10:00:00Z');
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+
+  const body = await counted(base, cookie);
+  assert.deepEqual(body.developing.map((row) => [row.id, row.newCount]).sort(), [
+    [marked.id, 0],
+    [plain.id, 0],
+  ].sort());
+  assert.deepEqual(body.trackers.stories, []);
+});
+
+test('NEWS-449: a new follow starts with its latest 3 entries new', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'Busy');
+  for (const day of ['01', '02', '03', '04', '05']) await entry(pool, story.id, `2026-11-${day}T10:00:00Z`);
+  // A removed entry and a later entry (not yet shown) do not count toward the 3.
+  const removed = await entry(pool, story.id, '2026-11-06T10:00:00Z');
+  await softRemove(pool, TEST_WRITER, 'entry', removed.id, 'wrong');
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+
+  assert.equal((await followState(base, 'PUT', story.id, cookie, { state: 'follow' })).status, 200);
+  const body = await counted(base, cookie);
+  const row = body.developing.find((r) => r.id === story.id);
+  assert.equal(row?.newCount, 3);
+  assert.equal(row?.readUpTo, '2026-11-02T10:00:00.000Z');
+  assert.deepEqual(body.trackers.stories, [{ id: story.id, title: 'Busy', newCount: 3 }]);
+});
+
+test('NEWS-449: a new follow of a story with fewer than 3 entries counts them all; none counts 0', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const two = await hub(pool, 'Two');
+  await entry(pool, two.id, '2026-11-01T10:00:00Z');
+  await entry(pool, two.id, '2026-11-02T10:00:00Z');
+  const none = await hub(pool, 'None');
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+
+  await followState(base, 'PUT', two.id, cookie, { state: 'follow' });
+  await followState(base, 'PUT', none.id, cookie, { state: 'follow' });
+  const body = await counted(base, cookie);
+  assert.equal(body.developing.find((r) => r.id === two.id)?.newCount, 2);
+  const empty = [...body.developing, ...body.quiet].find((r) => r.id === none.id);
+  assert.equal(empty?.newCount, 0);
+  // Nothing is stored for an empty story; its first entry then counts as 1.
+  assert.equal((await pool.query('SELECT 1 FROM read_markers WHERE tracker_id = $1', [none.id])).rowCount, 0);
+  await entry(pool, none.id, new Date(Date.now() - 1000).toISOString());
+  assert.equal((await counted(base, cookie)).developing.find((r) => r.id === none.id)?.newCount, 1);
+});
+
+test('NEWS-449: following leaves an existing read place untouched, and unfollowing keeps it', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'Marked');
+  for (const day of ['01', '02', '03', '04', '05']) await entry(pool, story.id, `2026-11-${day}T10:00:00Z`);
+  await markRead(pool, reader.id, { kind: 'story', storyId: story.id }, '2026-11-04T10:00:00Z');
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+
+  await followState(base, 'PUT', story.id, cookie, { state: 'follow' });
+  let row = (await counted(base, cookie)).developing.find((r) => r.id === story.id);
+  assert.equal(row?.newCount, 1);
+  assert.equal(row?.readUpTo, '2026-11-04T10:00:00.000Z');
+  // A second follow call and an unfollow-then-follow change nothing either.
+  await followState(base, 'PUT', story.id, cookie, { state: 'follow' });
+  await followState(base, 'DELETE', story.id, cookie);
+  await followState(base, 'PUT', story.id, cookie, { state: 'follow' });
+  row = (await counted(base, cookie)).developing.find((r) => r.id === story.id);
+  assert.equal(row?.readUpTo, '2026-11-04T10:00:00.000Z');
+  assert.equal(row?.newCount, 1);
+});
+
+test('NEWS-449: an opened-only marker (no read time) gets the latest 3 on follow; hide sets nothing', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const opened = await hub(pool, 'Opened');
+  const hidden = await hub(pool, 'Hidden');
+  for (const s of [opened, hidden]) {
+    for (const day of ['01', '02', '03', '04']) await entry(pool, s.id, `2026-11-${day}T10:00:00Z`);
+  }
+  await markOpened(pool, reader.id, { kind: 'story', storyId: opened.id }, '2026-11-09T10:00:00Z');
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+
+  await followState(base, 'PUT', opened.id, cookie, { state: 'follow' });
+  await followState(base, 'PUT', hidden.id, cookie, { state: 'hide' });
+  assert.equal((await counted(base, cookie)).developing.find((r) => r.id === opened.id)?.newCount, 3);
+  const marks = await pool.query('SELECT 1 FROM read_markers WHERE tracker_id = $1', [hidden.id]);
+  assert.equal(marks.rowCount, 0);
+});
+
+test('NEWS-449: the Stories page read keeps true counts for unfollowed stories (only the dashboard drops them)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'Unfollowed');
+  await entry(pool, story.id, '2026-11-02T10:00:00Z');
+  await entry(pool, story.id, '2026-11-05T10:00:00Z');
+  await markRead(pool, reader.id, { kind: 'story', storyId: story.id }, '2026-11-02T10:00:00Z');
+  const list = await readStoryList(pool, { userId: reader.id, admin: false });
+  assert.equal(list.developing.find((r) => r.id === story.id)?.newCount, 1);
+  const dash = await readDashboard(pool, { userId: reader.id, admin: false });
+  assert.equal(dash.developing.find((r) => r.id === story.id)?.newCount, 0);
+  assert.equal(dash.quiet.length, 0);
+});
+
+test('NEWS-449: a future-dated entry is left out of the latest 3, and hide-then-follow keeps the read place', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'Ahead');
+  for (const day of ['01', '02', '03', '04']) await entry(pool, story.id, `2026-11-${day}T10:00:00Z`);
+  await entry(pool, story.id, new Date(Date.now() + 60_000).toISOString());
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+  await followState(base, 'PUT', story.id, cookie, { state: 'follow' });
+  let row = (await counted(base, cookie)).developing.find((r) => r.id === story.id);
+  assert.equal(row?.newCount, 3);
+  assert.equal(row?.readUpTo, '2026-11-01T10:00:00.000Z');
+  await followState(base, 'PUT', story.id, cookie, { state: 'hide' });
+  await followState(base, 'PUT', story.id, cookie, { state: 'follow' });
+  row = (await counted(base, cookie)).developing.find((r) => r.id === story.id);
+  assert.equal(row?.readUpTo, '2026-11-01T10:00:00.000Z');
 });

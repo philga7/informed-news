@@ -15,7 +15,7 @@ import {
 } from '../store/postgres/dashboardRead.js';
 import { isStoryRemoved, readStory, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { clearFollowState, setFollowState } from '../store/postgres/followStore.js';
-import { markOpened, markRead, markReadAndOpened, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
+import { markOpened, markRead, markReadAndOpened, seedFollowReadPlace, type ReadMarkerRecord } from '../store/postgres/readMarkerStore.js';
 import { isMorningCard, isMorningDate, readMarketSeries, readMorningDay } from '../store/postgres/morningRead.js';
 import { readStoryRail } from '../store/postgres/storyRailRead.js';
 import { readNewestEntryTime, readStoryTimeline } from '../store/postgres/storyTimelineRead.js';
@@ -402,6 +402,8 @@ export function createDashboardRouter(deps: {
             return;
           }
           const record = await setFollowState(config.pool, userId, { kind: 'story', storyId: story.id }, state);
+          // A new follow starts with the story's latest 3 entries new (NEWS-449).
+          if (state === 'follow') await seedFollowReadPlace(config.pool, userId, story.id);
           if (!res.headersSent) res.json({ ok: true, state: record.state, updatedAt: record.updatedAt });
           return;
         }

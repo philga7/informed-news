@@ -107,6 +107,8 @@ function install(options: {
 	onFetch?: () => Response | Promise<Response>;
 	/** Overrides the overview body per request (refresh state changes over time). */
 	overviewNow?: () => Overview | null;
+	/** NEWS-445: what /api/me says; the admin by default, so Refresh and the Brief actions show. */
+	admin?: boolean;
 }) {
 	const stories = options.stories ?? [];
 	const brief =
@@ -175,6 +177,7 @@ function install(options: {
 			return options.onFull ? options.onFull() : jsonResponse(401, { ok: false });
 		}
 		if (url === '/api/feedback') return jsonResponse(200, { ok: true, entries: [] });
+		if (url === '/api/me') return jsonResponse(200, { ok: true, user: null, admin: options.admin ?? true });
 		return jsonResponse(404, { ok: false });
 	});
 	return {
@@ -1595,6 +1598,46 @@ describe('BriefScreen status banner and Refresh control', () => {
 		expect(alert).toHaveTextContent('Refresh failed. Try again.');
 		expect(banner).toContainElement(alert);
 		expect(screen.queryByRole('heading', { name: 'Your topics', level: 2 })).not.toBeInTheDocument();
+		mock.restore();
+	});
+});
+
+describe('BriefScreen admin-only actions (NEWS-445)', () => {
+	async function openCards() {
+		await fireEvent.click(await screen.findByRole('button', { name: 'Battery storage rises' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Seeded grid story' }));
+	}
+
+	function stories() {
+		return [
+			story({ informed_summary_status: 'ok' }),
+			story({ id: 'seed-1', informed_article_id: 'seed-1', title: 'Seeded grid story', informed_added_by_you: true, informed_summary_status: 'ok' }),
+		];
+	}
+
+	it('gives the admin Refresh, Add story, Less like this and Remove', async () => {
+		const mock = install({ stories: stories(), admin: true });
+		render(BriefScreen);
+		await openCards();
+		expect(await screen.findByRole('button', { name: 'Add story' })).toBeVisible();
+		expect(screen.getByRole('button', { name: /^Refresh$/ })).toBeVisible();
+		expect(screen.getByTestId('less-like-this')).toBeInTheDocument();
+		expect(screen.getByTestId('seed-remove')).toBeInTheDocument();
+		mock.restore();
+	});
+
+	it('leaves them out for a signed-in reader who is not the admin, and keeps the status line', async () => {
+		const mock = install({ stories: stories(), admin: false });
+		render(BriefScreen);
+		await openCards();
+		expect(await screen.findByTestId('brief-status')).toHaveTextContent('No fetch yet');
+		expect(screen.queryByRole('button', { name: 'Add story' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: /^Refresh$/ })).not.toBeInTheDocument();
+		expect(screen.queryByTestId('less-like-this')).not.toBeInTheDocument();
+		expect(screen.queryByTestId('seed-remove')).not.toBeInTheDocument();
+		// Like / Not relevant stay theirs.
+		expect(screen.getAllByRole('button', { name: /Like/ }).length).toBeGreaterThan(0);
+		expect(mock.calls.some((call) => call.method === 'POST' && call.url === '/api/fetch')).toBe(false);
 		mock.restore();
 	});
 });

@@ -1,10 +1,10 @@
-import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import type { Pool } from 'pg';
-import { hashPassword } from '../auth/accounts.js';
+import { generatePassword, hashPassword } from '../auth/accounts.js';
 import {
   createUser,
   disableUser,
+  enableUser,
   findUserByEmail,
   listUsers,
   setUserPasswordHash,
@@ -16,6 +16,7 @@ import {
  *   add --email <email> --name <display name> [--password-stdin]
  *   list
  *   disable --email <email>
+ *   enable --email <email>
  *   set-password --email <email> [--password-stdin]
  *
  * Without --password-stdin a password is generated and printed once.
@@ -37,9 +38,11 @@ export const USERS_USAGE = [
   '  add --email <email> --name <display name> [--password-stdin]',
   '  list    (id, email, display name, status, created; the id is the ownerUserId for a private story)',
   '  disable --email <email>',
+  '  enable --email <email>',
   '  set-password --email <email> [--password-stdin]',
   'Without --password-stdin a password is generated and printed once.',
   'set-password signs out every session made with the old password.',
+  'enable lets a disabled account sign in again with the password it had.',
 ].join('\n');
 
 const MIN_PASSWORD_LENGTH = 12;
@@ -51,7 +54,7 @@ async function choosePassword(
   io: UsersCliIo,
 ): Promise<{ password: string; generated: boolean }> {
   if (!fromStdin) {
-    const generate = io.generatePassword ?? (() => randomBytes(18).toString('base64url'));
+    const generate = io.generatePassword ?? generatePassword;
     return { password: generate(), generated: true };
   }
   // One trailing newline is what `echo` or a heredoc adds; it is not part of it.
@@ -114,6 +117,17 @@ export async function runUsersCli(argv: string[], pool: Pool, io: UsersCliIo): P
         }
         const disabled = await disableUser(pool, user.id);
         io.out(`Disabled ${user.email} at ${disabled?.disabledAt ?? 'unknown time'}`);
+        return 0;
+      }
+      case 'enable': {
+        const email = required(values.email, '--email');
+        const user = await findUserByEmail(pool, email);
+        if (!user) {
+          io.err(`No account for ${email}`);
+          return 1;
+        }
+        await enableUser(pool, user.id);
+        io.out(`Enabled ${user.email}`);
         return 0;
       }
       case 'set-password': {

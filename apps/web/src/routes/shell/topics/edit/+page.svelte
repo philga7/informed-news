@@ -6,6 +6,7 @@
 	import TopicForm from '$lib/topics/TopicForm.svelte';
 	import TopicsMuteSection from '$lib/topics/TopicsMuteSection.svelte';
 	import { FILTERED_TOPICS_LINK } from '$lib/topics/filteredOut';
+	import { readViewerAdmin } from '$lib/shell/viewerAdmin';
 	import {
 		fetchTopicsPage,
 		mutateTopicsApi,
@@ -53,6 +54,11 @@
 
 	let loading = $state(true);
 	let unauthenticated = $state(false);
+	/**
+	 * NEWS-445: topics and mutes are shared, so only the admin edits them; the server
+	 * answers anyone else 404. A signed-in reader who is not the admin gets no forms.
+	 */
+	let admin = $state(false);
 	let password = $state('');
 	let loggingIn = $state(false);
 	let loginError = $state<string | null>(null);
@@ -81,6 +87,7 @@
 
 
 	function clearSessionState(): void {
+		admin = false;
 		topics = [];
 		muteRules = [];
 		loadError = null;
@@ -111,8 +118,9 @@
 		muteLoadError = null;
 		muteActionError = null;
 
-		const result = await fetchTopicsPage();
+		const [result, isAdmin] = await Promise.all([fetchTopicsPage(), readViewerAdmin()]);
 		loading = false;
+		admin = isAdmin;
 
 		if (!result.ok && result.unauthenticated) {
 			enterLoginShell();
@@ -388,42 +396,44 @@
 			<p class="note" role="alert">{loadError}</p>
 		{/if}
 
-		<section aria-labelledby="topics-add-title">
-			<h2 id="topics-add-title" class="page-h2">{TOPICS_ADD_TITLE}</h2>
-			{#key addFormKey}
-				<TopicForm
-					initial={emptyTopicForm()}
-					submitLabel={TOPICS_ADD_LABEL}
-					pending={addPending}
-					error={addError}
-					onSubmit={addTopic}
-				/>
-			{/key}
-		</section>
+		{#if admin}
+			<section aria-labelledby="topics-add-title">
+				<h2 id="topics-add-title" class="page-h2">{TOPICS_ADD_TITLE}</h2>
+				{#key addFormKey}
+					<TopicForm
+						initial={emptyTopicForm()}
+						submitLabel={TOPICS_ADD_LABEL}
+						pending={addPending}
+						error={addError}
+						onSubmit={addTopic}
+					/>
+				{/key}
+			</section>
 
-		{@render topicGroup('topics-core', TOPICS_CORE_TITLE, grouped.core, TOPICS_EMPTY_DESIRED)}
-		{@render topicGroup('topics-watch', TOPICS_WATCH_TITLE, grouped.watch, TOPICS_EMPTY_DESIRED)}
-		{@render topicGroup(
-			'topics-undesired',
-			TOPICS_UNDESIRED_TITLE,
-			grouped.undesired,
-			TOPICS_EMPTY_UNDESIRED,
-		)}
+			{@render topicGroup('topics-core', TOPICS_CORE_TITLE, grouped.core, TOPICS_EMPTY_DESIRED)}
+			{@render topicGroup('topics-watch', TOPICS_WATCH_TITLE, grouped.watch, TOPICS_EMPTY_DESIRED)}
+			{@render topicGroup(
+				'topics-undesired',
+				TOPICS_UNDESIRED_TITLE,
+				grouped.undesired,
+				TOPICS_EMPTY_UNDESIRED,
+			)}
 
-		<TopicsMuteSection
-			rules={muteRules}
-			{keyword}
-			{source}
-			{pendingMute}
-			pendingDelete={pendingDeleteMute}
-			loadError={muteLoadError}
-			actionError={muteActionError}
-			showEmpty={!loadError}
-			onKeywordChange={(value) => (keyword = value)}
-			onSourceChange={(value) => (source = value)}
-			onAdd={addMuteRule}
-			onDelete={deleteMuteRule}
-		/>
+			<TopicsMuteSection
+				rules={muteRules}
+				{keyword}
+				{source}
+				{pendingMute}
+				pendingDelete={pendingDeleteMute}
+				loadError={muteLoadError}
+				actionError={muteActionError}
+				showEmpty={!loadError}
+				onKeywordChange={(value) => (keyword = value)}
+				onSourceChange={(value) => (source = value)}
+				onAdd={addMuteRule}
+				onDelete={deleteMuteRule}
+			/>
+		{/if}
 
 		<p class="note">
 			{TOPICS_FOOTER_NOTE}

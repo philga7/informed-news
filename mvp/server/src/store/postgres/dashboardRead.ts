@@ -22,7 +22,8 @@ import {
  * viewer is admin. An admin row keeps its title and summary and adds
  * `removed`. A branch names its hub, removed or not; when that hub is removed a
  * non-admin also gets `hubLink: false` so the shell shows it unlinked (NEWS-337). Latest-entry
- * time and newCount skip removed entries for every viewer. Morning keeps the
+ * time and newCount skip removed entries for every viewer. On the dashboard,
+ * newCount is 0 for a story the viewer does not follow (NEWS-449). Morning keeps the
  * latest unremoved card of each kind.
  */
 
@@ -279,7 +280,12 @@ function byTitleThenId(a: { title: string; id: string }, b: { title: string; id:
   return 0;
 }
 
-function storyFrom(row: StorySqlRow, followed: boolean, viewer: DashboardViewer): DashboardStoryRow {
+function storyFrom(
+  row: StorySqlRow,
+  followed: boolean,
+  viewer: DashboardViewer,
+  followedCountsOnly: boolean,
+): DashboardStoryRow {
   const precision =
     row.latest_entry_precision === null ? null : entryPrecision(row.latest_entry_precision);
   const story: DashboardStoryRow = {
@@ -290,7 +296,8 @@ function storyFrom(row: StorySqlRow, followed: boolean, viewer: DashboardViewer)
     nowSummary: row.now_summary,
     latestEntryAt: iso(row.latest_entry_at),
     latestEntryPrecision: precision,
-    newCount: wholeCount(row.new_count),
+    // On the dashboard only a followed story shows a count (NEWS-449); an unfollowed one shows its age.
+    newCount: followed || !followedCountsOnly ? wholeCount(row.new_count) : 0,
     readUpTo: row.has_marker ? iso(row.read_up_to) : null,
     categories: [],
     followState: followed ? 'follow' : null,
@@ -378,7 +385,11 @@ export type StoryListRead = Pick<DashboardRead, 'developing' | 'quiet' | 'hidden
  * page's "Include closed", and search, so a closed story stays findable).
  * Category counts follow what is listed.
  */
-export type StoryListOptions = { includeClosed?: boolean };
+export type StoryListOptions = {
+  includeClosed?: boolean;
+  /** NEWS-449: an unfollowed story gets newCount 0. The dashboard sets it; Stories and search do not. */
+  followedCountsOnly?: boolean;
+};
 
 export async function readStoryList(
   pool: Pool,
@@ -408,8 +419,9 @@ export async function readStoryList(
       }
       case 'follow':
       case null: {
-        const item = storyFrom(row, state === 'follow', viewer);
-        if (row.has_marker && item.newCount === 0) quiet.push(item);
+        const item = storyFrom(row, state === 'follow', viewer, options.followedCountsOnly === true);
+        // Quiet follows the true count, so an unfollowed story with unread entries stays developing.
+        if (row.has_marker && wholeCount(row.new_count) === 0) quiet.push(item);
         else developing.push(item);
         break;
       }
@@ -465,7 +477,9 @@ export async function readDashboard(
   viewer: DashboardViewer,
   now: Date = new Date(),
 ): Promise<DashboardRead> {
-  const { developing, quiet, hidden, categories: counted } = await readStoryList(pool, viewer, now);
+  const { developing, quiet, hidden, categories: counted } = await readStoryList(pool, viewer, now, {
+    followedCountsOnly: true,
+  });
 
   const morningRows = await pool.query<MorningSqlRow>(MORNING_SQL);
   const morning: DashboardRead['morning'] = { bluf: null, weather: null, market: null, osint: null };

@@ -8,6 +8,7 @@ import {
   createSessionMiddleware,
   type Accounts,
 } from './auth/index.js';
+import { requireAdmin, type AdminRule } from './auth/admin.js';
 import {
   classifyArticleById,
   classifyUnclassifiedArticles,
@@ -86,8 +87,10 @@ import type { FeedbackSnapshot, FeedbackTopicSnapshot, TrackedEntry } from './st
 import type { TrackedClaimEntry } from './store/index.js';
 import type { Article } from './types/article.js';
 import { createDashboardRouter } from './dashboard/dashboardRoutes.js';
+import { createMeSettingsRouter } from './dashboard/meSettingsRoutes.js';
 import { createTopicFollowRouter } from './dashboard/topicFollowRoutes.js';
 import { createPrivateStoryRouter } from './dashboard/privateStoryRoutes.js';
+import { createAdminUsersRouter } from './auth/adminUsersRoutes.js';
 import { createAdminAgentsRouter } from './auth/adminAgentsRoutes.js';
 import { createSearchRouter } from './dashboard/searchRoutes.js';
 import type { TopicSummary } from './services/topicSummaries.js';
@@ -399,6 +402,9 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   const summarizeStory = deps.summarizeBriefStory ?? summarizeBriefStory;
   const generateStory = deps.generateFullStory ?? generateFullStory;
   const now = deps.now ?? (() => new Date());
+  // NEWS-445: shared topics, mutes, Refresh and the Brief's shared-store actions are the admin's.
+  const adminRule: AdminRule = { operatorEmail: deps.operatorEmail, accountsOn: deps.accounts !== undefined };
+  const adminOnly = requireAdmin(adminRule);
 
   // A malformed PUBLIC_API_HOST stops the server at start, not on a request.
   publicApiHost();
@@ -492,8 +498,11 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   // Live push (NEWS-384): after the session guard, so the stream is signed-in only.
   app.use('/api', createStreamRouter(deps.ingest, deps.stream));
   app.use('/api', createDashboardRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  app.use('/api', createMeSettingsRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   app.use('/api', createTopicFollowRouter({ ingest: deps.ingest, readTopics: readTopicList }));
   app.use('/api', createPrivateStoryRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  // Admin accounts (NEWS-451): the OPERATOR_EMAIL account only; 404 to anyone else.
+  app.use('/api', createAdminUsersRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   // Admin agents and categories (NEWS-453): the OPERATOR_EMAIL account only; 404 to anyone else.
   app.use('/api', createAdminAgentsRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   // Cmd-K search (NEWS-387): signed in only, so after the session guard.
@@ -522,6 +531,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     '/api',
     createAuthRouter(deps.accounts, {
       signInLimiter: createSignInLimiter(deps.signInLimits, deps.signInClock),
+      admin: adminRule,
     }),
   );
 
@@ -533,7 +543,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
    * Curated/topic search errors are returned in the payload; CFP still succeeds.
    * X/Twitter history is not part of refresh (NEWS-123); see docs/BIRDCLAW.md.
    */
-  app.post('/api/fetch', async (req, res) => {
+  app.post('/api/fetch', adminOnly, async (req, res) => {
     try {
       const limitRaw = req.body?.limit ?? req.query.limit;
       const feedUrlRaw = req.body?.feedUrl ?? req.query.feedUrl;
@@ -765,7 +775,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
    * { kind: 'subject', name, keywords?, description? } → undesired topic.
    * 201 created · 200 outlet already blocked · 400 / 404 / 409 / 500 { ok: false, error }.
    */
-  app.post('/api/brief/stories/:articleId/less-like-this', async (req, res) => {
+  app.post('/api/brief/stories/:articleId/less-like-this', adminOnly, async (req, res) => {
     try {
       const result = await lessLikeThis(req.params.articleId, req.body, {
         getArticle: async (id) => (await readAllArticles()).find((a) => a.id === id) ?? null,
@@ -801,7 +811,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }
   });
 
-  app.post('/api/brief/mutes', async (req, res) => {
+  app.post('/api/brief/mutes', adminOnly, async (req, res) => {
     try {
       const keywordRaw = req.body?.keyword;
       const keyword = typeof keywordRaw === 'string' ? keywordRaw.trim() : '';
@@ -821,7 +831,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }
   });
 
-  app.delete('/api/brief/mutes/:id', async (req, res) => {
+  app.delete('/api/brief/mutes/:id', adminOnly, async (req, res) => {
     try {
       const result = await removeMute(req.params.id);
       res.json({ ok: true, rules: result.rules });
@@ -847,7 +857,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }
   });
 
-  app.post('/api/topics', async (req, res) => {
+  app.post('/api/topics', adminOnly, async (req, res) => {
     try {
       const fields = parseTopicCreate(req.body);
       const result = await createOneTopic(fields);
@@ -857,7 +867,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }
   });
 
-  app.patch('/api/topics/:id', async (req, res) => {
+  app.patch('/api/topics/:id', adminOnly, async (req, res) => {
     try {
       const patch = parseTopicPatch(req.body);
       const result = await updateOneTopic(req.params.id, patch);
@@ -871,7 +881,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }
   });
 
-  app.delete('/api/topics/:id', async (req, res) => {
+  app.delete('/api/topics/:id', adminOnly, async (req, res) => {
     try {
       const result = await removeOneTopic(req.params.id);
       res.json({ ok: true, removed: result.removed, topics: result.topics });
@@ -1053,7 +1063,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
    * Save an operator seed as a kept story under one desired topic (NEWS-98).
    * 409 when a mute would hide it or it duplicates a kept story.
    */
-  app.post('/api/brief/seed', async (req, res) => {
+  app.post('/api/brief/seed', adminOnly, async (req, res) => {
     try {
       const input = parseSeedBody(req.body);
       const result = await seed(input);
@@ -1082,7 +1092,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
    * Remove an operator seed from the Brief (NEWS-98). Deletes its triage record
    * (no Filtered out trace); 404 story_not_found · 409 not_a_seed.
    */
-  app.post('/api/brief/stories/:articleId/remove', async (req, res) => {
+  app.post('/api/brief/stories/:articleId/remove', adminOnly, async (req, res) => {
     try {
       const result = await removeSeed(req.params.articleId);
       if (!result.ok) {
