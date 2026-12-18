@@ -118,7 +118,7 @@ const sources = {
 };
 
 async function mockApi(page: Page): Promise<void> {
-	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }));
+	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }));
 	await page.route('**/api/dashboard', (route) => route.fulfill({ json: dashboard }));
 	await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: dashboard.updates } }));
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: overview }));

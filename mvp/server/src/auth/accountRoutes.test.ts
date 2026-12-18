@@ -106,7 +106,8 @@ test('email and password sign in a user, and /api/me says who', async (t) => {
   assert.deepEqual(await resp.json(), { ok: true, user: PHIL });
   const cookie = cookieOf(resp);
   assert.equal((await get(base, '/api/protected', cookie)).status, 200);
-  assert.deepEqual(await (await get(base, '/api/me', cookie)).json(), { ok: true, user: PHIL });
+  // No OPERATOR_EMAIL reaches this router, so no account is the admin (NEWS-445).
+  assert.deepEqual(await (await get(base, '/api/me', cookie)).json(), { ok: true, user: PHIL, admin: false });
 });
 
 test('a wrong password and an unknown email get the same 401', async (t) => {
@@ -172,7 +173,8 @@ test('with accounts off, the MVP password signs in as before, with no user', asy
   assert.deepEqual(await resp.json(), { ok: true }, 'the answer is unchanged');
   const cookie = cookieOf(resp);
   assert.equal((await get(base, '/api/protected', cookie)).status, 200);
-  assert.deepEqual(await (await get(base, '/api/me', cookie)).json(), { ok: true, user: null });
+  // Accounts off: the MVP password is the operator's, so this session is the admin (NEWS-445).
+  assert.deepEqual(await (await get(base, '/api/me', cookie)).json(), { ok: true, user: null, admin: true });
 });
 
 test('the MVP password signs in as the operator account when OPERATOR_EMAIL names one', async (t) => {
@@ -186,6 +188,7 @@ test('the MVP password signs in as the operator account when OPERATOR_EMAIL name
     ok: true,
     user: PHIL,
     passwordOnly: true,
+    admin: false,
   });
 
   state.active = false;
@@ -215,6 +218,7 @@ test('a session made while the operator lookup failed becomes the operator once 
     ok: true,
     user: PHIL,
     passwordOnly: true,
+    admin: false,
   });
 
   const disabled = fakeAccounts({ operator: true });
@@ -240,6 +244,7 @@ test('a password sign-in after an account sign-in drops the old user', async (t)
   assert.deepEqual(await (await get(base, '/api/me', cookieOf(second))).json(), {
     ok: true,
     user: null,
+    admin: false,
   });
 });
 

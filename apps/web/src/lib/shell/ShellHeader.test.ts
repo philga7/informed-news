@@ -148,3 +148,26 @@ describe('ShellHeader keeps the status row\'s room before it lands (NEWS-403)', 
 		expect(css).toMatch(/\.status-reserve\s*\{\s*display:\s*block;\s*grid-area:\s*toggle;\s*min-height:\s*44px;/);
 	});
 });
+
+describe('ShellHeader Refresh is the admin\'s (NEWS-445)', () => {
+	const status = {
+		version: 'test',
+		signedIn: true,
+		keysOn: true,
+		running: false,
+		runningSince: null,
+		lastFetchAt: null,
+		lastFetchOk: null,
+		nextAt: null,
+	};
+
+	it('leaves Refresh out unless the caller says the reader may refresh', () => {
+		render(ShellHeader, { props: { status } });
+		expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+	});
+
+	it('shows Refresh with canRefresh', () => {
+		render(ShellHeader, { props: { status, canRefresh: true } });
+		expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+	});
+});

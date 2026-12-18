@@ -19,6 +19,8 @@
 		updates?: HeaderUpdates | null;
 		running?: boolean;
 		onRefresh?: () => void;
+		/** NEWS-445: Refresh spends the admin's budget, so only the admin sees it. */
+		canRefresh?: boolean;
 		/** Home's live-push chip (NEWS-384). Other pages pass nothing and keep the slot empty. */
 		live?: LiveStatus | null;
 		/** Signed in: the Search button and ⌘K / Ctrl-K (NEWS-387). Signed out has neither. */
@@ -38,6 +40,7 @@
 		updates = null,
 		running = false,
 		onRefresh = () => {},
+		canRefresh = false,
 		live = null,
 		signedIn = false,
 		reserveStatus = false,
@@ -237,7 +240,7 @@
 						lastFetchAt={status.lastFetchAt}
 						lastFetchOk={status.lastFetchOk}
 						keysOn={status.keysOn}
-						{onRefresh}
+						onRefresh={canRefresh ? onRefresh : undefined}
 					/>
 				</span>
 			</div>
