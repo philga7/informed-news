@@ -5,6 +5,7 @@ import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
 import {
   findUserByEmail,
   readUserWithPasswordHash,
+  setUserPasswordHash,
   type UserWithPasswordHash,
 } from '../store/postgres/userStore.js';
 
@@ -48,7 +49,19 @@ export interface Accounts {
    * since the session's stamp was issued; else null.
    */
   activeUser(id: string, stamp: string): Promise<SessionUser | null>;
+  /**
+   * Change an active account's password when `current` is its password
+   * (NEWS-448). Returns the account signed in with the new password (its new
+   * stamp: every session made with the old one ends), 'wrong' when `current`
+   * does not match, or null when there is no active account with that id.
+   * `next` must already meet MIN_PASSWORD_LENGTH. Optional, so a fake list of
+   * accounts in a test may leave it out.
+   */
+  changePassword?(id: string, current: string, next: string): Promise<SignedIn | 'wrong' | null>;
 }
+
+/** The shortest password an account may have (the users CLI and NEWS-448). */
+export const MIN_PASSWORD_LENGTH = 12;
 
 const BCRYPT_ROUNDS = 12;
 export const PREPARE_RETRY_MS = 10_000;
@@ -154,6 +167,16 @@ export function createAccounts(
       const user = await guarded(() => readUserWithPasswordHash(pool, id));
       const current = user ? signedIn(user) : null;
       return current && current.stamp === stamp ? current.user : null;
+    },
+    async changePassword(id, current, next) {
+      await prepare();
+      const user = await guarded(() => readUserWithPasswordHash(pool, id));
+      if (!user || user.disabledAt !== null) return null;
+      if (!(await bcrypt.compare(current, user.passwordHash))) return 'wrong';
+      const hash = await hashPassword(next);
+      if (!(await guarded(() => setUserPasswordHash(pool, id, hash)))) return null;
+      const updated = await guarded(() => readUserWithPasswordHash(pool, id));
+      return updated ? signedIn(updated) : null;
     },
   };
 }

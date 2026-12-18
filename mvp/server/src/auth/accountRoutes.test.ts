@@ -12,7 +12,8 @@ import {
   type SessionUser,
 } from './accounts.js';
 import { openAccounts } from './openAccounts.js';
-import { requireApiSession, createAuthRouter } from './routes.js';
+import { requireApiSession, createAuthRouter, type AuthRouterOptions } from './routes.js';
+import { createSignInLimiter } from './signInLimiter.js';
 import { createSessionMiddleware } from './session.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
 import { createUser, disableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
@@ -38,12 +39,12 @@ after(() => {
 });
 
 /** The sign-in routes and one protected route, as createApp mounts them. */
-async function serve(t: TestContext, accounts?: Accounts): Promise<string> {
+async function serve(t: TestContext, accounts?: Accounts, options: AuthRouterOptions = {}): Promise<string> {
   const app = express();
   app.use('/api', express.json());
   app.use(createSessionMiddleware());
   app.use('/api', requireApiSession(accounts));
-  app.use('/api', createAuthRouter(accounts));
+  app.use('/api', createAuthRouter(accounts, options));
   app.get('/api/protected', (_req, res) => {
     res.json({ ok: true });
   });
@@ -369,4 +370,102 @@ test('real accounts: sign in with a bcrypt hash, refuse a disabled user, resolve
   const noOperator = createAccounts(pool, {});
   assert.equal(noOperator.hasOperator, false);
   assert.equal(await noOperator.operator(), null);
+});
+
+// ---------- change my password (NEWS-448) ----------
+
+async function changePassword(base: string, cookie: string, body: unknown): Promise<Response> {
+  return fetch(`${base}/api/me/password`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify(body),
+  });
+}
+
+async function reader(t: TestContext, options: AuthRouterOptions = {}) {
+  const pool = store(t);
+  await ensureDashboardSchema(pool);
+  const email = `reader-${randomUUID()}@example.com`;
+  await createUser(pool, { email, displayName: 'Reader', passwordHash: await hashPassword('old password 1') });
+  const base = await serve(t, createAccounts(pool, {}), options);
+  const signIn = async (password: string) => post(base, { email, password });
+  const here = cookieOf(await signIn('old password 1'));
+  const elsewhere = cookieOf(await signIn('old password 1'));
+  return { base, signIn, here, elsewhere };
+}
+
+test('POST /api/me/password changes the password: this session stays, the others end (NEWS-448)', async (t) => {
+  const r = await reader(t);
+  const resp = await changePassword(r.base, r.here, { currentPassword: 'old password 1', newPassword: 'new password 22' });
+  assert.equal(resp.status, 200);
+  assert.deepEqual(await resp.json(), { ok: true });
+  // The answer re-stamps this session, so use its new cookie when it sends one.
+  const kept = cookieOf(resp) || r.here;
+  assert.equal((await get(r.base, '/api/protected', kept)).status, 200, 'this device stays signed in');
+  assert.equal((await get(r.base, '/api/protected', r.elsewhere)).status, 401, 'other devices are signed out');
+  assert.equal((await r.signIn('old password 1')).status, 401);
+  assert.equal((await r.signIn('new password 22')).status, 200);
+});
+
+test('a wrong current password is 403 and changes nothing (NEWS-448)', async (t) => {
+  const r = await reader(t);
+  const resp = await changePassword(r.base, r.here, { currentPassword: 'not it', newPassword: 'new password 22' });
+  assert.equal(resp.status, 403);
+  assert.equal(((await resp.json()) as { ok: boolean }).ok, false);
+  assert.equal((await get(r.base, '/api/protected', r.here)).status, 200, 'not signed out');
+  assert.equal((await get(r.base, '/api/protected', r.elsewhere)).status, 200);
+  assert.equal((await r.signIn('old password 1')).status, 200);
+});
+
+test('a new password under 12 characters is 422, and a missing field is 400; nothing changes (NEWS-448)', async (t) => {
+  const r = await reader(t);
+  const short = await changePassword(r.base, r.here, { currentPassword: 'old password 1', newPassword: 'short' });
+  assert.equal(short.status, 422);
+  assert.match(((await short.json()) as { error: string }).error, /12 characters/);
+  assert.equal((await changePassword(r.base, r.here, { newPassword: 'new password 22' })).status, 400);
+  assert.equal((await changePassword(r.base, r.here, { currentPassword: 'old password 1' })).status, 400);
+  assert.equal((await r.signIn('old password 1')).status, 200);
+});
+
+test('wrong current passwords count against the sign-in limit: 429 once it is reached (NEWS-448)', async (t) => {
+  const limiter = createSignInLimiter({ perIp: 100, perAccount: 2, windowMs: 60_000, maxKeys: 100 });
+  const r = await reader(t, { signInLimiter: limiter });
+  for (let i = 0; i < 2; i += 1) {
+    assert.equal((await changePassword(r.base, r.here, { currentPassword: 'nope', newPassword: 'new password 22' })).status, 403);
+  }
+  const limited = await changePassword(r.base, r.here, { currentPassword: 'old password 1', newPassword: 'new password 22' });
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get('retry-after')) > 0);
+  assert.equal((await get(r.base, '/api/protected', r.elsewhere)).status, 200, 'nothing changed');
+});
+
+test('a session with no account is 403; signed out is 401 (NEWS-448)', async (t) => {
+  const pool = store(t);
+  await ensureDashboardSchema(pool);
+  const base = await serve(t, createAccounts(pool, {}));
+  const passwordOnly = cookieOf(await post(base, { password: 'pw' }));
+  assert.equal((await changePassword(base, passwordOnly, { currentPassword: 'pw', newPassword: 'new password 22' })).status, 403);
+  assert.equal((await changePassword(base, '', { currentPassword: 'x', newPassword: 'new password 22' })).status, 401);
+});
+
+test('with the account check down, changing the password is 503, not "sign in with your email" (NEWS-448)', async (t) => {
+  const healthy = fakeAccounts();
+  const signIn = await serve(t, healthy.accounts);
+  const cookie = cookieOf(await post(signIn, { email: PHIL.email, password: 'secret' }));
+  const down = await serve(t, fakeAccounts({ failing: true }).accounts);
+  const resp = await changePassword(down, cookie, { currentPassword: 'secret', newPassword: 'new password 22' });
+  assert.equal(resp.status, 503);
+});
+
+test('the MVP-password sign-in cannot change the operator account\'s password, even with it (NEWS-448)', async (t) => {
+  const pool = store(t);
+  await ensureDashboardSchema(pool);
+  const email = `operator-${randomUUID()}@example.com`;
+  await createUser(pool, { email, displayName: 'Operator', passwordHash: await hashPassword('old password 1') });
+  const base = await serve(t, createAccounts(pool, { OPERATOR_EMAIL: email }));
+  const passwordOnly = cookieOf(await post(base, { password: 'pw' }));
+  assert.equal((await get(base, '/api/protected', passwordOnly)).status, 200, 'signed in as the operator');
+  const resp = await changePassword(base, passwordOnly, { currentPassword: 'old password 1', newPassword: 'new password 22' });
+  assert.equal(resp.status, 403);
+  assert.equal((await post(base, { email, password: 'old password 1' })).status, 200, 'nothing changed');
 });
