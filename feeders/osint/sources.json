@@ -1,7 +1,6 @@
 {
-	"note": "The OSINT card's fixed source list (NEWS-419), agreed with Phil on Dec 14, 2026: News Desk's current feeds plus two wire services. Bare domains with an optional path, no scheme. The job's web search reads only these sites.",
+	"note": "The OSINT card's fixed source list (NEWS-419), agreed with Phil on Dec 14, 2026: News Desk's current feeds. Reuters and AP were dropped on Dec 18 (NEWS-474): they block Anthropic's crawler, and web search refuses the whole request when the list names them. Bare domains with an optional path, no scheme. The job's web search reads only these sites.",
 	"groups": {
-		"Wires": ["reuters.com", "apnews.com"],
 		"Defense": ["defenseone.com", "breakingdefense.com", "thedrive.com/the-war-zone", "warontherocks.com", "defense.gov", "dvidshub.net"],
 		"Geopolitics": ["csis.org", "cfr.org", "brookings.edu", "thediplomat.com", "al-monitor.com", "timesofisrael.com"],
 		"Investigations and cyber": ["bellingcat.com", "cisa.gov", "krebsonsecurity.com"],

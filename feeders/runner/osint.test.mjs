@@ -15,12 +15,25 @@ const ALL = Object.values(SOURCES.groups).flat();
 
 // ---------- the source list ----------
 
-test('the fixed source list is config, as agreed: 19 sites in five groups', () => {
+test('the fixed source list is config, as agreed: 17 sites in four groups (NEWS-474 dropped the wires)', () => {
 	const list = loadSources();
-	assert.equal(list.length, 19);
+	assert.equal(list.length, 17);
 	assert.deepEqual(list, ALL);
-	assert.ok(list.includes('reuters.com') && list.includes('apnews.com') && list.includes('thedrive.com/the-war-zone'));
-	assert.deepEqual(Object.keys(SOURCES.groups), ['Wires', 'Defense', 'Geopolitics', 'Investigations and cyber', 'Government']);
+	assert.ok(list.includes('thedrive.com/the-war-zone'));
+	assert.deepEqual(Object.keys(SOURCES.groups), ['Defense', 'Geopolitics', 'Investigations and cyber', 'Government']);
+});
+
+test('the list names no site that blocks Anthropic\'s crawler (NEWS-474)', () => {
+	// Anthropic's web search refuses the whole request (HTTP 400, "not accessible to our user agent") when
+	// allowed_domains names one of these, so one such entry stops the OSINT card every day (Dec 18, 2026).
+	const BLOCKED = ['reuters.com', 'apnews.com'];
+	const blocked = (d) => {
+		const host = d.split('/')[0]; // an entry may carry a path
+		return BLOCKED.find((b) => host === b || host.endsWith(`.${b}`));
+	};
+	for (const d of ['reuters.com', 'apnews.com/hub/x', 'www.reuters.com/world']) assert.ok(blocked(d), d);
+	assert.equal(blocked('notreuters.com'), undefined);
+	for (const d of loadSources()) assert.equal(blocked(d), undefined, `${d}: web search can't read it; see docs/feeders/osint.md`);
 });
 
 test('a bad entry in the list is refused: no scheme, no spaces, no duplicates', () => {
