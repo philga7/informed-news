@@ -40,7 +40,7 @@
 		updates = null,
 		running = false,
 		onRefresh = () => {},
-		canRefresh = true,
+		canRefresh = false,
 		live = null,
 		signedIn = false,
 		reserveStatus = false,
