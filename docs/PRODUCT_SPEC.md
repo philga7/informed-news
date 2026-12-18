@@ -549,7 +549,7 @@ The Brief can keep running while this computer is off. Stories already saved are
 
 ## Public address
 
-The site also has a public address, `https://news.informedcrew.com`, once Phil switches it on. The pages there are the same shell, served by Cloudflare, and they read and write through the API's public name, `https://news-api.informedcrew.com`, with your sign-in. Any address on the site opens directly: a story, a topic page, a Morning page, and the old `/brief` and `/latest/…` links, which go where they go on the Tailscale address. The Tailscale address keeps working with the same account and data. Adding stories by bot is not open on the public address.
+The site also has a public address, `https://news.informedcrew.com`. The pages there are the same shell, served by Cloudflare, and they read and write through the API's public name, `https://news-api.informedcrew.com`, with your sign-in. Any address on the site opens directly: a story, a topic page, a Morning page, and the old `/brief` and `/latest/…` links, which go where they go on the Tailscale address. The Tailscale address keeps working with the same account and data. Adding stories by bot is not open on the public address.
 
 **Scenario:** Given the public address is on, when you open a story link at `https://news.informedcrew.com/shell/story/<id>`, then the story page loads, and signed out it links to the sign-in page.
 

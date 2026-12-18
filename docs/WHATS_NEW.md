@@ -6,9 +6,25 @@ Each ship-loop pull request adds a fragment in [whats-new.d/](whats-new.d/README
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-18
+
+Every label on an update is now a button. Tap it to see what that label rests on, how many sources the update has, and a link to how labels are set. Esc or a tap elsewhere closes it. The same label works on Home's Breaking rows. Each update on a story page also has a quiet Report link that opens an email with the story and update already filled in.
+
+A bot that was turned off can now be turned back on. Its existing token works again, and no new token is made.
+
+A disabled account can now be re-enabled. It signs in again with the password it had, and its follows and read places are as it left them.
+
+On the dashboard, a "+N new" count now shows only on stories you follow; other stories show how long ago they were updated. When you follow a story you have not read before, its latest 3 entries start as new (all of them when it has fewer than 3). A story you have already read part of keeps its place.
+
+Refresh, Add story, Remove, Less like this and Edit topics are now for the admin only. The topics, mute rules and Brief are shared by everyone, and a refresh spends the operator's budget, so other signed-in readers no longer see these controls, and the server refuses those changes from them. Every reader can still read the Brief and the topics, follow or hide a topic, give feedback, and mark stories read.
+
+## 2026-12-16
+
+CFP rows on Home now link to the story itself, not to Citizen Free Press's own page. The link is named for the site it opens, marked as found through CFP, for example "nbcnews.com (CFP)". A row whose source can't be found still links to CFP and reads "Citizen Free Press". Rows already on Home keep their old links.
+
 ## 2026-12-15
 
-- Not open yet: once Phil switches it on, the site will also open on the open web at news.informedcrew.com, served by Cloudflare and talking to the API at news-api.informedcrew.com, with no Tailscale needed. Links to a story, a topic or an old Brief address will open there as they do today. The Tailscale address stays as it is (NEWS-423).
+- The site also opens on the open web at news.informedcrew.com (live since 2026-12-17), served by Cloudflare and talking to the API at news-api.informedcrew.com, with no Tailscale needed. Links to a story, a topic or an old Brief address open there as they do on the Tailscale address, which stays as it is (NEWS-423).
 - After 10 failed sign-in tries from one place in 15 minutes, or 20 for one account, the sign-in page and the Topics password field say "Too many failed sign-ins. Try again later." until the 15 minutes are up. A successful sign-in is never counted (NEWS-422).
 - No user-visible change. The repo no longer carries an SSH key pair, and a test now fails if a private key is ever tracked (NEWS-421).
 - One update to a story can now send up to 500 of its sources, up from 200, so a long-running story like the Iran war keeps updating when its writer sends the whole list each time (NEWS-427).
