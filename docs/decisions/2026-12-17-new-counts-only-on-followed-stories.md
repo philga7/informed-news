@@ -10,3 +10,4 @@
 - Quiet still follows the true count: an unfollowed story with unread entries stays in Developing, with count 0.
 - The read place is the time of the 4th newest unremoved entry dated at or before now, so entries that share that exact time are not counted as new.
 - A story with no entries gets no read place at follow, so its first entry counts as new.
+- With 1 to 3 entries the stored place is 1 ms before the oldest entry rather than no place, so later entries do not all count (a story that grows to 10 entries starts the follower at 3 new, not 10).
