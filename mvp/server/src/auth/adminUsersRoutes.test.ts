@@ -90,14 +90,14 @@ async function send(
   path: string,
   cookie: string,
   json?: unknown,
-): Promise<{ status: number; body: any; text: string }> {
+): Promise<{ status: number; body: any; text: string; cacheControl: string | null }> {
   const res = await fetch(`${base}${path}`, {
     method,
     headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
     body: json === undefined ? undefined : JSON.stringify(json),
   });
   const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null, text };
+  return { status: res.status, body: text ? JSON.parse(text) : null, text, cacheControl: res.headers.get('cache-control') };
 }
 
 type World = {
@@ -386,6 +386,15 @@ test('when the account check cannot reach the database, the admin routes answer 
     assert.deepEqual([res.status, res.body], [404, NOT_FOUND], `${method} ${path}`);
   }
   assert.equal((await readUser(w.pool, w.reader.id))?.disabledAt, null);
+});
+
+test('no admin answer is cached: every route sends Cache-Control private, no-store', async (t) => {
+  const w = await world(t);
+  for (const [method, path, body] of everyAction(w.reader.id)) {
+    const res = await send(w.base, method, path, w.adminCookie, body);
+    assert.ok(res.status < 300, `${method} ${path} ${res.status}`);
+    assert.equal(res.cacheControl, 'private, no-store', `${method} ${path}`);
+  }
 });
 
 test('without a database the admin routes answer 404 to everyone', async (t) => {

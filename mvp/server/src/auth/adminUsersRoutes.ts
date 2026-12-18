@@ -62,6 +62,8 @@ export function createAdminUsersRouter(deps: {
   const makeIssuer = deps.issuer ?? ((pool: Pool) => createLocalAccountIssuer(pool));
 
   const adminOnly: RequestHandler = (req, res, next) => {
+    // Answers carry every account's email and, once, a plaintext password.
+    res.set('Cache-Control', 'private, no-store');
     if (viewerFrom(req, res, deps.operatorEmail).admin) {
       next();
       return;

@@ -418,7 +418,7 @@ The admin (the account whose email is `OPERATOR_EMAIL`) can do the same from the
 | POST | `/api/admin/users/:id/enable` | `{ ok, user }` with `disabledAt: null` |
 | POST | `/api/admin/users/:id/password` | `{ ok, user, password }`: a new generated password, shown once. Sessions made with the old one end. The admin's own account is `409`: use `set-password` for it |
 
-An unknown id is `404 { ok: false, error: "no account with that id" }` for the admin. No answer carries a password hash; the store keeps only the bcrypt hash. Create and reset go through one seam (`auth/accountIssuer.ts`) so Supabase Auth ([NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424)) can replace how a password is made without changing these routes.
+An unknown id is `404 { ok: false, error: "no account with that id" }` for the admin. No answer carries a password hash, and every answer is `Cache-Control: private, no-store`; the store keeps only the bcrypt hash. Create and reset go through one seam (`auth/accountIssuer.ts`) so Supabase Auth ([NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424)) can replace how a password is made without changing these routes.
 
 ## Story categories (NEWS-406)
 
