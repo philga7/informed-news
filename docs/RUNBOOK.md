@@ -394,6 +394,32 @@ Home keeps one server-sent events stream open per signed-in tab: `GET /api/strea
 
 If step 2 or 3 shows buffering or a dropped stream, record what `tailscale serve status` prints and the `curl` output in NEWS-381 before changing anything.
 
+## Accounts (NEWS-254, NEWS-451)
+
+Accounts are invite-only. Manage them with `npm run users --prefix mvp/server -- <command>`, run like `npm run agents` (`docker exec -w /app informed-news-app-1` on live, `docker exec -w /app informed-news-qa-app-1` on QA; `users:dev` in a local checkout with no build):
+
+- `add --email <email> --name <display name> [--password-stdin]` makes an account. Without `--password-stdin` a password is generated and printed once; send it yourself.
+- `list` prints each account: id, email, display name, status (`active` or `disabled <time>`) and created time.
+- `disable --email <email>` stops the account signing in. A session it already holds is signed out on its next request. Its follows, read places and private stories stay.
+- `enable --email <email>` lets a disabled account sign in again with the password it had. Enabling an active account changes nothing.
+- `set-password --email <email> [--password-stdin]` sets a new password and signs out every session made with the old one.
+
+A refusal (no account for that email, an email already taken) exits 1 and changes nothing; a usage mistake prints the usage and exits 2.
+
+**Enable brings old sessions back.** A session cookie made before the account was disabled works again after `enable`, as long as the password has not changed since. If you disabled the account because a device was lost or a password leaked, set a new password as well as enabling it.
+
+The admin (the account whose email is `OPERATOR_EMAIL`) can do the same from the site, through these session routes. Any other signed-in account gets `404 { ok: false, error: "not found" }` from all of them, as if they did not exist; signed out is `401`. The admin check reads the account from the database on each request, so an admin whose email changes, or who is disabled, loses them at once. Without a database, or when the account check cannot reach it, they answer `404` to everyone. A session made with the MVP password alone (the Topics form) reads the list but gets `403 { ok: false, error: "sign in with your email to change accounts" }` from every change; sign in with your email on `/shell/sign-in` to make changes.
+
+| Method | Path | Answer |
+|--------|------|--------|
+| GET | `/api/admin/users` | `{ ok, users }`, oldest first. Each: `id`, `email`, `displayName`, `createdAt`, `disabledAt` (null when active), `admin`, `follows: { stories, topics }` (follow rows, not hides) and `started` (false while the account follows nothing and has no read place; hides do not count) |
+| POST | `/api/admin/users` | Body `{ email, displayName }`. `201 { ok, user, password }`: the generated password, shown once. `409` for a taken email (any case), `400` for a bad email or a missing name |
+| POST | `/api/admin/users/:id/disable` | `{ ok, user }`. Disabling twice keeps the first time. The admin's own account is `409` |
+| POST | `/api/admin/users/:id/enable` | `{ ok, user }` with `disabledAt: null` |
+| POST | `/api/admin/users/:id/password` | `{ ok, user, password }`: a new generated password, shown once. Sessions made with the old one end. The admin's own account is `409`: use `set-password` for it |
+
+An unknown id is `404 { ok: false, error: "no account with that id" }` for the admin. No answer carries a password hash; the store keeps only the bcrypt hash. Create and reset go through one seam (`auth/accountIssuer.ts`) so Supabase Auth ([NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424)) can replace how a password is made without changing these routes.
+
 ## Story categories (NEWS-406)
 
 Stories are tagged with categories by id, and an agent can only name a category that already exists ([INGEST.md](INGEST.md#categories)). On start, the server adds any missing seed category: **World** (`world`), then one per topic in `mvp/server/config/topics-seed.json`, with the topic's id and name, in that file's order. It never renames, re-sorts or deletes a category, so running it again changes nothing, and a category you added keeps its name and place. A seed row whose id is taken, or whose name is taken whatever its case, is skipped. A topic added to the file later gets its place in the file as its sort, so it may tie with, or sort before, a category you added; ties sort by id. The log says `Seeded N story categories` when it added any. If the seed fails, the log says `Category seed failed (…)`, the site carries on without it, and the next start tries again.
