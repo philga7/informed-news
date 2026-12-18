@@ -140,7 +140,7 @@ On Phil's go of Mon Dec 14, 2026 (about 5:59 PM ET): the site's feeds move from 
 | 5 | **Done** (#439) | BLUF card job on the runner | [NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418) | Session, TDD |
 | 6 | **Done** (#441) | OSINT card job on the runner (source list agreed with Phil Dec 14, in `feeders/osint/sources.json`) | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) | Session, TDD |
 
-After the cutover (first runs Dec 18, 2026), in review: [NEWS-470](https://informedcrew.atlassian.net/browse/NEWS-470) (a failed Claude call's line carries Anthropic's redacted error message, to find the cause of the OSINT job's 400) and [NEWS-471](https://informedcrew.atlassian.net/browse/NEWS-471) (the BLUF retries a refused reply once in the same run and alerts only when the window ends with nothing posted). One session PR, one commit each.
+After the cutover (first runs Dec 18, 2026): **Done** (#468, v0.112.2) [NEWS-470](https://informedcrew.atlassian.net/browse/NEWS-470) (a failed Claude call's line carries Anthropic's redacted error message) and [NEWS-471](https://informedcrew.atlassian.net/browse/NEWS-471) (the BLUF retries a refused reply once in the same run and alerts only when the window ends with nothing posted). NEWS-470's message showed the OSINT job's 400: web search can't read reuters.com or apnews.com. In review: [NEWS-474](https://informedcrew.atlassian.net/browse/NEWS-474) drops both from `feeders/osint/sources.json` ([decision](decisions/2026-12-18-osint-sources-drop-reuters-and-ap.md)).
 
 ### Cloudflare + Supabase Auth (2026-12-14, shell host changed 2026-12-15)
 

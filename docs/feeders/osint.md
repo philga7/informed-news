@@ -15,12 +15,13 @@ The rules the OSINT job (`feeders/runner/osint.mjs`, [NEWS-419](https://informed
 
 ## The fixed source list
 
-Agreed with Phil on Dec 14, 2026: News Desk's current feeds plus two wire services. It is config, `feeders/osint/sources.json` (bare domains with an optional path, no scheme), not code: change the file to change the list.
+Agreed with Phil on Dec 14, 2026: News Desk's current feeds. It is config, `feeders/osint/sources.json` (bare domains with an optional path, no scheme), not code: change the file to change the list.
 
 | Group | Sources |
 |---|---|
-| Wires | reuters.com, apnews.com |
 | Defense | defenseone.com, breakingdefense.com, thedrive.com/the-war-zone, warontherocks.com, defense.gov, dvidshub.net |
 | Geopolitics | csis.org, cfr.org, brookings.edu, thediplomat.com, al-monitor.com, timesofisrael.com |
 | Investigations and cyber | bellingcat.com, cisa.gov, krebsonsecurity.com |
 | Government | whitehouse.gov, federalreserve.gov |
+
+**Only sites Anthropic's web search can read.** The search tool refuses the whole request (HTTP 400 `invalid_request_error`, "The following domains are not accessible to our user agent: [...]") when the list names a site that blocks Anthropic's crawler, so one such site stops the card every day. Reuters and AP were on the Dec 14 list as two wire services and were dropped on Dec 18 for this reason ([NEWS-474](https://informedcrew.atlassian.net/browse/NEWS-474)); a test keeps them out. Before adding a site, run the job with `--dry-run --any-time`: a blocked site shows in the failure line, which carries Anthropic's message since [NEWS-470](https://informedcrew.atlassian.net/browse/NEWS-470).
