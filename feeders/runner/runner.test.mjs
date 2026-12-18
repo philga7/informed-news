@@ -647,3 +647,70 @@ test('our own remembered posts count for the next entry id even when the timelin
 	assert.equal(code, EXIT.OK);
 	assert.equal(f.calls.ingest[0].items[0].id, 'storydesk:entry:us-borders:44');
 });
+
+// ---------- Anthropic's error message in Claude errors (NEWS-470) ----------
+
+const CLAUDE_ENV = { RUNNER_MODEL: 'm', ANTHROPIC_API_KEY: 'sk-ant-FAKE-KEY-123' };
+
+function errorReply(status, body) {
+	return async () => new Response(body === undefined ? null : typeof body === 'string' ? body : JSON.stringify(body), { status });
+}
+
+async function claudeError(fetch, env = CLAUDE_ENV) {
+	const { askClaude, ClaudeError } = await import('./claude.mjs');
+	try {
+		await askClaude({ system: 's', user: 'u', env, fetch, sleep: async () => {} });
+	} catch (err) {
+		assert.ok(err instanceof ClaudeError);
+		return err.message;
+	}
+	assert.fail('askClaude should have thrown');
+}
+
+test('a 400 with an Anthropic error message carries the message, status and type (NEWS-470)', async () => {
+	const msg = await claudeError(errorReply(400, { type: 'error', error: { type: 'invalid_request_error', message: 'tools.0.allowed_domains.3: bad\n  domain' } }));
+	assert.equal(msg, 'the Claude call was refused (HTTP 400 invalid_request_error: tools.0.allowed_domains.3: bad domain)');
+});
+
+test('a long Anthropic error message is cut to 200 characters (NEWS-470)', async () => {
+	const msg = await claudeError(errorReply(400, { error: { type: 'invalid_request_error', message: 'x'.repeat(500) } }));
+	const detail = /invalid_request_error: (.*)\)$/.exec(msg)[1];
+	assert.equal([...detail].length, 200);
+	assert.ok(detail.endsWith('…'));
+});
+
+test('a secret env value in the Anthropic message comes out [redacted] (NEWS-470)', async () => {
+	const msg = await claudeError(errorReply(401, { error: { type: 'authentication_error', message: 'invalid x-api-key sk-ant-FAKE-KEY-123' } }));
+	assert.doesNotMatch(msg, /FAKE-KEY/);
+	assert.match(msg, /HTTP 401 authentication_error: invalid x-api-key \[redacted\]\)$/);
+});
+
+test('a 400 with no body, a non-JSON body, or no error.message keeps today\'s text (NEWS-470)', async () => {
+	assert.equal(await claudeError(errorReply(400)), 'the Claude call was refused (HTTP 400)');
+	assert.equal(await claudeError(errorReply(400, '<html>Bad Request</html>')), 'the Claude call was refused (HTTP 400)');
+	assert.equal(await claudeError(errorReply(400, { error: { type: 'invalid_request_error' } })), 'the Claude call was refused (HTTP 400 invalid_request_error)');
+	assert.equal(await claudeError(errorReply(400, { error: { type: 'invalid_request_error', message: '   ' } })), 'the Claude call was refused (HTTP 400 invalid_request_error)');
+});
+
+test('a retried 5xx that fails again carries the message in "failed after one retry" (NEWS-470)', async () => {
+	let n = 0;
+	const fetch = async () => {
+		n += 1;
+		return new Response(JSON.stringify({ error: { type: 'overloaded_error', message: 'Overloaded' } }), { status: 529 });
+	};
+	const msg = await claudeError(fetch);
+	assert.equal(n, 2);
+	assert.equal(msg, 'the Claude call failed after one retry (HTTP 529 overloaded_error: Overloaded)');
+});
+
+test('the request sent is unchanged: no error detail goes back to Anthropic (NEWS-470)', async () => {
+	const { askClaude } = await import('./claude.mjs');
+	const bodies = [];
+	const fetch = async (_url, init) => {
+		bodies.push(init);
+		return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', usage: {} }), { status: 200 });
+	};
+	await askClaude({ system: 's', user: 'u', env: CLAUDE_ENV, fetch, sleep: async () => {}, allowedDomains: ['reuters.com'] });
+	assert.deepEqual(Object.keys(bodies[0].headers).sort(), ['anthropic-version', 'content-type', 'x-api-key']);
+	assert.deepEqual(Object.keys(JSON.parse(bodies[0].body)).sort(), ['max_tokens', 'messages', 'model', 'system', 'tools']);
+});

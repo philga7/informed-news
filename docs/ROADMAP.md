@@ -140,6 +140,8 @@ On Phil's go of Mon Dec 14, 2026 (about 5:59 PM ET): the site's feeds move from 
 | 5 | **Done** (#439) | BLUF card job on the runner | [NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418) | Session, TDD |
 | 6 | **Done** (#441) | OSINT card job on the runner (source list agreed with Phil Dec 14, in `feeders/osint/sources.json`) | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) | Session, TDD |
 
+After the cutover (first runs Dec 18, 2026), in review: [NEWS-470](https://informedcrew.atlassian.net/browse/NEWS-470) (a failed Claude call's line carries Anthropic's redacted error message, to find the cause of the OSINT job's 400) and [NEWS-471](https://informedcrew.atlassian.net/browse/NEWS-471) (the BLUF retries a refused reply once in the same run and alerts only when the window ends with nothing posted). One session PR, one commit each.
+
 ### Cloudflare + Supabase Auth (2026-12-14, shell host changed 2026-12-15)
 
 Decided by Phil on Mon Dec 14, 2026 ([decision](decisions/2026-12-14-public-api-name-and-supabase-auth-only.md)): the shell moves off the VPS to `news.informedcrew.com` (on Cloudflare Workers Static Assets, not Vercel, since Dec 15: [decision](decisions/2026-12-15-shell-on-cloudflare-not-vercel.md)), the API stays on the VPS and also answers at `news-api.informedcrew.com`, ingest stays tailnet-only, and Supabase is used for Auth only. Filed Dec 15, built in this order, one PR each. Opening the site to anyone but Phil waits on step 4.

@@ -1,4 +1,6 @@
 // One Claude call with the web search tool only (NEWS-417). The key comes from the feeders env file.
+import { redact } from '../lib/env.mjs';
+
 export class ClaudeError extends Error {}
 
 const API = 'https://api.anthropic.com/v1/messages';
@@ -37,6 +39,19 @@ export function pricesFrom(env) {
 	};
 }
 
+const ERROR_DETAIL_MAX = 200;
+
+/**
+ * Anthropic's `error.message`, made safe for a log or Telegram line (NEWS-470): whitespace collapsed, any
+ * secret env value replaced by [redacted] (before cutting, so no partial secret survives), then cut to 200
+ * characters with a trailing "…". Empty when there is nothing to say.
+ */
+function errorDetail(message, env) {
+	const text = redact(message.replace(/\s+/g, ' ').trim(), env);
+	const chars = [...text];
+	return chars.length > ERROR_DETAIL_MAX ? `${chars.slice(0, ERROR_DETAIL_MAX - 1).join('')}…` : text;
+}
+
 async function callOnce(body, { env, fetch, timeoutMs = 300_000 }) {
 	try {
 		const res = await fetch(API, {
@@ -47,12 +62,16 @@ async function callOnce(body, { env, fetch, timeoutMs = 300_000 }) {
 		});
 		if (res.ok) return { data: await res.json() };
 		let type = '';
+		let message = '';
 		try {
-			type = (await res.json())?.error?.type ?? '';
+			const error = (await res.json())?.error;
+			if (typeof error?.type === 'string') type = error.type;
+			if (typeof error?.message === 'string') message = errorDetail(error.message, env);
 		} catch {
-			/* no body */
+			/* no body, or not JSON: keep the status (and type) alone */
 		}
-		return { status: res.status, retry: RETRY.has(res.status), reason: `HTTP ${res.status}${type ? ` ${type}` : ''}` };
+		const reason = `HTTP ${res.status}${type ? ` ${type}` : ''}${message ? `: ${message}` : ''}`;
+		return { status: res.status, retry: RETRY.has(res.status), reason };
 	} catch (err) {
 		return { retry: true, reason: err?.name === 'TimeoutError' ? 'timed out' : 'network error' };
 	}
