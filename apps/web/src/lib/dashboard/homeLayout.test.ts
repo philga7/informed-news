@@ -127,7 +127,7 @@ describe('Home grid areas (NEWS-382)', () => {
 		expect(grid).toMatch(/grid-template-columns:\s*minmax\(0,\s*1\.65fr\)\s+minmax\(0,\s*1fr\)/);
 		expect(areasOf(grid)).toEqual(['trackers trackers', 'morning morning', 'moving right', 'developing right']);
 		// The last row takes any extra height, so a tall rail never opens a gap between the feed and Developing.
-		expect(grid).toMatch(/grid-template-rows:\s*auto\s+auto\s+auto\s+1fr/);
+		expect(grid).toMatch(/grid-template-rows:\s*var\(--rows-wide,\s*auto\s+auto\s+auto\s+1fr\)/);
 	});
 
 	it('takes the phone order in one column below 960px: trackers, feed, Morning, Developing, Topics, CFP, Quiet', () => {

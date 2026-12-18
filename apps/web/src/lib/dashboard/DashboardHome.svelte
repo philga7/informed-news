@@ -317,19 +317,13 @@
 			const account = isRecord(meBody) && isRecord(meBody.user);
 			// NEWS-445: the header shows Refresh to the admin only.
 			admin = isRecord(meBody) && meBody.admin === true;
-			// NEWS-459: the account's Home panels. No account (the password-only sign-in) or a failed
-			// read: none, and Home uses the defaults.
-			let panels: PanelSettings | null = null;
-			if (account) {
-				try {
-					const settings = await fetch(apiUrl('/api/me/settings'), { credentials: 'include' });
-					if (generation !== loadGeneration) return;
-					if (settings.ok) panels = parsePanelSettings(await settings.json().catch(() => null));
-				} catch {
-					panels = null;
-				}
-				if (generation !== loadGeneration) return;
-			}
+			// NEWS-459: the account's Home panels, read alongside the dashboard. No account (the
+			// password-only sign-in) or a failed read: none, and Home uses the defaults.
+			const panelsRead: Promise<PanelSettings | null> = account
+				? fetch(apiUrl('/api/me/settings'), { credentials: 'include' })
+						.then(async (settings) => (settings.ok ? parsePanelSettings(await settings.json().catch(() => null)) : null))
+						.catch(() => null)
+				: Promise.resolve(null);
 			const dashboard = await fetch(apiUrl('/api/dashboard'), { credentials: 'include' });
 			if (generation !== loadGeneration) return;
 			if (dashboard.status === 401) {
@@ -342,6 +336,7 @@
 				unavailable();
 				return;
 			}
+			const panels = await panelsRead;
 			if (generation !== loadGeneration || !alive) return;
 			// A push read that lands while a Follow or Hide is in flight would show data from before
 			// the write: drop it and read again once the action is done.
@@ -399,6 +394,8 @@
 
 	function setScope(scope: FeedScope): void {
 		storedScope = scope;
+		// A tap is the reader's own change: the new list shows at once, never behind "N new".
+		fromPush = false;
 		try {
 			window.localStorage.setItem(SCOPE_KEY, scope);
 		} catch {
@@ -425,6 +422,25 @@
 				? yoursOnly(view.dashboard.breaking, view.dashboard.developing, followed)
 				: { breaking: view.dashboard.breaking, developing: view.dashboard.developing },
 	);
+
+	/**
+	 * NEWS-459: the grid rows for the panels drawn, so a hidden panel leaves no empty row and no
+	 * doubled gap. Wide: trackers, Morning, then the feed and Stories beside the rail. Narrow: the
+	 * phone order (NEWS-382).
+	 */
+	function gridAreas(panels: ReadonlySet<string>): string {
+		const wide = [
+			"'trackers trackers'",
+			...(panels.has('morning') ? ["'morning morning'"] : []),
+			...(panels.has('moving') ? ["'moving right'"] : []),
+			"'developing right'",
+		];
+		const rows = [...wide.slice(0, -1).map(() => 'auto'), '1fr'].join(' ');
+		const narrow = ['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet']
+			.filter((area) => area === 'trackers' || area === 'developing' || panels.has(area))
+			.map((area) => `'${area}'`);
+		return `--areas-wide: ${wide.join(' ')}; --rows-wide: ${rows}; --areas-narrow: ${narrow.join(' ')}`;
+	}
 
 	onMount(() => {
 		onlyWithNews = readOnlyWithNews();
@@ -531,7 +547,7 @@
 		<!-- The Round 4 feed-first layout (NEWS-382). The DOM order is the phone's visual order
 		     (NEWS-391): trackers, feed, Morning, Developing, then the rail. At 960px and up the grid
 		     puts Morning above the feed; below that the rail wrapper is `display: contents`. -->
-		<div class="grid">
+		<div class="grid" style={gridAreas(shown)}>
 			<div class="area trackers" data-area="trackers">
 				<TrackersLine
 					trackers={!shown.has('morning') ||
@@ -660,14 +676,16 @@
 	.grid {
 		display: grid;
 		grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-		grid-template-areas:
+		grid-template-areas: var(
+			--areas-wide,
 			'trackers trackers'
 			'morning morning'
 			'moving right'
-			'developing right';
+			'developing right'
+		);
 		/* The last row takes any extra height, so a tall rail never opens a gap between the feed
-		   and Developing (NEWS-391). */
-		grid-template-rows: auto auto auto 1fr;
+		   and Developing (NEWS-391). The loaded view sets the rows for the panels it draws (NEWS-459). */
+		grid-template-rows: var(--rows-wide, auto auto auto 1fr);
 		gap: 1rem;
 		align-items: start;
 	}
@@ -847,14 +865,16 @@
 	@media (max-width: 59.99rem) {
 		.grid {
 			grid-template-columns: minmax(0, 1fr);
-			grid-template-areas:
+			grid-template-areas: var(
+				--areas-narrow,
 				'trackers'
 				'moving'
 				'morning'
 				'developing'
 				'topics'
 				'cfp'
-				'quiet';
+				'quiet'
+			);
 			grid-template-rows: none;
 		}
 

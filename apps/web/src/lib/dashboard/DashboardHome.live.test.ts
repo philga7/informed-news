@@ -249,3 +249,37 @@ describe('Home live push with the 5-minute re-check (NEWS-384)', () => {
 		expect(within(chip() as HTMLElement).getByRole('button', { name: 'Live updates: LIVE' })).toBeVisible();
 	});
 });
+
+describe('Yours/All after a live push (NEWS-459)', () => {
+	it('switching to All after a push shows the other rows at once, not behind "N new"', async () => {
+		const mine = breaking('mine', 20);
+		const other = breaking('other', 10);
+		const followedStory = {
+			id: 'story-mine',
+			title: 'Followed',
+			role: 'hub',
+			status: 'developing',
+			nowSummary: null,
+			latestEntryAt: ago(40),
+			latestEntryPrecision: null,
+			newCount: 1,
+			readUpTo: null,
+			categories: [],
+			followState: 'follow',
+			hubTitle: null,
+			hubId: null,
+			private: false,
+		};
+		served = { ...dashboard([mine, other]), developing: [followedStory] } as typeof served;
+		await ready();
+		latest().onopen?.(new Event('open'));
+		expect(feedRows()).toEqual(['b:mine', 's:story-mine']);
+		// A push that changes nothing still leaves the view marked as pushed.
+		latest().emit('change', '{"kinds":["breaking"]}');
+		await vi.advanceTimersByTimeAsync(300);
+		const moving = document.querySelector<HTMLElement>('[data-area="moving"]');
+		await fireEvent.click(within(moving as HTMLElement).getByRole('button', { name: 'All' }));
+		expect(screen.queryByRole('button', { name: /Show \d+ new/ })).not.toBeInTheDocument();
+		expect(feedRows()).toEqual(['b:other', 'b:mine', 's:story-mine']);
+	});
+});

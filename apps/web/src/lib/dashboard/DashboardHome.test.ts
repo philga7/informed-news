@@ -1600,6 +1600,17 @@ describe('one Home for every account (NEWS-459)', () => {
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 	});
 
+	it('lays the grid out for the panels drawn, so a hidden panel leaves no empty row (NEWS-459)', async () => {
+		serve(tester, settings({ ...testerPanels, moving: false }), emptyDashboard);
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Stories · following first' });
+		const grid = document.querySelector<HTMLElement>('.dash .grid');
+		const style = grid?.getAttribute('style') ?? '';
+		expect(style).toContain("--areas-wide: 'trackers trackers' 'developing right'");
+		expect(style).toContain('--rows-wide: auto 1fr');
+		expect(style).toContain("--areas-narrow: 'trackers' 'developing' 'topics' 'cfp' 'quiet'");
+	});
+
 	it('leaves out a panel the settings turn off', async () => {
 		serve(tester, settings({ ...testerPanels, quiet: false }), emptyDashboard);
 		render(DashboardHome);
