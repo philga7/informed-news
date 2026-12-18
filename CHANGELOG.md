@@ -1,3 +1,9 @@
+## [0.112.2](https://github.com/philga7/informed-news/compare/v0.112.1...v0.112.2) (2026-12-18)
+
+### Bug Fixes
+
+* **NEWS-470, NEWS-471:** include Anthropic error message on failed Claude calls; retry an over-length BLUF once ([#468](https://github.com/philga7/informed-news/issues/468)) ([11cf4ec](https://github.com/philga7/informed-news/commit/11cf4ec109325d6547227089023be2fbeea44e03))
+
 ## [0.112.1](https://github.com/philga7/informed-news/compare/v0.112.0...v0.112.1) (2026-12-18)
 
 ### Bug Fixes
