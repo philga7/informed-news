@@ -4,8 +4,11 @@ import { before, test, type TestContext } from 'node:test';
 import type { Pool } from 'pg';
 import { runUsersCli, type UsersCliIo } from './usersCli.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
+import { createStory, createStoryEntry } from '../store/postgres/dashboardStore.js';
+import { setFollowState } from '../store/postgres/followStore.js';
+import { readMarker } from '../store/postgres/readMarkerStore.js';
 import { findUserByEmail } from '../store/postgres/userStore.js';
-import { testPool } from '../testing/dashboardTestDb.js';
+import { ensureTestAgent, scratchSchemaPool, TEST_WRITER, testPool } from '../testing/dashboardTestDb.js';
 
 before(async () => {
   const pool = testPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
@@ -165,4 +168,72 @@ test('the usage lists enable', async (t) => {
   const out = io();
   assert.equal(await runUsersCli([], pool, out), 2);
   assert.match(out.errors.join('\n'), /^ {2}enable --email <email>$/m);
+});
+
+// NEWS-468: the one-off backfill for follows made before NEWS-449. A scratch
+// schema keeps the all-accounts run away from other tests' follows.
+async function scratchStore(t: TestContext): Promise<Pool> {
+  const { pool, drop } = await scratchSchemaPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
+  t.after(drop);
+  await ensureDashboardSchema(pool);
+  await ensureTestAgent(pool);
+  return pool;
+}
+
+async function followedStory(pool: Pool, userIds: string[]): Promise<string> {
+  const story = await createStory(pool, TEST_WRITER, {
+    role: 'hub',
+    hubId: null,
+    title: 'Busy',
+    status: 'developing',
+    ownerUserId: null,
+    nowSummary: null,
+  });
+  for (const day of ['01', '02', '03', '04', '05']) {
+    await createStoryEntry(pool, TEST_WRITER, {
+      storyId: story.id,
+      occurredAt: `2026-11-${day}T10:00:00Z`,
+      precision: 'time',
+      headline: `Entry ${day}`,
+      label: 'reported',
+      sources: [],
+    });
+  }
+  for (const id of userIds) await setFollowState(pool, id, { kind: 'story', storyId: story.id }, 'follow');
+  return story.id;
+}
+
+test('seed-follow-places gives old follows the latest-3 start, and --email limits it to one account', async (t) => {
+  const pool = await scratchStore(t);
+  const aEmail = address();
+  const bEmail = address();
+  await runUsersCli(['add', '--email', aEmail, '--name', 'A'], pool, io());
+  await runUsersCli(['add', '--email', bEmail, '--name', 'B'], pool, io());
+  const a = (await findUserByEmail(pool, aEmail))!;
+  const b = (await findUserByEmail(pool, bEmail))!;
+  const story = await followedStory(pool, [a.id, b.id]);
+
+  const one = io();
+  assert.equal(await runUsersCli(['seed-follow-places', '--email', aEmail], pool, one), 0);
+  assert.deepEqual(one.lines, [`Set a read place on 1 of 1 followed stories with none (${aEmail})`]);
+  assert.equal((await readMarker(pool, a.id, { kind: 'story', storyId: story }))?.readUpTo, '2026-11-02T10:00:00.000Z');
+  assert.equal(await readMarker(pool, b.id, { kind: 'story', storyId: story }), null);
+
+  const all = io();
+  assert.equal(await runUsersCli(['seed-follow-places'], pool, all), 0);
+  assert.deepEqual(all.lines, ['Set a read place on 1 of 1 followed stories with none (all accounts)']);
+  const again = io();
+  assert.equal(await runUsersCli(['seed-follow-places'], pool, again), 0);
+  assert.deepEqual(again.lines, ['Set a read place on 0 of 0 followed stories with none (all accounts)']);
+
+  const nobody = io();
+  assert.equal(await runUsersCli(['seed-follow-places', '--email', address()], pool, nobody), 1);
+  assert.match(nobody.errors[0] ?? '', /No account for/);
+});
+
+test('the usage lists seed-follow-places', async (t) => {
+  const pool = store(t);
+  const out = io();
+  assert.equal(await runUsersCli([], pool, out), 2);
+  assert.match(out.errors.join('\n'), /^ {2}seed-follow-places \[--email <email>\]/m);
 });
