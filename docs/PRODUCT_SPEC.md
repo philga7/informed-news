@@ -36,6 +36,8 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 **Scenario:** Given the operator disables your account, or sets a new password for it, while you are signed in, when you next do something that needs a sign-in, then you are signed out.
 
+**Scenario:** Given the operator re-enables your disabled account, when you sign in with the password you had, then you are signed in again. Your follows and read places are as you left them.
+
 **Scenario:** Given the server has no database, when you sign in with an email, then it says accounts are not set up, and the Topics password works as before.
 
 ## Dashboard

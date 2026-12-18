@@ -89,6 +89,7 @@ import type { Article } from './types/article.js';
 import { createDashboardRouter } from './dashboard/dashboardRoutes.js';
 import { createTopicFollowRouter } from './dashboard/topicFollowRoutes.js';
 import { createPrivateStoryRouter } from './dashboard/privateStoryRoutes.js';
+import { createAdminUsersRouter } from './auth/adminUsersRoutes.js';
 import { createSearchRouter } from './dashboard/searchRoutes.js';
 import type { TopicSummary } from './services/topicSummaries.js';
 import { createIngestRouter } from './ingest/ingestRoutes.js';
@@ -497,6 +498,8 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   app.use('/api', createDashboardRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   app.use('/api', createTopicFollowRouter({ ingest: deps.ingest, readTopics: readTopicList }));
   app.use('/api', createPrivateStoryRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  // Admin accounts (NEWS-451): the OPERATOR_EMAIL account only; 404 to anyone else.
+  app.use('/api', createAdminUsersRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   // Cmd-K search (NEWS-387): signed in only, so after the session guard.
   app.use(
     '/api',
