@@ -66,16 +66,23 @@ export function generatePassword(): string {
   return randomBytes(18).toString('base64url');
 }
 
-/** Derived from the stored hash; it reveals nothing usable about the password. */
-function stampOf(passwordHash: string): string {
-  return createHash('sha256').update(passwordHash).digest('base64url').slice(0, 22);
+/**
+ * A session's stamp, derived from the stored hash and the account's session
+ * epoch; it reveals nothing usable about the password. A new password or a
+ * disable (which bumps the epoch, NEWS-466) changes it, ending older sessions.
+ * At epoch 0 it is the stamp sessions made before the epoch held, so adding
+ * the epoch signed nobody out.
+ */
+export function sessionStamp(passwordHash: string, epoch: number): string {
+  const input = epoch === 0 ? passwordHash : `${passwordHash}\n${epoch}`;
+  return createHash('sha256').update(input).digest('base64url').slice(0, 22);
 }
 
 function signedIn(user: UserWithPasswordHash): SignedIn | null {
   if (user.disabledAt !== null) return null;
   return {
     user: { id: user.id, email: user.email, displayName: user.displayName },
-    stamp: stampOf(user.passwordHash),
+    stamp: sessionStamp(user.passwordHash, user.sessionEpoch),
   };
 }
 

@@ -565,3 +565,12 @@ CREATE TABLE IF NOT EXISTS user_panel_settings (
   updated_at timestamptz NOT NULL,
   PRIMARY KEY (user_id, kind)
 );
+
+-- Schema v11 (NEWS-466): a per-account session epoch. A session's stamp is made
+-- from the password hash and this number, so disabling an account (which bumps
+-- it) ends every session it held, and re-enabling it does not bring them back.
+-- At 0 the stamp is the one sessions made before v11 hold, so adding the column
+-- signs nobody out. No row is rewritten. Everything below can be applied again
+-- safely.
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS session_epoch integer NOT NULL DEFAULT 0 CHECK (session_epoch >= 0);

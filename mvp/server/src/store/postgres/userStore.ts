@@ -18,8 +18,12 @@ export type UserRecord = {
   disabledAt: string | null;
 };
 
-/** A user with the stored hash, for sign-in only. */
-export type UserWithPasswordHash = UserRecord & { passwordHash: string };
+/**
+ * A user with the stored hash and session epoch, for sign-in and the session
+ * check only. The epoch goes up by one each time the account is disabled
+ * (NEWS-466), which ends the sessions it held.
+ */
+export type UserWithPasswordHash = UserRecord & { passwordHash: string; sessionEpoch: number };
 
 export type UserInput = {
   email: string;
@@ -36,10 +40,13 @@ type UserRow = {
   display_name: string;
   created_at: Date;
   disabled_at: Date | null;
+  session_epoch: number;
 };
 
 const UNIQUE_VIOLATION = '23505';
-const USER_COLUMNS = 'id, email, password_hash, display_name, created_at, disabled_at';
+/** Columns a new row is inserted with; the session epoch takes its default. */
+const INSERT_COLUMNS = 'id, email, password_hash, display_name, created_at, disabled_at';
+const USER_COLUMNS = `${INSERT_COLUMNS}, session_epoch`;
 
 /** An email as the store keeps it. Only a basic shape check: one @, no spaces. */
 export function normalizeEmail(value: string): string {
@@ -60,6 +67,10 @@ function toRecord(row: UserRow): UserRecord {
   };
 }
 
+function withHash(row: UserRow): UserWithPasswordHash {
+  return { ...toRecord(row), passwordHash: row.password_hash, sessionEpoch: row.session_epoch };
+}
+
 export async function createUser(pool: Pool, input: UserInput): Promise<UserRecord> {
   const email = normalizeEmail(input.email);
   const displayName = requiredText(input.displayName, 'displayName');
@@ -71,7 +82,7 @@ export async function createUser(pool: Pool, input: UserInput): Promise<UserReco
   const id = randomUUID();
   try {
     await pool.query(
-      `INSERT INTO users (${USER_COLUMNS}) VALUES ($1, $2, $3, $4, $5, NULL)`,
+      `INSERT INTO users (${INSERT_COLUMNS}) VALUES ($1, $2, $3, $4, $5, NULL)`,
       [id, email, passwordHash, displayName, createdAt],
     );
   } catch (error) {
@@ -99,7 +110,7 @@ export async function readUserWithPasswordHash(
 ): Promise<UserWithPasswordHash | null> {
   const result = await pool.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [id]);
   const row = result.rows[0];
-  return row ? { ...toRecord(row), passwordHash: row.password_hash } : null;
+  return row ? withHash(row) : null;
 }
 
 /** Case-insensitive. Returns the hash too, for sign-in. Includes disabled users. */
@@ -114,7 +125,7 @@ export async function findUserByEmail(
     [trimmed],
   );
   const row = result.rows[0];
-  return row ? { ...toRecord(row), passwordHash: row.password_hash } : null;
+  return row ? withHash(row) : null;
 }
 
 /** Every account, oldest first. */
@@ -128,6 +139,8 @@ export async function listUsers(pool: Pool): Promise<UserRecord[]> {
 /**
  * Disable an account. It can no longer sign in, and a session it already holds
  * is refused on its next request. Disabling twice keeps the first time.
+ * Disabling an active account bumps its session epoch (NEWS-466), so those
+ * sessions stay ended after a re-enable; disabling a disabled one does not.
  * Returns the account, or null when there is none with that id.
  */
 export async function disableUser(
@@ -137,7 +150,10 @@ export async function disableUser(
 ): Promise<UserRecord | null> {
   const when = asInstant(at, 'disabledAt');
   const result = await pool.query<UserRow>(
-    `UPDATE users SET disabled_at = COALESCE(disabled_at, $2) WHERE id = $1 RETURNING ${USER_COLUMNS}`,
+    `UPDATE users
+        SET session_epoch = session_epoch + CASE WHEN disabled_at IS NULL THEN 1 ELSE 0 END,
+            disabled_at = COALESCE(disabled_at, $2)
+      WHERE id = $1 RETURNING ${USER_COLUMNS}`,
     [id, when],
   );
   const row = result.rows[0];
@@ -146,7 +162,8 @@ export async function disableUser(
 
 /**
  * Re-enable a disabled account (NEWS-451): clears `disabled_at`. It signs in
- * with the password it had, or a new one if that was reset. Enabling an active
+ * with the password it had, or a new one if that was reset. Sessions from
+ * before the disable stay ended: the disable bumped the epoch (NEWS-466). Enabling an active
  * account changes nothing. Returns the account, or null when there is none.
  */
 export async function enableUser(pool: Pool, id: string): Promise<UserRecord | null> {

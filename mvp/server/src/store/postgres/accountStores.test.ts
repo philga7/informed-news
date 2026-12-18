@@ -74,7 +74,7 @@ test('create a user, read it back, and find it by email in any case', async (t) 
   assert.deepEqual(await readUser(pool, created.id), created);
 
   const found = await findUserByEmail(pool, address.toUpperCase());
-  assert.deepEqual(found, { ...created, passwordHash: '$2b$12$hash' });
+  assert.deepEqual(found, { ...created, passwordHash: '$2b$12$hash', sessionEpoch: 0 });
   assert.equal(await findUserByEmail(pool, email('nobody')), null);
   assert.equal(await findUserByEmail(pool, '   '), null);
   assert.equal(await readUser(pool, randomUUID()), null);
