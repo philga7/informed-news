@@ -1,3 +1,9 @@
+## [0.112.4](https://github.com/philga7/informed-news/compare/v0.112.3...v0.112.4) (2026-12-18)
+
+### Bug Fixes
+
+* **NEWS-466:** re-enabling an account doesn't revive old sessions ([#470](https://github.com/philga7/informed-news/issues/470)) ([73b2aba](https://github.com/philga7/informed-news/commit/73b2abaf8e210173d25f3f566d2cd5f153abbbe7)), closes [#459](https://github.com/philga7/informed-news/issues/459)
+
 ## [0.112.3](https://github.com/philga7/informed-news/compare/v0.112.2...v0.112.3) (2026-12-18)
 
 ### Bug Fixes
