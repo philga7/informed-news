@@ -22,6 +22,11 @@ permissions:
   pull-requests: write
   id-token: write
 
+# NEWS-475: a newer push to the same pull request cancels the review of the older diff.
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   review:
     name: claude-review
