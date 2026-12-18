@@ -87,6 +87,7 @@ import type { FeedbackSnapshot, FeedbackTopicSnapshot, TrackedEntry } from './st
 import type { TrackedClaimEntry } from './store/index.js';
 import type { Article } from './types/article.js';
 import { createDashboardRouter } from './dashboard/dashboardRoutes.js';
+import { createMeSettingsRouter } from './dashboard/meSettingsRoutes.js';
 import { createTopicFollowRouter } from './dashboard/topicFollowRoutes.js';
 import { createPrivateStoryRouter } from './dashboard/privateStoryRoutes.js';
 import { createAdminUsersRouter } from './auth/adminUsersRoutes.js';
@@ -496,6 +497,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   // Live push (NEWS-384): after the session guard, so the stream is signed-in only.
   app.use('/api', createStreamRouter(deps.ingest, deps.stream));
   app.use('/api', createDashboardRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  app.use('/api', createMeSettingsRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   app.use('/api', createTopicFollowRouter({ ingest: deps.ingest, readTopics: readTopicList }));
   app.use('/api', createPrivateStoryRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   // Admin accounts (NEWS-451): the OPERATOR_EMAIL account only; 404 to anyone else.
