@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import type { Pool } from 'pg';
-import { addCategory, listCategories } from '../store/postgres/categoryStore.js';
+import { CATEGORY_ID, addCategory, listCategories, normalizeCategoryName } from '../store/postgres/categoryStore.js';
 
 /**
  * Operator commands for story categories (NEWS-406; docs/RUNBOOK.md):
@@ -25,9 +25,6 @@ export const CATEGORIES_USAGE = [
   'add creates one; the id is lowercase-hyphenated, and without --sort it goes last.',
 ].join('\n');
 
-/** The tag slug shape ingest uses (docs/INGEST.md). */
-const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
 class UsageError extends Error {}
 
 /** Runs one command. Returns the process exit code. */
@@ -51,8 +48,8 @@ export async function runCategoriesCli(argv: string[], pool: Pool, io: Categorie
       case 'add': {
         if (positionals.length !== 2) throw new UsageError('add takes an id and a name');
         const id = positionals[0]!.trim();
-        const name = positionals[1]!.trim().replace(/\s+/g, ' ');
-        if (!ID.test(id)) throw new UsageError(`id ${id} must be lowercase letters and digits joined by hyphens`);
+        const name = normalizeCategoryName(positionals[1]!);
+        if (!CATEGORY_ID.test(id)) throw new UsageError(`id ${id} must be lowercase letters and digits joined by hyphens`);
         if (!name) throw new UsageError('name must not be blank');
         let sort: number | undefined;
         if (values.sort !== undefined) {

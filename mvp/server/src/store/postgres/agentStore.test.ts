@@ -7,9 +7,11 @@ import {
   addAgent,
   claimForAgent,
   disableAgent,
+  enableAgent,
   findAgentByName,
   findAgentByTokenHash,
   listAgents,
+  listAgentsWithActivity,
   setAgentTokenHash,
 } from './agentStore.js';
 import { createStory, ensureDashboardSchema } from './dashboardStore.js';
@@ -214,4 +216,59 @@ test('writers: a CFP footer or Morning item posted again unchanged by another ag
   assert.equal((await putMorningItem(pool, { agentId: a }, item)).outcome, 'created');
   assert.equal((await putMorningItem(pool, { agentId: b }, item)).outcome, 'unchanged');
   assert.equal((await writer(pool, `${cols} morning_items`))?.written_by_agent_id, a);
+});
+
+test('enableAgent turns a disabled agent back on with the same token; an enabled or unknown one changes nothing', async (t) => {
+  const pool = await scratch(t);
+  const { agent } = await addAgent(pool, { name: 'Grok Bot', tokenHash: hash(1) });
+  assert.equal(await enableAgent(pool, agent.id), false, 'already enabled');
+  assert.equal(await disableAgent(pool, agent.id), true);
+  assert.equal((await findAgentByTokenHash(pool, hash(1)))?.enabled, false);
+  assert.equal(await enableAgent(pool, agent.id), true);
+  const back = await findAgentByTokenHash(pool, hash(1));
+  assert.equal(back?.enabled, true, 'the same token works again');
+  assert.equal(back?.id, agent.id);
+  assert.equal(await enableAgent(pool, 'nope'), false);
+});
+
+test('listAgentsWithActivity: last wrote is the newest row each agent wrote, null when none', async (t) => {
+  const pool = await scratch(t);
+  const a = (await addAgent(pool, { name: 'Alpha', tokenHash: hash(1) })).agent;
+  const b = (await addAgent(pool, { name: 'Beta', tokenHash: hash(2) })).agent;
+  await addAgent(pool, { name: 'Quiet', tokenHash: hash(3) });
+  const user = await createUser(pool, { email: 'u@example.com', passwordHash: 'h', displayName: 'U' });
+  await pool.query(`INSERT INTO stories (id, role, title, status) VALUES ('s1', 'hub', 'Hub', 'active')`);
+  const entry = (id: string, at: string, agent: string | null, userId: string | null) =>
+    pool.query(
+      `INSERT INTO story_entries (id, story_id, occurred_at, occurred_precision, headline, label, written_by_agent_id, written_by_user_id)
+       VALUES ($1, 's1', $2, 'day', 'H', 'reported', $3, $4)`,
+      [id, at, agent, userId],
+    );
+  await entry('e1', '2026-12-01T00:00:00Z', a.id, null);
+  await entry('e2', '2026-12-05T00:00:00Z', a.id, null);
+  await entry('e3', '2026-12-09T00:00:00Z', null, user.id);
+  await pool.query(
+    `INSERT INTO breaking_items (id, occurred_at, headline, label, written_by_agent_id) VALUES ('b1', '2026-12-07T00:00:00Z', 'Ping', 'reported', $1)`,
+    [a.id],
+  );
+  await pool.query(
+    `INSERT INTO morning_items (id, kind, body, posted_at, written_by_agent_id) VALUES ('m1', 'weather', 'x', '2026-12-03T00:00:00Z', $1)`,
+    [b.id],
+  );
+  // An agent that only writes the CFP footer still shows when (the note's day).
+  const footer = (await addAgent(pool, { name: 'Footer', tokenHash: hash(4) })).agent;
+  await pool.query(`INSERT INTO cfp_day_notes (day, dropped, written_by_agent_id) VALUES ('2026-12-11', 'x', $1)`, [
+    footer.id,
+  ]);
+  const rows = await listAgentsWithActivity(pool);
+  assert.deepEqual(
+    rows.map((r) => [r.name, r.lastWroteAt]),
+    [
+      ['Alpha', '2026-12-07T00:00:00.000Z'],
+      ['Beta', '2026-12-03T00:00:00.000Z'],
+      ['Quiet', null],
+      ['Footer', '2026-12-11T00:00:00.000Z'],
+    ],
+  );
+  assert.ok(rows.every((r) => !('tokenHash' in r)));
 });

@@ -6,6 +6,7 @@ import {
   addAgent,
   claimForAgent,
   disableAgent,
+  enableAgent,
   type ClaimCounts,
   findAgentByName,
   listAgents,
@@ -19,6 +20,7 @@ import {
  *   add --name <name> [--claim-unattributed]
  *   list
  *   disable --name <name>
+ *   enable --name <name>
  *   rotate --name <name>
  *   claim --name <name>
  *
@@ -37,12 +39,13 @@ export const AGENTS_USAGE = [
   '  add --name <name> [--claim-unattributed]',
   '  list',
   '  disable --name <name>',
+  '  enable --name <name>',
   '  rotate --name <name>',
   '  claim --name <name>',
   'add and rotate print the agent\'s token once; the site keeps only its hash.',
   '--claim-unattributed gives the new agent every row written before agents existed;',
   'claim does the same for an agent that already exists.',
-  'disable is final for now: there is no enable, and rotate does not re-enable.',
+  'enable turns a disabled agent back on with the same token (it prints none); rotate does not re-enable.',
 ].join('\n');
 
 class UsageError extends Error {}
@@ -106,6 +109,17 @@ export async function runAgentsCli(argv: string[], pool: Pool, io: AgentsCliIo):
         }
         await disableAgent(pool, agent.id);
         io.out(`Disabled agent ${agent.name}: its token no longer works`);
+        return 0;
+      }
+      case 'enable': {
+        const name = required(values.name, '--name');
+        const agent = await findAgentByName(pool, name);
+        if (!agent) {
+          io.err(`No agent named ${name}`);
+          return 1;
+        }
+        if (await enableAgent(pool, agent.id)) io.out(`Enabled agent ${agent.name}: its existing token works again`);
+        else io.out(`Agent ${agent.name} is already enabled`);
         return 0;
       }
       case 'rotate': {
