@@ -1,3 +1,9 @@
+## [0.110.0](https://github.com/philga7/informed-news/compare/v0.109.0...v0.110.0) (2026-12-18)
+
+### Features
+
+* **NEWS-453:** admin agents and categories routes, plus agents enable ([#462](https://github.com/philga7/informed-news/issues/462)) ([d0a61f6](https://github.com/philga7/informed-news/commit/d0a61f6d0b06a565ec604993af310c0594f26e87))
+
 ## [0.109.0](https://github.com/philga7/informed-news/compare/v0.108.0...v0.109.0) (2026-12-18)
 
 ### Features
