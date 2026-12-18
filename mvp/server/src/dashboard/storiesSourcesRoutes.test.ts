@@ -393,6 +393,8 @@ test('closed stories (NEWS-404): gone from Home, on Stories only with ?closed=1,
     nowSummary: 'Over.',
   });
   await setFollowState(pool, reader.id, { kind: 'story', storyId: hiddenClosed.id }, 'hide');
+  // The tracker lists a story only when the reader follows it (NEWS-449).
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: open.id }, 'follow');
   const talks = await createCategory(pool, { name: 'Talks', sort: 1 });
   await addStoryCategory(pool, TEST_WRITER, { storyId: open.id, categoryId: talks.id });
   await addStoryCategory(pool, TEST_WRITER, { storyId: closed.id, categoryId: talks.id });

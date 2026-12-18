@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { Pool } from 'pg';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
@@ -56,6 +56,14 @@ export const PREPARE_RETRY_MS = 10_000;
 export function hashPassword(password: string): Promise<string> {
   if (password.length === 0) throw new Error('password is required');
   return bcrypt.hash(password, BCRYPT_ROUNDS);
+}
+
+/**
+ * A password made for an account, shown once (the users CLI and the admin
+ * routes, NEWS-451): 18 random bytes, base64url, 24 characters.
+ */
+export function generatePassword(): string {
+  return randomBytes(18).toString('base64url');
 }
 
 /** Derived from the stored hash; it reveals nothing usable about the password. */

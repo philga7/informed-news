@@ -29,7 +29,8 @@ const CHIPS = topic('t2', 'Chips', { level: 'watch' });
 const SPORTS = topic('t3', 'Sports', { kind: 'undesired', level: null });
 const RULE = { id: 'm1', keyword: 'horoscope', source: 'example.com', createdAt: '2026-12-01T00:00:00.000Z' };
 
-type State = { topics: Topic[]; rules: (typeof RULE)[]; signedIn: boolean };
+/** `admin` is what /api/me says (NEWS-445); the admin unless a test says otherwise. */
+type State = { topics: Topic[]; rules: (typeof RULE)[]; signedIn: boolean; admin?: boolean };
 
 function install(state: State): Mock {
 	const mock = installBriefFetchMock(({ url, method, body }) => {
@@ -39,6 +40,7 @@ function install(state: State): Mock {
 		}
 		if (url === '/api/logout') return jsonResponse(200, { ok: true });
 		if (!state.signedIn) return jsonResponse(401, { ok: false });
+		if (url === '/api/me') return jsonResponse(200, { ok: true, user: null, admin: state.admin ?? true });
 		if (url === '/api/topics' && method === 'GET') return jsonResponse(200, { ok: true, topics: state.topics });
 		if (url === '/api/brief/mutes' && method === 'GET') return jsonResponse(200, { ok: true, rules: state.rules });
 		if (url === '/api/topics' && method === 'POST') {
@@ -90,9 +92,26 @@ describe('/shell/topics/edit', () => {
 
 		const gets = mock.calls.filter((c) => c.method === 'GET');
 		// ShellFrame reads the header's status and times (NEWS-340); the page's own reads are these.
-		const pageGets = gets.filter((c) => c.url !== '/api/brief/overview' && c.url !== '/api/dashboard/updates');
+		// /api/me says whether this reader is the admin (NEWS-445).
+		const pageGets = gets.filter(
+			(c) => c.url !== '/api/brief/overview' && c.url !== '/api/dashboard/updates' && c.url !== '/api/me',
+		);
+		expect(gets.some((c) => c.url === '/api/me')).toBe(true);
 		expect(pageGets.map((c) => c.url).sort()).toEqual(['/api/brief/mutes', '/api/topics']);
 		expect(gets.every((c) => c.credentials === 'include')).toBe(true);
+	});
+
+	it('gives a signed-in reader who is not the admin no topic or mute forms (NEWS-445)', async () => {
+		const mock = install({ topics: [IRAN, SPORTS], rules: [RULE], signedIn: true, admin: false });
+		render(TopicsPage);
+		await screen.findByRole('button', { name: 'Log out' });
+		expect(screen.queryByRole('region', { name: 'Add topic' })).toBeNull();
+		expect(screen.queryByRole('region', { name: /^Core/ })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Move to Watch' })).toBeNull();
+		expect(screen.queryByText('horoscope')).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+		expect(mock.calls.some((c) => c.method !== 'GET')).toBe(false);
 	});
 
 	it('has the shell header with Home and Topics links and links to the filtered page', async () => {

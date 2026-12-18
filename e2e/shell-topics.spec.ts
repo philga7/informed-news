@@ -35,6 +35,8 @@ const json = (body: unknown, status = 200) => ({
 
 async function installApi(page: Page, topics: Topic[]): Promise<{ topics: Topic[] }> {
 	const state = { topics };
+	// NEWS-445: topic and mute forms are the admin's.
+	await page.route('**/api/me', (route) => route.fulfill(json({ ok: true, user: null, admin: true })));
 	await page.route('**/api/topics', async (route) => {
 		if (route.request().method() === 'POST') {
 			const body = route.request().postDataJSON() as Record<string, unknown>;

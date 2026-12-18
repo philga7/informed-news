@@ -16,7 +16,7 @@ const HOME = '\u2190 Home';
 const CAUGHT_UP = '\u2713 Caught up.';
 const STORY_ID = 'story-1';
 
-const signedIn = { ok: true, user: null };
+const signedIn = { ok: true, user: null, admin: true };
 const signedOut = { ok: false, error: 'Unauthorized' };
 
 const overviewReady = {

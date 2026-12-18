@@ -7,6 +7,7 @@
 	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import { signInHref } from '$lib/shell/signInReturn';
+	import { readViewerAdmin } from '$lib/shell/viewerAdmin';
 	import MyTopics from './MyTopics.svelte';
 	import {
 		countsLabel,
@@ -32,6 +33,8 @@
 
 	let data = $state<MyTopicsData | null>(null);
 	let loaded = $state(false);
+	/** NEWS-445: Edit topics is the admin's alone. */
+	let admin = $state(false);
 	let saveError = $state<string | null>(null);
 	/**
 	 * The topic whose Brief has finished its first read (NEWS-363). The Brief is keyed by topic,
@@ -80,6 +83,9 @@
 			data = await loadMyTopics();
 			loaded = true;
 		})();
+		void readViewerAdmin().then((value) => {
+			admin = value;
+		});
 	});
 </script>
 
@@ -224,6 +230,7 @@
 					{data}
 					currentTopicId={topicId}
 					signInHref={data.signedIn ? null : returnHref}
+					{admin}
 					onState={(id, state) => void setState(id, state)}
 				/>
 			{:else if loaded}

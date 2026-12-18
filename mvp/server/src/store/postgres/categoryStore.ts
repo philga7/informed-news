@@ -8,6 +8,14 @@ import type { Queryable } from './dashboardStore.js';
  */
 export type CategoryRow = { id: string; name: string; sort: number };
 
+/** The tag slug shape ingest uses (docs/INGEST.md): lowercase letters and digits joined by hyphens. */
+export const CATEGORY_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** A category name as stored: trimmed, inner whitespace collapsed to single spaces. */
+export function normalizeCategoryName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ');
+}
+
 /** First in the list: stories about the world at large, as the Brief's `world` id. */
 export const WORLD_CATEGORY = { id: 'world', name: 'World' } as const;
 

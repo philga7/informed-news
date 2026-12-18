@@ -17,7 +17,9 @@ test('All topics shows each topic, pills, and My topics in a side column', async
 	await expect(side.getByText(/\d+ shown · \d+ filtered out/).first()).toBeVisible();
 	await expect(side.locator('details').first()).not.toHaveAttribute('open', '');
 	await expect(side.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/shell/sign-in?next=%2Fshell%2Ftopics');
-	await expect(page.getByRole('button', { name: 'Add story' })).toBeVisible();
+	// NEWS-445: Add story is the admin's, so a signed-out reader has none.
+	await expect(page.getByRole('heading', { name: 'All topics' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Add story' })).toHaveCount(0);
 });
 
 test('a topic page shows only its topic; a pill opens another', async ({ page }) => {

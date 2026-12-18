@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { onMount, tick, untrack, type Snippet } from 'svelte';
 	import { TOPICS_EDIT_HREF, TOPICS_HREF } from '$lib/topics/myTopics';
+	import { readViewerAdmin } from '$lib/shell/viewerAdmin';
 	import {
 		applyFullStory,
 		autoFullStoryRequestKeys,
@@ -185,6 +186,11 @@
 	let settingsOpen = $state(false);
 	let settingsTab = $state<SettingsTab>('language');
 	let addStoryOpen = $state(false);
+	/**
+	 * NEWS-445: Refresh, Add story, Less like this and Remove change what every reader sees,
+	 * so they are the admin's alone. Hidden until /api/me says this reader is the admin.
+	 */
+	let admin = $state(false);
 	let seedTopics = $state<SeedTopic[]>([]);
 	let seedTopicsError = $state<string | null>(null);
 	let seedError = $state<string | null>(null);
@@ -972,6 +978,9 @@
 		const clock = window.setInterval(() => {
 			clockNow = new Date();
 		}, 30_000);
+		void readViewerAdmin().then((value) => {
+			admin = value;
+		});
 		void reload();
 		return () => {
 			refreshWatchAlive = false;
@@ -1004,6 +1013,7 @@
 		onReadToggle={() => toggleRead(story)}
 		onLoadFull={() => loadFullStory(story)}
 		onRemoved={() => removeStory(story)}
+		{admin}
 	/>
 {/snippet}
 
@@ -1012,7 +1022,7 @@
 		{#if !embedded}<h1 class="brand">Informed News</h1>{/if}
 		<div class="top-actions">
 			<button type="button" aria-label="Settings" onclick={() => openSettings('language')}>Settings</button>
-			{#if !sharedActive}
+			{#if !sharedActive && admin}
 				<button type="button" onclick={openAddStory}>Add story</button>
 			{/if}
 		</div>
@@ -1030,7 +1040,7 @@
 					lastFetchAt={status.lastFetchAt}
 					lastFetchOk={status.lastFetchOk}
 					keysOn={status.keysOn}
-					onRefresh={refreshBrief}
+					onRefresh={admin ? refreshBrief : undefined}
 				/>
 				{#if refreshMessage === REFRESH_LOGIN}
 					<p role="alert"><a href={TOPICS_EDIT_HREF}>{REFRESH_LOGIN}</a></p>
@@ -1116,8 +1126,10 @@
 						No new stories for this topic in the last two days.
 					{:else if overview.quiet.length === 0}
 						No topics yet.
-						<a href={TOPICS_EDIT_HREF}>Add topics</a>
-						to build your Brief.
+						{#if admin}
+							<a href={TOPICS_EDIT_HREF}>Add topics</a>
+							to build your Brief.
+						{/if}
 					{:else}
 						No new stories for your topics.
 					{/if}

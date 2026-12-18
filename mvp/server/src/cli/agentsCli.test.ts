@@ -124,3 +124,25 @@ test('claim gives an existing agent the rows written before agents', async (t) =
   const story = await pool.query(`SELECT created_by_agent_id FROM stories`);
   assert.deepEqual(story.rows, [{ created_by_agent_id: agent?.id }]);
 });
+
+test('enable turns a disabled agent back on with its same token and prints no token', async (t) => {
+  const pool = await scratch(t);
+  await runAgentsCli(['add', '--name', 'Grok Bot'], pool, io([TOKEN_1]));
+  await runAgentsCli(['disable', '--name', 'Grok Bot'], pool, io());
+  assert.equal((await findAgentByTokenHash(pool, hashAgentToken(TOKEN_1)))?.enabled, false);
+
+  const out = io();
+  assert.equal(await runAgentsCli(['enable', '--name', 'grok bot'], pool, out), 0);
+  assert.deepEqual(out.lines, ['Enabled agent Grok Bot: its existing token works again']);
+  assert.equal((await findAgentByTokenHash(pool, hashAgentToken(TOKEN_1)))?.enabled, true);
+
+  const again = io();
+  assert.equal(await runAgentsCli(['enable', '--name', 'Grok Bot'], pool, again), 0);
+  assert.deepEqual(again.lines, ['Agent Grok Bot is already enabled']);
+
+  const missing = io();
+  assert.equal(await runAgentsCli(['enable', '--name', 'nobody'], pool, missing), 1);
+  assert.deepEqual(missing.errors, ['No agent named nobody']);
+  const noName = io();
+  assert.equal(await runAgentsCli(['enable'], pool, noName), 2);
+});

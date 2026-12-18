@@ -1,3 +1,27 @@
+## [0.109.0](https://github.com/philga7/informed-news/compare/v0.108.0...v0.109.0) (2026-12-18)
+
+### Features
+
+* **NEWS-449:** new-entry counts for followed stories only ([#461](https://github.com/philga7/informed-news/issues/461)) ([73eba70](https://github.com/philga7/informed-news/commit/73eba70079de83fddda5944223d1b2d4326282d4))
+
+## [0.108.0](https://github.com/philga7/informed-news/compare/v0.107.0...v0.108.0) (2026-12-18)
+
+### Features
+
+* **NEWS-447:** per-account Home panel settings and /api/me/settings ([#460](https://github.com/philga7/informed-news/issues/460)) ([f3bf837](https://github.com/philga7/informed-news/commit/f3bf8378ac8a3a9662d124c80682a8741ffb7056))
+
+## [0.107.0](https://github.com/philga7/informed-news/compare/v0.106.1...v0.107.0) (2026-12-18)
+
+### Features
+
+* **NEWS-451:** admin accounts routes ([#459](https://github.com/philga7/informed-news/issues/459)) ([6ae0073](https://github.com/philga7/informed-news/commit/6ae0073eda33294f172ec21ed217b2a6eda473ed))
+
+## [0.106.1](https://github.com/philga7/informed-news/compare/v0.106.0...v0.106.1) (2026-12-18)
+
+### Bug Fixes
+
+* **NEWS-445:** admin-only guard on shared topic, mute, refresh and brief writes ([#458](https://github.com/philga7/informed-news/issues/458)) ([66f4b00](https://github.com/philga7/informed-news/commit/66f4b0088b500f406a85ebd4ebc33064c4326c9f))
+
 ## [0.106.0](https://github.com/philga7/informed-news/compare/v0.105.0...v0.106.0) (2026-12-17)
 
 ### Features
