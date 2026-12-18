@@ -1,3 +1,9 @@
+## [0.112.0](https://github.com/philga7/informed-news/compare/v0.111.0...v0.112.0) (2026-12-18)
+
+### Features
+
+* **NEWS-468:** seed read places for follows made before followed-only counts ([#465](https://github.com/philga7/informed-news/issues/465)) ([c2d956f](https://github.com/philga7/informed-news/commit/c2d956f6f32d42ae6a56ac149231def1745fd1b2))
+
 ## [0.111.0](https://github.com/philga7/informed-news/compare/v0.110.0...v0.111.0) (2026-12-18)
 
 ### Features
