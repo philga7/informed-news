@@ -13,8 +13,8 @@ Jira: project **NEWS** (informedcrew.atlassian.net, cloudId `ebcd227d-1f6d-4a54-
 - **API / pipeline:** `mvp/server` — Node 22, TypeScript, Express. Flat JSON under `mvp/data/` (gitignored).
 - **UI:** `apps/web` — Bun 1.4.3, SvelteKit shell (code derived from the removed kite-public fork).
 - **E2E:** Playwright (`npm run test:e2e`) stays local — hermetic `e2e/stack/`, not CI.
-- **Release:** semantic-release on merge to `main` (Conventional Commit squash title sets the bump).
-- **CI:** `.github/workflows/ci.yml` job `MVP build & typecheck` (typecheck, e2e typecheck, shell install, check, build, and `test:shell-build`, server tests, provenance tests via `npm run test:repo`). The container image build and start run only on pushes to `main`.
+- **Release:** semantic-release after CI passes on `main` (Conventional Commit squash title sets the bump).
+- **CI:** `.github/workflows/ci.yml` runs the shell job (install, check, build, unit tests, `test:shell-build`) and the server job (typecheck, e2e typecheck, server tests, provenance tests via `npm run test:repo`) side by side; the required check `MVP build & typecheck` is the gate job that passes only when every job passed. The container image build and start run only on pushes to `main`. Release follows a green CI run on `main` and does not re-run the tests (NEWS-475).
 
 Do not revive `_legacy/` (including `_legacy/mvp-web`) as the default `npm run dev` path. On the live path, Supabase Auth only: no Supabase database, data API or storage (decided 2026-12-14, NEWS-422).
 
@@ -109,7 +109,7 @@ SDD tickets may be built in a Claude session (claude.ai or Claude Code), not onl
 - Use a sub-agent per task only for a wide ticket with separate parts. Phil chooses that per ticket.
 - Always write the plan under `.cursor/plans/` and keep the ledger the `subagent-driven-development` skill uses, so a ticket can move between Claude and Cursor midway. Delete the plan on the branch before merge, as the ship loop says.
 - The ship-loop conventions above apply unchanged: branch name, one Conventional Commit, PR title and body, PRODUCT_SPEC and WHATS_NEW, follow-up tickets proposed and filed only after Phil confirms. Run the tests the ticket touches before opening the PR.
-- Never merge and never push to `main`. Anything under `.github/workflows` goes to Cursor. The work-hours hold applies (weekdays 9 AM–6 PM ET) unless Phil asks directly.
+- Never merge and never push to `main`. Work under `.github/workflows` may be built in a Claude session or in Grok Build (formerly Cursor), as Phil picks (2026-12-18). The work-hours hold applies (weekdays 9 AM–6 PM ET) unless Phil asks directly.
 - The order of the UI build tickets, and who builds each, is in `docs/ROADMAP.md` under "UI build sequence (2026-11-16)".
 
 ## When reviewing a PR

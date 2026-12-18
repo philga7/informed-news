@@ -1,22 +1,32 @@
 name: Release
 
+# NEWS-475: Release follows CI instead of running the tests a second time. It starts when the
+# CI run for a push to main finishes, and releases only if that run passed. It checks out the
+# exact commit CI tested. If main has moved on since, semantic-release sees the branch is
+# behind and publishes nothing; the next green CI run on main releases the waiting commits.
+# Only one Release run waits at a time: if a waiting run is replaced, re-run it (CONTRIBUTING).
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+# One release at a time, never cancelled, so a tag push is never cut off.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
-  validate:
-    name: Pre-Release Validation
-    permissions:
-      contents: read
-    uses: ./.github/workflows/pre-release-validate.yml
-
   release:
     name: Semantic Release
     runs-on: ubuntu-latest
-    needs: validate
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
     permissions:
       contents: write
       issues: write
@@ -28,6 +38,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 

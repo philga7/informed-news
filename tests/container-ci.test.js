@@ -19,7 +19,7 @@ function configureAndStartStep(contents) {
 }
 
 describe('NEWS-109 CI builds and starts the container', () => {
-	it('contains the required docker build/start steps in the validate job', () => {
+	it('contains the required docker build/start steps in the container job', () => {
 		const contents = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
 
 		const requiredSubstrings = [
@@ -37,12 +37,16 @@ describe('NEWS-109 CI builds and starts the container', () => {
 
 	it('runs the container build and start only on a push to main', () => {
 		const contents = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
-		const stepsAt = contents.indexOf('\n    steps:\n');
+		// NEWS-475: the container check is its own job. A job-level if would leave it skipped on
+		// pull requests, which the gate job counts as a failure.
+		const jobAt = contents.indexOf('\n  container:\n');
+		assert.ok(jobAt !== -1, 'missing container job');
+		const stepsAt = contents.indexOf('\n    steps:\n', jobAt);
 		assert.ok(stepsAt !== -1, 'missing steps list');
 		assert.doesNotMatch(
-			contents.slice(0, stepsAt),
+			contents.slice(jobAt, stepsAt),
 			/\n\s*if:/,
-			'the push condition belongs on the two container steps, not the job',
+			'the push condition belongs on the container steps, not the job',
 		);
 		for (const name of ['Build container image', 'Configure and start container']) {
 			const block = stepBlock(contents, name);
@@ -114,8 +118,9 @@ describe('NEWS-109 CI builds and starts the container', () => {
 });
 
 describe('CI Postgres service image comes from a mirror', () => {
-	it('pulls postgres:16-alpine from mirror.gcr.io in CI and Pre-Release Validation', () => {
-		for (const file of ['.github/workflows/ci.yml', '.github/workflows/pre-release-validate.yml']) {
+	it('pulls postgres:16-alpine from mirror.gcr.io in CI', () => {
+		// NEWS-475: Pre-Release Validation is retired; CI is the only workflow with a Postgres service.
+		for (const file of ['.github/workflows/ci.yml']) {
 			const contents = readFileSync(join(root, file), 'utf8');
 			assert.match(contents, /^ {8}image: mirror\.gcr\.io\/library\/postgres:16-alpine$/m, file);
 			assert.doesNotMatch(
