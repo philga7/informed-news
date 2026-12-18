@@ -82,7 +82,7 @@ afterEach(() => {
 });
 
 describe('DashboardHome', () => {
-	it('shows the sign-in link and no Developing stories heading when signed out', async () => {
+	it('shows the sign-in link and no Stories · following first heading when signed out', async () => {
 		const mock = install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(401, signedOut);
 			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
@@ -93,7 +93,7 @@ describe('DashboardHome', () => {
 
 		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
 		expect(signIn).toHaveAttribute('href', '/shell/sign-in');
-		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: 'Stories · following first' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('heading', { name: /^What's moving/ })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Refreshing…' })).not.toBeInTheDocument();
@@ -116,7 +116,7 @@ describe('DashboardHome', () => {
 
 		const signIn = await screen.findByRole('link', { name: 'Sign in to see the dashboard' });
 		expect(signIn).toHaveAttribute('href', '/shell/sign-in');
-		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: 'Stories · following first' })).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
 		expect(mock.calls.map((call) => call.url).filter((url) => url !== '/api/brief/overview')).toEqual([
@@ -168,7 +168,7 @@ describe('DashboardHome', () => {
 		const trackers = await screen.findByText('0 trackers have news');
 		const morning = screen.getByRole('heading', { name: 'Morning' });
 		const breaking = screen.getByRole('heading', { name: "What's moving" });
-		const developing = screen.getByRole('heading', { name: 'Developing stories' });
+		const developing = screen.getByRole('heading', { name: 'Stories · following first' });
 		const topics = screen.getByRole('heading', { name: /^Topics/ });
 		const cfp = screen.getByRole('heading', { name: /^CFP/ });
 
@@ -180,7 +180,7 @@ describe('DashboardHome', () => {
 		follows(developing, topics);
 		follows(topics, cfp);
 
-		expect(block('Developing stories').getByText('nothing yet')).toBeVisible();
+		expect(block('Stories · following first').getByText('nothing yet')).toBeVisible();
 		expect(block("What's moving").getByText('nothing yet')).toBeVisible();
 		expect(block(/^CFP/).getByText('nothing yet')).toBeVisible();
 		// No overview here, so the Topics heatmap says My topics could not load (NEWS-312, NEWS-386).
@@ -279,9 +279,9 @@ describe('DashboardHome', () => {
 
 		render(DashboardHome);
 
-		expect(await screen.findByRole('heading', { name: 'Developing stories' })).toBeVisible();
-		expect(block('Developing stories').queryByText('nothing yet')).not.toBeInTheDocument();
-		expect(block('Developing stories').getByText('Iran talks')).toBeVisible();
+		expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+		expect(block('Stories · following first').queryByText('nothing yet')).not.toBeInTheDocument();
+		expect(block('Stories · following first').getByText('Iran talks')).toBeVisible();
 		expect(screen.getByRole('heading', { name: 'BLUF' })).toBeVisible();
 		expect(block('BLUF').queryByText('nothing yet')).not.toBeInTheDocument();
 		expect(block('BLUF').getByText('The morning lead')).toBeVisible();
@@ -431,7 +431,7 @@ describe('DashboardHome', () => {
 		it('drops Weather from the trackers line once the card has been read, and writes the weather place', async () => {
 			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 			const mock = install(({ url, method }) => {
-				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' }, admin: true });
 				if (url === '/api/dashboard') {
 					return jsonResponse(200, {
 						...emptyDashboard,
@@ -621,7 +621,7 @@ describe('DashboardHome', () => {
 		expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Home', 'Stories', 'Topics', 'Sources']);
 		expect(screen.queryByRole('link', { name: 'Brief' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('heading', { name: /^What's moving/ })).not.toBeInTheDocument();
-		expect(screen.queryByRole('heading', { name: 'Developing stories' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: 'Stories · following first' })).not.toBeInTheDocument();
 	});
 });
 
@@ -908,7 +908,7 @@ describe('DashboardHome refresh status', () => {
 			});
 			const shown = render(DashboardHome);
 			await vi.advanceTimersByTimeAsync(0);
-			expect(await screen.findByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 			expect(dashboards).toBe(1);
 			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
 			expect(dashboards).toBe(2);
@@ -956,11 +956,11 @@ describe('DashboardHome refresh status', () => {
 			});
 			render(DashboardHome);
 			await vi.advanceTimersByTimeAsync(0);
-			expect(await screen.findByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 			expect(screen.getByText('Kept headline')).toBeVisible();
 			dashboardStatus = 503;
 			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
-			expect(screen.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(screen.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 			expect(screen.getByText('Kept headline')).toBeVisible();
 			expect(screen.queryByText('data unavailable')).toBeNull();
 			dashboardStatus = 401;
@@ -1077,11 +1077,11 @@ describe('DashboardHome refresh status', () => {
 			});
 			render(DashboardHome);
 			await vi.advanceTimersByTimeAsync(0);
-			expect(await screen.findByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 			const afterLoad = overviews;
 			dashboardStatus = 503;
 			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
-			expect(screen.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			expect(screen.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 			expect(overviews).toBeGreaterThan(afterLoad);
 
 			// The re-check waits for the overview read, so a tab-visible event during it adds none.
@@ -1514,5 +1514,131 @@ describe('one action rule across the Developing and Quiet boxes (NEWS-310, NEWS-
 		expect(await screen.findByRole('button', { name: 'Undo hiding Calm' })).toBeVisible();
 		await fireEvent.click(screen.getByRole('button', { name: 'Follow Busy' }));
 		await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Undo hiding Calm' })).toBeNull());
+	});
+});
+
+describe('one Home for every account (NEWS-459)', () => {
+	const tester = { ok: true, user: { id: 'u-tester' }, admin: false };
+	const operator = { ok: true, user: { id: 'u-phil' }, admin: true };
+	const settings = (panels: Record<string, boolean>) => ({ ok: true, panels });
+	const testerPanels = { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true };
+	const followed = { ...iranTalks, followState: 'follow' as const, newCount: 2, latestEntryAt: '2026-12-01T10:00:00.000Z' };
+	const item = (id: string, storyId: string | null) => ({
+		id,
+		occurredAt: '2026-12-01T09:00:00.000Z',
+		headline: `Headline ${id}`,
+		label: 'reported',
+		sourceName: null,
+		via: null,
+		url: null,
+		storyId,
+		entryId: null,
+		private: false,
+	});
+
+	function serve(me: unknown, panels: unknown, dashboard: unknown) {
+		return install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, me);
+			if (url === '/api/me/settings') return panels === null ? jsonResponse(503, { ok: false }) : jsonResponse(200, panels);
+			if (url === '/api/dashboard') return jsonResponse(200, dashboard);
+			return jsonResponse(404, { ok: false });
+		});
+	}
+
+	// The shared test setup stubs localStorage with no-op mocks; the remembered choice needs a real store.
+	beforeEach(() => {
+		const stored = new Map<string, string>();
+		vi.stubGlobal('localStorage', {
+			getItem: (key: string) => stored.get(key) ?? null,
+			setItem: (key: string, value: string) => void stored.set(key, value),
+			removeItem: (key: string) => void stored.delete(key),
+			clear: () => stored.clear(),
+		});
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('titles the story box "Stories · following first"', async () => {
+		serve(tester, settings(testerPanels), emptyDashboard);
+		render(DashboardHome);
+		expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+		expect(screen.queryByRole('heading', { name: 'Developing' + ' stories' })).not.toBeInTheDocument();
+	});
+
+	it('never shows Morning to an account whose settings do not list it, even if the dashboard sent it', async () => {
+		serve(tester, settings(testerPanels), emptyDashboard);
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Stories · following first' });
+		expect(screen.queryByRole('heading', { name: 'Morning' })).not.toBeInTheDocument();
+	});
+
+	it('shows Morning to the operator when it is on, and hides it when the operator turns it off', async () => {
+		serve(operator, settings({ ...testerPanels, morning: true }), emptyDashboard);
+		render(DashboardHome);
+		expect(await screen.findByRole('heading', { name: 'Morning' })).toBeVisible();
+		cleanup();
+		active?.restore();
+		serve(operator, settings({ ...testerPanels, morning: false }), emptyDashboard);
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Stories · following first' });
+		expect(screen.queryByRole('heading', { name: 'Morning' })).not.toBeInTheDocument();
+	});
+
+	it('keeps Morning for the admin when there are no settings to read', async () => {
+		serve(operator, null, emptyDashboard);
+		render(DashboardHome);
+		expect(await screen.findByRole('heading', { name: 'Morning' })).toBeVisible();
+	});
+
+	it('draws Home when the dashboard sends no Morning at all (another account, NEWS-446)', async () => {
+		const { morning: _morning, ...noMorning } = emptyDashboard;
+		serve(tester, settings(testerPanels), noMorning);
+		render(DashboardHome);
+		expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
+	});
+
+	it('leaves out a panel the settings turn off', async () => {
+		serve(tester, settings({ ...testerPanels, quiet: false }), emptyDashboard);
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Stories · following first' });
+		expect(screen.queryByRole('heading', { name: /^Quiet/ })).not.toBeInTheDocument();
+	});
+
+	it('What\'s moving starts on Yours for an account that follows something, and All shows the rest', async () => {
+		serve(tester, settings(testerPanels), {
+			...emptyDashboard,
+			developing: [followed],
+			breaking: [item('b-mine', 's1'), item('b-other', 'elsewhere')],
+		});
+		const first = render(DashboardHome);
+		const moving = await screen.findByRole('heading', { name: "What's moving · yours" });
+		const feed = within(moving.closest('section') as HTMLElement);
+		expect(await feed.findByText('Headline b-mine')).toBeVisible();
+		expect(feed.queryByText('Headline b-other')).not.toBeInTheDocument();
+		expect(feed.getByRole('button', { name: 'Yours' })).toHaveAttribute('aria-pressed', 'true');
+		await fireEvent.click(feed.getByRole('button', { name: 'All' }));
+		expect(await feed.findByText('Headline b-other')).toBeVisible();
+		expect(screen.getByRole('heading', { name: "What's moving" })).toBeVisible();
+		first.unmount();
+
+		// Remembered in this browser.
+		render(DashboardHome);
+		const again = await screen.findByRole('heading', { name: "What's moving" });
+		expect(within(again.closest('section') as HTMLElement).getByRole('button', { name: 'All' })).toHaveAttribute(
+			'aria-pressed',
+			'true',
+		);
+	});
+
+	it('starts on All for an account that follows nothing', async () => {
+		serve(tester, settings(testerPanels), { ...emptyDashboard, breaking: [item('b-other', 'elsewhere')] });
+		render(DashboardHome);
+		const moving = await screen.findByRole('heading', { name: /What's moving/ });
+		const feed = within(moving.closest('section') as HTMLElement);
+		expect(await feed.findByText('Headline b-other')).toBeVisible();
+		expect(feed.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
 	});
 });

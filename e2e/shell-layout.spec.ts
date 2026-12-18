@@ -147,7 +147,7 @@ const sameLine = (a: { y: number; height: number }, b: { y: number; height: numb
 
 /** Each page, and the long text whose width it must keep (Sources lists outlets, not headlines). */
 const PAGES = [
-	{ path: '/', ready: (page: Page) => page.getByRole('heading', { name: 'Developing stories' }), text: LONG_HEADLINE },
+	{ path: '/', ready: (page: Page) => page.getByRole('heading', { name: 'Stories · following first' }), text: LONG_HEADLINE },
 	{ path: '/shell/stories', ready: (page: Page) => page.getByRole('heading', { level: 1, name: 'Stories' }), text: LONG_HEADLINE },
 	{ path: '/shell/sources', ready: (page: Page) => page.getByRole('heading', { level: 1, name: 'Sources' }), text: LONG_SOURCE },
 ];
@@ -183,7 +183,7 @@ for (const width of [375, 390]) {
 
 		test('header: name and Refresh on one line, the four links below, the times as one line that opens', async ({ page }) => {
 			await page.goto('/');
-			await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			await expect(page.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 			const header = page.locator('header.shell-header');
 			const name = header.getByText('informed-news', { exact: true });
 			const refresh = header.getByRole('button', { name: 'Refresh' });
@@ -212,7 +212,7 @@ for (const width of [375, 390]) {
 			await page.goto('/');
 			const top = async (name: RegExp) => (await box(page.getByRole('heading', { name }).first())).y;
 			// The Round 4 phone order (NEWS-382): trackers, feed, Morning, Developing, Topics, CFP, Quiet.
-			const order = [/^Breaking|^What's moving/, /^Morning/, /^Developing stories/, /^Topics/, /^CFP/, /^Quiet/];
+			const order = [/^Breaking|^What's moving/, /^Morning/, /^Stories · following first/, /^Topics/, /^CFP/, /^Quiet/];
 			let previous = -1;
 			for (const name of order) {
 				const y = await top(name);
@@ -223,7 +223,7 @@ for (const width of [375, 390]) {
 
 		test('dashboard: the trackers line and the pills swipe in their own strip, with 44px targets', async ({ page }) => {
 			await page.goto('/');
-			await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+			await expect(page.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 			const trackers = page.locator('[data-swipe="trackers"]');
 			const pills = page.locator('[data-swipe="pills"]').first();
 			for (const strip of [trackers, pills]) {

@@ -86,7 +86,7 @@ let restore: (() => void) | null = null;
 
 function serve(body: Record<string, unknown> = dashboard): void {
 	const mock = installBriefFetchMock(({ url }) => {
-		if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+		if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' }, admin: true });
 		if (url === '/api/dashboard') return jsonResponse(200, body);
 		return jsonResponse(404, { ok: false });
 	});
@@ -105,7 +105,7 @@ describe('Home grid areas (NEWS-382)', () => {
 	it('draws the areas in the phone order in the DOM, with Topics, CFP and Quiet in the rail (NEWS-391)', async () => {
 		serve();
 		const { container } = render(DashboardHome);
-		await screen.findByRole('heading', { name: /Developing stories/ });
+		await screen.findByRole('heading', { name: /Stories · following first/ });
 
 		// NEWS-391: DOM order (tab and screen-reader order) equals the phone's visual order.
 		const areas = [...container.querySelectorAll<HTMLElement>('[data-area]')].map((el) => el.dataset.area);
@@ -141,7 +141,7 @@ describe('Home grid areas (NEWS-382)', () => {
 	it('folds Quiet, closed, with its count', async () => {
 		serve();
 		const { container } = render(DashboardHome);
-		await screen.findByRole('heading', { name: /Developing stories/ });
+		await screen.findByRole('heading', { name: /Stories · following first/ });
 		const fold = container.querySelector('[data-area="quiet"] details');
 		expect(fold).not.toBeNull();
 		expect(fold?.hasAttribute('open')).toBe(false);
@@ -151,7 +151,7 @@ describe('Home grid areas (NEWS-382)', () => {
 	it('draws each Developing story on one line: chip, title, +N, Follow and Hide, no NOW line', async () => {
 		serve();
 		const { container } = render(DashboardHome);
-		await screen.findByRole('heading', { name: /Developing stories/ });
+		await screen.findByRole('heading', { name: /Stories · following first/ });
 		const area = container.querySelector<HTMLElement>('[data-area="developing"]');
 		if (!area) throw new Error('no developing area');
 		const row = within(area).getByRole('article', { name: 'Iran talks' });
@@ -166,7 +166,7 @@ describe('Home grid areas (NEWS-382)', () => {
 	it('puts the What\'s moving feed in the feed slot, with the story that has news (NEWS-383)', async () => {
 		serve({ ...dashboard, developing: [{ ...story, latestEntryAt: '2026-11-12T02:00:00.000Z', latestEntryPrecision: 'time' }] });
 		const { container } = render(DashboardHome);
-		await screen.findByRole('heading', { name: /Developing stories/ });
+		await screen.findByRole('heading', { name: /Stories · following first/ });
 		const moving = container.querySelector<HTMLElement>('[data-area="moving"]');
 		if (!moving) throw new Error('no moving area');
 		expect(within(moving).getByRole('heading', { name: "What's moving" })).toBeVisible();
@@ -181,7 +181,7 @@ describe('Home grid areas (NEWS-382)', () => {
 	it('marks the Morning cards as the slim strip', async () => {
 		serve();
 		const { container } = render(DashboardHome);
-		await screen.findByRole('heading', { name: /Developing stories/ });
+		await screen.findByRole('heading', { name: /Stories · following first/ });
 		expect(container.querySelector('[data-area="morning"] [data-strip="true"]')).not.toBeNull();
 	});
 });

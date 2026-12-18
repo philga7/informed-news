@@ -61,7 +61,7 @@ const ANSWERS: Record<string, unknown> = {
 };
 
 async function mockApi(page: Page): Promise<void> {
-	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }));
+	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }));
 	await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: { storiesAt: ago(30), cfpAt: ago(30), alertsAt: ago(45) } } }));
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { ok: true, version: 'e2e', signedIn: true, keysOn: true, refresh: { running: false, runningSince: null, last: null }, topics: [] } }));
 	await page.route('**/api/morning/*/*', (route) => {

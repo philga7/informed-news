@@ -24,7 +24,7 @@ async function signedOut(page: Page) {
 async function signedIn(page: Page) {
 	await page.unroute('**/api/me');
 	await page.route('**/api/me', (route) =>
-		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }),
 	);
 	await page.route('**/api/dashboard', (route) => route.fulfill({ json: dashboard }));
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { ok: true } }));
@@ -43,7 +43,7 @@ test('opening / shows the shell dashboard and the address stays /', async ({ pag
 	await signedIn(page);
 	await page.goto('/');
 	expect(new URL(page.url()).pathname).toBe('/');
-	await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Sign in to see the dashboard' })).toHaveCount(0);
 });
 
@@ -113,7 +113,7 @@ const PHONE_ORDER = ['trackers', 'moving', 'morning', 'developing', 'topics', 'c
 
 async function serveHome(page: Page, delayMs = 0) {
 	await page.route('**/api/me', (route) =>
-		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }),
 	);
 	await page.route('**/api/dashboard', async (route) => {
 		if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -138,13 +138,13 @@ async function sideways(page: Page): Promise<boolean> {
 }
 
 for (const width of [1280, 960]) {
-	test(`Home at ${width} is trackers, the Morning strip, then the feed and Developing beside Topics, CFP and Quiet (NEWS-382)`, async ({
+	test(`Home at ${width} is trackers, the Morning strip, then the feed and Stories beside Topics, CFP and Quiet (NEWS-382)`, async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width, height: 900 });
 		await serveHome(page);
 		await page.goto('/');
-		await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 		const boxes = Object.fromEntries((await areaBoxes(page)).map((box) => [box.area, box]));
 		expect(boxes.morning.y).toBeGreaterThan(boxes.trackers.y);
 		expect(boxes.moving.y).toBeGreaterThan(boxes.morning.y);
@@ -165,7 +165,7 @@ for (const width of [959, 640, 390, 375, 320]) {
 		await page.setViewportSize({ width, height: 900 });
 		await serveHome(page);
 		await page.goto('/');
-		await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 		const boxes = await areaBoxes(page);
 		const byTop = [...boxes].sort((a, b) => a.y - b.y).map((box) => box.area);
 		expect(byTop).toEqual(PHONE_ORDER);
@@ -179,7 +179,7 @@ test('Tab moves through the Home blocks in the phone order at 390px (NEWS-391)',
 	await page.setViewportSize({ width: 390, height: 900 });
 	await serveHome(page);
 	await page.goto('/');
-	await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 	const seen: string[] = [];
 	// One pass through the page: stop when focus wraps back to a block already left behind.
 	for (let i = 0; i < 80; i += 1) {
@@ -219,7 +219,7 @@ test('the skeleton gives way to the data without moving the header (NEWS-362)', 
 	await page.goto('/');
 	await expect(page.locator('[data-skeleton-page="home"]')).toBeVisible();
 	await expect(page.getByRole('status')).toHaveText('Loading…');
-	await expect(page.getByRole('heading', { name: 'Developing stories' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 	await expect(page.locator('[data-skeleton-page]')).toHaveCount(0);
 	await page.waitForTimeout(300);
 	const shifts = await page.evaluate(() => (window as unknown as { __shifts: Array<{ value: number; header: boolean }> }).__shifts);

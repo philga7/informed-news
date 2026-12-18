@@ -125,7 +125,7 @@ const feedRows = () => [...document.querySelectorAll<HTMLElement>('[data-area="m
 
 async function ready(): Promise<void> {
 	render(DashboardHome);
-	await screen.findByRole('heading', { name: 'Developing stories' });
+	await screen.findByRole('heading', { name: 'Stories · following first' });
 	await vi.advanceTimersByTimeAsync(0);
 }
 
@@ -199,7 +199,7 @@ describe('Home live push (NEWS-384)', () => {
 
 	it('closes the stream when Home goes away', async () => {
 		render(DashboardHome);
-		await screen.findByRole('heading', { name: 'Developing stories' });
+		await screen.findByRole('heading', { name: 'Stories · following first' });
 		await vi.advanceTimersByTimeAsync(0);
 		cleanup();
 		expect(latest().closed).toBe(true);

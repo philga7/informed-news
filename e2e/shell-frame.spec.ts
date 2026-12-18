@@ -31,7 +31,7 @@ const shortDashboard = {
 
 async function installDashboard(page: Page, dashboard: Record<string, unknown>) {
 	await page.route('**/api/me', (route) =>
-		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
+		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }),
 	);
 	await page.route('**/api/dashboard', (route) => route.fulfill({ json: dashboard }));
 }

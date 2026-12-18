@@ -72,7 +72,7 @@ describe('Home while it loads (NEWS-362)', () => {
 		expect(skeleton?.querySelector('[data-area="topics"]')?.textContent?.trim()).toBe('');
 		expect(screen.getAllByRole('status')).toHaveLength(1);
 		expect(screen.getByRole('status')).toHaveTextContent('Loading…');
-		expect(screen.queryByRole('heading', { name: /Developing stories/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /Stories · following first/ })).not.toBeInTheDocument();
 		release();
 	});
 
