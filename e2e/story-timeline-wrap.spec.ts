@@ -110,7 +110,7 @@ for (const width of [375, 390]) {
 				measure('change bullet', row('changes').querySelector('li')!, cardRight),
 				measure('tag', row('tag').querySelector('.tag')!, cardRight),
 				measure('cite', row('cite').querySelector('.cite')!, cardRight),
-				measure('label chip', row('label').querySelector('.chip:not(.new)')!, cardRight),
+				measure('label chip', row('label').querySelector('.label-chip')!, cardRight),
 				measure('.digest', document.querySelector('.digest')!, viewRight),
 				...digestTexts,
 			];

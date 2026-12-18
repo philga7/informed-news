@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isBreakingList, type BreakingItem } from './breakingItem';
 import MovingFeed from './MovingFeed.svelte';
@@ -105,6 +105,18 @@ describe('feed Breaking rows', () => {
 		const el = within(row()).getByText(chip.text);
 		expect(el).toBeVisible();
 		expect(el).toHaveAttribute('data-tone', chip.tone);
+	});
+});
+
+describe('feed Breaking label explainer (NEWS-461)', () => {
+	it('opens the same explainer from the chip, counting the one source', async () => {
+		renderList([item('a', { label: 'working', sourceName: 'Reuters', url: 'https://r.example/a' })]);
+		await fireEvent.click(within(row()).getByRole('button', { name: /WORKING/ }));
+		expect(within(row()).getByText('This update: 1 source.')).toBeVisible();
+		expect(within(row()).getByRole('link', { name: /How labels are set/ })).toHaveAttribute(
+			'href',
+			'/how-it-works#label-working',
+		);
 	});
 });
 
