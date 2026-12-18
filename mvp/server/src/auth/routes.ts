@@ -1,6 +1,6 @@
 import type { Request, RequestHandler, Router } from 'express';
 import { Router as createRouter } from 'express';
-import type { Accounts, SessionUser, SignedIn } from './accounts.js';
+import { MIN_PASSWORD_LENGTH, type Accounts, type SessionUser, type SignedIn } from './accounts.js';
 import { isAdminRequest, type AdminRule } from './admin.js';
 import { verifyMvpPassword } from './password.js';
 import { isPublicHostRequest } from '../publicHost.js';
@@ -200,6 +200,67 @@ export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions
       const message = errorMessage(err);
       console.error('Login failed:', message);
       res.status(500).json({ ok: false, error: message });
+    } finally {
+      limiter.settle(keys, outcome);
+    }
+  });
+
+  /**
+   * Change my password (NEWS-448): `{ currentPassword, newPassword }`, for a
+   * session with an account. A wrong current password is 403 (not 401, which
+   * means signed out) and counts against this account's sign-in limit (429 once
+   * reached). The new password needs MIN_PASSWORD_LENGTH characters (422). On
+   * success this session takes the new stamp, so it stays signed in, and every
+   * other session of the account ends on its next request.
+   */
+  router.post('/me/password', async (req, res) => {
+    const checked = res.locals.checkedUser as CheckedUser;
+    const userId = text(req.session?.userId);
+    if (!userId || !checked?.user) {
+      res.status(403).json({ ok: false, error: 'sign in with your email to change your password' });
+      return;
+    }
+    const current = text(req.body?.currentPassword);
+    const next = text(req.body?.newPassword);
+    if (!current || !next) {
+      res.status(400).json({ ok: false, error: 'Current and new password are required' });
+      return;
+    }
+    if (next.length < MIN_PASSWORD_LENGTH) {
+      res.status(422).json({ ok: false, error: `a password needs at least ${MIN_PASSWORD_LENGTH} characters` });
+      return;
+    }
+    if (!accounts?.changePassword) {
+      res.status(503).json({ ok: false, error: 'Accounts are not set up' });
+      return;
+    }
+    const keys = signInKeys(req, checked.user.email);
+    if (refuseWhenLimited(limiter, keys, res)) return;
+    let outcome: SignInOutcome = 'not-counted';
+    try {
+      let changed: SignedIn | 'wrong' | null;
+      try {
+        changed = await accounts.changePassword(userId, current, next);
+      } catch (err) {
+        console.error('Password change failed:', errorMessage(err));
+        res.status(503).json({ ok: false, error: 'Accounts are unavailable' });
+        return;
+      }
+      if (changed === 'wrong') {
+        outcome = 'failure';
+        res.status(403).json({ ok: false, error: 'Your current password is not right' });
+        return;
+      }
+      if (changed === null) {
+        req.session = null;
+        res.status(401).json({ ok: false, error: 'Unauthorized' });
+        return;
+      }
+      outcome = 'success';
+      // This session moves to the new stamp; the others keep the old one and end.
+      if (req.session) req.session.stamp = changed.stamp;
+      res.set('Cache-Control', 'private, no-store');
+      res.json({ ok: true });
     } finally {
       limiter.settle(keys, outcome);
     }
