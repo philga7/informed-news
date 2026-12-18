@@ -163,7 +163,7 @@ describe('NEWS-180 claude build workflow', () => {
 
 	it('installs root and mvp/server lockfiles before Claude and keeps install tools forbidden', () => {
 		const checkout = workflow.indexOf('actions/checkout@v7');
-		const setupNode = workflow.indexOf('actions/setup-node@v4');
+		const setupNode = workflow.indexOf('actions/setup-node@v7');
 		const rootCi = workflow.search(/^\s*run: npm ci$/m);
 		const serverCi = workflow.indexOf('run: npm ci --prefix mvp/server');
 		const action = workflow.indexOf('anthropics/claude-code-action@v1');

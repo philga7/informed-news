@@ -70,8 +70,9 @@ jobs:
 
             Pass 2. Read CLAUDE.md and check this pull request against its
             "When reviewing a PR" section: title and NEWS keys, TDD/SDD fit,
-            test plan ticked with evidence, spec and WHATS_NEW, and the rest
-            of that checklist.
+            test plan ticked with evidence, PRODUCT_SPEC and a docs/whats-new.d/
+            fragment (never an edit to WHATS_NEW.md or DECISIONS.md), and the
+            rest of that checklist.
 
             Post findings from both passes as pull request comments only: a
             summary with `gh pr comment`, and inline comments for specific lines.
