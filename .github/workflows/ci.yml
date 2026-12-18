@@ -32,7 +32,9 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: mvp/server/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            mvp/server/package-lock.json
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -45,6 +47,10 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('apps/web/bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
+
+      # Shell check resolves @types/node from the root install.
+      - name: Install root dependencies
+        run: npm ci
 
       # Test shell build loads the built shell through mvp/server.
       - name: Install MVP server

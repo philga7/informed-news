@@ -93,6 +93,9 @@ describe('NEWS-475 the tests run once per merge', () => {
 	});
 
 	it('caches both npm lockfiles and Bun packages, and installs psql only when missing', () => {
+		const shell = jobBlock(ci, 'shell');
+		assert.ok(shell.indexOf('run: npm ci\n') !== -1 && shell.indexOf('run: npm ci\n') < shell.indexOf('- name: Shell check'), 'root install before Shell check');
+		assert.match(shell, /cache-dependency-path: \|\n\s+package-lock\.json\n\s+mvp\/server\/package-lock\.json\n/);
 		assert.match(jobBlock(ci, 'server'), /cache-dependency-path: \|\n\s+package-lock\.json\n\s+mvp\/server\/package-lock\.json\n/);
 		assert.match(jobBlock(ci, 'shell'), /path: ~\/\.bun\/install\/cache\n\s+key: bun-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('apps\/web\/bun\.lock'\) \}\}/);
 		assert.match(ci, /if command -v psql >\/dev\/null 2>&1; then/);
