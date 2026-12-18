@@ -1,3 +1,9 @@
+## [0.108.0](https://github.com/philga7/informed-news/compare/v0.107.0...v0.108.0) (2026-12-18)
+
+### Features
+
+* **NEWS-447:** per-account Home panel settings and /api/me/settings ([#460](https://github.com/philga7/informed-news/issues/460)) ([f3bf837](https://github.com/philga7/informed-news/commit/f3bf8378ac8a3a9662d124c80682a8741ffb7056))
+
 ## [0.107.0](https://github.com/philga7/informed-news/compare/v0.106.1...v0.107.0) (2026-12-18)
 
 ### Features
