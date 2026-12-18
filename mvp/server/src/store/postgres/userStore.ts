@@ -76,7 +76,10 @@ export async function createUser(pool: Pool, input: UserInput): Promise<UserReco
     );
   } catch (error) {
     if (pgErrorCode(error) === UNIQUE_VIOLATION) {
-      throw new DashboardStoreError(`a user with email ${email} already exists`, { cause: error });
+      throw new DashboardStoreError(`a user with email ${email} already exists`, {
+        cause: error,
+        reason: 'conflict',
+      });
     }
     throw error;
   }
@@ -139,6 +142,50 @@ export async function disableUser(
   );
   const row = result.rows[0];
   return row ? toRecord(row) : null;
+}
+
+/**
+ * Re-enable a disabled account (NEWS-451): clears `disabled_at`. It signs in
+ * with the password it had, or a new one if that was reset. Enabling an active
+ * account changes nothing. Returns the account, or null when there is none.
+ */
+export async function enableUser(pool: Pool, id: string): Promise<UserRecord | null> {
+  const result = await pool.query<UserRow>(
+    `UPDATE users SET disabled_at = NULL WHERE id = $1 RETURNING ${USER_COLUMNS}`,
+    [id],
+  );
+  const row = result.rows[0];
+  return row ? toRecord(row) : null;
+}
+
+/** What the admin's account list shows next to each account (NEWS-451). */
+export type UserActivity = {
+  /** Stories the account follows (`follow` rows, not `hide`). */
+  followedStories: number;
+  /** Topics the account follows. */
+  followedTopics: number;
+  /** False while the account follows nothing and has no read place (hides do not count). */
+  started: boolean;
+};
+
+/** Activity per account id. An account with no rows is missing from the map. */
+export async function readUserActivity(pool: Pool): Promise<Map<string, UserActivity>> {
+  const result = await pool.query<{ user_id: string; stories: number; topics: number }>(
+    `SELECT u.id AS user_id,
+            (SELECT count(*)::int FROM user_follows f
+              WHERE f.user_id = u.id AND f.state = 'follow' AND f.story_id IS NOT NULL) AS stories,
+            (SELECT count(*)::int FROM user_follows f
+              WHERE f.user_id = u.id AND f.state = 'follow' AND f.topic_id IS NOT NULL) AS topics
+       FROM users u
+      WHERE EXISTS (SELECT 1 FROM user_follows f WHERE f.user_id = u.id AND f.state = 'follow')
+         OR EXISTS (SELECT 1 FROM read_markers m WHERE m.user_id = u.id)`,
+  );
+  return new Map(
+    result.rows.map((row) => [
+      row.user_id,
+      { followedStories: row.stories, followedTopics: row.topics, started: true },
+    ]),
+  );
 }
 
 /**

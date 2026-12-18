@@ -131,3 +131,38 @@ test('disable and list', async (t) => {
   assert.match(nobody.errors[0] ?? '', /No account for/);
   assert.equal(await runUsersCli(['set-password', '--email', address()], pool, io()), 1);
 });
+
+test('enable clears a disabled account, so it signs in with its old password again', async (t) => {
+  const pool = store(t);
+  const email = address();
+  await runUsersCli(['add', '--email', email, '--name', 'Reader'], pool, io());
+  await runUsersCli(['disable', '--email', email], pool, io());
+  const before = await findUserByEmail(pool, email);
+  assert.notEqual(before?.disabledAt, null);
+
+  const enabled = io();
+  assert.equal(await runUsersCli(['enable', '--email', email.toUpperCase()], pool, enabled), 0);
+  assert.deepEqual(enabled.lines, [`Enabled ${email}`]);
+  const after = await findUserByEmail(pool, email);
+  assert.equal(after?.disabledAt, null);
+  assert.equal(after?.passwordHash, before?.passwordHash, 'the password is unchanged');
+
+  // Enabling an active account is not an error and changes nothing.
+  const again = io();
+  assert.equal(await runUsersCli(['enable', '--email', email], pool, again), 0);
+  assert.deepEqual(again.lines, [`Enabled ${email}`]);
+
+  const nobody = io();
+  assert.equal(await runUsersCli(['enable', '--email', address()], pool, nobody), 1);
+  assert.match(nobody.errors[0] ?? '', /No account for/);
+  const missing = io();
+  assert.equal(await runUsersCli(['enable'], pool, missing), 2);
+  assert.match(missing.errors[0] ?? '', /--email is required/);
+});
+
+test('the usage lists enable', async (t) => {
+  const pool = store(t);
+  const out = io();
+  assert.equal(await runUsersCli([], pool, out), 2);
+  assert.match(out.errors.join('\n'), /^ {2}enable --email <email>$/m);
+});

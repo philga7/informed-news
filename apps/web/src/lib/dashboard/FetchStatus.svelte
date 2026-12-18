@@ -3,7 +3,8 @@
 	import { REFRESH_LABEL, REFRESHING_LABEL } from '$lib/brief/briefClient';
 
 	/**
-	 * Pipeline status line and Refresh control. The parent owns the POST.
+	 * Pipeline status line and Refresh control. The parent owns the POST. Without
+	 * `onRefresh` there is no Refresh: it is the admin's alone (NEWS-445).
 	 * Times are the viewer's local clock; the ISO stays on the time element.
 	 */
 
@@ -13,7 +14,7 @@
 		lastFetchAt: string | null;
 		lastFetchOk: boolean | null;
 		keysOn: boolean;
-		onRefresh: () => void;
+		onRefresh?: () => void;
 	}
 
 	let { running, runningSince, lastFetchAt, lastFetchOk, keysOn, onRefresh }: Props = $props();
@@ -48,7 +49,7 @@
 
 	function refresh(): void {
 		if (running || !keysOn) return;
-		onRefresh();
+		onRefresh?.();
 	}
 </script>
 
@@ -72,6 +73,8 @@
 {:else}
 	<p>No fetch yet</p>
 {/if}
-<button type="button" disabled={running || !keysOn} aria-busy={running} onclick={refresh}>
-	{running ? REFRESHING_LABEL : REFRESH_LABEL}
-</button>
+{#if onRefresh}
+	<button type="button" disabled={running || !keysOn} aria-busy={running} onclick={refresh}>
+		{running ? REFRESHING_LABEL : REFRESH_LABEL}
+	</button>
+{/if}

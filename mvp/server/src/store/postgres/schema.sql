@@ -552,3 +552,16 @@ CREATE TABLE IF NOT EXISTS story_owner_changes (
 );
 
 CREATE INDEX IF NOT EXISTS story_owner_changes_story_idx ON story_owner_changes (story_id, changed_at);
+
+-- Schema v10 (NEWS-447): per-account Home panel settings. One row says whether
+-- one account shows one panel kind on Home. Defaults live in code, so a row is
+-- written only when a reader changes something. The kind list is code too: a
+-- new panel kind needs no schema change. Everything below can be applied again
+-- safely.
+CREATE TABLE IF NOT EXISTS user_panel_settings (
+  user_id text NOT NULL REFERENCES users (id),
+  kind text NOT NULL CHECK (btrim(kind) <> ''),
+  visible boolean NOT NULL,
+  updated_at timestamptz NOT NULL,
+  PRIMARY KEY (user_id, kind)
+);

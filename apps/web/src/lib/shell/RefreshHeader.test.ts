@@ -23,10 +23,13 @@ async function settle() {
 	}
 }
 
-function stubOverview() {
+function stubOverview(admin = true) {
 	vi.stubGlobal(
 		'fetch',
-		vi.fn(async () => new Response(JSON.stringify(OVERVIEW), { status: 200, headers: { 'content-type': 'application/json' } })),
+		vi.fn(async (input: RequestInfo | URL) => {
+			const body = String(input) === '/api/me' ? { ok: true, user: { id: 'u1' }, admin } : OVERVIEW;
+			return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+		}),
 	);
 }
 
@@ -45,6 +48,23 @@ describe('RefreshHeader Search (NEWS-403)', () => {
 		await settle();
 		expect(container.querySelector('.search-btn')).not.toBeNull();
 		expect(container.querySelector('.fetch button')).not.toBeNull();
+	});
+
+	it('leaves Refresh out for a signed-in reader who is not the admin (NEWS-445)', async () => {
+		stubOverview(false);
+		const { container } = render(RefreshHeader, { props: { active: true, pending: false, updates: UPDATES } });
+		await settle();
+		expect(container.querySelector('.search-btn')).not.toBeNull();
+		expect(container.querySelector('.fetch button')).toBeNull();
+	});
+
+	it('takes the admin answer from the page when it passes one, without reading /api/me (NEWS-445)', async () => {
+		stubOverview(true);
+		const { container } = render(RefreshHeader, { props: { active: true, pending: false, updates: UPDATES, admin: false } });
+		await settle();
+		expect(container.querySelector('.fetch button')).toBeNull();
+		const urls = vi.mocked(fetch).mock.calls.map((call) => String(call[0]));
+		expect(urls).not.toContain('/api/me');
 	});
 
 	it('still shows when the page read failed', async () => {

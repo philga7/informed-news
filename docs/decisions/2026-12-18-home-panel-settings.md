@@ -1,0 +1,13 @@
+# Home panel settings are per account, with defaults in code (NEWS-447)
+
+**Decision:** Home is built from a list of panel kinds, and each account keeps a show or hide value per kind, from the Round 5 drawings (HomeCompare and Settings). The server keeps them in `user_panel_settings` (schema v10, one row per account and kind) and serves them at `GET` and `PUT /api/me/settings`, behind the session guard.
+
+- **Defaults live in code.** A row exists only while a reader's choice differs from the default (saving the starting value again removes it), so a changed default reaches every account that has not chosen. `moving`, `topics`, `cfp` and `quiet` start on. `trackers` and `stories` are always on: they cannot be hidden, and a saved row never overrides that. `morning` starts on only for the `OPERATOR_EMAIL` account.
+- **Morning is the operator's.** For any other account `morning` is not listed in the answer and is not a setting: a `PUT` that names it is 422, whether true or false, so a tester cannot switch it on. The operator may hide and show it. This is the drawings' "Not listed for other readers", and it keeps Phil's places, tickers and holdings away from other accounts.
+- **The kind list is code, not schema.** The table only requires a non-blank kind, so a new panel kind (My brief, a plug-in panel) adds a row to the list in `panelSettingsStore.ts` with its own default and needs no migration. `my-brief` is a slot in the drawings and is not a kind yet, so naming it is 422.
+- **`PUT` takes `{ "panels": { "<kind>": true | false } }`**, a partial map, saved all or none, and answers the same body as `GET`. Unknown kind, a non-boolean value, a bad body, hiding an always-on kind, or Morning for a non-operator is 422 and saves nothing. Sending `true` for an always-on kind is accepted and writes nothing. A session with no account (the password-only operator) is 403, like the topic follow routes.
+- **Two reads for what follows.** `readPanelSettings(pool, userId, admin)` and `panelVisible(...)` are what the Morning read filter (leaving `.morning` out of `/api/dashboard` and answering 404 on `/api/morning/*` for an account with Morning off) will use, in place of the operator check alone. That filter is not on `main` yet; this change adds the setting it reads and does not touch those routes.
+
+**Why:** Phil is the only reader today, so everyone sees one Home. Testers need their own panels, and Morning must stay private to Phil. A per-account value with code defaults gives both with no special case for admin in the page.
+
+**What it rules out:** panel reordering (a later idea); a per-account value for the always-on panels; letting a non-operator turn Morning on; a schema change per panel kind.

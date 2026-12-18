@@ -26,6 +26,8 @@
 		| { kind: 'ready'; timeline: Timeline; rail: StoryRail | null };
 
 	let view = $state<View>({ kind: 'loading' });
+	/** NEWS-445: from /api/me; the header shows Refresh to the admin only. */
+	let admin = $state(false);
 	/** A newer load drops an older one that is still in flight. */
 	let loadGeneration = 0;
 	/** False after unmount. */
@@ -80,9 +82,14 @@
 			const me = await fetch(apiUrl('/api/me'), { credentials: 'include', cache: 'no-store' });
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
 			if (me.status === 401) {
+				admin = false;
 				view = { kind: 'signed-out' };
 				return;
 			}
+			// NEWS-445: the header shows Refresh to the admin only.
+			const meBody: unknown = await me.json().catch(() => null);
+			if (generation !== loadGeneration || !refreshWatchAlive) return;
+			admin = typeof meBody === 'object' && meBody !== null && (meBody as { admin?: unknown }).admin === true;
 			if (id === '') {
 				view = { kind: 'unavailable' };
 				return;
@@ -147,7 +154,7 @@
 </svelte:head>
 
 <div class="dash">
-	<RefreshHeader bind:this={header} current="stories" active={view.kind === 'ready'} pending={view.kind === 'loading'} />
+	<RefreshHeader bind:this={header} current="stories" active={view.kind === 'ready'} pending={view.kind === 'loading'} {admin} />
 
 	{#if view.kind === 'loading'}
 		<!-- NEWS-362: a static skeleton of the timeline and rail, laid out as StoryTimeline lays them. -->

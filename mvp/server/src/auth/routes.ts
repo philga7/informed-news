@@ -1,6 +1,7 @@
 import type { Request, RequestHandler, Router } from 'express';
 import { Router as createRouter } from 'express';
 import type { Accounts, SessionUser, SignedIn } from './accounts.js';
+import { isAdminRequest, type AdminRule } from './admin.js';
 import { verifyMvpPassword } from './password.js';
 import { isPublicHostRequest } from '../publicHost.js';
 import {
@@ -97,11 +98,14 @@ function refuseWhenLimited(limiter: SignInLimiter, keys: SignInKeys, res: Parame
 export type AuthRouterOptions = {
   /** Sign-in rate limiting (NEWS-422). Default: a limiter with the default limits. */
   signInLimiter?: SignInLimiter;
+  /** Who is the admin (NEWS-445); `/api/me` says `admin`. Default: accounts on when `accounts` is given, no OPERATOR_EMAIL. */
+  admin?: AdminRule;
 };
 
 export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions = {}): Router {
   const router = createRouter();
   const limiter = options.signInLimiter ?? createSignInLimiter();
+  const adminRule: AdminRule = options.admin ?? { accountsOn: accounts !== undefined };
 
   router.post('/login', async (req, res) => {
     const password = text(req.body?.password);
@@ -214,8 +218,10 @@ export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions
    */
   router.get('/me', (req, res) => {
     const checked = res.locals.checkedUser as CheckedUser;
+    // NEWS-445: whether this session is the admin, so the shell hides the admin's controls.
+    const admin = isAdminRequest(req, res, adminRule);
     if (!text(req.session?.userId)) {
-      res.json({ ok: true, user: null });
+      res.json({ ok: true, user: null, admin });
       return;
     }
     if (checked === undefined) {
@@ -223,7 +229,11 @@ export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions
       return;
     }
     // A password-only sign-in reads but does not write a private story (NEWS-343).
-    res.json(req.session?.emailSignIn === true ? { ok: true, user: checked.user } : { ok: true, user: checked.user, passwordOnly: true });
+    res.json(
+      req.session?.emailSignIn === true
+        ? { ok: true, user: checked.user, admin }
+        : { ok: true, user: checked.user, passwordOnly: true, admin },
+    );
   });
 
   return router;

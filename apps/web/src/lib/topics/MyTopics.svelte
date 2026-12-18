@@ -22,6 +22,7 @@
 		signInHref = null,
 		now = new Date(),
 		onState,
+		admin = false,
 	}: {
 		data: MyTopicsData;
 		currentTopicId?: string | null;
@@ -29,6 +30,8 @@
 		signInHref?: string | null;
 		now?: Date;
 		onState?: (topicId: string, state: TopicState | null) => void;
+		/** NEWS-445: the topics are shared, so only the admin gets Edit topics. */
+		admin?: boolean;
 	} = $props();
 
 	let showHidden = $state(false);
@@ -42,7 +45,7 @@
 <section class="my-topics side" aria-labelledby="my-topics-heading" data-testid="my-topics">
 	<div class="head">
 		<h2 id="my-topics-heading">My topics</h2>
-		{#if data.signedIn}
+		{#if data.signedIn && admin}
 			<a class="small" href={TOPICS_EDIT_HREF}>Edit topics</a>
 		{/if}
 	</div>
