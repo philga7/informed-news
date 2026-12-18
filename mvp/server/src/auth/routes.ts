@@ -207,7 +207,7 @@ export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions
 
   /**
    * Change my password (NEWS-448): `{ currentPassword, newPassword }`, for a
-   * session with an account. A wrong current password is 403 (not 401, which
+   * session made by an email sign-in (the MVP-password sign-in gets 403). A wrong current password is 403 (not 401, which
    * means signed out) and counts against this account's sign-in limit (429 once
    * reached). The new password needs MIN_PASSWORD_LENGTH characters (422). On
    * success this session takes the new stamp, so it stays signed in, and every
@@ -216,7 +216,9 @@ export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions
   router.post('/me/password', async (req, res) => {
     const checked = res.locals.checkedUser as CheckedUser;
     const userId = text(req.session?.userId);
-    if (!userId) {
+    // Like every other account change, only an email sign-in may change a password (Phil, Dec 18):
+    // the MVP-password sign-in, even resolved to the operator's account, is refused.
+    if (!userId || req.session?.emailSignIn !== true) {
       res.status(403).json({ ok: false, error: 'sign in with your email to change your password' });
       return;
     }

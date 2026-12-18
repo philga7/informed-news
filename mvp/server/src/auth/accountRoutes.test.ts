@@ -456,3 +456,16 @@ test('with the account check down, changing the password is 503, not "sign in wi
   const resp = await changePassword(down, cookie, { currentPassword: 'secret', newPassword: 'new password 22' });
   assert.equal(resp.status, 503);
 });
+
+test('the MVP-password sign-in cannot change the operator account\'s password, even with it (NEWS-448)', async (t) => {
+  const pool = store(t);
+  await ensureDashboardSchema(pool);
+  const email = `operator-${randomUUID()}@example.com`;
+  await createUser(pool, { email, displayName: 'Operator', passwordHash: await hashPassword('old password 1') });
+  const base = await serve(t, createAccounts(pool, { OPERATOR_EMAIL: email }));
+  const passwordOnly = cookieOf(await post(base, { password: 'pw' }));
+  assert.equal((await get(base, '/api/protected', passwordOnly)).status, 200, 'signed in as the operator');
+  const resp = await changePassword(base, passwordOnly, { currentPassword: 'old password 1', newPassword: 'new password 22' });
+  assert.equal(resp.status, 403);
+  assert.equal((await post(base, { email, password: 'old password 1' })).status, 200, 'nothing changed');
+});
