@@ -1,3 +1,9 @@
+## [0.109.0](https://github.com/philga7/informed-news/compare/v0.108.0...v0.109.0) (2026-12-18)
+
+### Features
+
+* **NEWS-449:** new-entry counts for followed stories only ([#461](https://github.com/philga7/informed-news/issues/461)) ([73eba70](https://github.com/philga7/informed-news/commit/73eba70079de83fddda5944223d1b2d4326282d4))
+
 ## [0.108.0](https://github.com/philga7/informed-news/compare/v0.107.0...v0.108.0) (2026-12-18)
 
 ### Features
