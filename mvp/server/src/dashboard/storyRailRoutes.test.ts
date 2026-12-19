@@ -6,8 +6,16 @@ import type { Pool } from 'pg';
 import { createAccounts, hashPassword } from '../auth/accounts.js';
 import { createApp, type CreateAppDeps } from '../app.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
-import { createStory, createStoryEntry, ensureDashboardSchema, type StoryRecord } from '../store/postgres/dashboardStore.js';
-import { createStoryDate, createStoryLink } from '../store/postgres/storyDetailStore.js';
+import {
+  createBreakingItem,
+  createStory,
+  createStoryEntry,
+  ensureDashboardSchema,
+  type StoryRecord,
+} from '../store/postgres/dashboardStore.js';
+import { setFollowState } from '../store/postgres/followStore.js';
+import { softRemove } from '../store/postgres/softRemove.js';
+import { createStoryDate, createStoryLink, createStoryTag } from '../store/postgres/storyDetailStore.js';
 import { createUser, type UserRecord } from '../store/postgres/userStore.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_WRITER, testPool } from '../testing/dashboardTestDb.js';
 
@@ -249,4 +257,219 @@ test('GET rail does not insert read marker rows', async (t) => {
   const { status } = await getRail(base, story.id, cookie);
   assert.equal(status, 200);
   assert.equal(await markerRowCount(pool), before);
+});
+
+function branchOf(pool: Pool, hubId: string, title: string, nowSummary: string | null = null): Promise<StoryRecord> {
+  return createStory(pool, TEST_WRITER, {
+    role: 'branch',
+    hubId,
+    title,
+    status: 'developing',
+    ownerUserId: null,
+    nowSummary,
+    nowUpdatedAt: nowSummary === null ? null : '2026-12-01T10:00:00.000Z',
+  });
+}
+
+type Associations = {
+  branches: { id: string; title: string; status: string; nowSummary: string | null; nowUpdatedAt: string | null; removed?: { text: string } }[];
+  breaking: { id: string; storyId: string | null; removed?: { text: string } }[];
+  alsoIn: { tag: { slug: string; name: string }; stories: { id: string; title: string; removed?: { text: string } }[] }[];
+};
+
+async function readAssociations(base: string, storyId: string, cookie: string): Promise<Associations> {
+  const { status, body } = await getRail(base, storyId, cookie);
+  assert.equal(status, 200);
+  return body as Associations;
+}
+
+const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+
+test('a hub rail lists each branch with its title, status and NOW line; a branch rail lists none (NEWS-455)', async (t) => {
+  const pool = await scratch(t);
+  const parent = await hub(pool, 'Middle East');
+  const first = await branchOf(pool, parent.id, 'Talks', 'Qatar mediation stalled');
+  const second = await branchOf(pool, parent.id, 'US posture');
+  const base = await serve(t, { ingest: ingest(pool) });
+  const cookie = await login(base, { password: 'pw' });
+
+  const hubRail = await readAssociations(base, parent.id, cookie);
+  assert.deepEqual(
+    hubRail.branches.map((b) => b.id).sort(),
+    [first.id, second.id].sort(),
+  );
+  const talks = hubRail.branches.find((b) => b.id === first.id);
+  assert.deepEqual(talks, {
+    id: first.id,
+    title: 'Talks',
+    status: 'developing',
+    nowSummary: 'Qatar mediation stalled',
+    nowUpdatedAt: '2026-12-01T10:00:00.000Z',
+  });
+  const posture = hubRail.branches.find((b) => b.id === second.id);
+  assert.equal(posture?.nowSummary, null);
+  assert.equal(posture?.nowUpdatedAt, null);
+
+  const branchRail = await readAssociations(base, first.id, cookie);
+  assert.deepEqual(branchRail.branches, []);
+});
+
+test('a private branch is hidden from other readers and shown to its owner and the admin (NEWS-455)', async (t) => {
+  const pool = await scratch(t);
+  const owner = await user(pool, 'owner');
+  const reader = await user(pool, 'reader');
+  const admin = await user(pool, 'admin');
+  const parent = await hub(pool, 'Shared hub');
+  const open = await branchOf(pool, parent.id, 'Open branch');
+  const secret = await branchOf(pool, parent.id, 'Secret branch', 'private line');
+  // The schema refuses a private branch today (stories_branch_not_private). Lift it in this scratch schema
+  // so the read is shown to hold the rule on its own, for when branches may be private.
+  await pool.query('ALTER TABLE stories DROP CONSTRAINT stories_branch_not_private');
+  await pool.query('UPDATE stories SET owner_user_id = $1 WHERE id = $2', [owner.id, secret.id]);
+  const base = await serve(t, {
+    ingest: ingest(pool),
+    accounts: createAccounts(pool, {}),
+    operatorEmail: admin.email,
+  });
+
+  const readerCookie = await login(base, { email: reader.email, password: 'secret' });
+  const asReader = await getRail(base, parent.id, readerCookie);
+  assert.deepEqual((asReader.body as Associations).branches.map((b) => b.id), [open.id]);
+  assert.equal(asReader.text.includes('private line'), false);
+
+  for (const who of [owner, admin]) {
+    const cookie = await login(base, { email: who.email, password: 'secret' });
+    const seen = await readAssociations(base, parent.id, cookie);
+    assert.deepEqual(seen.branches.map((b) => b.id).sort(), [open.id, secret.id].sort());
+  }
+});
+
+test('removed and hidden branches are left out for a reader; the admin sees a removed one with its note (NEWS-455)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const admin = await user(pool, 'admin');
+  const parent = await hub(pool, 'Hub');
+  const live = await branchOf(pool, parent.id, 'Live');
+  const gone = await branchOf(pool, parent.id, 'Gone');
+  const muted = await branchOf(pool, parent.id, 'Muted');
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'wrong story');
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: muted.id }, 'hide');
+  const base = await serve(t, {
+    ingest: ingest(pool),
+    accounts: createAccounts(pool, {}),
+    operatorEmail: admin.email,
+  });
+
+  const readerCookie = await login(base, { email: reader.email, password: 'secret' });
+  assert.deepEqual((await readAssociations(base, parent.id, readerCookie)).branches.map((b) => b.id), [live.id]);
+
+  const adminCookie = await login(base, { email: admin.email, password: 'secret' });
+  const adminRail = await readAssociations(base, parent.id, adminCookie);
+  assert.deepEqual(adminRail.branches.map((b) => b.id).sort(), [gone.id, live.id, muted.id].sort());
+  const removed = adminRail.branches.find((b) => b.id === gone.id);
+  assert.equal(typeof removed?.removed?.text, 'string');
+  assert.equal(adminRail.branches.find((b) => b.id === live.id)?.removed, undefined);
+});
+
+test('the rail carries only the Breaking items about this story, under the dashboard rules (NEWS-455)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const admin = await user(pool, 'admin');
+  const story = await hub(pool, 'This story');
+  const other = await hub(pool, 'Other story');
+  const mine = (id: string, extra = {}) =>
+    createBreakingItem(pool, TEST_WRITER, {
+      id,
+      occurredAt: minutesAgo(30),
+      headline: `H ${id}`,
+      label: 'reported',
+      storyId: story.id,
+      ...extra,
+    });
+  await mine('b-live');
+  await mine('b-old', { occurredAt: minutesAgo(25 * 60) });
+  await mine('b-removed');
+  await createBreakingItem(pool, TEST_WRITER, {
+    id: 'b-other',
+    occurredAt: minutesAgo(30),
+    headline: 'Elsewhere',
+    label: 'reported',
+    storyId: other.id,
+  });
+  await createBreakingItem(pool, TEST_WRITER, {
+    id: 'b-unlinked',
+    occurredAt: minutesAgo(30),
+    headline: 'Unlinked',
+    label: 'reported',
+  });
+  await softRemove(pool, TEST_WRITER, 'breaking', 'b-removed', 'duplicate');
+  const base = await serve(t, {
+    ingest: ingest(pool),
+    accounts: createAccounts(pool, {}),
+    operatorEmail: admin.email,
+  });
+
+  const readerCookie = await login(base, { email: reader.email, password: 'secret' });
+  const asReader = await readAssociations(base, story.id, readerCookie);
+  assert.deepEqual(asReader.breaking.map((item) => item.id), ['b-live']);
+  assert.equal(asReader.breaking[0]?.storyId, story.id);
+
+  const adminCookie = await login(base, { email: admin.email, password: 'secret' });
+  const asAdmin = await readAssociations(base, story.id, adminCookie);
+  assert.deepEqual(asAdmin.breaking.map((item) => item.id).sort(), ['b-live', 'b-removed']);
+  assert.equal(asAdmin.breaking.find((item) => item.id === 'b-removed')?.removed?.text !== undefined, true);
+
+  // The reader's own hide of this story takes its Breaking items out, as on the dashboard.
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: story.id }, 'hide');
+  assert.deepEqual((await readAssociations(base, story.id, readerCookie)).breaking, []);
+});
+
+test('also-in lists other visible stories that share a tag, and drops hidden, private and removed ones (NEWS-455)', async (t) => {
+  const pool = await scratch(t);
+  const owner = await user(pool, 'owner');
+  const reader = await user(pool, 'reader');
+  const admin = await user(pool, 'admin');
+  const here = await hub(pool, 'Iran war');
+  const shared = await hub(pool, "Israel's election");
+  const alone = await hub(pool, 'Different tag');
+  const muted = await hub(pool, 'Muted story');
+  const personal = await hub(pool, 'Private story', { ownerUserId: owner.id });
+  const removed = await hub(pool, 'Removed story');
+  for (const story of [here, shared, muted, personal, removed]) {
+    await createStoryTag(pool, TEST_WRITER, { storyId: story.id, slug: 'israel', name: 'Israel' });
+  }
+  await createStoryTag(pool, TEST_WRITER, { storyId: here.id, slug: 'nuclear', name: 'Nuclear' });
+  await createStoryTag(pool, TEST_WRITER, { storyId: alone.id, slug: 'houthis', name: 'Houthis' });
+  await softRemove(pool, TEST_WRITER, 'story', removed.id, 'wrong');
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: muted.id }, 'hide');
+  const base = await serve(t, {
+    ingest: ingest(pool),
+    accounts: createAccounts(pool, {}),
+    operatorEmail: admin.email,
+  });
+
+  const readerCookie = await login(base, { email: reader.email, password: 'secret' });
+  const asReader = await readAssociations(base, here.id, readerCookie);
+  assert.deepEqual(asReader.alsoIn, [
+    { tag: { slug: 'israel', name: 'Israel' }, stories: [{ id: shared.id, title: "Israel's election" }] },
+  ]);
+
+  const ownerCookie = await login(base, { email: owner.email, password: 'secret' });
+  const asOwner = await readAssociations(base, here.id, ownerCookie);
+  assert.deepEqual(asOwner.alsoIn[0]?.stories.map((s) => s.id).sort(), [personal.id, shared.id, muted.id].sort());
+
+  const adminCookie = await login(base, { email: admin.email, password: 'secret' });
+  const asAdmin = await readAssociations(base, here.id, adminCookie);
+  const adminIds = asAdmin.alsoIn[0]?.stories.map((s) => s.id).sort();
+  assert.deepEqual(adminIds, [muted.id, personal.id, removed.id, shared.id].sort());
+  assert.equal(typeof asAdmin.alsoIn[0]?.stories.find((s) => s.id === removed.id)?.removed?.text, 'string');
+});
+
+test('a story with no tags, branches or Breaking items has empty associations (NEWS-455)', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Quiet');
+  const base = await serve(t, { ingest: ingest(pool) });
+  const cookie = await login(base, { password: 'pw' });
+  const rail = await readAssociations(base, story.id, cookie);
+  assert.deepEqual([rail.branches, rail.breaking, rail.alsoIn], [[], [], []]);
 });
