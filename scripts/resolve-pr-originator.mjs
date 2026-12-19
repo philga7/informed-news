@@ -12,7 +12,9 @@ const PREFIXES = [
 	['phil/', 'phil'],
 ];
 const CLAUDE = /(^|[^a-z])claude([^a-z]|$)/i;
-const GROK_ACTOR = /cursor|grok/i;
+// cursor[bot] exactly, or a login ending in grok / grokbot (e.g. InformedGrokBot). Not any login
+// that merely contains the letters. Pin the real Grok login here once it has its own account.
+const GROK_ACTOR = /^cursor\[bot\]$|(^|[^a-z])grok(-?bot)?(\[bot\])?$|[a-z]grok-?bot(\[bot\])?$/i;
 
 /**
  * Returns `{ label, skip, reason }`. `skip` is true when an originator label is already set.

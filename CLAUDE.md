@@ -82,7 +82,7 @@ The originator adds the label when it opens the pull request. `.github/workflows
 
 - Claude watches and fixes CI on its own `builder-claude` pull requests. It never pushes to a `grok/` or `phil/` branch unless Phil asks.
 - Grok bots handle CI on their own `builder-grok` pull requests. On `builder-claude` pull requests they stay hands-off: no code edits and no `@claude` comments. They alert Phil only when a pull request is stuck for more than 30 minutes with no new push, fails 2 or more times in a row on the same SHA, or `main` breaks.
-- `.github/workflows/ci-failure-notify.yml` (**Notify PR CI failure**) posts each failed **CI** or **PR title** run on a pull request branch to Grok Bot's webhook (`GROKBOT_PR_CI_WEBHOOK_URL`, with `GROKBOT_PR_CI_WEBHOOK_SECRET` as a bearer token). The payload is `event: "pr-ci-failed"`, `repo`, `pr_number`, `branch`, `sha`, `workflow`, `run_id`, `run_url`, `actor` and `labels`.
+- `.github/workflows/ci-failure-notify.yml` (**Notify PR CI failure**) posts each failed **CI** or **PR title** run on a pull request branch to Grok Bot's webhook (`GROKBOT_PR_CI_WEBHOOK_URL`, with `GROKBOT_PR_CI_WEBHOOK_SECRET` as a bearer token). The payload is `event: "pr-ci-failed"`, `repo`, `pr_number`, `branch`, `sha`, `workflow`, `run_id`, `run_attempt`, `run_url`, `actor` and `labels`. The receiver dedupes on `run_id` plus `run_attempt` and counts failures per `workflow`, so a CI failure and a PR title failure on one SHA are not "2 failures in a row". Each failed run is sent once (no retried POST); a failed send fails the notify run in Actions.
 - No auto-merges and no silent closures.
 
 **Four human gates.**

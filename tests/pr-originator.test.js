@@ -53,6 +53,21 @@ describe('pilot: resolve the PR originator label', () => {
 		assert.match(read('.github/workflows/label-originator.yml'), /PR_ACTOR: \$\{\{ github\.event\.pull_request\.user\.login \}\}/);
 	});
 
+	it('a login that only contains the letters is not Grok or Cursor', () => {
+		for (const actor of ['grokster', 'precursor-dev', 'cursorial']) {
+			assert.equal(resolveOriginator({ ...base, actor }).label, null, actor);
+		}
+		for (const actor of ['cursor[bot]', 'grok', 'grok-bot', 'grokbot[bot]', 'InformedGrokBot', 'informed-grok']) {
+			assert.equal(resolveOriginator({ ...base, actor }).label, 'builder-grok', actor);
+		}
+	});
+
+	it('the webhook sends run_attempt and no retried POST', () => {
+		const wf = read('.github/workflows/ci-failure-notify.yml');
+		assert.match(wf, /run_attempt:/);
+		assert.doesNotMatch(wf, /--retry \d/);
+	});
+
 	it('a philga7 PR with any Claude commit is Claude-built', () => {
 		assert.equal(
 			resolveOriginator({ ...base, actor: 'philga7', headAuthor: 'Phil', commitAuthors: ['Claude', 'Phil'] }).label,

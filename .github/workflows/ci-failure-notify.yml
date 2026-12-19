@@ -8,6 +8,7 @@ name: Notify PR CI failure
 # - workflow_run runs this file from main, so it starts working once merged.
 # - Only failures, only off main, only branches of this repo (fork runs are skipped), and only
 #   when an open PR's head is still the failed commit (a newer push makes the failure stale).
+# - Receivers dedupe on run_id + run_attempt and count per workflow (CLAUDE.md).
 # - Needs the repo secrets GROKBOT_PR_CI_WEBHOOK_URL and GROKBOT_PR_CI_WEBHOOK_SECRET. Without
 #   either, the run warns and sends nothing. The secret is never printed.
 
@@ -40,6 +41,7 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
           WORKFLOW: ${{ github.event.workflow_run.name }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
           ACTOR: ${{ github.event.workflow_run.actor.login }}
           WEBHOOK_URL: ${{ secrets.GROKBOT_PR_CI_WEBHOOK_URL }}
@@ -59,7 +61,7 @@ jobs:
           body="$(jq -nc \
             --argjson pr "$pr" \
             --arg repo "$REPO" --arg branch "$BRANCH" --arg sha "$SHA" --arg workflow "$WORKFLOW" \
-            --arg run_id "$RUN_ID" --arg run_url "$RUN_URL" --arg actor "$ACTOR" \
+            --arg run_id "$RUN_ID" --arg run_attempt "$RUN_ATTEMPT" --arg run_url "$RUN_URL" --arg actor "$ACTOR" \
             '{
               event: "pr-ci-failed",
               repo: $repo,
@@ -68,13 +70,16 @@ jobs:
               sha: $sha,
               workflow: $workflow,
               run_id: ($run_id | tonumber),
+              run_attempt: ($run_attempt | tonumber),
               run_url: $run_url,
               actor: $actor,
               labels: [$pr.labels[].name]
             }')"
           number="$(jq -r '.pr_number' <<<"$body")"
           # curl reads the Authorization header from stdin, so the secret is not in its argv.
-          status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 --retry 2 --retry-delay 5 \
+          # No --retry: a POST retried after a slow or 5xx answer can deliver one failure twice,
+          # and the receiver counts failures per SHA. A failed send fails this run instead.
+          status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 \
             -X POST "$WEBHOOK_URL" \
             -H 'Content-Type: application/json' \
             -H @- \
