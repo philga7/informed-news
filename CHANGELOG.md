@@ -1,3 +1,11 @@
+## [0.118.0](https://github.com/philga7/informed-news/compare/v0.117.0...v0.118.0) (2026-12-19)
+
+### Features
+
+* **NEWS-454:** story module kinds in the ingest contract ([#481](https://github.com/philga7/informed-news/issues/481)) ([2f149cb](https://github.com/philga7/informed-news/commit/2f149cbb9e08c17fcc29cd40670da13502fd2366))
+* **NEWS-455:** story associations in the story read ([#482](https://github.com/philga7/informed-news/issues/482)) ([3da48e3](https://github.com/philga7/informed-news/commit/3da48e39b30fcc21f3bdf3089567c1e3e503bf5d))
+* **NEWS-458:** first-sign-in picker and empty Home ([#483](https://github.com/philga7/informed-news/issues/483)) ([53c390f](https://github.com/philga7/informed-news/commit/53c390f28d30613e63097cee47d5859f77b3392c))
+
 ## [0.117.0](https://github.com/philga7/informed-news/compare/v0.116.0...v0.117.0) (2026-12-19)
 
 ### Features
