@@ -93,7 +93,11 @@ import { writerName, writerParams, type Writer, type WriterName } from './writer
  */
 
 export type PutOutcome = 'created' | 'updated' | 'unchanged';
-export type PutResult = { outcome: PutOutcome; id: string };
+/**
+ * `ownerKept` (NEWS-452): the admin set who can see this story, so an agent's
+ * re-post that would set, change or clear its owner kept the admin's owner.
+ */
+export type PutResult = { outcome: PutOutcome; id: string; ownerKept?: true };
 
 type Nested<T> = Omit<T, 'storyId' | 'id'> & { id: string };
 
@@ -138,10 +142,11 @@ type StoryGuardRow = StoryOwner & {
   role: string;
   hub_id: string | null;
   removed_at: Date | null;
+  visibility_set_at: Date | null;
 };
 
 const STORY_GUARD_SQL =
-  'SELECT role, hub_id, owner_user_id, created_by_agent_id, created_by_user_id, removed_at FROM stories WHERE id = $1';
+  'SELECT role, hub_id, owner_user_id, created_by_agent_id, created_by_user_id, removed_at, visibility_set_at FROM stories WHERE id = $1';
 
 function createdBy(row: StoryOwner, writer: Writer): boolean {
   const [agentId, userId] = writerParams(writer);
@@ -323,7 +328,7 @@ const STORY_UPSERT_SQL = `${STORY_INSERT_SQL}
 
 export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Promise<PutResult> {
   const id = asId(post.id, 'id');
-  const record = prepareStory({ ...post, id, hubId: post.hubId ?? null });
+  let record = prepareStory({ ...post, id, hubId: post.hubId ?? null });
   const sources = (post.sources ?? []).map((source) =>
     prepareStorySource({ ...source, id: asId(source.id, 'source id'), storyId: id }),
   );
@@ -359,6 +364,18 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
       if (before && post.refuseRemoved === true) refuseIfRemoved(before, id);
       if (before && (before.role !== record.role || before.hub_id !== record.hubId)) {
         throw conflict("a story's role and hub cannot change");
+      }
+      // The admin's choice of who can see a story sticks (NEWS-452): once the admin
+      // has set it, an agent's re-post keeps that owner and is accepted for the rest.
+      let ownerKept = false;
+      if (
+        before &&
+        before.visibility_set_at !== null &&
+        'agentId' in writer &&
+        before.owner_user_id !== record.ownerUserId
+      ) {
+        record = { ...record, ownerUserId: before.owner_user_id };
+        ownerKept = true;
       }
       // Who can see a story is its creator's call: another agent may re-post a shared story,
       // but not make it private, move it to another owner, or share it.
@@ -460,7 +477,8 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
           [id, ...by],
         );
       }
-      return { id, outcome: created ? 'created' : writes > 0 ? 'updated' : 'unchanged' };
+      const outcome: PutOutcome = created ? 'created' : writes > 0 ? 'updated' : 'unchanged';
+      return ownerKept ? { id, outcome, ownerKept: true } : { id, outcome };
     });
   } catch (error) {
     throw storeErrorFrom(error);
