@@ -78,7 +78,8 @@
 		creating = true;
 		formError = null;
 		issued = null;
-		const result = await createUser(email.trim(), name.trim());
+		const sent = email.trim();
+		const result = await createUser(sent, name.trim());
 		creating = false;
 		if (result.kind === 'signed-out') {
 			signedOut = true;
@@ -88,7 +89,6 @@
 			formError = result.message;
 			return;
 		}
-		const sent = email.trim();
 		email = '';
 		name = '';
 		if (result.password !== null) await showIssued({ email: result.user?.email ?? sent, password: result.password, created: true });
