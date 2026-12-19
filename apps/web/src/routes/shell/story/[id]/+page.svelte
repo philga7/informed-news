@@ -12,7 +12,7 @@
 	import { isRemovedStory } from '$lib/dashboard/removal';
 	import { entryHighlightId, fromTelegramLink } from '$lib/dashboard/storyEntryLink';
 	import { signInHref } from '$lib/shell/signInReturn';
-	import { isStoryRail, type StoryRail } from '$lib/dashboard/storyRail';
+	import { readStoryRail, type StoryRail } from '$lib/dashboard/storyRail';
 
 	/**
 	 * Story at /shell/story/<id>. Same header as the home. Home is not the current page.
@@ -70,7 +70,7 @@
 			if (!response.ok) return null;
 			const body: unknown = await response.json().catch(() => null);
 			if (isRemovedStory(body)) return body.text;
-			return isStoryRail(body) ? body : null;
+			return readStoryRail(body);
 		} catch {
 			return null;
 		}

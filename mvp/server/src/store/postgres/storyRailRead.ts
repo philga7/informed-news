@@ -4,6 +4,8 @@ import type { DashboardViewer } from './dashboardRead.js';
 import { readStory } from './dashboardStore.js';
 import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
 import { readStoryAssociations, type StoryAssociations } from './storyAssociationsRead.js';
+import { checkPanelPayload } from './jsonShapes.js';
+import type { JsonObject } from './storeSupport.js';
 
 /**
  * The story page's right rail (NEWS-281): seat panels, next dates, source
@@ -13,7 +15,8 @@ import { readStoryAssociations, type StoryAssociations } from './storyAssociatio
  * citations on removed entries. An admin still counts every entry. A related
  * link whose target story is removed is absent unless the viewer is admin. An
  * admin link keeps its title and note and adds `removed`. The rail also carries
- * the site's own associations (NEWS-455): `branches`, `breaking` and `alsoIn`.
+ * the site's own associations (NEWS-455): `branches`, `breaking` and `alsoIn`,
+ * and the story modules the agent sent (NEWS-456): `modules`.
  */
 
 export type StoryRailSeatsPanel = {
@@ -23,6 +26,25 @@ export type StoryRailSeatsPanel = {
   /** The chamber's size when the agent sent one (NEWS-330). Null: the bar is the segments' sum. */
   total: number | null;
   note: string | null;
+  /** Set only on the story's lead panel (NEWS-454): the page draws it above the timeline. */
+  lead?: true;
+};
+
+/** The story module kinds the rail carries (NEWS-454, NEWS-456). */
+export const STORY_MODULE_KINDS = ['fronts', 'claims', 'figures', 'actors', 'watch'] as const;
+export type StoryModuleKind = (typeof STORY_MODULE_KINDS)[number];
+
+/**
+ * One story module as the page draws it: the panel's payload as checked on the way in
+ * (`{ rows }`, or `{ items }` for watch), without the stored lead flag.
+ */
+export type StoryRailModule = {
+  id: string;
+  kind: StoryModuleKind;
+  title: string;
+  payload: JsonObject;
+  /** Set only on the story's lead panel. */
+  lead?: true;
 };
 
 export type StoryRailDate = { startsOn: string; endsOn: string | null; label: string };
@@ -42,6 +64,7 @@ export type StoryRailRelated = {
 
 export type StoryRail = StoryAssociations & {
   seats: StoryRailSeatsPanel[];
+  modules: StoryRailModule[];
   dates: StoryRailDate[];
   sources: { groups: StoryRailSourceGroup[]; note: string | null };
   related: StoryRailRelated[];
@@ -89,13 +112,15 @@ function seatsFromRow(row: SeatsPanelRow): StoryRailSeatsPanel | null {
   }
   if (total !== undefined && total !== null && (typeof total !== 'number' || !Number.isFinite(total))) return null;
   if (note !== undefined && note !== null && typeof note !== 'string') return null;
-  return {
+  const panel: StoryRailSeatsPanel = {
     title: row.title,
     segments,
     threshold: typeof threshold === 'number' ? threshold : null,
     total: typeof total === 'number' ? total : null,
     note: typeof note === 'string' ? note : null,
   };
+  if (payload.lead === true) panel.lead = true;
+  return panel;
 }
 
 async function listSeats(pool: Pool, storyId: string): Promise<StoryRailSeatsPanel[]> {
@@ -110,6 +135,35 @@ async function listSeats(pool: Pool, storyId: string): Promise<StoryRailSeatsPan
     if (panel !== null) seats.push(panel);
   }
   return seats;
+}
+
+type ModuleRow = { id: string; kind: string; title: string; payload: unknown };
+
+/**
+ * The story's module panels in sort then id order (NEWS-456). A stored payload that no
+ * longer passes its kind's check (stored before NEWS-454 checked it) is left out, so the
+ * page never draws a shape it cannot read.
+ */
+async function listModules(pool: Pool, storyId: string): Promise<StoryRailModule[]> {
+  const result = await pool.query<ModuleRow>(
+    `SELECT id, kind, title, payload FROM story_panels
+     WHERE story_id = $1 AND kind = ANY($2::text[]) ORDER BY sort, id`,
+    [storyId, [...STORY_MODULE_KINDS]],
+  );
+  const modules: StoryRailModule[] = [];
+  for (const row of result.rows) {
+    if (!isRecord(row.payload)) continue;
+    const { lead, ...payload } = row.payload as JsonObject;
+    try {
+      checkPanelPayload(row.kind, payload);
+    } catch {
+      continue;
+    }
+    const module: StoryRailModule = { id: row.id, kind: row.kind as StoryModuleKind, title: row.title, payload };
+    if (lead === true) module.lead = true;
+    modules.push(module);
+  }
+  return modules;
 }
 
 async function listUpcomingDates(pool: Pool, storyId: string, today: string): Promise<StoryRailDate[]> {
@@ -279,6 +333,7 @@ export async function readStoryRail(
   return {
     ...(await readStoryAssociations(pool, story, viewer, now)),
     seats: await listSeats(pool, storyId),
+    modules: await listModules(pool, storyId),
     dates: await listUpcomingDates(pool, storyId, today),
     sources: { groups: await listSourceGroups(pool, storyId, viewer.admin, now), note: story.sourcesNote },
     related: await listRelated(pool, storyId, viewer),

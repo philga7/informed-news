@@ -3,6 +3,8 @@
  * same in every process timezone. The chart uses the day the entry row shows.
  */
 
+import { isEntryLabel, type EntryLabel } from './entryLabels';
+
 export type RailSeat = {
 	title: string;
 	segments: { name: string; value: number }[];
@@ -10,6 +12,8 @@ export type RailSeat = {
 	/** The chamber's size, when the agent sent one (NEWS-330). Absent or null: the segments' sum. */
 	total?: number | null;
 	note: string | null;
+	/** The story's lead panel (NEWS-456): drawn above the timeline instead of in the rail. */
+	lead?: boolean;
 };
 
 export type RailDate = { startsOn: string; endsOn: string | null; label: string };
@@ -25,7 +29,43 @@ export type StoryRail = {
 	dates: RailDate[];
 	sources: { groups: RailSourceGroup[]; note: string | null };
 	related: RailRelated[];
+	/** Story modules (NEWS-456). Absent from an older server: none. */
+	modules?: RailModule[];
+	/** A hub's branches with their NOW lines (NEWS-455). */
+	branches?: RailBranch[];
+	/** Breaking items about this story (NEWS-455). */
+	breaking?: RailBreaking[];
+	/** Other stories that share one of this story's tags (NEWS-455). */
+	alsoIn?: RailAlsoIn[];
 };
+
+export type FrontRow = { front: string; summary: string; branchId?: string; label?: string };
+export type ClaimRow = { claim: string; who: string; date: string; label: EntryLabel; entryId?: string };
+export type FigureRow = { row: string; value: string; source: string; asOf: string };
+export type ActorRow = { group: string; names: string[] };
+
+type ModuleBase = { id: string; title: string; lead?: boolean };
+
+/** One story module as the rail read sends it (NEWS-454 shapes). */
+export type RailModule =
+	| (ModuleBase & { kind: 'fronts'; rows: FrontRow[] })
+	| (ModuleBase & { kind: 'claims'; rows: ClaimRow[] })
+	| (ModuleBase & { kind: 'figures'; rows: FigureRow[] })
+	| (ModuleBase & { kind: 'actors'; rows: ActorRow[] })
+	| (ModuleBase & { kind: 'watch'; items: string[] });
+
+export type RailBranch = { id: string; title: string; nowSummary: string | null };
+
+export type RailBreaking = {
+	id: string;
+	occurredAt: string;
+	headline: string;
+	label: EntryLabel;
+	storyId: string | null;
+	entryId: string | null;
+};
+
+export type RailAlsoIn = { tag: { slug: string; name: string }; stories: { id: string; title: string }[] };
 
 export type RailEntry = { occurredAt: string; precision: 'time' | 'day' };
 
@@ -52,6 +92,7 @@ function isSeat(value: unknown): value is RailSeat {
 	if (value.threshold !== null && typeof value.threshold !== 'number') return false;
 	if (value.note !== null && typeof value.note !== 'string') return false;
 	if (value.total !== undefined && value.total !== null && typeof value.total !== 'number') return false;
+	if (value.lead !== undefined && typeof value.lead !== 'boolean') return false;
 	return value.segments.every(
 		(segment) =>
 			isRecord(segment) && typeof segment.name === 'string' && typeof segment.value === 'number',
@@ -103,6 +144,102 @@ export function isStoryRail(value: unknown): value is StoryRail & { ok: true } {
 	if (!Array.isArray(value.sources.groups) || !value.sources.groups.every(isGroup)) return false;
 	if (!Array.isArray(value.related) || !value.related.every(isRelated)) return false;
 	return true;
+}
+
+function isText(value: unknown): value is string {
+	return typeof value === 'string';
+}
+
+function optionalText(value: unknown): value is string | undefined {
+	return value === undefined || typeof value === 'string';
+}
+
+function moduleFrom(value: unknown): RailModule | null {
+	if (!isRecord(value) || !isText(value.id) || !isText(value.title) || !isRecord(value.payload)) return null;
+	const base: ModuleBase = { id: value.id, title: value.title };
+	if (value.lead === true) base.lead = true;
+	const payload = value.payload;
+	if (value.kind === 'watch') {
+		const items = payload.items;
+		if (!Array.isArray(items) || !items.every(isText) || items.length === 0) return null;
+		return { ...base, kind: 'watch', items };
+	}
+	const rows = payload.rows;
+	if (!Array.isArray(rows) || rows.length === 0 || !rows.every(isRecord)) return null;
+	switch (value.kind) {
+		case 'fronts':
+			if (!rows.every((row) => isText(row.front) && isText(row.summary) && optionalText(row.branchId) && optionalText(row.label)))
+				return null;
+			return { ...base, kind: 'fronts', rows: rows as FrontRow[] };
+		case 'claims':
+			if (
+				!rows.every(
+					(row) => isText(row.claim) && isText(row.who) && isText(row.date) && isEntryLabel(row.label) && optionalText(row.entryId),
+				)
+			)
+				return null;
+			return { ...base, kind: 'claims', rows: rows as ClaimRow[] };
+		case 'figures':
+			if (!rows.every((row) => isText(row.row) && isText(row.value) && isText(row.source) && isText(row.asOf))) return null;
+			return { ...base, kind: 'figures', rows: rows as FigureRow[] };
+		case 'actors':
+			if (!rows.every((row) => isText(row.group) && Array.isArray(row.names) && row.names.every(isText))) return null;
+			return { ...base, kind: 'actors', rows: rows as ActorRow[] };
+		default:
+			return null;
+	}
+}
+
+function branchFrom(value: unknown): RailBranch | null {
+	if (!isRecord(value) || !isText(value.id) || !isText(value.title)) return null;
+	// A removed branch (sent to the operator only) is not drawn as live: its front shows the agent's summary.
+	if (value.removed !== undefined) return null;
+	if (value.nowSummary !== null && !isText(value.nowSummary)) return null;
+	return { id: value.id, title: value.title, nowSummary: value.nowSummary };
+}
+
+function breakingFrom(value: unknown): RailBreaking | null {
+	if (!isRecord(value) || !isText(value.id) || !isText(value.occurredAt) || !isText(value.headline)) return null;
+	if (!isEntryLabel(value.label)) return null;
+	if (value.removed !== undefined) return null;
+	const storyId = isText(value.storyId) ? value.storyId : null;
+	const entryId = isText(value.entryId) ? value.entryId : null;
+	return { id: value.id, occurredAt: value.occurredAt, headline: value.headline, label: value.label, storyId, entryId };
+}
+
+function alsoInFrom(value: unknown): RailAlsoIn | null {
+	if (!isRecord(value) || !isRecord(value.tag) || !isText(value.tag.slug) || !isText(value.tag.name)) return null;
+	if (!Array.isArray(value.stories)) return null;
+	const stories = value.stories
+		.filter((story): story is Record<string, unknown> => isRecord(story) && isText(story.id) && isText(story.title))
+		.filter((story) => story.removed === undefined)
+		.map((story) => ({ id: story.id as string, title: story.title as string }));
+	return stories.length > 0 ? { tag: { slug: value.tag.slug, name: value.tag.name }, stories } : null;
+}
+
+function listOf<T>(value: unknown, read: (item: unknown) => T | null): T[] {
+	if (!Array.isArray(value)) return [];
+	return value.map(read).filter((item): item is T => item !== null);
+}
+
+/**
+ * The rail as the page uses it. The NEWS-281 parts must have their shape, or there is no
+ * rail. The newer parts (modules, branches, Breaking, also-in) are read item by item:
+ * one the page cannot draw is left out, and an older server that sends none is fine.
+ */
+export function readStoryRail(value: unknown): StoryRail | null {
+	if (!isStoryRail(value)) return null;
+	const raw = value as unknown as Record<string, unknown>;
+	return {
+		seats: value.seats,
+		dates: value.dates,
+		sources: value.sources,
+		related: value.related,
+		modules: listOf(raw.modules, moduleFrom),
+		branches: listOf(raw.branches, branchFrom),
+		breaking: listOf(raw.breaking, breakingFrom),
+		alsoIn: listOf(raw.alsoIn, alsoInFrom),
+	};
 }
 
 function dateParts(iso: string): { year: number; month: number; day: number } {
@@ -261,12 +398,65 @@ export function httpCitation(url: string | null): url is string {
 	return /^https?:\/\//i.test(url.trim());
 }
 
+/** The panel drawn above the timeline (NEWS-456): the one the agent marked lead. */
+export type LeadPanel = { kind: 'seats'; panel: RailSeat } | { kind: 'module'; module: RailModule };
+
+/** A story has at most one lead; a module lead wins over a seats lead if both were stored. */
+export function leadPanel(rail: StoryRail | null): LeadPanel | null {
+	if (rail === null) return null;
+	const module = (rail.modules ?? []).find((item) => item.lead === true);
+	if (module !== undefined) return { kind: 'module', module };
+	const panel = rail.seats.find((item) => item.lead === true && item.segments.length > 0);
+	return panel === undefined ? null : { kind: 'seats', panel };
+}
+
+/** The rail's seats and modules: every one but the lead. */
+export function railPanels(rail: StoryRail | null): { seats: RailSeat[]; modules: RailModule[] } {
+	if (rail === null) return { seats: [], modules: [] };
+	const lead = leadPanel(rail);
+	return {
+		seats: rail.seats.filter(
+			(panel) => panel.segments.length > 0 && !(lead?.kind === 'seats' && lead.panel === panel),
+		),
+		modules: (rail.modules ?? []).filter((module) => !(lead?.kind === 'module' && lead.module === module)),
+	};
+}
+
+/** Module rows shown before "All ›" (NEWS-456). */
+export const MODULE_ROWS_SHOWN = 5;
+/** A figure older than this many days is marked stale (drawing SDPHub). */
+export const FIGURE_STALE_DAYS = 30;
+
+/** True when a figure's `asOf` date is more than 30 days before today in New York. */
+/** An instant's calendar day in New York, YYYY-MM-DD. */
+export function newYorkDay(instant: Date): string {
+	return new Intl.DateTimeFormat('en-CA', {
+		timeZone: 'America/New_York',
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit',
+	}).format(instant);
+}
+
+export function figureStale(asOf: string, now: Date): boolean {
+	return dayNumber(newYorkDay(now)) - dayNumber(asOf) > FIGURE_STALE_DAYS;
+}
+
+/** "Nov 19", with the year when it is not the current year in New York. */
+export function formatModuleDate(iso: string, now: Date): string {
+	const { year } = dateParts(iso);
+	return year === yearInNewYork(now) ? monthDay(iso) : `${monthDay(iso)}, ${year}`;
+}
+
 export function storyRailVisible(rail: StoryRail | null, entries: RailEntry[]): boolean {
 	if (entriesPerDay(entries).length > 0) return true;
 	if (rail === null) return false;
-	if (rail.seats.some((panel) => panel.segments.length > 0)) return true;
+	if (railPanels(rail).seats.length > 0) return true;
 	if (rail.dates.length > 0) return true;
 	if (rail.sources.groups.some((group) => group.outlets.length > 0)) return true;
 	if (rail.related.length > 0) return true;
+	if (railPanels(rail).modules.length > 0) return true;
+	if ((rail.breaking ?? []).length > 0) return true;
+	if ((rail.alsoIn ?? []).length > 0) return true;
 	return false;
 }

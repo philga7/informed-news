@@ -186,3 +186,30 @@ export function footerText(
 	const noun = options.matching === true ? 'matching entries' : 'entries';
 	return `Showing ${shown} of ${total} ${noun} · ${earlier}`;
 }
+
+function frontWords(text: string): string {
+	return text
+		.trim()
+		.toLowerCase()
+		.replace(/^#+/, '')
+		.replace(/[\s_-]+/g, ' ');
+}
+
+/**
+ * The timeline chip a front row picks when tapped (NEWS-456): the tag whose name or slug
+ * is the front's name, in any case, with spaces and hyphens alike. Null when no entry
+ * carries such a tag, so the row is plain text.
+ */
+export function frontChipKey(front: string, every: readonly FilterEntry[]): ChipKey | null {
+	const want = frontWords(front);
+	if (want === '') return null;
+	for (const item of every) {
+		for (const tag of item.tags) {
+			if (isOfficialTag(tag)) continue;
+			if (frontWords(tag.slug) === want || frontWords(tagLabel(tag)) === want || frontWords(tag.name) === want) {
+				return `tag:${tag.slug}`;
+			}
+		}
+	}
+	return null;
+}

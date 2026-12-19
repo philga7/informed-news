@@ -346,14 +346,16 @@
 	import { SHELL_NAV, STORIES_HREF } from '$lib/shell/shellNav';
 	import { storiesHref as storiesPageHref } from '$lib/stories/storyFilters';
 	import StoryRail from './StoryRail.svelte';
+	import LeadModule from './LeadModule.svelte';
 	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
-	import { storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
+	import { leadPanel, storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
 	import {
 		chipsFor,
 		dividerIndex,
 		filterEntries,
 		firstViewCount,
 		footerText,
+		frontChipKey,
 		nextLoadCount,
 		type ChipKey,
 	} from './storyFilters';
@@ -421,6 +423,10 @@
 	/** The real entries. Removal lines are drawn, and nothing else counts them. */
 	const entries = $derived(liveRows<TimelineEntry>(timeline.entries));
 	const showRail = $derived(storyRailVisible(rail, entries));
+	/** NEWS-456: the panel the agent marked lead sits above the timeline. */
+	const lead = $derived(leadPanel(rail));
+	/** Fronts match a tag on any entry, so the chip exists whatever New only shows. */
+	const frontChip = (front: string): ChipKey | null => frontChipKey(front, entries);
 
 	// Local follow state starts at the loaded value and then follows the buttons.
 	let follow = $state<'follow' | 'hide' | null>(untrack(() => timeline.followState));
@@ -484,6 +490,17 @@
 		if (key === chipKey) return;
 		chipKey = key;
 		afterListChange?.();
+	}
+
+	/** A tapped front (NEWS-456): its chip, with New only off, and the timeline brought into view. */
+	function pickFront(key: ChipKey): void {
+		if (newOnly) newOnly = false;
+		if (key !== chipKey) chipKey = key;
+		afterListChange?.();
+		const section = document.querySelector('section.timeline');
+		if (section instanceof HTMLElement && typeof section.scrollIntoView === 'function') {
+			section.scrollIntoView({ block: 'start' });
+		}
 	}
 
 	function toggleNewOnly(): void {
@@ -1007,6 +1024,9 @@
 {#if digest !== null}
 	<WhatChanged {digest} since={digestSince} unchangedNote={timeline.unchangedNote} />
 {/if}
+{#if lead !== null}
+	<LeadModule {lead} storyId={timeline.id} branches={rail?.branches ?? []} chipFor={frontChip} onPick={pickFront} />
+{/if}
 <section class="timeline" aria-labelledby="timeline-heading">
 	<div class="top">
 		<h3 class="section" id="timeline-heading">Timeline {DOT} newest first</h3>
@@ -1133,7 +1153,7 @@
 </section>
 </div>
 {#if showRail}
-	<StoryRail {rail} {entries} />
+	<StoryRail {rail} {entries} storyId={timeline.id} chipFor={frontChip} onPick={pickFront} />
 {/if}
 </div>
 

@@ -1,0 +1,363 @@
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { describe, expect, it } from 'vitest';
+import StoryModule from './StoryModule.svelte';
+import StoryRail from './StoryRail.svelte';
+import StoryTimeline from './StoryTimeline.svelte';
+import { frontChipKey } from './storyFilters';
+import {
+	figureStale,
+	leadPanel,
+	railPanels,
+	readStoryRail,
+	storyRailVisible,
+	type RailModule,
+	type StoryRail as Rail,
+} from './storyRail';
+
+const NOW = new Date('2026-11-26T15:00:00.000Z');
+
+const empty: Rail = { seats: [], dates: [], sources: { groups: [], note: null }, related: [] };
+
+const fronts: RailModule = {
+	id: 'm-fronts',
+	kind: 'fronts',
+	title: 'Where things stand',
+	rows: [
+		{ front: 'US posture', summary: 'Agent summary', branchId: 'branch-us' },
+		{ front: 'Hormuz', summary: 'ADNOC ship hit' },
+		{ front: 'Nuclear', summary: 'No IAEA access' },
+	],
+};
+
+const watch = (count: number): RailModule => ({
+	id: 'm-watch',
+	kind: 'watch',
+	title: 'What to watch',
+	items: Array.from({ length: count }, (_, index) => `Item ${index + 1}`),
+});
+
+describe('reading the rail (NEWS-456)', () => {
+	const base = { ok: true, ...empty };
+
+	it('reads a rail from an older server with no modules or associations', () => {
+		const rail = readStoryRail(base);
+		expect(rail?.modules).toEqual([]);
+		expect(rail?.branches).toEqual([]);
+		expect(rail?.breaking).toEqual([]);
+		expect(rail?.alsoIn).toEqual([]);
+	});
+
+	it('keeps the modules it can draw and leaves out one it cannot', () => {
+		const rail = readStoryRail({
+			...base,
+			modules: [
+				{ id: 'a', kind: 'watch', title: 'Watch', payload: { items: ['One'] }, lead: true },
+				{ id: 'b', kind: 'claims', title: 'Bad', payload: { rows: [{ claim: 'x' }] } },
+				{ id: 'c', kind: 'mystery', title: 'Unknown', payload: { rows: [{}] } },
+				{
+					id: 'd',
+					kind: 'claims',
+					title: 'Claims',
+					payload: { rows: [{ claim: 'Stolen', who: 'Likud', date: '2026-11-12', label: 'claim_no_new_evidence' }] },
+				},
+			],
+		});
+		expect(rail?.modules?.map((module) => module.id)).toEqual(['a', 'd']);
+		expect(rail?.modules?.[0]).toEqual({ id: 'a', kind: 'watch', title: 'Watch', items: ['One'], lead: true });
+	});
+
+	it('leaves out removed Breaking items and removed also-in stories', () => {
+		const rail = readStoryRail({
+			...base,
+			breaking: [
+				{ id: 'b1', occurredAt: '2026-11-18T10:00:00Z', headline: 'Live', label: 'on_record', storyId: 's', entryId: null },
+				{ id: 'b2', occurredAt: '2026-11-18T10:00:00Z', headline: 'Gone', label: 'on_record', storyId: 's', entryId: null, removed: { text: 'x' } },
+			],
+			alsoIn: [
+				{ tag: { slug: 'israel', name: 'Israel' }, stories: [{ id: 's2', title: 'Election' }, { id: 's3', title: 'Old', removed: { text: 'x' } }] },
+				{ tag: { slug: 'only-removed', name: 'X' }, stories: [{ id: 's4', title: 'Old', removed: { text: 'x' } }] },
+			],
+		});
+		expect(rail?.breaking?.map((item) => item.id)).toEqual(['b1']);
+		expect(rail?.alsoIn).toEqual([{ tag: { slug: 'israel', name: 'Israel' }, stories: [{ id: 's2', title: 'Election' }] }]);
+	});
+
+	it('leaves out a removed branch, so its front is not drawn as live', () => {
+		const rail = readStoryRail({
+			...base,
+			branches: [
+				{ id: 'live', title: 'Live', nowSummary: 'x' },
+				{ id: 'gone', title: 'Gone', nowSummary: 'y', removed: { text: 'Removed' } },
+			],
+		});
+		expect(rail?.branches?.map((branch) => branch.id)).toEqual(['live']);
+	});
+
+	it('still refuses a rail whose older parts are malformed', () => {
+		expect(readStoryRail({ ...base, seats: 'x' })).toBeNull();
+	});
+});
+
+describe('the lead panel (NEWS-456)', () => {
+	it('takes the lead module out of the rail', () => {
+		const rail: Rail = { ...empty, modules: [{ ...fronts, lead: true }, watch(2)] };
+		const lead = leadPanel(rail);
+		expect(lead?.kind).toBe('module');
+		expect(railPanels(rail).modules.map((module) => module.id)).toEqual(['m-watch']);
+	});
+
+	it('takes a lead seats panel out of the rail', () => {
+		const seat = { title: 'Knesset', segments: [{ name: 'A', value: 1 }], threshold: null, note: null, lead: true };
+		const rail: Rail = { ...empty, seats: [seat] };
+		expect(leadPanel(rail)).toEqual({ kind: 'seats', panel: seat });
+		expect(railPanels(rail).seats).toEqual([]);
+		expect(storyRailVisible(rail, [])).toBe(false);
+	});
+
+	it('has no lead when nothing is marked lead', () => {
+		expect(leadPanel({ ...empty, modules: [fronts] })).toBeNull();
+		expect(storyRailVisible({ ...empty, modules: [fronts] }, [])).toBe(true);
+	});
+});
+
+describe('module rules (NEWS-456)', () => {
+	it('marks a figure stale after 30 days', () => {
+		expect(figureStale('2026-10-27', NOW)).toBe(false);
+		expect(figureStale('2026-10-26', NOW)).toBe(true);
+	});
+
+	it('matches a front to a tag by name or slug, in any case', () => {
+		const entries = [
+			{
+				id: 'e',
+				occurredAt: '2026-11-20',
+				precision: 'day' as const,
+				label: 'reported' as const,
+				tags: [
+					{ slug: 'hormuz', name: 'Hormuz' },
+					{ slug: 'us-posture', name: 'us-posture' },
+					{ slug: 'official', name: 'Official' },
+				],
+			},
+		];
+		expect(frontChipKey('Hormuz', entries)).toBe('tag:hormuz');
+		expect(frontChipKey('US posture', entries)).toBe('tag:us-posture');
+		expect(frontChipKey('Official', entries)).toBeNull();
+		expect(frontChipKey('Nuclear', entries)).toBeNull();
+	});
+});
+
+describe('StoryModule (NEWS-456)', () => {
+	it('shows five rows, then All N', async () => {
+		render(StoryModule, { props: { module: watch(23), storyId: 's', now: NOW } });
+		expect(screen.getAllByRole('listitem')).toHaveLength(5);
+		await fireEvent.click(screen.getByRole('button', { name: 'All 23 ›' }));
+		expect(screen.getAllByRole('listitem')).toHaveLength(23);
+		expect(screen.getByRole('button', { name: 'Fewer' })).toBeVisible();
+	});
+
+	it('has no All button with five rows or fewer', () => {
+		render(StoryModule, { props: { module: watch(5), storyId: 's', now: NOW } });
+		expect(screen.queryByRole('button')).not.toBeInTheDocument();
+	});
+
+	it('shows a branch front with the branch NOW line and a Branch link; a tag front is a button', async () => {
+		const picked: string[] = [];
+		render(StoryModule, {
+			props: {
+				module: fronts,
+				storyId: 's',
+				now: NOW,
+				branches: [{ id: 'branch-us', title: 'US strike decision', nowSummary: 'Two carriers remain' }],
+				chipFor: (front: string) => (front === 'Hormuz' ? 'tag:hormuz' : null),
+				onPick: (key: string) => picked.push(key),
+			},
+		});
+		expect(screen.getByText('Two carriers remain')).toBeVisible();
+		expect(screen.queryByText('Agent summary')).not.toBeInTheDocument();
+		expect(screen.getByText('from branch: US strike decision')).toBeVisible();
+		expect(screen.getByRole('link', { name: 'Branch ›' })).toHaveAttribute('href', '/shell/story/branch-us');
+		await fireEvent.click(screen.getByRole('button', { name: /Hormuz: ADNOC ship hit/ }));
+		expect(picked).toEqual(['tag:hormuz']);
+		expect(screen.queryByRole('button', { name: /Nuclear/ })).not.toBeInTheDocument();
+		expect(screen.getByText('No IAEA access')).toBeVisible();
+	});
+
+	it('uses the label over the branch title, and the agent summary when the branch has no NOW line', () => {
+		render(StoryModule, {
+			props: {
+				module: { ...fronts, rows: [{ front: 'Talks', summary: 'Stalled', branchId: 'b', label: 'Qatar talks' }] },
+				storyId: 's',
+				now: NOW,
+				branches: [{ id: 'b', title: 'Qatar and Pakistan talks', nowSummary: null }],
+			},
+		});
+		expect(screen.getByText('Stalled')).toBeVisible();
+		expect(screen.getByText('from branch: Qatar talks')).toBeVisible();
+	});
+
+	it('draws claims with their label chip and entry link', () => {
+		render(StoryModule, {
+			props: {
+				module: {
+					id: 'c',
+					kind: 'claims',
+					title: 'Claims',
+					rows: [{ claim: 'The result was stolen', who: 'Likud', date: '2026-11-12', label: 'claim_no_new_evidence', entryId: 'e-7' }],
+				},
+				storyId: 'israel election',
+				now: NOW,
+			},
+		});
+		expect(screen.getByText('CLAIM · NO NEW EVIDENCE')).toBeVisible();
+		expect(screen.getByText('The result was stolen')).toBeVisible();
+		expect(screen.getByRole('link', { name: 'entry ›' })).toHaveAttribute('href', '/shell/story/israel%20election?entry=e-7');
+	});
+
+	it('draws figures with a stale mark on an old row', () => {
+		render(StoryModule, {
+			props: {
+				module: {
+					id: 'f',
+					kind: 'figures',
+					title: 'Costs',
+					rows: [
+						{ row: 'US cost', value: '$47B+', source: 'Pentagon', asOf: '2026-11-20' },
+						{ row: 'Iran, all killed', value: '3,468+', source: 'MoH', asOf: '2026-05-01' },
+					],
+				},
+				storyId: 's',
+				now: NOW,
+			},
+		});
+		expect(screen.getByRole('rowheader', { name: 'US cost' })).toBeVisible();
+		expect(document.querySelectorAll('[data-stale="true"]')).toHaveLength(1);
+		expect(within(screen.getByRole('row', { name: /Iran/ })).getByText('stale')).toBeVisible();
+	});
+
+	it('draws actors as groups with names', () => {
+		render(StoryModule, {
+			props: {
+				module: { id: 'a', kind: 'actors', title: 'Key actors', rows: [{ group: 'Iran', names: ['Pezeshkian', 'Araghchi'] }] },
+				storyId: 's',
+				now: NOW,
+			},
+		});
+		expect(screen.getByText('Iran')).toBeVisible();
+		expect(screen.getByText('Pezeshkian, Araghchi')).toBeVisible();
+	});
+});
+
+describe('the rail with modules (NEWS-456)', () => {
+	it('draws modules, Breaking and Also in, and leaves the lead out', () => {
+		render(StoryRail, {
+			props: {
+				rail: {
+					...empty,
+					modules: [{ ...fronts, lead: true }, watch(3)],
+					breaking: [
+						{ id: 'b1', occurredAt: '2026-11-18T10:00:00Z', headline: 'Drones intercepted', label: 'on_record', storyId: 's', entryId: 'e1' },
+					],
+					alsoIn: [{ tag: { slug: 'israel', name: 'Israel' }, stories: [{ id: 's2', title: "Israel's election" }] }],
+				},
+				entries: [],
+				now: NOW,
+				storyId: 's',
+			},
+		});
+		expect(screen.queryByRole('heading', { name: 'Where things stand' })).not.toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'What to watch' })).toBeVisible();
+		expect(screen.getByRole('heading', { name: 'BREAKING ABOUT THIS STORY' })).toBeVisible();
+		expect(screen.getByRole('link', { name: 'Drones intercepted' })).toHaveAttribute('href', '/shell/story/s?entry=e1');
+		expect(screen.getByText('ON RECORD')).toBeVisible();
+		expect(screen.getByRole('heading', { name: 'ALSO IN' })).toBeVisible();
+		expect(screen.getByRole('link', { name: "Israel's election" })).toHaveAttribute('href', '/shell/story/s2');
+	});
+});
+
+describe('Breaking dates (NEWS-456)', () => {
+	it('shows a Breaking item on its New York day', () => {
+		render(StoryRail, {
+			props: {
+				rail: {
+					...empty,
+					breaking: [
+						{ id: 'b', occurredAt: '2026-11-19T03:00:00.000Z', headline: 'Late', label: 'reported', storyId: null, entryId: null },
+					],
+				},
+				entries: [],
+				now: NOW,
+			},
+		});
+		expect(screen.getByText('Nov 18')).toBeVisible();
+	});
+});
+
+describe('the lead above the timeline (NEWS-456)', () => {
+	const timeline = {
+		id: 'story-1',
+		role: 'hub' as const,
+		status: 'active' as const,
+		title: 'Iran war',
+		nowSummary: 'Now line',
+		nowUpdatedAt: null,
+		cadence: null,
+		hubId: null,
+		hubTitle: null,
+		categories: [],
+		private: false,
+		hasAccount: false,
+		followState: null,
+		readUpTo: null,
+		lastOpenedAt: null,
+		unchangedNote: null,
+		earlierSummary: null,
+		entries: [
+			{
+				id: 'e1',
+				occurredAt: '2026-11-20',
+				occurredUntil: null,
+				precision: 'day' as const,
+				label: 'reported' as const,
+				headline: 'Hormuz entry',
+				body: null,
+				changes: [],
+				citations: [],
+				tags: [{ slug: 'hormuz', name: 'Hormuz' }],
+			},
+			{
+				id: 'e2',
+				occurredAt: '2026-11-19',
+				occurredUntil: null,
+				precision: 'day' as const,
+				label: 'reported' as const,
+				headline: 'Other entry',
+				body: null,
+				changes: [],
+				citations: [],
+				tags: [{ slug: 'talks', name: 'Talks' }],
+			},
+		],
+	};
+
+	it('draws the lead module above the timeline, and a tap on a front picks its chip', async () => {
+		render(StoryTimeline, {
+			props: { timeline, highlightId: null, rail: { ...empty, modules: [{ ...fronts, lead: true }] } },
+		});
+		const lead = document.querySelector('[data-lead="fronts"]');
+		const section = document.querySelector('section.timeline');
+		expect(lead).not.toBeNull();
+		expect(section).not.toBeNull();
+		expect(lead?.compareDocumentPosition(section as Node) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+		expect(screen.getByRole('heading', { name: 'Where things stand' })).toBeVisible();
+		await fireEvent.click(screen.getByRole('button', { name: /Hormuz: ADNOC ship hit/ }));
+		expect(screen.getByRole('button', { name: /^Hormuz/, pressed: true })).toBeVisible();
+		expect(screen.getByText('Hormuz entry')).toBeVisible();
+		expect(screen.queryByText('Other entry')).not.toBeInTheDocument();
+	});
+
+	it('looks as today when no panel is marked lead', () => {
+		render(StoryTimeline, { props: { timeline, highlightId: null, rail: { ...empty, modules: [fronts] } } });
+		expect(document.querySelector('[data-lead]')).toBeNull();
+	});
+});
