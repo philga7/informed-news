@@ -377,7 +377,7 @@ export function prepareStoryPanel(input: StoryPanelInput): StoryPanelRecord {
     throw new DashboardStoreError('payload.lead is reserved: send lead on the panel, beside payload');
   }
   if (input.lead !== undefined && input.lead !== null && typeof input.lead !== 'boolean') {
-    throw new DashboardStoreError('lead must be true or left out');
+    throw new DashboardStoreError('lead must be true, false or null');
   }
   checkPanelPayload(record.kind, record.payload);
   if (input.lead === true) {

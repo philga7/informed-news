@@ -274,7 +274,7 @@ A story panel's `payload` is checked by its `kind`:
 
   The branch and entry ids are checked against what is stored when the post arrives, so post the branch or entry first. Panels already stored are not checked again.
 - `lead`: a panel may carry `"lead": true` (or `false`/`null`) beside `payload`, on any kind. At most one panel in a post may be the lead, or the post is **422**; the site draws the lead panel first. A story read back (`GET /api/ingest/story/<id>`) shows `lead: true` on that panel. Post the panel again without `lead` to drop it. The flag is kept inside the stored payload, so there is no schema change; a payload key named `lead` is therefore reserved, and any kind refuses it (422).
-- Any other kind: any JSON object up to 32 KB, as before. A post without these fields behaves as it always did.
+- Any other kind: any JSON object up to 32 KB, as before. A post without these fields behaves as it always did, with one exception: a panel of any kind whose payload has a key named `lead` is now refused, because the key is reserved for the flag above.
 
 ## The Morning read route
 
