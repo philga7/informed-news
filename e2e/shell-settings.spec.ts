@@ -125,8 +125,8 @@ test('the operator sees a Morning toggle; changing the password clears the form'
 	expect(passwordBodies).toEqual([{ currentPassword: 'old-password-1', newPassword: 'new-password-12' }]);
 });
 
-test('at 1280 Settings sits at the right end of the date line, clear of the header row', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 900 });
+for (const width of [1280, 800, 640]) test(`at ${width} Settings sits at the right end of the date line, clear of the header row`, async ({ page }) => {
+	await page.setViewportSize({ width, height: 900 });
 	await install(page);
 	await page.goto('/shell/settings');
 	const link = page.locator('[data-header-settings]');
