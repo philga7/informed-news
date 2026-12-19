@@ -1,3 +1,9 @@
+## [0.115.0](https://github.com/philga7/informed-news/compare/v0.114.0...v0.115.0) (2026-12-19)
+
+### Features
+
+* **NEWS-460:** reader Settings page ([#476](https://github.com/philga7/informed-news/issues/476)) ([ecbec5e](https://github.com/philga7/informed-news/commit/ecbec5e29266a92f649f54f00be9905f87285234))
+
 ## [0.114.0](https://github.com/philga7/informed-news/compare/v0.113.0...v0.114.0) (2026-12-18)
 
 ### Features
