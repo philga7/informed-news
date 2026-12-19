@@ -183,7 +183,7 @@ describe('Home failure states (NEWS-462)', () => {
 		hidden.mockRestore();
 	});
 
-	it('keeps the last good view with a line, and turns Follow and Hide off, when a read is lost', async () => {
+	it('turns Follow off in "Your stories" too when a read is lost on a Home with nothing followed', async () => {
 		vi.useFakeTimers();
 		const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
 		let up = true;
@@ -191,6 +191,31 @@ describe('Home failure states (NEWS-462)', () => {
 			if (url === '/api/me') return jsonResponse(200, account);
 			if (url === '/api/dashboard') {
 				return up ? jsonResponse(200, { ...emptyDashboard, developing: [iran] }) : jsonResponse(503, { ok: false });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		render(DashboardHome);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(await screen.findByRole('button', { name: 'Follow Iran talks' })).toBeEnabled();
+
+		up = false;
+		await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
+		expect(document.querySelector('[data-lost]')).not.toBeNull();
+		expect(screen.getByRole('button', { name: 'Follow Iran talks' })).toBeDisabled();
+		expect(screen.getByRole('button', { name: 'Follow Iran talks' })).toHaveAttribute('title');
+		hidden.mockRestore();
+	});
+
+	it('keeps the last good view with a line, and turns Follow and Hide off, when a read is lost', async () => {
+		vi.useFakeTimers();
+		const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+		let up = true;
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, account);
+			if (url === '/api/dashboard') {
+				// A followed story keeps Home out of the empty "Your stories" state (NEWS-458).
+				const followed = { ...iran, id: 's2', title: 'Gaza truce', followState: 'follow' as const };
+				return up ? jsonResponse(200, { ...emptyDashboard, developing: [iran, followed] }) : jsonResponse(503, { ok: false });
 			}
 			return jsonResponse(404, { ok: false });
 		});

@@ -14,6 +14,7 @@
 		onReload,
 		onPending,
 		canPick = true,
+		actionsOff = null,
 	}: {
 		stories: DashboardStory[];
 		total: number;
@@ -21,6 +22,8 @@
 		onPending?: (pending: boolean) => void;
 		/** False for the operator: the picker sends them back to Home, so the link is left out. */
 		canPick?: boolean;
+		/** Set while the news service can't be reached (NEWS-462): Follow is off, and this is its tooltip. */
+		actionsOff?: string | null;
 	} = $props();
 
 	const FOLLOW_FAILED = 'Follow failed. Try again.';
@@ -71,7 +74,7 @@
 					<span class="meta">{meta(story)}</span>
 					{#if failedId === story.id}<span class="failed" role="alert">{FOLLOW_FAILED}</span>{/if}
 				</div>
-				<button type="button" class="follow" aria-label="Follow {story.title}" disabled={pendingId !== null} onclick={() => void follow(story.id)}
+				<button type="button" class="follow" aria-label="Follow {story.title}" disabled={pendingId !== null || actionsOff !== null} title={actionsOff ?? undefined} onclick={() => void follow(story.id)}
 					>Follow</button
 				>
 			</li>
