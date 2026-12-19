@@ -30,9 +30,9 @@ export type StreamOptions = {
 
 export function createStreamRouter(
   ingest: IngestConfig | undefined,
+  /** Who reads Morning (NEWS-446): the admin rule, required so no caller skips the decision. */
+  rule: AdminRule,
   options: StreamOptions = {},
-  /** Who reads Morning (NEWS-446). The default has no operator, so only an account's own setting counts. */
-  rule: AdminRule = { accountsOn: true },
 ): Router {
   const router = Router();
   const keepAliveMs = options.keepAliveMs ?? KEEP_ALIVE_MS;
