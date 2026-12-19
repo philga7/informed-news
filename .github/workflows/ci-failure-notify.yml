@@ -1,0 +1,86 @@
+name: Notify PR CI failure
+
+# CI/CD pilot (Dec 19, 2026): when CI or PR title fails on a pull request branch, tell Grok Bot
+# through its webhook, so it can watch for a stuck PR and alert Phil. Grok stays hands-off on
+# builder-claude PRs (no code edits, no @claude comments); the originator fixes its own CI.
+# CLAUDE.md "Originator and gates (pilot)".
+#
+# - workflow_run runs this file from main, so it starts working once merged.
+# - Only failures, only off main, only branches of this repo (fork runs are skipped), and only
+#   when an open PR's head is still the failed commit (a newer push makes the failure stale).
+# - Needs the repo secrets GROKBOT_PR_CI_WEBHOOK_URL and GROKBOT_PR_CI_WEBHOOK_SECRET. Without
+#   either, the run warns and sends nothing. The secret is never printed.
+
+on:
+  workflow_run:
+    workflows: ["CI", "PR title"]
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  notify:
+    name: Notify Grok Bot
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_branch != 'main' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      # Branch names are untrusted: pass every run value through env, never into run.
+      - name: Post the failure to the webhook
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          ACTOR: ${{ github.event.workflow_run.actor.login }}
+          WEBHOOK_URL: ${{ secrets.GROKBOT_PR_CI_WEBHOOK_URL }}
+          WEBHOOK_SECRET: ${{ secrets.GROKBOT_PR_CI_WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WEBHOOK_URL:-}" ] || [ -z "${WEBHOOK_SECRET:-}" ]; then
+            echo "::warning::GROKBOT_PR_CI_WEBHOOK_URL or GROKBOT_PR_CI_WEBHOOK_SECRET is not set: sending nothing."
+            exit 0
+          fi
+          pr="$(gh api -X GET "repos/$REPO/pulls" -f state=open -f head="$OWNER:$BRANCH" -f per_page=100 \
+            | jq -c --arg sha "$SHA" '[.[] | select(.head.sha == $sha)] | first // empty')"
+          if [ -z "$pr" ]; then
+            echo "No open PR has $BRANCH at the failed commit: nothing to send." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          body="$(jq -nc \
+            --argjson pr "$pr" \
+            --arg repo "$REPO" --arg branch "$BRANCH" --arg sha "$SHA" --arg workflow "$WORKFLOW" \
+            --arg run_id "$RUN_ID" --arg run_url "$RUN_URL" --arg actor "$ACTOR" \
+            '{
+              event: "pr-ci-failed",
+              repo: $repo,
+              pr_number: $pr.number,
+              branch: $branch,
+              sha: $sha,
+              workflow: $workflow,
+              run_id: ($run_id | tonumber),
+              run_url: $run_url,
+              actor: $actor,
+              labels: [$pr.labels[].name]
+            }')"
+          number="$(jq -r '.pr_number' <<<"$body")"
+          # curl reads the Authorization header from stdin, so the secret is not in its argv.
+          status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 --retry 2 --retry-delay 5 \
+            -X POST "$WEBHOOK_URL" \
+            -H 'Content-Type: application/json' \
+            -H @- \
+            --data "$body" <<<"Authorization: Bearer $WEBHOOK_SECRET")" || status="000"
+          if [[ ! "$status" =~ ^2 ]]; then
+            echo "::error::The webhook answered HTTP $status for PR #$number ($WORKFLOW)."
+            exit 1
+          fi
+          echo "Sent pr-ci-failed for PR #$number ($WORKFLOW, run $RUN_ID): HTTP $status." >> "$GITHUB_STEP_SUMMARY"

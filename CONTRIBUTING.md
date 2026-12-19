@@ -26,7 +26,7 @@ npm run build
 | Branch | Role |
 |--------|------|
 | **main** | Default branch. PRs merge here. Release workflow runs semantic-release on push. |
-| **NEWS-*/…**, **feat/***, **fix/***, **docs/***, **ci/*** | Short-lived branches cut from `main`, merged via PR into `main`. |
+| **claude/…**, **grok/…**, **phil/…** | Short-lived branches cut from `main`, merged via PR into `main`. The prefix names the originator, then the usual shape: `claude/feat/news-<N>-…`, `grok/fix/news-<N>-…`, `phil/docs/…`. Older branches (`feat/*`, `fix/*`, `docs/*`, `ci/*`) predate the pilot. |
 
 There is **no** long-lived `develop` or staging branch.
 
@@ -126,6 +126,12 @@ While the version is 0.x, `.releaserc.json` maps a breaking change (`feat!:` or 
 3. Ensure `npm run typecheck`, `npm test`, and `npm run build` pass
 4. Open a PR into `main`; the PR title is a Conventional Commit naming every key and becomes the squash subject (see [Squash merges](#squash-merges-and-semantic-release-harn-10))
 5. Reference Jira (`NEWS-…`) in the title scope; one Conventional Commit per ticket on the branch
+
+## Originator and gates (pilot)
+
+From 2026-12-19, every pull request carries exactly one originator label that matches its branch prefix: `claude/` and `builder-claude` for Claude, `grok/` and `builder-grok` for Grok bots, `phil/` and `phil` for Phil. **Label PR originator** adds a missing label. The originator fixes its own pull request's CI. Grok bots stay hands-off on `builder-claude` pull requests (no code edits, no `@claude` comments) and alert Phil only when one is stuck for more than 30 minutes with no new push, fails 2 or more times in a row on the same SHA, or `main` breaks. **Notify PR CI failure** posts each failed CI or PR title run on a pull request branch to Grok Bot's webhook.
+
+The four human gates: Gate 1, Phil merges and closes pull requests; Gate 2, merges accumulate on `main` until Phil OKs one QA pass for the batch (no auto-QA, no timers); Gate 3, the `shell-production` environment requires Phil's approval (`can_admins_bypass: false`) and the VPS live promotion stays Phil-gated; Gate 4, Phil approves the next work and its builder. Details: [CLAUDE.md](CLAUDE.md#originator-and-gates-pilot).
 
 ## Claude-eligible work
 
