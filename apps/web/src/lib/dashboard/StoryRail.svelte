@@ -21,8 +21,11 @@
 	 * folded until tapped. Wide screens open every section. Decided once, when the page opens.
 	 */
 	let folded = $state(false);
-	/** NEWS-456: a screen 360px wide or more can draw seats as a chamber. Decided once, too. */
-	let wide = $state(false);
+	/**
+	 * NEWS-456: a screen 360px wide or more can draw seats as a chamber. Decided once, too.
+	 * It starts true, so only a phone under 360px swaps (chamber to bar) after the page opens.
+	 */
+	let wide = $state(true);
 	onMount(() => {
 		const media = typeof window.matchMedia === 'function' ? window.matchMedia.bind(window) : null;
 		folded = media !== null && media('(max-width: 39.99rem)').matches;
