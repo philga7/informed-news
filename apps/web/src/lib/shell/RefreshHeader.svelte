@@ -36,10 +36,12 @@
 		 * /api/me itself passes it; otherwise the header reads it. Fixed for the page's life.
 		 */
 		admin?: boolean;
+		/** NEWS-462: the page's own read can't reach the news service; the header says so and drops Search. */
+		cantReach?: boolean;
 		children?: Snippet;
 	}
 
-	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, live = null, pending = false, admin, children }: Props = $props();
+	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, live = null, pending = false, admin, cantReach = false, children }: Props = $props();
 
 	/** NEWS-445: Refresh is the admin's alone; hidden until /api/me says this reader is the admin. */
 	let readAdmin = $state(false);
@@ -99,7 +101,8 @@
 	running={view.refreshing}
 	{canRefresh}
 	live={active ? live : null}
-	signedIn={showSearch}
+	signedIn={showSearch && !cantReach}
+	{cantReach}
 	{reserveStatus}
 	onRefresh={() => void watch.refresh()}
 >

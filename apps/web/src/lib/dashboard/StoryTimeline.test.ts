@@ -1126,29 +1126,46 @@ describe('Story timeline page', () => {
 		]);
 	});
 
-	it('shows data unavailable when the timeline fails or the body is not a timeline', async () => {
+	it.each([
+		[502, "This story can't be loaded right now."],
+		[503, "This story can't be loaded right now."],
+		[504, "This story can't be loaded right now."],
+		[500, 'Something went wrong on our side'],
+	])('a timeline %i shows "%s" (NEWS-462)', async (status, text) => {
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
-			if (url.includes('/timeline')) return jsonResponse(503, { ok: false, error: 'data unavailable' });
+			if (url.includes('/timeline')) return jsonResponse(status, { ok: false, error: 'data unavailable' });
 			return jsonResponse(404, { ok: false });
 		});
 		render(StoryPage);
 
-		expect(await screen.findByText('data unavailable')).toBeVisible();
-		expect(screen.getAllByText('data unavailable')).toHaveLength(1);
+		expect(await screen.findByText(text)).toBeVisible();
+		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		expect(screen.queryByText('Story not found')).not.toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: 'Sign in to see this story' })).not.toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Try again now' })).toBeVisible();
 		expect(document.title).toBe('Informed News');
+	});
 
-		cleanup();
-		active?.restore();
+	it('the unreachable story page links home, and says the link is fine', async () => {
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url.includes('/timeline')) return jsonResponse(503, { ok: false });
+			return jsonResponse(404, { ok: false });
+		});
+		render(StoryPage);
+		expect(await screen.findByText("The news service isn't answering. The link is fine: try again shortly.")).toBeVisible();
+		expect(screen.getByRole('link', { name: '← Home' })).toHaveAttribute('href', '/shell');
+	});
+
+	it('a body that is not a timeline says "went wrong on our side"; a throw says unreachable; offline says offline', async () => {
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
 			if (url.includes('/timeline')) return jsonResponse(200, { ok: true, title: 'Nope' });
 			return jsonResponse(404, { ok: false });
 		});
 		render(StoryPage);
-		expect(await screen.findByText('data unavailable')).toBeVisible();
+		expect(await screen.findByText('Something went wrong on our side')).toBeVisible();
 		expect(screen.queryByText('Nope')).not.toBeInTheDocument();
 		expect(document.title).toBe('Informed News');
 
@@ -1160,8 +1177,55 @@ describe('Story timeline page', () => {
 			return jsonResponse(404, { ok: false });
 		});
 		render(StoryPage);
-		expect(await screen.findByText('data unavailable')).toBeVisible();
+		expect(await screen.findByText("This story can't be loaded right now.")).toBeVisible();
 		expect(screen.queryByText(/socket/)).not.toBeInTheDocument();
+
+		cleanup();
+		active?.restore();
+		Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false });
+		try {
+			install(({ url }) => {
+				if (url === '/api/me') throw new Error('offline');
+				return jsonResponse(404, { ok: false });
+			});
+			render(StoryPage);
+			expect(await screen.findByText("You're offline")).toBeVisible();
+		} finally {
+			Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => true });
+		}
+	});
+
+	it('404 is still "Story not found" and 401 still the sign-in link', async () => {
+		install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url.includes('/timeline')) return jsonResponse(404, { ok: false });
+			return jsonResponse(404, { ok: false });
+		});
+		render(StoryPage);
+		expect(await screen.findByText('Story not found')).toBeVisible();
+		cleanup();
+		active?.restore();
+		install(({ url }) => (url === '/api/me' ? jsonResponse(401, { ok: false }) : jsonResponse(404, { ok: false })));
+		render(StoryPage);
+		expect(await screen.findByRole('link', { name: 'Sign in to see this story' })).toBeVisible();
+	});
+
+	it('Try again now reads the timeline again without flashing the skeleton, and the story comes back', async () => {
+		let up = false;
+		const mock = install(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/brief/overview') return up ? jsonResponse(200, overviewReady) : jsonResponse(503, { ok: false });
+			if (url.includes('/timeline')) return up ? jsonResponse(200, { ok: true, ...timeline() }) : jsonResponse(503, { ok: false });
+			return jsonResponse(404, { ok: false });
+		});
+		render(StoryPage);
+		await screen.findByText("This story can't be loaded right now.");
+		up = true;
+		await fireEvent.click(screen.getByRole('button', { name: 'Try again now' }));
+		await vi.waitFor(() => expect(screen.queryByText("This story can't be loaded right now.")).toBeNull());
+		expect(mock.calls.filter((call) => call.url.includes('/timeline')).length).toBeGreaterThanOrEqual(2);
+		// The header's own read failed on mount, so the retry reads it again and Search comes back.
+		await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Search' })).toBeVisible());
 	});
 });
 

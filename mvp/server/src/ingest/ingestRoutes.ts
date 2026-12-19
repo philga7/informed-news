@@ -26,6 +26,8 @@ type ItemResult = {
   id?: string;
   status: number;
   outcome?: string;
+  /** NEWS-452: the admin set who can see this story, and the re-post kept that owner. */
+  ownerKept?: true;
   error?: string;
   reason?: string;
 };
@@ -124,7 +126,9 @@ async function runParsed(
   const named = { kind: parsed.kind, id: parsed.id };
   try {
     const result = await parsed.put(pool, writer);
-    return { ...named, id: result.id, status: result.outcome === 'created' ? 201 : 200, outcome: result.outcome };
+    const done: ItemResult = { ...named, id: result.id, status: result.outcome === 'created' ? 201 : 200, outcome: result.outcome };
+    if (result.ownerKept === true) done.ownerKept = true;
+    return done;
   } catch (error) {
     return { ...named, ...failure(error, warn, `${parsed.kind} put`) };
   }

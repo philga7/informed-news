@@ -446,6 +446,22 @@ The admin (the account whose email is `OPERATOR_EMAIL`) can read agents and cate
 
 No answer carries a token or its hash. Making a token (`agents add`) and giving one anew (`agents rotate`) stay in the CLI, and `rotate` still does not turn a disabled agent back on. `agents enable --name <name>` does the same as the route. There is no category rename or delete.
 
+### Admin stories routes (NEWS-452)
+
+The admin (the account whose email is `OPERATOR_EMAIL`) can list every story and close, reassign, check now, skip, remove, or set who can see one, through the admin API routes below (no page yet; that is NEWS-464). Any other signed-in account gets `404 { ok: false, error: "not found" }` from all of these, signed out is `401`, and without a database, or when the account check cannot reach it, they answer `404` to everyone. A session made with the MVP password alone reads the list but gets `403 { ok: false, error: "sign in with your email to change stories" }` from every change. Every answer is `Cache-Control: private, no-store`. Close, reassign, check now and skip call the same store functions as `npm run checks` (below), so they follow its rules. Each change answers `{ ok, story }` with the story as the list shows it now; a story id that does not exist is `404 { ok: false, error: "no story with that id" }`, and a removed story is `409` for everything but remove. A body with a field not listed is `400`.
+
+| Method | Path | Answer |
+|--------|------|--------|
+| GET | `/api/admin/stories` | `{ ok, counts, stories }`, by id, removed stories included. `counts`: `public` and `private` (stories not removed, by whether they have an owner), `closed` (closed, not removed), `removed`. Each story: `id`, `title`, `role`, `hubId`, `status`, `visibility` (`shared` or `private`), `owner` (`{ id, displayName }` or null), `visibilitySetAt` (when the admin last set it, or null), `agent` (the creator agent `{ id, name }`, or null), `readerWritten` (a reader wrote it in the site), `branches` and `entries` (not removed), `followers`, `lastCheckedAt`, `nextCheckAt`, `removed` (`{ at, reason, by }` or null; `by` is `{ agent, name }` or `{ user, displayName }`) |
+| POST | `/api/admin/stories/:id/close` | Body `{ summary? }`. As `checks close [--summary]`: status closed, no next check, the final summary is `summary` (spaces tidied) or the story's NOW line. No summary and no NOW line is `400`. Adds `summaryGiven` |
+| POST | `/api/admin/stories/:id/reassign` | Body `{ to, dryRun?, reason? }`. As `checks reassign --to [--dry-run] [--reason]`. Adds `result` (`reassigned`), `dryRun`, `from`, `to`, `moved` and `skipped`; with `dryRun: true` it answers the same and changes nothing. Already that agent's: `result: "already-owned"` and `owner`. Unknown agent `400`; disabled agent, a reader's story, or a story with no creator `409` |
+| POST | `/api/admin/stories/:id/check-now` | As `checks now`: the next check is now. A closed story is `409` |
+| POST | `/api/admin/stories/:id/skip` | As `checks skip`: no next check until an agent sets one |
+| POST | `/api/admin/stories/:id/remove` | Body `{ reason }` (trimmed, 1 to 500 characters; else `400`). A soft remove of any story, recorded as removed by the admin's account. Adds `outcome`: `removed`, or `unchanged` when it was already removed (the first reason and time stay). There is no restore route |
+| POST | `/api/admin/stories/:id/visibility` | Body `{ visibility: "shared" }` (clears the owner) or `{ visibility: "private", ownerUserId }` (an existing account; a disabled one is accepted; unknown is `400 { ok: false, error: "no account with that id" }`). Records `visibilitySetAt`; from then on an agent's re-post keeps this owner (INGEST.md, Private stories). A reader's own story stays private to that reader: `409`. A branch, or a hub with branches, cannot be private: `422` |
+
+Who wrote a story is not changed by any of these. There is no hard delete or restore: both stay in SQL, by hand. To undo an admin remove: `UPDATE stories SET removed_at = NULL, removed_by_agent_id = NULL, removed_by_user_id = NULL, removed_reason = NULL WHERE id = '<id>'`.
+
 ## Story checks (NEWS-400, NEWS-404, NEWS-411)
 
 Operators steer tracked-story checks with `npm run checks --prefix mvp/server -- <command>`, run like `npm run agents` (`docker exec -w /app informed-news-app-1` on live, `docker exec -w /app informed-news-qa-app-1` on QA; `checks:dev` in a local checkout with no build). The commands are in [INGEST.md](INGEST.md#due-checks): `list`, `now`, `skip`, `close`, and `reassign`.

@@ -252,3 +252,30 @@ export async function softRemove(
     return { outcome };
   });
 }
+
+/**
+ * The admin removes a story (NEWS-452): a soft remove like an agent's, on any
+ * story, shared or private, whoever created it. The admin's account is
+ * `removed_by_user_id`. Removing again keeps the first reason and time. There
+ * is no restore here (SQL only, as hard delete).
+ */
+export async function operatorRemoveStory(
+  pool: Pool,
+  adminUserId: string,
+  id: string,
+  reason: string,
+  now?: Date,
+): Promise<{ outcome: 'removed' | 'unchanged' | 'missing' }> {
+  const trimmed = checkedReason(reason);
+  const at = now ?? new Date();
+  return inTransaction(pool, async (client) => {
+    const found = await client.query<{ removed: boolean }>(
+      'SELECT removed_at IS NOT NULL AS removed FROM stories WHERE id = $1 FOR UPDATE',
+      [id],
+    );
+    const row = found.rows[0];
+    if (row === undefined) return { outcome: 'missing' as const };
+    if (row.removed) return { outcome: 'unchanged' as const };
+    return { outcome: await markRemoved(client, 'story', id, at, { userId: adminUserId }, trimmed) };
+  });
+}

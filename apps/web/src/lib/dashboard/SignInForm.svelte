@@ -1,7 +1,10 @@
 <script lang="ts" module>
 	import { apiUrl } from '$lib/api/apiUrl';
+	import { statusClass } from '$lib/api/reachability';
 	export const SIGN_IN_FAILED = 'Sign in failed. Try again.';
-	export const SIGN_IN_NETWORK = "Couldn't reach the server. Try again.";
+	/** NEWS-462 (Unreachable drawing): a network failure, a 502, 503 or 504, or an offline device; the password was never checked. */
+	export const SIGN_IN_NETWORK =
+		"Can't reach the news service, so you weren't signed in. Your password wasn't checked. Try again shortly.";
 </script>
 
 <script lang="ts">
@@ -33,6 +36,13 @@
 				body: JSON.stringify({ email, password }),
 			});
 			const body: unknown = await response.json().catch(() => null);
+			// A 502, 503 or 504 with no reason from the API is a proxy's answer: the account check never ran.
+			// When the API itself gives a reason (for example accounts are off), that reason shows as before.
+			if (statusClass(response.status) === 'unreachable' && errorText(body) === SIGN_IN_FAILED) {
+				message = SIGN_IN_NETWORK;
+				password = '';
+				return;
+			}
 			const refused =
 				typeof body === 'object' && body !== null && (body as { ok?: unknown }).ok === false;
 			if (response.ok && !refused) {
@@ -42,6 +52,7 @@
 			message = errorText(body);
 			password = '';
 		} catch {
+			// A fetch that throws, online or off: the account check never ran.
 			message = SIGN_IN_NETWORK;
 			password = '';
 		} finally {

@@ -92,6 +92,7 @@ import { createTopicFollowRouter } from './dashboard/topicFollowRoutes.js';
 import { createPrivateStoryRouter } from './dashboard/privateStoryRoutes.js';
 import { createAdminUsersRouter } from './auth/adminUsersRoutes.js';
 import { createAdminAgentsRouter } from './auth/adminAgentsRoutes.js';
+import { createAdminStoriesRouter } from './auth/adminStoriesRoutes.js';
 import { createSearchRouter } from './dashboard/searchRoutes.js';
 import type { TopicSummary } from './services/topicSummaries.js';
 import { createIngestRouter } from './ingest/ingestRoutes.js';
@@ -496,8 +497,11 @@ export function createApp(deps: CreateAppDeps = {}): Express {
 
   app.use('/api', requireApiSession(deps.accounts));
   // Live push (NEWS-384): after the session guard, so the stream is signed-in only.
-  app.use('/api', createStreamRouter(deps.ingest, deps.stream));
-  app.use('/api', createDashboardRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  app.use('/api', createStreamRouter(deps.ingest, adminRule, deps.stream));
+  app.use(
+    '/api',
+    createDashboardRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, accountsOn: adminRule.accountsOn }),
+  );
   app.use('/api', createMeSettingsRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   app.use('/api', createTopicFollowRouter({ ingest: deps.ingest, readTopics: readTopicList }));
   app.use('/api', createPrivateStoryRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
@@ -505,6 +509,8 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   app.use('/api', createAdminUsersRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   // Admin agents and categories (NEWS-453): the OPERATOR_EMAIL account only; 404 to anyone else.
   app.use('/api', createAdminAgentsRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  // Admin stories (NEWS-452): the OPERATOR_EMAIL account only; 404 to anyone else.
+  app.use('/api', createAdminStoriesRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   // Cmd-K search (NEWS-387): signed in only, so after the session guard.
   app.use(
     '/api',
