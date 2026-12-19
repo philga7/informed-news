@@ -401,7 +401,7 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
       await checkPanelRefs(client, id, panels);
       for (const panel of panels) writes += await upsertPanel(client, panel, by);
       const newLead = panels.find((row) => row.payload.lead === true);
-      if (newLead) writes += await clearOtherLeads(client, id, newLead.id, by);
+      if (newLead) writes += await clearOtherLeads(client, id, newLead.id);
       // The upserts only touch rows of this story; a row another story wrote
       // in the meantime is caught here.
       for (const [table, ids] of nested) await ownNestedIds(client, table, id, ids);
@@ -546,12 +546,13 @@ async function upsertPanel(client: PoolClient, row: StoryPanelRecord, by: Writer
  * A story has one lead panel: a post that names a new lead clears `lead` on every
  * other stored panel of the story, including panels the post leaves out (NEWS-454).
  */
-async function clearOtherLeads(client: PoolClient, storyId: string, leadId: string, by: WriterValues): Promise<number> {
+async function clearOtherLeads(client: PoolClient, storyId: string, leadId: string): Promise<number> {
+  // The writer stamp stays on those panels: this post did not write them.
   return changed(
     client,
-    `UPDATE story_panels SET payload = payload - 'lead', written_by_agent_id = $3, written_by_user_id = $4
+    `UPDATE story_panels SET payload = payload - 'lead'
      WHERE story_id = $1 AND id <> $2 AND payload ? 'lead'`,
-    [storyId, leadId, ...by],
+    [storyId, leadId],
   );
 }
 
