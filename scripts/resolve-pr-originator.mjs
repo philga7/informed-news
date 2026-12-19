@@ -25,10 +25,11 @@ export function resolveOriginator({ labels = [], branch = '', actor = '', headAu
 	for (const [prefix, label] of PREFIXES) {
 		if (branch.startsWith(prefix)) return { label, skip: false, reason: `branch prefix ${prefix}` };
 	}
-	if (actor === 'claude[bot]' || CLAUDE.test(headAuthor)) {
-		return { label: 'builder-claude', skip: false, reason: 'Claude actor or head commit author' };
-	}
+	if (actor === 'claude[bot]') return { label: 'builder-claude', skip: false, reason: 'claude[bot] actor' };
+	// A Cursor or Grok actor wins over a commit author, so a cherry-picked Claude commit on a Grok
+	// PR still reads as Grok's.
 	if (GROK_ACTOR.test(actor)) return { label: 'builder-grok', skip: false, reason: 'Cursor/Grok actor' };
+	if (CLAUDE.test(headAuthor)) return { label: 'builder-claude', skip: false, reason: 'head commit by Claude' };
 	if (actor === 'philga7') {
 		if (commitAuthors.some((a) => CLAUDE.test(a))) {
 			return { label: 'builder-claude', skip: false, reason: 'philga7 PR with Claude commits' };

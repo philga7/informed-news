@@ -76,7 +76,7 @@ Piloted here from 2026-12-19 before it goes to Phil's other repos. GitHub is the
 | Grok bots | `grok/` | `builder-grok` |
 | Phil | `phil/` | `phil` |
 
-The originator adds the label when it opens the pull request. `.github/workflows/label-originator.yml` (**Label PR originator**) fills it in when it is missing: an originator label already set wins; then the branch prefix; then the actor and commits (`claude[bot]`, or a head commit by Claude, is `builder-claude`; a Cursor or Grok actor is `builder-grok`; `philga7` with no Claude commit is `phil`). When nothing matches it warns and adds no label. The Jira label `builder-claude` still routes a ticket to the `@claude` action; on GitHub the label names who owns the pull request.
+The originator adds the label when it opens the pull request. `.github/workflows/label-originator.yml` (**Label PR originator**) fills it in when it is missing: an originator label already set wins; then the branch prefix; then the PR author and commits (`claude[bot]` is `builder-claude`; a Cursor or Grok author is `builder-grok`, even over a Claude commit; otherwise a head commit by Claude is `builder-claude`; `philga7` with no Claude commit is `phil`). When nothing matches it warns and adds no label. The Jira label `builder-claude` still routes a ticket to the `@claude` action; on GitHub the label names who owns the pull request.
 
 **Failure ownership.** The originator fixes its own pull request's CI.
 

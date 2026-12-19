@@ -44,6 +44,15 @@ describe('pilot: resolve the PR originator label', () => {
 		);
 	});
 
+	it('a Cursor or Grok actor wins over a Claude head commit', () => {
+		assert.equal(resolveOriginator({ ...base, actor: 'cursor[bot]', headAuthor: 'Claude', commitAuthors: ['Claude'] }).label, 'builder-grok');
+		assert.equal(resolveOriginator({ ...base, actor: 'InformedGrokBot', headAuthor: 'Claude' }).label, 'builder-grok');
+	});
+
+	it('the workflow reads the PR author, which is stable across pushes', () => {
+		assert.match(read('.github/workflows/label-originator.yml'), /PR_ACTOR: \$\{\{ github\.event\.pull_request\.user\.login \}\}/);
+	});
+
 	it('a philga7 PR with any Claude commit is Claude-built', () => {
 		assert.equal(
 			resolveOriginator({ ...base, actor: 'philga7', headAuthor: 'Phil', commitAuthors: ['Claude', 'Phil'] }).label,

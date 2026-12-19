@@ -5,8 +5,9 @@ name: Label PR originator
 # scripts/resolve-pr-originator.mjs:
 #   1. An originator label already set wins: do nothing.
 #   2. Branch prefix: claude/ -> builder-claude, grok/ -> builder-grok, phil/ -> phil.
-#   3. Actor and commits: claude[bot] or a head commit by Claude -> builder-claude; a Cursor or
-#      Grok actor -> builder-grok; philga7 with no Claude commit -> phil (with one -> builder-claude).
+#   3. PR author and commits: claude[bot] -> builder-claude; a Cursor or Grok author ->
+#      builder-grok (wins over commit authors); a head commit by Claude -> builder-claude;
+#      philga7 with no Claude commit -> phil (with one -> builder-claude).
 #   Nothing matches: no label, and a warning (never a guess).
 # Fork PRs are skipped (their token can't label). CLAUDE.md "Originator and gates (pilot)".
 
@@ -40,7 +41,8 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BRANCH: ${{ github.event.pull_request.head.ref }}
-          PR_ACTOR: ${{ github.actor }}
+          # The PR's author, not the pusher, so a later push by someone else doesn't relabel it.
+          PR_ACTOR: ${{ github.event.pull_request.user.login }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
