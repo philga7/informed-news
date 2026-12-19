@@ -17,7 +17,11 @@
 	const size = $derived(typeof panel.total === 'number' && panel.total >= sum ? panel.total : sum);
 	/** Seats in the total that no segment holds. */
 	const rest = $derived(size - sum);
-	const chamber = $derived(drawAsChamber(size, wide));
+	/** One dot per seat needs whole seat counts: a fractional or negative value keeps the bar. */
+	const whole = $derived(
+		Number.isInteger(size) && panel.segments.every((segment) => Number.isInteger(segment.value) && segment.value >= 0),
+	);
+	const chamber = $derived(whole && drawAsChamber(size, wide));
 	const layout = $derived(chamber ? chamberLayout(size) : null);
 	const order = $derived(
 		chamber
