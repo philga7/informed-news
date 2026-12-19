@@ -126,6 +126,8 @@
 	}
 
 	async function askDisable(user: AdminUser, trigger: HTMLElement | null): Promise<void> {
+		// The same as the other row buttons: a tap on a row with a change out does nothing.
+		if (busy.includes(user.id)) return;
 		disableTrigger = trigger;
 		confirming = user;
 		tableError = null;
@@ -259,7 +261,11 @@
 									aria-disabled={busy.includes(user.id) ? 'true' : undefined}
 									onclick={() => void reset(user)}>Reset password</button
 								>
-								<button type="button" class="btn" onclick={(event) => void askDisable(user, event.currentTarget)}>Disable</button
+								<button
+									type="button"
+									class="btn"
+									aria-disabled={busy.includes(user.id) ? 'true' : undefined}
+									onclick={(event) => void askDisable(user, event.currentTarget)}>Disable</button
 								>
 							{/if}
 						</span>

@@ -346,4 +346,26 @@ describe('AdminAccountsPage review fixes (NEWS-463)', () => {
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(screen.getByText('3 accounts · 3 active · invite only')).toBeInTheDocument();
 	});
+
+	it('marks Disable busy while a reset on that row is out, and opens no question', async () => {
+		let release: () => void = () => {};
+		installBriefFetchMock(async (call) => {
+			if (call.url === '/api/me') return jsonResponse(200, { ok: true, admin: true });
+			if (call.url === '/api/admin/users' && call.method === 'GET') return jsonResponse(200, { ok: true, users: [PHIL, SAM] });
+			if (call.method === 'POST') {
+				await new Promise<void>((resolve) => (release = resolve));
+				return jsonResponse(200, { ok: true, user: SAM, password: 'p' });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		render(AdminAccountsPage);
+		await screen.findByText('2 accounts · 2 active · invite only');
+		const inRow = within(row('sam@example.com'));
+		await fireEvent.click(inRow.getByRole('button', { name: 'Reset password' }));
+		const disableButton = inRow.getByRole('button', { name: 'Disable' });
+		expect(disableButton.getAttribute('aria-disabled')).toBe('true');
+		await fireEvent.click(disableButton);
+		expect(document.querySelector('[data-disable-confirm]')).toBeNull();
+		release();
+	});
 });
