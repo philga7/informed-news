@@ -70,7 +70,7 @@ gate ticket ready
 0. If the user did not name a key, pick from [docs/ROADMAP.md](../../../docs/ROADMAP.md) (not from open To Do alone).
 1. Fetch the issue (`searchJiraIssuesUsingJql` / `getJiraIssue`) — confirm summary, acceptance, parent epic. The default view is compact, so pass explicit `fields` or `view: "evidence"` for the description, labels, or comments. Rich text is markdown or html, not ADF.
 2. Transition to **In Progress** (`transitionJiraIssue` with `transitionId: "21"`, or `transitionName`, or the id from `listJiraIssueTransitions`).
-3. Sync `main`, create `feat/news-<N>-…` (never implement on `main` without explicit consent).
+3. Sync `main`, create `<originator>/feat/news-<N>-…` (`claude/`, `grok/` or `phil/`, and add the matching `builder-claude`, `builder-grok` or `phil` label to the PR; CLAUDE.md "Originator and gates (pilot)") (never implement on `main` without explicit consent).
 4. **Approach** — before building, choose per ticket and state `ticket → approach → one-line reason`:
    - Use `/tdd` when the ticket touches one module or seam, adds no new public interfaces or dependencies, and fits in about 3 tasks or fewer.
    - Otherwise use `/subagent-driven-development`.

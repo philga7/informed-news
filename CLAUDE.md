@@ -58,11 +58,39 @@ The full ritual is in `.cursor/skills/news-ship-loop/SKILL.md`. Repo skills win 
 
 - **Order:** take the current next item in `docs/ROADMAP.md` and confirm it in Jira. If they disagree, Jira wins; fix ROADMAP in the same change. The 2026-11-12 next-wave pause is the exception: NEWS-201, NEWS-202, NEWS-203, NEWS-219, NEWS-220, NEWS-222 and NEWS-223 stay To Do in Jira on purpose until the UI build order is proposed. NEWS-221 was unpaused on 2026-12-07 and done with UI-first step 6 (NEWS-344). Dev-tooling NEWS-139 and NEWS-121 are not paused. Do not start the paused tickets, and do not rewrite ROADMAP to match that To Do status. NEWS-128 is Done.
 - **Approach** per ticket (`ticket → approach → reason`). TDD for one module/seam, no new public interfaces or dependencies, about 3 tasks or fewer; otherwise SDD. An explicit `Approach:` in the prompt overrides.
-- Branch `feat/news-<N>-…` (or `ci/news-<N>-…` for tooling) from `main`. One Conventional Commit per ticket on the branch; the PR title is the squash subject on `main` and names every key, e.g. `fix(NEWS-131, NEWS-155): …`.
+- Branch `<originator>/feat/news-<N>-…` (or `<originator>/ci/news-<N>-…` for tooling) from `main`, where the originator prefix is `claude/`, `grok/` or `phil/` ([Originator and gates](#originator-and-gates-pilot)). One Conventional Commit per ticket on the branch; the PR title is the squash subject on `main` and names every key, e.g. `fix(NEWS-131, NEWS-155): …`.
 - PR body: Summary, a Test plan with every item ticked, and `Closes NEWS-N` when the PR fully completes the story. The test plan includes a `docs/PRODUCT_SPEC.md` update when behavior changed (scenarios edited; leave the file unchanged when it did not; no **Last checked** bump) and a `docs/whats-new.d/NEWS-<n>.md` fragment for what is true at merge (no fragment when nothing changed for readers; never edit `docs/WHATS_NEW.md` or `docs/DECISIONS.md` in a feature PR, decisions go in `docs/decisions/YYYY-MM-DD-<slug>.md`). After a batch ships, one separate docs PR runs `npm run docs:collect` to fold them in. Tick the CI item only with the green Actions run link. Do not hand-edit semantic-release `CHANGELOG.md` for that note.
 - Propose discovered tickets (type, epic, one line, why) or "None". File them in NEWS only after Phil confirms.
 - **PR flow:** open the PR → Claude Code reviews it → resolve findings (push re-runs the review) → Phil decides. **Never merge** without Phil's ship request.
 - Never commit `mvp/data/*.json`, `.env`, or secrets.
+
+## Originator and gates (pilot)
+
+Piloted here from 2026-12-19 before it goes to Phil's other repos. GitHub is the single source of truth, so Grok bots and Claude can work side by side without guessing who owns a pull request.
+
+**Originator tagging.** Every pull request carries exactly one originator label, and its branch starts with the matching prefix:
+
+| Originator | Branch prefix | Label |
+|---|---|---|
+| Claude (sessions, the overnight build, the `@claude` action) | `claude/` | `builder-claude` |
+| Grok bots | `grok/` | `builder-grok` |
+| Phil | `phil/` | `phil` |
+
+The originator adds the label when it opens the pull request. `.github/workflows/label-originator.yml` (**Label PR originator**) fills it in when it is missing: an originator label already set wins; then the branch prefix; then the PR author and commits (`claude[bot]` is `builder-claude`; a Cursor or Grok author is `builder-grok`, even over a Claude commit; otherwise a head commit by Claude is `builder-claude`; `philga7` with no Claude commit is `phil`). When nothing matches it warns and adds no label. The Jira label `builder-claude` still routes a ticket to the `@claude` action; on GitHub the label names who owns the pull request.
+
+**Failure ownership.** The originator fixes its own pull request's CI.
+
+- Claude watches and fixes CI on its own `builder-claude` pull requests. It never pushes to a `grok/` or `phil/` branch unless Phil asks.
+- Grok bots handle CI on their own `builder-grok` pull requests. On `builder-claude` pull requests they stay hands-off: no code edits and no `@claude` comments. They alert Phil only when a pull request is stuck for more than 30 minutes with no new push, fails 2 or more times in a row on the same SHA, or `main` breaks.
+- `.github/workflows/ci-failure-notify.yml` (**Notify PR CI failure**) posts each failed **CI** or **PR title** run on a pull request branch to Grok Bot's webhook (`GROKBOT_PR_CI_WEBHOOK_URL`, with `GROKBOT_PR_CI_WEBHOOK_SECRET` as a bearer token). The payload is `event: "pr-ci-failed"`, `repo`, `pr_number`, `branch`, `sha`, `workflow`, `run_id`, `run_attempt`, `run_url`, `actor` and `labels`. The receiver dedupes on `run_id` plus `run_attempt` and counts failures per `workflow`, so a CI failure and a PR title failure on one SHA are not "2 failures in a row". The "2 or more failures on the same SHA" rule counts only **CI** runs: **PR title** also runs on title edits, so repeat title failures on one SHA mean a title to fix, not a stuck PR. Each failed run is sent once (no retried POST); a failed send fails the notify run in Actions.
+- No auto-merges and no silent closures.
+
+**Four human gates.**
+
+1. **Gate 1, merge and closure:** Phil merges and closes pull requests (the `main requires CI` ruleset).
+2. **Gate 2, QA start:** merged pull requests accumulate on `main` until Phil OKs QA. Then one consolidated review and one QA deploy and pass cover the batch. There is no auto-QA and no timer.
+3. **Gate 3, production:** the `shell-production` environment requires Phil's GitHub approval (`can_admins_bypass: false`) before Deploy shell runs, alongside its live-version guard. The VPS live promotion by retag stays Phil-gated on the VPS.
+4. **Gate 4, next work:** Phil approves the next scope and its builder.
 
 ## Claude-eligible work
 

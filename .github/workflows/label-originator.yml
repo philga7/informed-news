@@ -1,0 +1,64 @@
+name: Label PR originator
+
+# CI/CD pilot (Dec 19, 2026): every PR carries exactly one originator label, builder-claude,
+# builder-grok or phil, so listeners (Grok bots, Claude) never guess who owns a PR. The rule is in
+# scripts/resolve-pr-originator.mjs:
+#   1. An originator label already set wins: do nothing.
+#   2. Branch prefix: claude/ -> builder-claude, grok/ -> builder-grok, phil/ -> phil.
+#   3. PR author and commits: claude[bot] -> builder-claude; a Cursor or Grok author ->
+#      builder-grok (wins over commit authors); a head commit by Claude -> builder-claude;
+#      philga7 with no Claude commit -> phil (with one -> builder-claude).
+#   Nothing matches: no label, and a warning (never a guess).
+# Fork PRs are skipped (their token can't label). CLAUDE.md "Originator and gates (pilot)".
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: label-originator-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  label:
+    name: Label originator
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Branch names and commit authors are untrusted: pass them through env, never into run.
+      - name: Resolve and apply the label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+          # The PR's author, not the pusher, so a later push by someone else doesn't relabel it.
+          PR_ACTOR: ${{ github.event.pull_request.user.login }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # Read the labels now, not from the event, so a label added since the event counts.
+          PR_LABELS="$(gh api "repos/$REPO/issues/$PR_NUMBER/labels?per_page=100" --jq '[.[].name]')"
+          HEAD_AUTHOR="$(gh api "repos/$REPO/commits/$HEAD_SHA" --jq '.commit.author.name')"
+          COMMIT_AUTHORS="$(gh api "repos/$REPO/pulls/$PR_NUMBER/commits?per_page=100" --jq '.[].commit.author.name')"
+          export PR_LABELS HEAD_AUTHOR COMMIT_AUTHORS
+          label="$(node scripts/resolve-pr-originator.mjs)"
+          if [ -z "$label" ]; then
+            if printf '%s' "$PR_LABELS" | grep -Eq '"(builder-claude|builder-grok|phil)"'; then
+              echo "Originator label already set: nothing to do." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::No originator rule matched this PR: add builder-claude, builder-grok or phil by hand."
+            fi
+            exit 0
+          fi
+          gh api -X POST "repos/$REPO/issues/$PR_NUMBER/labels" -f "labels[]=$label" > /dev/null
+          echo "Labelled PR #$PR_NUMBER $label." >> "$GITHUB_STEP_SUMMARY"
