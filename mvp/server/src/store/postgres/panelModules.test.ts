@@ -209,6 +209,26 @@ test('lead: one reads back with lead true, two in a post are 422, and it can be 
   assert.equal((await putStory(pool, TEST_WRITER, hub({ panels: [seats] }))).outcome, 'created');
 });
 
+test('lead: a later post with a new lead clears the old stored lead, even when that panel is left out', async (t) => {
+  const pool = store(t);
+  const first = panel('fronts', { rows: [{ front: 'F', summary: 'S' }] }, { lead: true });
+  const second = panel('watch', { items: ['a'] });
+  const post = hub({ panels: [first, second] });
+  assert.equal((await putStory(pool, TEST_WRITER, post)).outcome, 'created');
+
+  // The new lead is posted alone: the old lead panel is not in this post.
+  const moved = { ...post, panels: [{ ...second, lead: true }] };
+  assert.equal((await putStory(pool, TEST_WRITER, moved)).outcome, 'updated');
+  const read = (await readIngested(pool, 'story', post.id, { agentId: TEST_AGENT_ID })) as IngestedStory;
+  const byId = new Map(read.panels.map((p) => [p.id, p]));
+  assert.equal(byId.get(second.id)?.lead, true);
+  assert.equal(byId.get(first.id)?.lead, undefined);
+  assert.deepEqual(byId.get(first.id)?.payload, { rows: [{ front: 'F', summary: 'S' }] });
+  assert.equal(read.panels.filter((p) => p.lead === true).length, 1);
+  // Posting the same again changes nothing.
+  assert.equal((await putStory(pool, TEST_WRITER, moved)).outcome, 'unchanged');
+});
+
 test('old posts: unknown kinds and seats behave as before, and nothing stored is re-checked', async (t) => {
   const pool = store(t);
   const post = hub({
