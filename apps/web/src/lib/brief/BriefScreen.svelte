@@ -1215,7 +1215,7 @@
 	<div class="backdrop">
 		<div class="dialog" role="dialog" aria-modal="true" aria-labelledby={settingsTitleId}>
 			<h2 id={settingsTitleId}>Brief settings</h2>
-			<div role="tablist" aria-label="Settings sections">
+			<div role="tablist" aria-label="Brief settings sections">
 				{#each SETTINGS_TABS as tab (tab)}
 					<button
 						type="button"
