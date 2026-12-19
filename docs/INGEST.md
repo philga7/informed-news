@@ -55,7 +55,7 @@ The body may be up to 1 MB. A larger body answers **413**; send a smaller batch.
 
 ### Results
 
-One item answers with its status and `{ "kind", "id", "outcome" }`. A batch always answers **200** with `{ "results": [ … ] }`, one per item in order, each with `index`, `status`, and `outcome` or `error`, plus `kind` and `id` whenever the item's own fields name them. One bad item does not stop the others.
+One item answers with its status and `{ "kind", "id", "outcome" }`, plus `"ownerKept": true` when a story re-post kept the owner the admin set (see [Private stories](#private-stories)). A batch always answers **200** with `{ "results": [ … ] }`, one per item in order, each with `index`, `status`, and `outcome` or `error`, plus `kind` and `id` whenever the item's own fields name them. One bad item does not stop the others.
 
 | Status | Outcome or reason | Meaning |
 |---|---|---|
@@ -94,7 +94,7 @@ A story that same agent created has the same object on `createdBy`. A later edit
 
 - A post that changes nothing keeps the writer the row had. The same entry, Breaking, CFP or Morning item posted again by another agent is `unchanged`, and still names its first writer.
 - A story keeps the agent that created it (`createdBy`, the same `{ "agent", "name" }`, `{ "user" }`, or `null`), unless the operator hands it to another agent with `npm run checks -- reassign` ([Handing a story to another agent](#handing-a-story-to-another-agent)); that changes `createdBy` only. Its `writtenBy` is the last agent whose post changed it or one of its nested rows. Each nested row keeps the agent that last changed it. The read-back does not repeat those nested writers.
-- Another agent may re-post a shared story today, but not change who can see it: a re-post by an agent that did not create the story and that sets, changes or clears `ownerUserId` answers **409**. Only the agent that created a story may soft-remove it. A fixed item may be removed only by the agent that wrote it first (see [Corrections and soft removes](#corrections-and-soft-removes)). A private story is only its creator's (see [Private stories](#private-stories)).
+- Another agent may re-post a shared story today, but not change who can see it: a re-post by an agent that did not create the story and that sets, changes or clears `ownerUserId` answers **409**, unless the admin has set who can see the story; then the owner is kept and the rest accepted (see [Private stories](#private-stories)). Only the agent that created a story may soft-remove it. A fixed item may be removed only by the agent that wrote it first (see [Corrections and soft removes](#corrections-and-soft-removes)). A private story is only its creator's (see [Private stories](#private-stories)).
 - A story written before agents and not claimed can be posted unchanged, and entries and other items can point at it, but a post that would change it, its own fields or a nested row, answers **409** until the operator claims it (see [Agents](#agents)).
 
 ## Times
@@ -136,7 +136,7 @@ Unknown fields are refused, so a misspelt field shows up as an error. Optional f
 | `tags` | list of `{ slug, name }` | `slug` is lowercase letters, digits and single hyphens |
 | `categoryIds` | list of category ids | Categories must already exist (see [Categories](#categories)) |
 | `dates` | list of `{ id, startsOn, endsOn?, label }` | Next dates. Dates, not times |
-| `panels` | list of `{ id, kind, title, payload, sort? }` | See Panels |
+| `panels` | list of `{ id, kind, title, payload, sort?, lead? }` | See Panels |
 | `links` | list of `{ toStoryId, note }` | Related stories, with a one-line reason |
 
 Nested rows are created or updated by their own id (tags by slug, links by the story they point at). Nothing is deleted by leaving it out of a later post. A nested id that already belongs to another story is a 409. Each nested list holds up to 200 rows, except a story's `sources`, which holds up to 500 ([NEWS-427](https://informedcrew.atlassian.net/browse/NEWS-427)). More answers **422** `invalid`. The cap is per post, not per story: sources left out of a later post are kept, so an agent can send only its new or changed sources. A story near 500 sources is best posted one per request, because a request writes up to 2,000 rows.
@@ -262,11 +262,23 @@ Text in `data` is up to 500 characters a field (a section's `body` is the one ex
 A story panel's `payload` is checked by its `kind`:
 
 - `seats`: `{ "segments": [ { "name": "Bloc A", "value": 58 } ], "threshold": 61, "total": 120, "note": "Ten seats undecided" }`. There are 1 to 20 segments, values are 0 or more, and `threshold`, `total` and `note` are optional. `total` is the number of seats in the chamber: it must be at least the segments' sum and at least `threshold`, or the post is **422**. With a total, the story page draws the segments as shares of it and puts the threshold mark at `threshold / total`; without one, the bar is the segments' sum, as before (NEWS-330).
-- Any other kind: any JSON object up to 32 KB.
+- Story modules (NEWS-454, [decision](decisions/2026-12-18-story-module-kinds.md)). Each is `{ "rows": [...] }`, or `{ "items": [...] }` for `watch`. A list holds 1 to 30 rows (`watch`: 1 to 20 items), a text field is 1 to 500 characters, and any other key is refused. A dated field is a calendar date, `YYYY-MM-DD`. A bad row is **422** `invalid` naming the field, for example `payload.rows[2].summary is longer than 500 characters`.
+
+| Kind | Row fields | Notes |
+|---|---|---|
+| `fronts` | `front`, `summary`, optional `branchId`, optional `label` | `branchId` must be an unremoved branch of this story, or the post is 422. The site shows that branch's title unless `label` is sent |
+| `claims` | `claim`, `who`, `date`, `label`, optional `entryId` | `label` is one of the eight entry labels (`official_ruling`, `official`, `on_record`, `reported`, `working`, `single_outlet`, `claim_no_new_evidence`, `claim_no_evidence_shown`). `entryId` must be an unremoved entry of this story, or the post is 422 |
+| `figures` | `row`, `value`, `source`, `asOf` | `value` is text, so a unit or a range fits |
+| `actors` | `group`, `names` | `names` is 1 to 30 texts |
+| `watch` | `items` (a list of text) | An ordered list; the site shows the top 5, then all |
+
+  The branch and entry ids are checked against what is stored when the post arrives, so post the branch or entry first. Panels already stored are not checked again.
+- `lead`: a panel may carry `"lead": true` (or `false`/`null`) beside `payload`, on any kind. At most one panel in a post may be the lead, or the post is **422**; the site draws the lead panel first. A story has one lead: when a post names a new lead, every other stored panel of the story loses its `lead`, including panels the post leaves out. A story read back (`GET /api/ingest/story/<id>`) shows `lead: true` on that panel. Post the panel again without `lead` to drop it. The flag is kept inside the stored payload, so there is no schema change; a payload key named `lead` is therefore reserved, and any kind refuses it (422).
+- Any other kind: any JSON object up to 32 KB, as before. A post without these fields behaves as it always did, with one exception: a panel of any kind whose payload has a key named `lead` is now refused, because the key is reserved for the flag above.
 
 ## The Morning read route
 
-Not an agent route: `GET /api/morning/<card>/<date>` is behind the user session, like `/api/dashboard`, for the Morning detail page `/shell/morning/<card>/<date>` (NEWS-367, [DECISIONS.md](DECISIONS.md#2026-12-09--morning-detail-pages-the-sections-field-and-the-morning-read-route-news-367)). It writes nothing: no read marker and no read place.
+Not an agent route: `GET /api/morning/<card>/<date>` is behind the user session, like `/api/dashboard`, for the Morning detail page `/shell/morning/<card>/<date>` (NEWS-367, [DECISIONS.md](DECISIONS.md#2026-12-09--morning-detail-pages-the-sections-field-and-the-morning-read-route-news-367)). It writes nothing: no read marker and no read place. It answers only a session whose account has Morning on (the operator's, by default; NEWS-446); any other session gets 404 `{ "ok": false, "error": "not found" }`, as does `GET /api/morning/market/series`.
 
 - **The day of a post** is the date in its id, when the id ends `<card>:<YYYY-MM-DD>` with the post's own card and a real date, after any prefix ending in `:`, and optionally followed by a correction suffix `:c<n>`. So `osint:2026-11-12`, `grok:morning:osint:2026-11-12` and `grok:morning:osint:2026-11-12:c1` all name Nov 12. A post with any other id is stored as before, but is not reachable by date. Send Morning ids in this shape.
 - **Two posts for one day** (an original and its correction): the latest `postedAt` is shown, then the greatest id. Remove the original, or simply post the correction later, so the correction shows.
@@ -332,6 +344,8 @@ Agents can't create categories: a `categoryIds` id the site doesn't have is a 42
 ## Private stories
 
 A story post with `ownerUserId` is private to that user. The id must be an existing account. A disabled account still has an id and is accepted. A later post may change the owner or clear it, which makes the story shared.
+
+**The admin's choice sticks ([NEWS-452](https://informedcrew.atlassian.net/browse/NEWS-452)).** Once the admin has set who can see a story (the admin stories routes; see the RUNBOOK), an agent's re-post that sets, changes or clears `ownerUserId` is accepted for everything else, the owner stays as the admin set it, and that item's result carries `"ownerKept": true` (`{ "kind", "id", "outcome", "ownerKept": true }`, or the same field on its batch result). This holds for any agent, including one that did not create the story. A re-post that leaves the owner as it is gets no `ownerKept`. Stories the admin never set behave as above.
 
 A private story cannot have branches. A branch cannot be private, a branch cannot sit under a private hub, and a hub that has branches cannot be made private. Each of these is a 422. This is settled ([DECISIONS.md](DECISIONS.md#2026-11-23--the-per-user-answers-branches-admin-visibility-following-and-who-builds-the-controls-news-260)).
 

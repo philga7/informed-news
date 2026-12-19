@@ -36,6 +36,7 @@ import {
   type StoryInput,
   type StoryRecord,
 } from './dashboardStore.js';
+import { panelModuleRefs } from './jsonShapes.js';
 import {
   DashboardStoreError,
   asId,
@@ -92,7 +93,11 @@ import { writerName, writerParams, type Writer, type WriterName } from './writer
  */
 
 export type PutOutcome = 'created' | 'updated' | 'unchanged';
-export type PutResult = { outcome: PutOutcome; id: string };
+/**
+ * `ownerKept` (NEWS-452): the admin set who can see this story, so an agent's
+ * re-post that would set, change or clear its owner kept the admin's owner.
+ */
+export type PutResult = { outcome: PutOutcome; id: string; ownerKept?: true };
 
 type Nested<T> = Omit<T, 'storyId' | 'id'> & { id: string };
 
@@ -137,10 +142,11 @@ type StoryGuardRow = StoryOwner & {
   role: string;
   hub_id: string | null;
   removed_at: Date | null;
+  visibility_set_at: Date | null;
 };
 
 const STORY_GUARD_SQL =
-  'SELECT role, hub_id, owner_user_id, created_by_agent_id, created_by_user_id, removed_at FROM stories WHERE id = $1';
+  'SELECT role, hub_id, owner_user_id, created_by_agent_id, created_by_user_id, removed_at, visibility_set_at FROM stories WHERE id = $1';
 
 function createdBy(row: StoryOwner, writer: Writer): boolean {
   const [agentId, userId] = writerParams(writer);
@@ -322,7 +328,7 @@ const STORY_UPSERT_SQL = `${STORY_INSERT_SQL}
 
 export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Promise<PutResult> {
   const id = asId(post.id, 'id');
-  const record = prepareStory({ ...post, id, hubId: post.hubId ?? null });
+  let record = prepareStory({ ...post, id, hubId: post.hubId ?? null });
   const sources = (post.sources ?? []).map((source) =>
     prepareStorySource({ ...source, id: asId(source.id, 'source id'), storyId: id }),
   );
@@ -342,6 +348,9 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
   noRepeats(sources.map((row) => row.id), 'source');
   noRepeats(dates.map((row) => row.id), 'date');
   noRepeats(panels.map((row) => row.id), 'panel');
+  if (panels.filter((row) => row.payload.lead === true).length > 1) {
+    throw new DashboardStoreError('panels: only one panel in a post can be the lead');
+  }
   noRepeats(tags.map((row) => row.slug), 'tag');
   noRepeats(categoryIds, 'category');
   noRepeats(links.map((row) => row.toStoryId), 'link to');
@@ -355,6 +364,18 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
       if (before && post.refuseRemoved === true) refuseIfRemoved(before, id);
       if (before && (before.role !== record.role || before.hub_id !== record.hubId)) {
         throw conflict("a story's role and hub cannot change");
+      }
+      // The admin's choice of who can see a story sticks (NEWS-452): once the admin
+      // has set it, an agent's re-post keeps that owner and is accepted for the rest.
+      let ownerKept = false;
+      if (
+        before &&
+        before.visibility_set_at !== null &&
+        'agentId' in writer &&
+        before.owner_user_id !== record.ownerUserId
+      ) {
+        record = { ...record, ownerUserId: before.owner_user_id };
+        ownerKept = true;
       }
       // Who can see a story is its creator's call: another agent may re-post a shared story,
       // but not make it private, move it to another owner, or share it.
@@ -394,7 +415,10 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
       const by = writerParams(writer);
       for (const source of sources) writes += await upsertSource(client, source, by);
       for (const date of dates) writes += await upsertDate(client, date, by);
+      await checkPanelRefs(client, id, panels);
       for (const panel of panels) writes += await upsertPanel(client, panel, by);
+      const newLead = panels.find((row) => row.payload.lead === true);
+      if (newLead) writes += await clearOtherLeads(client, id, newLead.id);
       // The upserts only touch rows of this story; a row another story wrote
       // in the meantime is caught here.
       for (const [table, ids] of nested) await ownNestedIds(client, table, id, ids);
@@ -453,7 +477,8 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
           [id, ...by],
         );
       }
-      return { id, outcome: created ? 'created' : writes > 0 ? 'updated' : 'unchanged' };
+      const outcome: PutOutcome = created ? 'created' : writes > 0 ? 'updated' : 'unchanged';
+      return ownerKept ? { id, outcome, ownerKept: true } : { id, outcome };
     });
   } catch (error) {
     throw storeErrorFrom(error);
@@ -492,6 +517,35 @@ async function upsertDate(client: PoolClient, row: StoryDateRecord, by: WriterVa
   );
 }
 
+/**
+ * A fronts row's branchId must be a branch of this story, and a claims row's entryId
+ * an unremoved entry of it (NEWS-454). Rows already stored are not re-checked: this
+ * runs on what a post sends.
+ */
+async function checkPanelRefs(client: PoolClient, storyId: string, panels: StoryPanelRecord[]): Promise<void> {
+  for (const panel of panels) {
+    const { branchIds, entryIds } = panelModuleRefs(panel.kind, panel.payload);
+    for (const branchId of branchIds) {
+      const found = await client.query(
+        `SELECT 1 FROM stories WHERE id = $1 AND role = 'branch' AND hub_id = $2 AND removed_at IS NULL`,
+        [branchId, storyId],
+      );
+      if (found.rowCount === 0) {
+        throw new DashboardStoreError(`fronts payload: branchId ${branchId} is not an unremoved branch of this story`);
+      }
+    }
+    for (const entryId of entryIds) {
+      const found = await client.query(
+        'SELECT 1 FROM story_entries WHERE id = $1 AND story_id = $2 AND removed_at IS NULL',
+        [entryId, storyId],
+      );
+      if (found.rowCount === 0) {
+        throw new DashboardStoreError(`claims payload: entryId ${entryId} is not an entry of this story`);
+      }
+    }
+  }
+}
+
 async function upsertPanel(client: PoolClient, row: StoryPanelRecord, by: WriterValues): Promise<number> {
   return changed(
     client,
@@ -503,6 +557,20 @@ async function upsertPanel(client: PoolClient, row: StoryPanelRecord, by: Writer
        AND (story_panels.kind, story_panels.title, story_panels.payload, story_panels.sort)
        IS DISTINCT FROM (EXCLUDED.kind, EXCLUDED.title, EXCLUDED.payload, EXCLUDED.sort)`,
     [row.id, row.storyId, row.kind, row.title, JSON.stringify(row.payload), row.sort, ...by],
+  );
+}
+
+/**
+ * A story has one lead panel: a post that names a new lead clears `lead` on every
+ * other stored panel of the story, including panels the post leaves out (NEWS-454).
+ */
+async function clearOtherLeads(client: PoolClient, storyId: string, leadId: string): Promise<number> {
+  // The writer stamp stays on those panels: this post did not write them.
+  return changed(
+    client,
+    `UPDATE story_panels SET payload = payload - 'lead'
+     WHERE story_id = $1 AND id <> $2 AND payload->'lead' = 'true'::jsonb`,
+    [storyId, leadId],
   );
 }
 
@@ -722,6 +790,13 @@ export type IngestedStory = StoryRecord & {
   links: StoryLinkRecord[];
 };
 
+/** A stored `lead: true` in the payload reads back as the panel's own `lead` (NEWS-454). */
+function panelWithLead(payload: JsonObject): { payload: JsonObject; lead?: true } {
+  if (payload.lead !== true) return { payload };
+  const { lead: _lead, ...rest } = payload;
+  return { payload: rest, lead: true };
+}
+
 async function readIngestedStory(pool: Pool, id: string): Promise<IngestedStory | null> {
   const story = await readStory(pool, id);
   if (story === null) return null;
@@ -790,7 +865,7 @@ async function readIngestedStory(pool: Pool, id: string): Promise<IngestedStory 
       storyId: row.story_id,
       kind: row.kind,
       title: row.title,
-      payload: row.payload,
+      ...panelWithLead(row.payload),
       sort: row.sort,
     })),
     links: links.rows.map((row) => ({ fromStoryId: id, toStoryId: row.to_story_id, note: row.note })),

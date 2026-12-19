@@ -43,7 +43,8 @@ const CATEGORIES = ['Elections', 'Middle East', 'US politics', 'Economy', 'Scien
 const dashboard = {
 	ok: true,
 	developing: [row('s1'), row('s2', { status: 'active', newCount: 1 })],
-	quiet: [row('q1', { status: 'stalled', newCount: 0, readUpTo: ago(10) })],
+	// NEWS-458: an account that follows nothing sees the "Your stories" box, so the quiet story is followed.
+	quiet: [row('q1', { status: 'stalled', newCount: 0, readUpTo: ago(10), followState: 'follow' })],
 	hidden: [],
 	categories: CATEGORIES,
 	trackers: {
