@@ -1600,6 +1600,22 @@ describe('one Home for every account (NEWS-459)', () => {
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 	});
 
+	it('draws no Morning strip, Weather pill or Market read when the dashboard leaves Morning out, whatever the settings say (NEWS-446)', async () => {
+		const { morning: _morning, ...noMorning } = emptyDashboard;
+		const mock = serve(operator, settings({ ...testerPanels, morning: true }), {
+			...noMorning,
+			trackers: { stories: [], weather: null },
+		});
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Stories · following first' });
+		await flushPaint();
+		expect(screen.queryByRole('heading', { name: 'Morning' })).not.toBeInTheDocument();
+		expect(document.querySelector('[data-area="morning"]')).toBeNull();
+		expect(screen.queryByRole('link', { name: /Weather/ })).not.toBeInTheDocument();
+		expect(mock.calls.some((call) => call.url.startsWith('/api/morning/'))).toBe(false);
+		expect(document.querySelector('.dash .grid')?.getAttribute('style') ?? '').not.toContain('morning');
+	});
+
 	it('lays the grid out for the panels drawn, so a hidden panel leaves no empty row (NEWS-459)', async () => {
 		serve(tester, settings({ ...testerPanels, moving: false }), emptyDashboard);
 		render(DashboardHome);
