@@ -175,13 +175,54 @@ describe('AdminAccountsPage (NEWS-463)', () => {
 		expect(mock.calls.find((call) => call.method === 'POST')?.url).toBe('/api/admin/users/u4/enable');
 	});
 
-	it('shows the API string when a change is refused (the password-only 403) and keeps the dialog open', async () => {
+	it('shows the API string when a reset is refused (the password-only 403) and no password', async () => {
 		install({ change: () => jsonResponse(403, { ok: false, error: 'sign in with your email to change accounts' }) });
 		render(AdminAccountsPage);
 		await screen.findByText('4 accounts · 3 active · invite only');
 		await fireEvent.click(within(row('sam@example.com')).getByRole('button', { name: 'Reset password' }));
 		expect(await screen.findByText('sign in with your email to change accounts')).toBeInTheDocument();
 		expect(document.querySelector('[data-issued]')).toBeNull();
+	});
+
+	it('keeps the Disable question open when the disable is refused, and shows the API words', async () => {
+		install({ change: () => jsonResponse(403, { ok: false, error: 'sign in with your email to change accounts' }) });
+		render(AdminAccountsPage);
+		await screen.findByText('4 accounts · 3 active · invite only');
+		await fireEvent.click(within(row('riley@example.com')).getByRole('button', { name: 'Disable' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Disable Riley' }));
+		expect(await screen.findByText('sign in with your email to change accounts')).toBeInTheDocument();
+		expect(document.querySelector('[data-disable-confirm]')).not.toBeNull();
+	});
+
+	it('clears the last password when the next reset is refused', async () => {
+		let calls = 0;
+		install({
+			change: () => (++calls === 1 ? jsonResponse(200, { ok: true, user: SAM, password: 'first-pass' }) : jsonResponse(503, { ok: false, error: 'data unavailable' })),
+		});
+		render(AdminAccountsPage);
+		await screen.findByText('4 accounts · 3 active · invite only');
+		await fireEvent.click(within(row('sam@example.com')).getByRole('button', { name: 'Reset password' }));
+		await waitFor(() => expect(document.querySelector('[data-issued-password]')).toHaveTextContent('first-pass'));
+		await fireEvent.click(within(row('riley@example.com')).getByRole('button', { name: 'Reset password' }));
+		await screen.findByRole('alert');
+		expect(document.querySelector('[data-issued]')).toBeNull();
+	});
+
+	it('says so when the list cannot be read again after a change', async () => {
+		let reads = 0;
+		installBriefFetchMock((call) => {
+			if (call.url === '/api/me') return jsonResponse(200, { ok: true, admin: true });
+			if (call.url === '/api/admin/users' && call.method === 'GET') {
+				return ++reads === 1 ? jsonResponse(200, { ok: true, users: [PHIL, SAM] }) : jsonResponse(503, { ok: false });
+			}
+			if (call.method === 'POST') return jsonResponse(200, { ok: true, user: SAM, password: 'p' });
+			return jsonResponse(404, { ok: false });
+		});
+		render(AdminAccountsPage);
+		await screen.findByText('2 accounts · 2 active · invite only');
+		await fireEvent.click(within(row('sam@example.com')).getByRole('button', { name: 'Disable' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Disable Sam' }));
+		expect(await screen.findByText('data unavailable')).toBeInTheDocument();
 	});
 
 	it('says data unavailable when the list cannot be read', async () => {

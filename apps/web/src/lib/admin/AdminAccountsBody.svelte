@@ -38,6 +38,7 @@
 	let busy = $state<string[]>([]);
 	let confirming = $state<AdminUser | null>(null);
 	let cancelButton: HTMLButtonElement | null = $state(null);
+	let issuedBox: HTMLElement | null = $state(null);
 
 	const label = (user: AdminUser): string => (user.displayName.trim() === '' ? user.email : user.displayName);
 
@@ -48,6 +49,9 @@
 			failed = false;
 		} else if (users === null) {
 			failed = true;
+		} else {
+			// A change went through but the list could not be read again: say so, it may be stale.
+			tableError = UNAVAILABLE;
 		}
 	}
 
@@ -60,16 +64,17 @@
 		if (creating) return;
 		creating = true;
 		formError = null;
+		issued = null;
 		const result = await createUser(email.trim(), name.trim());
 		creating = false;
 		if (result.kind === 'refused') {
 			formError = result.message;
 			return;
 		}
-		issued = result.password === null ? null : { email: result.user?.email ?? email.trim(), password: result.password, created: true };
-		copied = false;
+		const sent = email.trim();
 		email = '';
 		name = '';
+		if (result.password !== null) await showIssued({ email: result.user?.email ?? sent, password: result.password, created: true });
 		await load();
 	}
 
@@ -83,11 +88,20 @@
 		return result;
 	}
 
+	async function showIssued(next: { email: string; password: string; created: boolean }): Promise<void> {
+		issued = next;
+		copied = false;
+		await tick();
+		// On a phone the box is above the card that was tapped: bring it into view.
+		issuedBox?.scrollIntoView?.({ block: 'nearest' });
+	}
+
 	async function reset(user: AdminUser): Promise<void> {
+		// Only the password for the action just taken is ever on screen.
+		issued = null;
 		const result = await change(user, () => resetPassword(user.id));
 		if (result?.kind === 'done' && result.password !== null) {
-			issued = { email: user.email, password: result.password, created: false };
-			copied = false;
+			await showIssued({ email: user.email, password: result.password, created: false });
 		}
 	}
 
@@ -102,9 +116,9 @@
 		const user = confirming;
 		if (user === null) return;
 		const result = await change(user, () => disableUser(user.id));
-		if (result === null) return;
+		if (result === null || result.kind === 'refused') return;
 		confirming = null;
-		if (result.kind === 'done') await load();
+		await load();
 	}
 
 	async function enable(user: AdminUser): Promise<void> {
@@ -142,7 +156,7 @@
 	</form>
 	{#if formError !== null}<p class="error" role="alert">{formError}</p>{/if}
 	{#if issued !== null}
-		<div class="issued" data-issued role="status">
+		<div class="issued" data-issued role="status" bind:this={issuedBox}>
 			<span class="ok">{issued.created ? '✓ Created' : '✓ New password for'} {issued.email}</span>
 			<span class="pw-line">Temporary password, shown once: <b class="pw" data-issued-password>{issued.password}</b></span>
 			<button type="button" class="btn" onclick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</button>

@@ -162,8 +162,8 @@ for (const width of WIDTHS) {
 	});
 }
 
-test('the operator\'s Admin link sits on the date line beside Settings at 1280 and does not wrap the header', async ({ page }) => {
-	await page.setViewportSize({ width: 1280, height: 900 });
+for (const width of [1280, 1024, 800, 640]) test(`the operator's Admin link sits on the date line beside Settings at ${width}, clear of the date`, async ({ page }) => {
+	await page.setViewportSize({ width, height: 900 });
 	await install(page, { admin: true });
 	await page.goto('/shell/settings');
 	const admin = page.locator('[data-header-admin]');
@@ -173,5 +173,13 @@ test('the operator\'s Admin link sits on the date line beside Settings at 1280 a
 	const s = (await settings.boundingBox())!;
 	expect(a.x + a.width).toBeLessThan(s.x);
 	expect(Math.abs(a.y - s.y)).toBeLessThan(6);
+	const date = (await page.locator('header .date').boundingBox())!;
+	const dateText = await page.locator('header .date').evaluate((el) => {
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		return range.getBoundingClientRect().right;
+	});
+	expect(dateText).toBeLessThan(a.x);
+	expect(date.height).toBeGreaterThan(0);
 	await noSideScroll(page);
 });
