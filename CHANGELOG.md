@@ -1,3 +1,14 @@
+## [0.119.0](https://github.com/philga7/informed-news/compare/v0.118.0...v0.119.0) (2026-12-19)
+
+### Features
+
+* **NEWS-450:** planned-maintenance notice on healthz ([#485](https://github.com/philga7/informed-news/issues/485)) ([027b375](https://github.com/philga7/informed-news/commit/027b3756cb4a3a441b4b8974b05e51d18bdc2ce2))
+* **NEWS-463:** admin area and Accounts page ([#484](https://github.com/philga7/informed-news/issues/484)) ([da34cc9](https://github.com/philga7/informed-news/commit/da34cc957f7f8c48926def31f61729e985bc3267))
+
+### Bug Fixes
+
+* **NEWS-476:** name the Brief's settings button "Brief settings" ([#486](https://github.com/philga7/informed-news/issues/486)) ([9d94ad6](https://github.com/philga7/informed-news/commit/9d94ad6224c78a0fea5bc4a72148a72f9a28a40a))
+
 ## [0.118.0](https://github.com/philga7/informed-news/compare/v0.117.0...v0.118.0) (2026-12-19)
 
 ### Features
