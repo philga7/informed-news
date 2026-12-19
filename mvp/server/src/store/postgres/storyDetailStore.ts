@@ -57,6 +57,8 @@ export type StoryPanelRecord = {
   title: string;
   payload: JsonObject;
   sort: number;
+  /** Set on an ingest read-back when the panel is the story's lead (NEWS-454). */
+  lead?: true;
 };
 
 export type StoryLinkRecord = { fromStoryId: string; toStoryId: string; note: string };
@@ -357,6 +359,8 @@ export type StoryPanelInput = {
   title: string;
   payload: JsonObject;
   sort?: number;
+  /** The story's lead panel (NEWS-454). Stored as `lead: true` inside the payload: no schema change. */
+  lead?: boolean | null;
 };
 
 /** Check a panel, including its payload's shape for its kind (NEWS-228). */
@@ -370,6 +374,10 @@ export function prepareStoryPanel(input: StoryPanelInput): StoryPanelRecord {
     sort: asInteger(input.sort ?? 0, 'sort'),
   };
   checkPanelPayload(record.kind, record.payload);
+  if (input.lead === true) record.payload = { ...record.payload, lead: true };
+  else if (input.lead !== undefined && input.lead !== null && input.lead !== false) {
+    throw new DashboardStoreError('lead must be true or left out');
+  }
   return record;
 }
 

@@ -136,7 +136,7 @@ Unknown fields are refused, so a misspelt field shows up as an error. Optional f
 | `tags` | list of `{ slug, name }` | `slug` is lowercase letters, digits and single hyphens |
 | `categoryIds` | list of category ids | Categories must already exist (see [Categories](#categories)) |
 | `dates` | list of `{ id, startsOn, endsOn?, label }` | Next dates. Dates, not times |
-| `panels` | list of `{ id, kind, title, payload, sort? }` | See Panels |
+| `panels` | list of `{ id, kind, title, payload, sort?, lead? }` | See Panels |
 | `links` | list of `{ toStoryId, note }` | Related stories, with a one-line reason |
 
 Nested rows are created or updated by their own id (tags by slug, links by the story they point at). Nothing is deleted by leaving it out of a later post. A nested id that already belongs to another story is a 409. Each nested list holds up to 200 rows, except a story's `sources`, which holds up to 500 ([NEWS-427](https://informedcrew.atlassian.net/browse/NEWS-427)). More answers **422** `invalid`. The cap is per post, not per story: sources left out of a later post are kept, so an agent can send only its new or changed sources. A story near 500 sources is best posted one per request, because a request writes up to 2,000 rows.
@@ -262,7 +262,19 @@ Text in `data` is up to 500 characters a field (a section's `body` is the one ex
 A story panel's `payload` is checked by its `kind`:
 
 - `seats`: `{ "segments": [ { "name": "Bloc A", "value": 58 } ], "threshold": 61, "total": 120, "note": "Ten seats undecided" }`. There are 1 to 20 segments, values are 0 or more, and `threshold`, `total` and `note` are optional. `total` is the number of seats in the chamber: it must be at least the segments' sum and at least `threshold`, or the post is **422**. With a total, the story page draws the segments as shares of it and puts the threshold mark at `threshold / total`; without one, the bar is the segments' sum, as before (NEWS-330).
-- Any other kind: any JSON object up to 32 KB.
+- Story modules (NEWS-454, [decision](decisions/2026-12-18-story-module-kinds.md)). Each is `{ "rows": [...] }`, or `{ "items": [...] }` for `watch`. A list holds 1 to 30 rows (`watch`: 1 to 20 items), a text field is 1 to 500 characters, and any other key is refused. A dated field is a calendar date, `YYYY-MM-DD`. A bad row is **422** `invalid` naming the field, for example `payload.rows[2].summary is longer than 500 characters`.
+
+| Kind | Row fields | Notes |
+|---|---|---|
+| `fronts` | `front`, `summary`, optional `branchId`, optional `label` | `branchId` must be a branch of this story, or the post is 422. The site shows that branch's title unless `label` is sent |
+| `claims` | `claim`, `who`, `date`, `label`, optional `entryId` | `label` is one of the eight entry labels (`official_ruling`, `official`, `on_record`, `reported`, `working`, `single_outlet`, `claim_no_new_evidence`, `claim_no_evidence_shown`). `entryId` must be an unremoved entry of this story, or the post is 422 |
+| `figures` | `row`, `value`, `source`, `asOf` | `value` is text, so a unit or a range fits |
+| `actors` | `group`, `names` | `names` is 1 to 30 texts |
+| `watch` | `items` (a list of text) | An ordered list; the site shows the top 5, then all |
+
+  The branch and entry ids are checked against what is stored when the post arrives, so post the branch or entry first. Panels already stored are not checked again.
+- `lead`: a panel may carry `"lead": true` (or `false`/`null`) beside `payload`, on any kind. At most one panel in a post may be the lead, or the post is **422**; the site draws the lead panel first. A story read back (`GET /api/ingest/story/<id>`) shows `lead: true` on that panel. Post the panel again without `lead` to drop it. The flag is kept inside the stored payload, so there is no schema change; a payload key named `lead` is therefore reserved, and the five module kinds and `seats` refuse it.
+- Any other kind: any JSON object up to 32 KB, as before. A post without these fields behaves as it always did.
 
 ## The Morning read route
 

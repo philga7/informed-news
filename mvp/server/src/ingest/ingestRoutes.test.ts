@@ -576,6 +576,19 @@ test('openIngest: off without Postgres settings; a leftover INGEST_TOKEN is igno
   assert.ok([...logs, ...warnings].every((m) => !m.includes(old)), 'the old token is never logged');
 });
 
+test('story module kinds: a good panel is stored, a bad row is 422 naming the field, lead must be a boolean (NEWS-454)', async (t) => {
+  const post = await serve(t, config());
+  const panel = (extra: Record<string, unknown>, payload: unknown) => ({ id: uid('p'), kind: 'watch', title: 'Watch', payload, ...extra });
+  const good = story(uid('story'), { panels: [panel({ lead: true }, { items: ['a date'] })] });
+  assert.equal((await post('/api/ingest', { json: good })).status, 201);
+  const bad = await post('/api/ingest', { json: story(uid('story'), { panels: [panel({}, { items: Array(21).fill('x') })] }) });
+  assert.equal(bad.status, 422);
+  assert.match(((await bad.json()) as { error: string }).error, /payload\.items must hold 1 to 20/);
+  const notBool = await post('/api/ingest', { json: story(uid('story'), { panels: [panel({ lead: 'yes' }, { items: ['a'] })] }) });
+  assert.equal(notBool.status, 422);
+  assert.match(((await notBool.json()) as { error: string }).error, /lead must be true, false or null/);
+});
+
 test('review fixes: bearer in any case, null sort, names on a parse failure, the request row cap, other body errors', async (t) => {
   const post = await serve(t, config());
   const lower = await post('/api/ingest', { json: story(), token: null, headers: { authorization: `bearer ${TOKEN}` } });
