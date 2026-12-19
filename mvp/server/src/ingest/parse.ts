@@ -94,6 +94,13 @@ class Reader {
     return value;
   }
 
+  optionalBoolean(key: string): boolean | null {
+    const value = this.fields[key];
+    if (value === undefined || value === null) return null;
+    if (typeof value !== 'boolean') this.fail(`${key} must be true, false or null`);
+    return value;
+  }
+
   object(key: string): JsonObject | null {
     const value = this.fields[key];
     if (value === undefined || value === null) return null;
@@ -194,10 +201,10 @@ function parseStory(r: Reader): ParsedItem {
       return { id: d.text('id'), startsOn: d.text('startsOn'), endsOn: d.optionalText('endsOn'), label: d.text('label') };
     }),
     panels: r.records('panels', NESTED_MAX).map((p) => {
-      p.only(['id', 'kind', 'title', 'payload', 'sort']);
+      p.only(['id', 'kind', 'title', 'payload', 'sort', 'lead']);
       const payload = p.object('payload');
       if (payload === null) throw new IngestInputError(`story panels: payload must be an object`);
-      return { id: p.text('id'), kind: p.text('kind'), title: p.text('title'), payload, sort: p.number('sort') };
+      return { id: p.text('id'), kind: p.text('kind'), title: p.text('title'), payload, sort: p.number('sort'), lead: p.optionalBoolean('lead') };
     }),
     links: r.records('links', NESTED_MAX).map((l) => {
       l.only(['toStoryId', 'note']);
