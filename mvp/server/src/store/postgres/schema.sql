@@ -574,3 +574,10 @@ CREATE TABLE IF NOT EXISTS user_panel_settings (
 -- safely.
 ALTER TABLE users
   ADD COLUMN IF NOT EXISTS session_epoch integer NOT NULL DEFAULT 0 CHECK (session_epoch >= 0);
+
+-- Schema v12 (NEWS-452): when the admin last set who can see a story, from the
+-- admin stories routes. While it is set, an agent's re-post keeps the owner the
+-- admin chose (docs/INGEST.md, Private stories). Null means the admin never set
+-- it. No row is rewritten. Everything below can be applied again safely.
+ALTER TABLE stories
+  ADD COLUMN IF NOT EXISTS visibility_set_at timestamptz;
