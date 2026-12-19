@@ -109,8 +109,28 @@ describe('SignInForm', () => {
 		await fill('a@b.co', 'pw');
 		await submit();
 		expect(await screen.findByRole('alert')).toHaveTextContent(SIGN_IN_NETWORK);
-		expect(SIGN_IN_NETWORK).toBe("Couldn't reach the server. Try again.");
+		expect(SIGN_IN_NETWORK).toBe(
+			"Can't reach the news service, so you weren't signed in. Your password wasn't checked. Try again shortly.",
+		);
 		expect(onSignedIn).not.toHaveBeenCalled();
+	});
+
+	it.each([502, 503, 504])('says the service is unreachable on a bare %i (NEWS-462)', async (status) => {
+		install(() => new Response('<html>Bad gateway</html>', { status, headers: { 'content-type': 'text/html' } }));
+		render(SignInForm, { onSignedIn: () => {} });
+		await fill('a@b.co', 'pw');
+		await submit();
+		expect(await screen.findByRole('alert')).toHaveTextContent(SIGN_IN_NETWORK);
+	});
+
+	it('keeps "Sign in failed" for a wrong password and for other server errors, apart from a network failure (NEWS-462)', async () => {
+		install(() => jsonResponse(401, { ok: false }));
+		render(SignInForm, { onSignedIn: () => {} });
+		await fill('a@b.co', 'pw');
+		await submit();
+		const alert = await screen.findByRole('alert');
+		expect(alert).toHaveTextContent(SIGN_IN_FAILED);
+		expect(alert).not.toHaveTextContent(/Can't reach/);
 	});
 
 	it('sends nothing when a field is empty', async () => {

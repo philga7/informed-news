@@ -2,6 +2,8 @@
 	import { apiUrl } from '$lib/api/apiUrl';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
+	import UnreachableNotice from '$lib/shell/UnreachableNotice.svelte';
+	import { classifyFailure, isOnline, statusClass, type FailureKind } from '$lib/api/reachability';
 	import { onMount, untrack } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
@@ -20,7 +22,7 @@
 	type View =
 		| { kind: 'loading' }
 		| { kind: 'signed-out' }
-		| { kind: 'unavailable' }
+		| { kind: 'unavailable'; failure: FailureKind; tries: number }
 		| { kind: 'missing' }
 		| { kind: 'removed'; text: string }
 		| { kind: 'ready'; timeline: Timeline; rail: StoryRail | null };
@@ -74,9 +76,17 @@
 		}
 	}
 
-	async function load(id: string): Promise<void> {
+	/**
+	 * NEWS-462: a retry keeps the unreachable state on screen (no skeleton flash) and counts the
+	 * failed tries; a fresh load starts from the skeleton.
+	 */
+	async function load(id: string, retry = false): Promise<void> {
 		const generation = ++loadGeneration;
-		view = { kind: 'loading' };
+		const priorTries = retry && view.kind === 'unavailable' ? view.tries : 0;
+		const unavailable = (input: Parameters<typeof classifyFailure>[0] = { thrown: true }): void => {
+			view = { kind: 'unavailable', failure: classifyFailure(input, isOnline()), tries: priorTries + 1 };
+		};
+		if (!(retry && view.kind === 'unavailable')) view = { kind: 'loading' };
 		fromTelegram = untrack(() => fromTelegramLink(page.url.href, id));
 		try {
 			const me = await fetch(apiUrl('/api/me'), { credentials: 'include', cache: 'no-store' });
@@ -86,12 +96,16 @@
 				view = { kind: 'signed-out' };
 				return;
 			}
+			if (statusClass(me.status) !== 'ok') {
+				unavailable({ status: me.status });
+				return;
+			}
 			// NEWS-445: the header shows Refresh to the admin only.
 			const meBody: unknown = await me.json().catch(() => null);
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
 			admin = typeof meBody === 'object' && meBody !== null && (meBody as { admin?: unknown }).admin === true;
 			if (id === '') {
-				view = { kind: 'unavailable' };
+				unavailable({ status: 500, unparsable: true });
 				return;
 			}
 			const timeline = await fetch(apiUrl(`/api/stories/${encodeURIComponent(id)}/timeline`), {
@@ -110,7 +124,7 @@
 				return;
 			}
 			if (!timeline.ok || !isTimeline(body)) {
-				view = { kind: 'unavailable' };
+				unavailable({ status: timeline.status, unparsable: timeline.ok });
 				return;
 			}
 			const rail = await loadRail(id);
@@ -124,7 +138,7 @@
 			shownOnce = true;
 		} catch {
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
-			view = { kind: 'unavailable' };
+			unavailable();
 		}
 	}
 
@@ -154,7 +168,7 @@
 </svelte:head>
 
 <div class="dash">
-	<RefreshHeader bind:this={header} current="stories" active={view.kind === 'ready'} pending={view.kind === 'loading'} {admin} />
+	<RefreshHeader bind:this={header} current="stories" active={view.kind === 'ready'} pending={view.kind === 'loading'} {admin} cantReach={view.kind === 'unavailable' && view.failure === 'unreachable'} />
 
 	{#if view.kind === 'loading'}
 		<!-- NEWS-362: a static skeleton of the timeline and rail, laid out as StoryTimeline lays them. -->
@@ -201,7 +215,12 @@
 	{:else if view.kind === 'signed-out'}
 		<p class="notice"><a href={signIn}>Sign in to see this story</a></p>
 	{:else if view.kind === 'unavailable'}
-		<p class="notice">data unavailable</p>
+		<UnreachableNotice
+			kind={view.failure}
+			place="story"
+			tries={view.tries}
+			onRetry={() => load(storyId, true)}
+		/>
 	{:else if view.kind === 'missing'}
 		<p class="notice">Story not found</p>
 		<p class="back"><a href="/shell">← Home</a></p>
