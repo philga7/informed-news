@@ -169,7 +169,7 @@ test('GET /api/stories: every visible story in one list, newest entry first, qui
   assert.equal(empty.id.length > 0, true);
 
   // The dashboard's chips count the same stories.
-  const dash = await readDashboard(pool, { userId: reader.id, admin: false });
+  const dash = await readDashboard(pool, { userId: reader.id, admin: false }, { morning: true });
   assert.deepEqual(dash.categories, body.categories);
 });
 
@@ -400,7 +400,7 @@ test('closed stories (NEWS-404): gone from Home, on Stories only with ?closed=1,
   await addStoryCategory(pool, TEST_WRITER, { storyId: closed.id, categoryId: talks.id });
 
   // Home: no closed story in Developing, Quiet or the trackers, and the chips don't count it.
-  const home = await readDashboard(pool, { userId: reader.id, admin: false });
+  const home = await readDashboard(pool, { userId: reader.id, admin: false }, { morning: true });
   assert.deepEqual([...home.developing, ...home.quiet].map((row) => row.title), ['Open talks']);
   assert.deepEqual(home.trackers.stories.map((row) => row.title), ['Open talks']);
   assert.deepEqual(home.categories, [{ id: talks.id, name: 'Talks', count: 1 }]);
