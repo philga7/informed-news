@@ -116,3 +116,27 @@ describe('ShellFrame link color vs the header nav (NEWS-366)', () => {
 		}
 	});
 });
+
+describe('ShellFrame Admin link (NEWS-463)', () => {
+	function mount(admin: boolean) {
+		installBriefFetchMock(({ url }) => {
+			if (url === '/api/brief/overview') return jsonResponse(200, overview(false));
+			if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'u1' }, admin });
+			if (url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: { storiesAt: null, cfpAt: null, alertsAt: null } });
+			return jsonResponse(404, { ok: false });
+		});
+		render(ShellFrame, { props: { children } });
+	}
+
+	it('shows Admin to the operator beside Search and Settings', async () => {
+		mount(true);
+		expect(await screen.findByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/shell/admin');
+		expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
+	});
+
+	it('shows no Admin link to a reader', async () => {
+		mount(false);
+		await screen.findByRole('link', { name: 'Settings' });
+		expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull();
+	});
+});
