@@ -1,0 +1,206 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { goto } from '$app/navigation';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import DashboardHome from './DashboardHome.svelte';
+
+vi.mock('$app/navigation', async (importOriginal) => ({
+	...(await importOriginal<typeof import('$app/navigation')>()),
+	goto: vi.fn(async () => {}),
+}));
+
+/** NEWS-458: Home with nothing followed, and the first sign-in redirect to the picker. */
+
+function story(id: string, title: string, over: Record<string, unknown> = {}) {
+	return {
+		id,
+		title,
+		role: 'hub' as const,
+		status: 'developing' as const,
+		nowSummary: null,
+		latestEntryAt: '2026-12-01T10:00:00.000Z',
+		latestEntryPrecision: 'time' as const,
+		newCount: 0,
+		readUpTo: null,
+		categories: [{ id: 'el', name: 'Elections' }],
+		followState: null,
+		hubTitle: null,
+		hubId: null,
+		private: false,
+		...over,
+	};
+}
+
+const dashboard = {
+	ok: true,
+	developing: [
+		story('a', 'Oldest', { latestEntryAt: '2026-11-01T10:00:00.000Z' }),
+		story('b', 'Second', { latestEntryAt: '2026-12-02T10:00:00.000Z' }),
+		story('c', 'Third', { latestEntryAt: '2026-12-03T10:00:00.000Z' }),
+		story('d', 'Fourth', { latestEntryAt: '2026-12-04T10:00:00.000Z' }),
+		story('e', 'Newest', { latestEntryAt: '2026-12-05T10:00:00.000Z' }),
+	],
+	quiet: [],
+	hidden: [],
+	categories: [],
+	trackers: { stories: [], weather: null },
+	breaking: [],
+	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
+};
+
+const overview = {
+	ok: true,
+	signedIn: true,
+	topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 1, filteredOut: 0, lastNewAt: null, keywords: [] }],
+};
+
+const tester = { ok: true, user: { id: 'u-tester' }, admin: false };
+const operator = { ok: true, user: { id: 'u-phil' }, admin: true };
+
+let restore: (() => void) | null = null;
+
+function serve(me: unknown, body: Record<string, unknown> = dashboard, states: unknown[] = []) {
+	const mock = installBriefFetchMock(({ url, method }) => {
+		if (url === '/api/me') return jsonResponse(200, me);
+		if (url === '/api/dashboard') return jsonResponse(200, body);
+		if (url === '/api/brief/overview') return jsonResponse(200, overview);
+		if (url === '/api/topic-states') return jsonResponse(200, { ok: true, states });
+		if (url === '/api/me/settings') return jsonResponse(404, { ok: false });
+		if (url.endsWith('/follow-state') && method === 'PUT') return jsonResponse(200, { ok: true, state: 'follow' });
+		return jsonResponse(404, { ok: false });
+	});
+	restore = mock.restore;
+	return mock;
+}
+
+beforeEach(() => {
+	vi.mocked(goto).mockClear();
+	window.sessionStorage.clear();
+});
+
+afterEach(() => {
+	cleanup();
+	restore?.();
+	restore = null;
+});
+
+describe('Home with nothing followed (NEWS-458)', () => {
+	it('shows the four newest stories with Follow, in place of the Stories panel, and starts What\'s moving on All', async () => {
+		serve(tester);
+		render(DashboardHome);
+
+		const heading = await screen.findByRole('heading', { name: 'Your stories · 0 new' });
+		const box = within(heading.closest('section') as HTMLElement);
+		expect(box.getByText("You're not following any stories yet.")).toBeVisible();
+		const titles = box.getAllByRole('link', { name: /^(Newest|Fourth|Third|Second|Oldest)$/ }).map((a) => a.textContent);
+		expect(titles).toEqual(['Newest', 'Fourth', 'Third', 'Second']);
+		expect(box.getAllByRole('button', { name: /^Follow / })).toHaveLength(4);
+		expect(box.getByRole('link', { name: 'Browse all 5 stories ›' })).toHaveAttribute('href', '/shell/stories');
+		expect(box.getByRole('link', { name: 'Pick several at once ›' })).toHaveAttribute('href', '/shell/welcome');
+		expect(screen.queryByRole('heading', { name: 'Stories · following first' })).not.toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: "What's moving" })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+	});
+
+	it('follows with the existing route and reloads', async () => {
+		let reads = 0;
+		const mock = installBriefFetchMock(({ url, method }) => {
+			if (url === '/api/me') return jsonResponse(200, operator);
+			if (url === '/api/dashboard') {
+				reads += 1;
+				return jsonResponse(200, dashboard);
+			}
+			if (url.endsWith('/follow-state') && method === 'PUT') return jsonResponse(200, { ok: true, state: 'follow' });
+			return jsonResponse(404, { ok: false });
+		});
+		restore = mock.restore;
+		render(DashboardHome);
+
+		await fireEvent.click(await screen.findByRole('button', { name: 'Follow Newest' }));
+		await waitFor(() => expect(reads).toBe(2));
+		expect(mock.calls.filter((call) => call.url === '/api/stories/e/follow-state')).toEqual([
+			{ url: '/api/stories/e/follow-state', method: 'PUT', body: { state: 'follow' }, credentials: 'include' },
+		]);
+	});
+
+	it('says so when a Follow fails', async () => {
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, operator);
+			if (url === '/api/dashboard') return jsonResponse(200, dashboard);
+			return jsonResponse(503, { ok: false });
+		});
+		restore = mock.restore;
+		render(DashboardHome);
+		await fireEvent.click(await screen.findByRole('button', { name: 'Follow Newest' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Follow failed. Try again.');
+	});
+
+	it('gives way to the normal panels once a story is followed', async () => {
+		serve(tester, { ...dashboard, developing: [story('a', 'Mine', { followState: 'follow' })] });
+		render(DashboardHome);
+		expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+		expect(screen.queryByRole('heading', { name: 'Your stories · 0 new' })).not.toBeInTheDocument();
+	});
+
+	it('is not drawn when there is no story to offer', async () => {
+		serve(tester, { ...dashboard, developing: [] });
+		render(DashboardHome);
+		expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+		expect(screen.queryByRole('heading', { name: 'Your stories · 0 new' })).not.toBeInTheDocument();
+	});
+});
+
+describe('the first sign-in redirect (NEWS-458)', () => {
+	it('goes to the picker for an account with no follows, no topic states and no read place', async () => {
+		serve(tester);
+		render(DashboardHome);
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/shell/welcome', { replaceState: true }));
+	});
+
+	it('never sends the operator there', async () => {
+		serve(operator);
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Your stories · 0 new' });
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('does not send an account that follows a topic', async () => {
+		serve(tester, dashboard, [{ topicId: 'iran', state: 'follow' }]);
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Your stories · 0 new' });
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('does not send an account with a read place', async () => {
+		serve(tester, { ...dashboard, cfp: { ...dashboard.cfp, readUpTo: '2026-12-01T09:00:00.000Z' } });
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Your stories · 0 new' });
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('does not send an account after Skip for now', async () => {
+		window.sessionStorage.setItem('informed-news:first-run-skipped', 'true');
+		serve(tester);
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Your stories · 0 new' });
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('does not send a sign-in whose topic states cannot be read', async () => {
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, tester);
+			if (url === '/api/dashboard') return jsonResponse(200, dashboard);
+			if (url === '/api/brief/overview') return jsonResponse(200, overview);
+			return jsonResponse(503, { ok: false });
+		});
+		restore = mock.restore;
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Your stories · 0 new' });
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(goto).not.toHaveBeenCalled();
+	});
+});
