@@ -33,7 +33,7 @@ const USERS = [
 
 async function install(page: Page, options: { admin: boolean; forbidChanges?: boolean }) {
 	const posts: { url: string; body: unknown }[] = [];
-	let users = USERS;
+	let users: Record<string, unknown>[] = USERS;
 	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'u1', email: 'phil@example.com' }, admin: options.admin } }));
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: STATUS }));
 	await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: null } }));
