@@ -333,3 +333,41 @@ test('a change that lands while the stream reads the Morning setting is held and
   assert.equal(stream.text().match(/event: change/g)?.length, 1);
   assert.doesNotMatch(stream.text(), /morning/);
 });
+
+test('accounts off: a stale cookie that still names an account gets no Morning', async (t) => {
+  const pool = await scratch(t);
+  await seedMorning(pool);
+  await operator(pool);
+  // Signed in as the operator account while accounts were on...
+  const on = await serve(t, withAccounts(pool));
+  const cookie = await login(on, { email: OPERATOR, password: 'secret' });
+  // ...then the same cookie on a server with accounts off.
+  const off = await serve(t, { ingest: { pool, ready: async () => undefined }, operatorEmail: OPERATOR });
+  const dashboard = await call(off, 'GET', '/api/dashboard', cookie);
+  assert.equal(dashboard.status, 200);
+  assert.equal('morning' in dashboard.body, false);
+  assert.equal((await call(off, 'GET', `/api/morning/osint/${TODAY}`, cookie)).status, 404);
+  assert.equal((await call(off, 'GET', '/api/morning/market/series', cookie)).status, 404);
+});
+
+test('a failed Morning setting read fails closed: 503 from the routes, no morning on the stream', async (t) => {
+  const pool = await scratch(t);
+  await seedMorning(pool);
+  await operator(pool);
+  const feed = manualFeed();
+  const base = await serve(t, withAccounts(pool, {}, { stream: { feed } }));
+  const cookie = await login(base, { email: OPERATOR, password: 'secret' });
+  // The settings table goes away, so every Morning setting read throws.
+  await pool.query('DROP TABLE user_panel_settings');
+  for (const path of ['/api/dashboard', '/api/dashboard/updates', `/api/morning/osint/${TODAY}`, '/api/morning/market/series']) {
+    const read = await call(base, 'GET', path, cookie);
+    assert.equal(read.status, 503, path);
+    assert.doesNotMatch(read.text, /Private|alertsAt":"/, path);
+  }
+  assert.equal((await call(base, 'PUT', '/api/weather/read-marker', cookie, { readUpTo: POSTED })).status, 503);
+  const stream = await openStream(t, base, cookie);
+  await until(() => /connected/.test(stream.text()), 'the stream');
+  feed.emit(['breaking', 'morning']);
+  await until(() => /"kinds":\["breaking"\]/.test(stream.text()), 'the event');
+  assert.doesNotMatch(stream.text(), /morning/);
+});
