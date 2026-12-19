@@ -148,6 +148,8 @@
 		if (user === null) return;
 		const result = await change(user, () => disableUser(user.id));
 		if (result === null || result.kind !== 'done') return;
+		// Only the password for the action just taken stays on screen, and this one had none.
+		issued = null;
 		// Only close the question this answer was for: another may be open by now.
 		const mine = confirming?.id === user.id;
 		if (mine) confirming = null;
@@ -165,7 +167,9 @@
 
 	async function enable(user: AdminUser): Promise<void> {
 		const result = await change(user, () => enableUser(user.id));
-		if (result?.kind === 'done') await load();
+		if (result?.kind !== 'done') return;
+		issued = null;
+		await load();
 	}
 
 	async function copy(): Promise<void> {

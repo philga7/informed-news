@@ -138,6 +138,28 @@ describe('AdminAccountsPage (NEWS-463)', () => {
 		expect(mock.calls.find((call) => call.method === 'POST')?.url).toBe('/api/admin/users/u2/password');
 	});
 
+	it('takes the last password off screen when a disable or re-enable goes through', async () => {
+		const { setUsers } = install({
+			change: (call) =>
+				call.url.endsWith('/password')
+					? jsonResponse(200, { ok: true, user: SAM, password: 'fresh-pass-1' })
+					: jsonResponse(200, { ok: true, user: RILEY }),
+		});
+		render(AdminAccountsPage);
+		await screen.findByText('4 accounts · 3 active · invite only');
+		await fireEvent.click(within(row('sam@example.com')).getByRole('button', { name: 'Reset password' }));
+		await waitFor(() => expect(document.querySelector('[data-issued-password]')).toHaveTextContent('fresh-pass-1'));
+		setUsers([PHIL, SAM, { ...RILEY, disabledAt: '2026-12-19T01:00:00.000Z' }, OLD]);
+		await fireEvent.click(within(row('riley@example.com')).getByRole('button', { name: 'Disable' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Disable Riley' }));
+		await waitFor(() => expect(document.querySelector('[data-issued]')).toBeNull());
+
+		await fireEvent.click(within(row('sam@example.com')).getByRole('button', { name: 'Reset password' }));
+		await waitFor(() => expect(document.querySelector('[data-issued-password]')).toHaveTextContent('fresh-pass-1'));
+		await fireEvent.click(within(row('riley@example.com')).getByRole('button', { name: 'Re-enable' }));
+		await waitFor(() => expect(document.querySelector('[data-issued]')).toBeNull());
+	});
+
 	it('asks before it disables, and Cancel changes nothing', async () => {
 		const { mock } = install({ change: () => jsonResponse(200, { ok: true, user: RILEY }) });
 		render(AdminAccountsPage);
