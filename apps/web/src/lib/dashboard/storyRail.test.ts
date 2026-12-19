@@ -366,6 +366,17 @@ describe('seats drawn as a chamber (NEWS-456)', () => {
 		expect(document.querySelector('[data-seats="chamber"]')).toBeNull();
 	});
 
+	it('draws the bar when a seat count is not a whole number', async () => {
+		screenWidth(1280);
+		const rail = knesset(120);
+		const panel = rail.seats[0];
+		if (panel !== undefined) panel.segments = [{ name: 'Coalition', value: 60.5 }, { name: 'Opposition', value: 49.5 }];
+		render(StoryRail, { props: { rail, entries: [], now: NOW } });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(document.querySelector('[data-seats="bar"]')).not.toBeNull();
+		expect(document.querySelector('[data-seats="chamber"]')).toBeNull();
+	});
+
 	it('draws exactly 650 seats as a chamber', async () => {
 		screenWidth(1280);
 		render(StoryRail, { props: { rail: knesset(650), entries: [], now: NOW } });
