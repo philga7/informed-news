@@ -150,8 +150,30 @@ function isText(value: unknown): value is string {
 	return typeof value === 'string';
 }
 
-function optionalText(value: unknown): value is string | undefined {
-	return value === undefined || typeof value === 'string';
+/** The server takes `null` for an optional text field as absent (jsonShapes `optionalText`). */
+function optionalText(value: unknown): value is string | undefined | null {
+	return value === undefined || value === null || typeof value === 'string';
+}
+
+/** An optional text field as the page uses it: `null` becomes absent. */
+function textOrAbsent(value: unknown): string | undefined {
+	return typeof value === 'string' ? value : undefined;
+}
+
+function frontRow(row: Record<string, unknown>): FrontRow {
+	const out: FrontRow = { front: row.front as string, summary: row.summary as string };
+	const branchId = textOrAbsent(row.branchId);
+	const label = textOrAbsent(row.label);
+	if (branchId !== undefined) out.branchId = branchId;
+	if (label !== undefined) out.label = label;
+	return out;
+}
+
+function claimRow(row: Record<string, unknown>): ClaimRow {
+	const out: ClaimRow = { claim: row.claim as string, who: row.who as string, date: row.date as string, label: row.label as EntryLabel };
+	const entryId = textOrAbsent(row.entryId);
+	if (entryId !== undefined) out.entryId = entryId;
+	return out;
 }
 
 function moduleFrom(value: unknown): RailModule | null {
@@ -170,7 +192,7 @@ function moduleFrom(value: unknown): RailModule | null {
 		case 'fronts':
 			if (!rows.every((row) => isText(row.front) && isText(row.summary) && optionalText(row.branchId) && optionalText(row.label)))
 				return null;
-			return { ...base, kind: 'fronts', rows: rows as FrontRow[] };
+			return { ...base, kind: 'fronts', rows: rows.map(frontRow) };
 		case 'claims':
 			if (
 				!rows.every(
@@ -178,7 +200,7 @@ function moduleFrom(value: unknown): RailModule | null {
 				)
 			)
 				return null;
-			return { ...base, kind: 'claims', rows: rows as ClaimRow[] };
+			return { ...base, kind: 'claims', rows: rows.map(claimRow) };
 		case 'figures':
 			if (!rows.every((row) => isText(row.row) && isText(row.value) && isText(row.source) && isText(row.asOf))) return null;
 			return { ...base, kind: 'figures', rows: rows as FigureRow[] };

@@ -87,6 +87,27 @@ describe('reading the rail (NEWS-456)', () => {
 		expect(rail?.alsoIn).toEqual([{ tag: { slug: 'israel', name: 'Israel' }, stories: [{ id: 's2', title: 'Election' }] }]);
 	});
 
+	it('reads null optional fields as absent, as the server stores them', () => {
+		const rail = readStoryRail({
+			...base,
+			modules: [
+				{ id: 'f', kind: 'fronts', title: 'Fronts', payload: { rows: [{ front: 'US', summary: 'x', branchId: null, label: null }] }, lead: true },
+				{
+					id: 'c',
+					kind: 'claims',
+					title: 'Claims',
+					payload: { rows: [{ claim: 'Stolen', who: 'Likud', date: '2026-11-12', label: 'claim_no_new_evidence', entryId: null }] },
+				},
+			],
+		});
+		expect(rail?.modules).toEqual([
+			{ id: 'f', kind: 'fronts', title: 'Fronts', rows: [{ front: 'US', summary: 'x' }], lead: true },
+			{ id: 'c', kind: 'claims', title: 'Claims', rows: [{ claim: 'Stolen', who: 'Likud', date: '2026-11-12', label: 'claim_no_new_evidence' }] },
+		]);
+		render(StoryModule, { props: { module: rail!.modules![1], storyId: 's', now: NOW } });
+		expect(document.querySelector('a[href*="entry=null"]')).toBeNull();
+	});
+
 	it('leaves out a removed branch, so its front is not drawn as live', () => {
 		const rail = readStoryRail({
 			...base,
