@@ -873,7 +873,7 @@ test('a reader does not see a removed story in developing, quiet, or hidden', as
   await softRemove(pool, TEST_WRITER, 'story', hidden.id, 'not a story', REMOVED_AT);
   await softRemove(pool, TEST_WRITER, 'story', personal.id, 'owner retract', REMOVED_AT);
 
-  const seen = await readDashboard(pool, { userId: reader.id, admin: false });
+  const seen = await readDashboard(pool, { userId: reader.id, admin: false }, { morning: true });
   assert.deepEqual(seen.developing, [bare(live)]);
   assert.deepEqual(seen.quiet, []);
   assert.deepEqual(seen.hidden, []);
@@ -883,11 +883,11 @@ test('a reader does not see a removed story in developing, quiet, or hidden', as
     assert.equal(text.includes(story.title), false, story.title);
   }
 
-  const asOwner = await readDashboard(pool, { userId: owner.id, admin: false });
+  const asOwner = await readDashboard(pool, { userId: owner.id, admin: false }, { morning: true });
   assert.deepEqual(asOwner.developing, [bare(live)]);
   assert.equal(JSON.stringify(asOwner).includes(personal.id), false);
 
-  const anon = await readDashboard(pool, { userId: null, admin: false });
+  const anon = await readDashboard(pool, { userId: null, admin: false }, { morning: true });
   assert.deepEqual(anon.developing, [bare(live)]);
   assert.deepEqual(anon.quiet, []);
   assert.deepEqual(anon.hidden, []);
@@ -905,7 +905,7 @@ test('removing a hub leaves its branch on the reader list, named but not linked 
   });
   await softRemove(pool, TEST_WRITER, 'story', parent.id, 'wrong story', REMOVED_AT);
 
-  const seen = await readDashboard(pool, { userId: null, admin: false });
+  const seen = await readDashboard(pool, { userId: null, admin: false }, { morning: true });
   assert.deepEqual(seen.developing, [
     bare(child, { hubTitle: 'Hub title', hubId: parent.id, hubLink: false }),
   ]);
@@ -913,7 +913,7 @@ test('removing a hub leaves its branch on the reader list, named but not linked 
   assert.deepEqual(seen.hidden, []);
   assert.equal(JSON.stringify(seen).includes('wrong story'), false);
 
-  const asAdmin = await readDashboard(pool, { userId: null, admin: true });
+  const asAdmin = await readDashboard(pool, { userId: null, admin: true }, { morning: true });
   assert.deepEqual(asAdmin.developing, [
     bare(child, { hubTitle: 'Hub title', hubId: parent.id }),
     bare(parent, { removed: { text: 'Removed on 2026-12-03: wrong story' } }),
@@ -935,7 +935,7 @@ test('an admin keeps a removed story in its list with the original title and rem
   await softRemove(pool, TEST_WRITER, 'story', quiet.id, 'duplicate', REMOVED_AT);
   await softRemove(pool, TEST_WRITER, 'story', hidden.id, 'not a story', REMOVED_AT);
 
-  const seen = await readDashboard(pool, { userId: admin.id, admin: true });
+  const seen = await readDashboard(pool, { userId: admin.id, admin: true }, { morning: true });
   assert.deepEqual(seen.developing, [
     bare(developing, { removed: { text: 'Removed on 2026-12-03: withdrawn' } }),
     bare(live),
@@ -953,7 +953,7 @@ test('an admin keeps a removed story in its list with the original title and rem
   ]);
   assert.equal(Object.hasOwn(seen.developing[1] ?? {}, 'removed'), false);
 
-  const asReader = await readDashboard(pool, { userId: reader.id, admin: false });
+  const asReader = await readDashboard(pool, { userId: reader.id, admin: false }, { morning: true });
   assert.deepEqual(asReader.developing, [bare(live)]);
 });
 
@@ -981,7 +981,7 @@ test('latestEntryAt and newCount skip a removed entry for every viewer', async (
   await softRemove(pool, TEST_WRITER, 'entry', only.id, 'withdrawn', REMOVED_AT);
 
   for (const admin of [false, true]) {
-    const seen = await readDashboard(pool, { userId: reader.id, admin });
+    const seen = await readDashboard(pool, { userId: reader.id, admin }, { morning: true });
     const keptRow = seen.developing.find((row) => row.id === kept.id);
     assert.ok(keptRow, `admin=${admin}`);
     assert.equal(keptRow.latestEntryAt, '2026-11-02T10:00:00.000Z');
@@ -1004,7 +1004,7 @@ test('latestEntryAt and newCount skip a removed entry for every viewer', async (
     assert.equal(Object.hasOwn(emptiedRow, 'removed'), false);
   }
 
-  const anon = await readDashboard(pool, { userId: null, admin: false });
+  const anon = await readDashboard(pool, { userId: null, admin: false }, { morning: true });
   const anonKept = anon.developing.find((row) => row.id === kept.id);
   assert.ok(anonKept);
   assert.equal(anonKept.latestEntryAt, '2026-11-02T10:00:00.000Z');
@@ -1062,7 +1062,7 @@ test('morning skips a newer removed card and returns the older unremoved card of
   await softRemove(pool, TEST_WRITER, 'morning', 'weather-only', 'bad forecast', REMOVED_AT);
 
   for (const admin of [false, true]) {
-    const dash = await readDashboard(pool, { userId: null, admin });
+    const dash = await readDashboard(pool, { userId: null, admin }, { morning: true });
     assert.deepEqual(dash.morning?.bluf, {
       id: 'bluf-old',
       postedAt: '2026-11-19T08:00:00.000Z',
@@ -1144,21 +1144,21 @@ test('updates: newest visible entry, newest live CFP item and the weather alerts
     data: { unit: 'F', issuedAt: '2026-12-02T06:32:00-05:00', days: ['2026-12-02'], alertsAt: '2026-12-01T21:59:00-05:00', locations: [{ name: 'Jefferson', days: [{ high: 64, low: 54 }] }] },
   });
 
-  const anon = await readDashboard(pool, { userId: other.id, admin: false });
+  const anon = await readDashboard(pool, { userId: other.id, admin: false }, { morning: true });
   assert.deepEqual(anon.updates, {
     storiesAt: '2026-12-01T20:00:00.000Z',
     cfpAt: '2026-12-01T21:02:00.000Z',
     alertsAt: '2026-12-02T02:59:00.000Z',
   });
-  const asOwner = await readDashboard(pool, { userId: owner.id, admin: false });
+  const asOwner = await readDashboard(pool, { userId: owner.id, admin: false }, { morning: true });
   assert.equal(asOwner.updates.storiesAt, '2026-12-02T09:00:00.000Z');
-  const asAdmin = await readDashboard(pool, { userId: null, admin: true });
+  const asAdmin = await readDashboard(pool, { userId: null, admin: true }, { morning: true });
   assert.equal(asAdmin.updates.storiesAt, '2026-12-03T09:00:00.000Z');
 });
 
 test('updates: every part is null with nothing stored (NEWS-340)', async (t) => {
   const pool = await scratch(t);
-  const read = await readDashboard(pool, { userId: null, admin: false });
+  const read = await readDashboard(pool, { userId: null, admin: false }, { morning: true });
   assert.deepEqual(read.updates, { storiesAt: null, cfpAt: null, alertsAt: null });
 });
 
@@ -1185,11 +1185,11 @@ test('updates: an entry after now does not make Stories updated later than now (
   const ahead = new Date(Date.now() + 6 * 60 * 1000).toISOString();
   await entry(pool, story.id, past);
   await entry(pool, story.id, ahead);
-  const read = await readDashboard(pool, { userId: null, admin: false });
+  const read = await readDashboard(pool, { userId: null, admin: false }, { morning: true });
   assert.equal(read.updates.storiesAt, past);
   assert.ok(read.updates.storiesAt !== null && Date.parse(read.updates.storiesAt) <= Date.now());
   // The admin's read follows the same rule.
-  const asAdmin = await readDashboard(pool, { userId: null, admin: true });
+  const asAdmin = await readDashboard(pool, { userId: null, admin: true }, { morning: true });
   assert.equal(asAdmin.updates.storiesAt, past);
 
   // Home and GET /api/dashboard/updates still agree.
@@ -1206,7 +1206,7 @@ test('updates: only future entries leave Stories updated empty (NEWS-346)', asyn
   const pool = await scratch(t);
   const story = await hub(pool, 'Live hub');
   await entry(pool, story.id, new Date(Date.now() + 10 * 60 * 1000).toISOString());
-  const read = await readDashboard(pool, { userId: null, admin: false });
+  const read = await readDashboard(pool, { userId: null, admin: false }, { morning: true });
   assert.equal(read.updates.storiesAt, null);
 });
 
@@ -1218,7 +1218,7 @@ test('rows: a future-dated newest entry does not set the row time or sort it fir
   await entry(pool, ahead.id, '2026-12-08T12:00:00.000Z');
   await entry(pool, ahead.id, '2026-12-08T15:05:00.000Z');
   await entry(pool, recent.id, '2026-12-08T14:00:00.000Z');
-  const read = await readDashboard(pool, { userId: null, admin: false }, now);
+  const read = await readDashboard(pool, { userId: null, admin: false }, { morning: true, now });
   assert.deepEqual(
     read.developing.map((row) => [row.title, row.latestEntryAt]),
     [
@@ -1233,7 +1233,7 @@ test('rows: a future-dated newest entry does not set the row time or sort it fir
     ['Ahead hub', '2026-12-08T12:00:00.000Z'],
   ]);
   // Once its time comes, the entry counts like any other.
-  const later = await readDashboard(pool, { userId: null, admin: false }, new Date('2026-12-08T15:06:00.000Z'));
+  const later = await readDashboard(pool, { userId: null, admin: false }, { morning: true, now: new Date('2026-12-08T15:06:00.000Z') });
   assert.equal(later.developing[0]?.title, 'Ahead hub');
   assert.equal(later.developing[0]?.latestEntryAt, '2026-12-08T15:05:00.000Z');
 });
@@ -1243,7 +1243,7 @@ test('rows: a story whose only entries are in the future reads like one with non
   const now = new Date('2026-12-08T15:00:00.000Z');
   const only = await hub(pool, 'Only future');
   await entry(pool, only.id, '2026-12-08T16:00:00.000Z');
-  const read = await readDashboard(pool, { userId: null, admin: false }, now);
+  const read = await readDashboard(pool, { userId: null, admin: false }, { morning: true, now });
   const row = read.developing.find((r) => r.id === only.id);
   assert.equal(row?.latestEntryAt, null);
   assert.equal(row?.latestEntryPrecision, null);
@@ -1498,7 +1498,7 @@ test('NEWS-449: the Stories page read keeps true counts for unfollowed stories (
   await markRead(pool, reader.id, { kind: 'story', storyId: story.id }, '2026-11-02T10:00:00Z');
   const list = await readStoryList(pool, { userId: reader.id, admin: false });
   assert.equal(list.developing.find((r) => r.id === story.id)?.newCount, 1);
-  const dash = await readDashboard(pool, { userId: reader.id, admin: false });
+  const dash = await readDashboard(pool, { userId: reader.id, admin: false }, { morning: true });
   assert.equal(dash.developing.find((r) => r.id === story.id)?.newCount, 0);
   assert.equal(dash.quiet.length, 0);
 });

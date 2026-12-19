@@ -174,7 +174,7 @@ export function createDashboardRouter(deps: {
       await config.ready();
       const viewer = viewerFrom(req, res, deps.operatorEmail);
       // No Morning: no weather card, so no weather-alerts time (NEWS-446).
-      const weather = (await mayReadMorning(config.pool, viewer, req, res)) ? undefined : null;
+      const weather = (await mayReadMorning(config.pool, viewer, req, res)) ? 'read' : null;
       const updates = await readDashboardUpdates(config.pool, viewer, weather);
       if (!res.headersSent) res.json({ ok: true, updates });
     } catch (error: unknown) {
@@ -194,7 +194,7 @@ export function createDashboardRouter(deps: {
       await config.ready();
       const viewer = viewerFrom(req, res, deps.operatorEmail);
       const morning = await mayReadMorning(config.pool, viewer, req, res);
-      const body = await readDashboard(config.pool, viewer, new Date(), { morning });
+      const body = await readDashboard(config.pool, viewer, { morning });
       if (!res.headersSent) res.json({ ok: true, ...body });
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;

@@ -87,9 +87,10 @@ export type DashboardRead = {
 /**
  * NEWS-446: `morning: false` reads no Morning at all. The answer then has no `morning`,
  * no weather tracker and no weather-alerts time, since those come from the weather card.
- * The route decides; see dashboard/morningAccess.ts.
+ * The route decides (dashboard/morningAccess.ts); there is no default, so no caller reads
+ * Morning without saying so.
  */
-export type DashboardReadOptions = { morning: boolean };
+export type DashboardReadOptions = { morning: boolean; now?: Date };
 
 /**
  * The header's update times (NEWS-340), UTC ISO or null when there is nothing:
@@ -120,10 +121,14 @@ function alertsAtOf(card: MorningCard | null): string | null {
   return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
 }
 
+/**
+ * `weather` is the weather card already read, `null` for none (a session without Morning
+ * passes `null`, NEWS-446), or `'read'` to look the latest one up here.
+ */
 export async function readDashboardUpdates(
   pool: Pool,
   viewer: DashboardViewer,
-  weather?: MorningCard | null,
+  weather: MorningCard | null | 'read',
   now: Date = new Date(),
 ): Promise<DashboardUpdates> {
   const times = await pool.query<{ stories_at: Date | string | null; cfp_at: Date | string | null }>(
@@ -132,7 +137,7 @@ export async function readDashboardUpdates(
   );
   const row = times.rows[0];
   let card = weather;
-  if (card === undefined) {
+  if (card === 'read') {
     const latest = await pool.query<MorningSqlRow>(
       `SELECT id, kind, body, link, posted_at, data FROM morning_items
        WHERE removed_at IS NULL AND kind = 'weather'
@@ -483,9 +488,9 @@ export function storiesFollowedFirst(read: StoryListRead): DashboardStoryRow[] {
 export async function readDashboard(
   pool: Pool,
   viewer: DashboardViewer,
-  now: Date = new Date(),
-  options: DashboardReadOptions = { morning: true },
+  options: DashboardReadOptions,
 ): Promise<DashboardRead> {
+  const now = options.now ?? new Date();
   const { developing, quiet, hidden, categories: counted } = await readStoryList(pool, viewer, now, {
     followedCountsOnly: true,
   });
