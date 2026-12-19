@@ -20,8 +20,12 @@ export interface AdminUser {
 	started: boolean;
 }
 
-export type UsersRead = { kind: 'ready'; users: AdminUser[] } | { kind: 'unavailable' };
-export type UserChange = { kind: 'done'; user: AdminUser | null; password: string | null } | { kind: 'refused'; message: string };
+export type UsersRead = { kind: 'ready'; users: AdminUser[] } | { kind: 'unavailable' } | { kind: 'signed-out' };
+export type UserChange =
+	| { kind: 'done'; user: AdminUser | null; password: string | null }
+	| { kind: 'refused'; message: string }
+	/** The session has ended (a 401): the page shows the shell's signed-out treatment. */
+	| { kind: 'signed-out' };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -51,6 +55,7 @@ export function parseUser(value: unknown): AdminUser | null {
 export async function readUsers(): Promise<UsersRead> {
 	try {
 		const response = await fetch(apiUrl('/api/admin/users'), { credentials: 'include', cache: 'no-store' });
+		if (response.status === 401) return { kind: 'signed-out' };
 		const body = response.ok ? await bodyOf(response) : null;
 		if (!isRecord(body) || body.ok !== true || !Array.isArray(body.users)) return { kind: 'unavailable' };
 		const users = body.users.map(parseUser).filter((user): user is AdminUser => user !== null);
@@ -69,6 +74,7 @@ async function send(url: string, payload?: Record<string, string>): Promise<User
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify(payload ?? {}),
 		});
+		if (response.status === 401) return { kind: 'signed-out' };
 		const body = await bodyOf(response);
 		if (response.ok && isRecord(body) && body.ok === true) {
 			return { kind: 'done', user: parseUser(body.user), password: typeof body.password === 'string' ? body.password : null };

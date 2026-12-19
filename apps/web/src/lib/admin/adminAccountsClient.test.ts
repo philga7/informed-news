@@ -118,3 +118,15 @@ describe('page text (NEWS-463)', () => {
 		expect(shortDate('nope')).toBe('');
 	});
 });
+
+describe('401 means signed out (NEWS-463)', () => {
+	it('reads a 401 as signed-out', async () => {
+		installBriefFetchMock(() => jsonResponse(401, { ok: false, error: 'Unauthorized' }));
+		expect(await readUsers()).toEqual({ kind: 'signed-out' });
+	});
+
+	it('reads a 401 on a change as signed-out', async () => {
+		installBriefFetchMock(() => jsonResponse(401, { ok: false, error: 'Unauthorized' }));
+		expect(await resetPassword('u2')).toEqual({ kind: 'signed-out' });
+	});
+});

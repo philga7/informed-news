@@ -235,3 +235,115 @@ describe('AdminAccountsPage (NEWS-463)', () => {
 		expect(await screen.findByText('data unavailable')).toBeInTheDocument();
 	});
 });
+
+describe('AdminAccountsPage review fixes (NEWS-463)', () => {
+	const open = async () => {
+		render(AdminAccountsPage);
+		await screen.findByText('4 accounts · 3 active · invite only');
+	};
+
+	it('describes the question, returns focus to Disable on Cancel, and closes on Escape', async () => {
+		install({ change: () => jsonResponse(200, { ok: true, user: RILEY }) });
+		await open();
+		const disableButton = within(row('riley@example.com')).getByRole('button', { name: 'Disable' });
+		await fireEvent.click(disableButton);
+		const confirm = document.querySelector<HTMLElement>('[data-disable-confirm]')!;
+		expect(confirm.getAttribute('aria-describedby')).toBe('confirm-p');
+		expect(document.getElementById('confirm-p')).not.toBeNull();
+		await fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+		await waitFor(() => expect(document.activeElement).toBe(disableButton));
+		await fireEvent.click(disableButton);
+		await fireEvent.keyDown(document.body, { key: 'Escape' });
+		expect(document.querySelector('[data-disable-confirm]')).toBeNull();
+		await waitFor(() => expect(document.activeElement).toBe(disableButton));
+	});
+
+	it('focuses the Re-enable button after a disable finishes', async () => {
+		const { setUsers } = install({ change: () => jsonResponse(200, { ok: true, user: RILEY }) });
+		await open();
+		setUsers([PHIL, SAM, { ...RILEY, disabledAt: '2026-12-19T01:00:00.000Z' }, OLD]);
+		await fireEvent.click(within(row('riley@example.com')).getByRole('button', { name: 'Disable' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Disable Riley' }));
+		await screen.findByText('4 accounts · 2 active · invite only');
+		await waitFor(() =>
+			expect(document.activeElement).toBe(within(row('riley@example.com')).getByRole('button', { name: 'Re-enable' })),
+		);
+	});
+
+	it('offers sign-in when a change answers 401', async () => {
+		install({ change: () => jsonResponse(401, { ok: false, error: 'Unauthorized' }) });
+		await open();
+		await fireEvent.click(within(row('sam@example.com')).getByRole('button', { name: 'Reset password' }));
+		const link = await screen.findByRole('link', { name: 'Sign in' });
+		expect(link.getAttribute('href')).toBe('/shell/sign-in?next=%2Fshell%2Fadmin');
+		expect(screen.queryByText('Unauthorized')).toBeNull();
+	});
+
+	it('offers sign-in when the list read answers 401', async () => {
+		installBriefFetchMock((call) => {
+			if (call.url === '/api/me') return jsonResponse(200, { ok: true, admin: true });
+			if (call.url === '/api/admin/users') return jsonResponse(401, { ok: false });
+			return jsonResponse(404, { ok: false });
+		});
+		render(AdminAccountsPage);
+		expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
+		expect(screen.queryByText('data unavailable')).toBeNull();
+	});
+
+	it('keeps a new account password on show when a busy row is tapped again', async () => {
+		let release: () => void = () => {};
+		installBriefFetchMock(async (call) => {
+			if (call.url === '/api/me') return jsonResponse(200, { ok: true, admin: true });
+			if (call.url === '/api/admin/users' && call.method === 'GET') return jsonResponse(200, { ok: true, users: [PHIL, SAM] });
+			if (call.url === '/api/admin/users/u2/password') {
+				await new Promise<void>((resolve) => (release = resolve));
+				return jsonResponse(200, { ok: true, user: SAM, password: 'reset-pw' });
+			}
+			if (call.method === 'POST') return jsonResponse(200, { ok: true, user: SAM, password: 'created-pw' });
+			return jsonResponse(404, { ok: false });
+		});
+		render(AdminAccountsPage);
+		await screen.findByText('2 accounts · 2 active · invite only');
+		const button = within(row('sam@example.com')).getByRole('button', { name: 'Reset password' });
+		await fireEvent.click(button);
+		const email = document.querySelector<HTMLInputElement>('input[type="email"]')!;
+		await fireEvent.input(email, { target: { value: 'n@example.com' } });
+		await fireEvent.input(document.querySelector<HTMLInputElement>('input[type="text"]')!, { target: { value: 'N' } });
+		await fireEvent.submit(email.form!);
+		await waitFor(() => expect(document.querySelector('[data-issued-password]')).toHaveTextContent('created-pw'));
+		await fireEvent.click(button);
+		expect(document.querySelector('[data-issued-password]')).toHaveTextContent('created-pw');
+		release();
+	});
+
+	it('does not let an older list overwrite a newer one', async () => {
+		const resolvers: Array<() => void> = [];
+		let reads = 0;
+		installBriefFetchMock(async (call) => {
+			if (call.url === '/api/me') return jsonResponse(200, { ok: true, admin: true });
+			if (call.url === '/api/admin/users' && call.method === 'GET') {
+				const n = ++reads;
+				if (n === 1) return jsonResponse(200, { ok: true, users: [PHIL, SAM] });
+				if (n === 2) await new Promise<void>((resolve) => resolvers.push(resolve));
+				return jsonResponse(200, { ok: true, users: n === 2 ? [PHIL] : [PHIL, SAM, RILEY] });
+			}
+			if (call.method === 'POST') return jsonResponse(200, { ok: true, user: SAM, password: 'p' });
+			return jsonResponse(404, { ok: false });
+		});
+		render(AdminAccountsPage);
+		await screen.findByText('2 accounts · 2 active · invite only');
+		const email = document.querySelector<HTMLInputElement>('input[type="email"]')!;
+		const name = document.querySelector<HTMLInputElement>('input[type="text"]')!;
+		await fireEvent.input(email, { target: { value: 'a@example.com' } });
+		await fireEvent.input(name, { target: { value: 'A' } });
+		await fireEvent.submit(email.form!);
+		await waitFor(() => expect(resolvers.length).toBe(1));
+		await fireEvent.input(email, { target: { value: 'b@example.com' } });
+		await fireEvent.input(name, { target: { value: 'B' } });
+		await fireEvent.submit(email.form!);
+		await screen.findByText('3 accounts · 3 active · invite only');
+		resolvers[0]!();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(screen.getByText('3 accounts · 3 active · invite only')).toBeInTheDocument();
+	});
+});

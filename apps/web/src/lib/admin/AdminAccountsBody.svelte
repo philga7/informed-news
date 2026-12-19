@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { ADMIN_HREF } from '$lib/shell/shellNav';
+	import { signInHref } from '$lib/shell/signInReturn';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import {
 		UNAVAILABLE,
@@ -24,6 +26,13 @@
 
 	let users = $state<AdminUser[] | null>(null);
 	let failed = $state(false);
+	/** A 401 from any call: the session has ended. */
+	let signedOut = $state(false);
+	const signIn = signInHref(ADMIN_HREF);
+	/** The Disable button that opened the question: focus goes back to it on Cancel or Escape. */
+	let disableTrigger: HTMLElement | null = null;
+	/** Numbers each list read, so an older answer never replaces a newer one. */
+	let loadSeq = 0;
 
 	let email = $state('');
 	let name = $state('');
@@ -43,8 +52,12 @@
 	const label = (user: AdminUser): string => (user.displayName.trim() === '' ? user.email : user.displayName);
 
 	async function load(): Promise<void> {
+		const mine = ++loadSeq;
 		const read = await readUsers();
-		if (read.kind === 'ready') {
+		if (mine !== loadSeq) return;
+		if (read.kind === 'signed-out') {
+			signedOut = true;
+		} else if (read.kind === 'ready') {
 			users = read.users;
 			failed = false;
 		} else if (users === null) {
@@ -67,6 +80,10 @@
 		issued = null;
 		const result = await createUser(email.trim(), name.trim());
 		creating = false;
+		if (result.kind === 'signed-out') {
+			signedOut = true;
+			return;
+		}
 		if (result.kind === 'refused') {
 			formError = result.message;
 			return;
@@ -84,7 +101,8 @@
 		tableError = null;
 		const result = await run();
 		busy = busy.filter((id) => id !== user.id);
-		if (result.kind === 'refused') tableError = result.message;
+		if (result.kind === 'signed-out') signedOut = true;
+		else if (result.kind === 'refused') tableError = result.message;
 		return result;
 	}
 
@@ -97,6 +115,8 @@
 	}
 
 	async function reset(user: AdminUser): Promise<void> {
+		// A tap on a row with a change out does nothing, and leaves the password on show.
+		if (busy.includes(user.id)) return;
 		// Only the password for the action just taken is ever on screen.
 		issued = null;
 		const result = await change(user, () => resetPassword(user.id));
@@ -105,20 +125,40 @@
 		}
 	}
 
-	async function askDisable(user: AdminUser): Promise<void> {
+	async function askDisable(user: AdminUser, trigger: HTMLElement | null): Promise<void> {
+		disableTrigger = trigger;
 		confirming = user;
 		tableError = null;
 		await tick();
 		cancelButton?.focus();
 	}
 
+	async function closeConfirm(): Promise<void> {
+		confirming = null;
+		const trigger = disableTrigger;
+		disableTrigger = null;
+		await tick();
+		if (trigger?.isConnected) trigger.focus();
+	}
+
 	async function disable(): Promise<void> {
 		const user = confirming;
 		if (user === null) return;
 		const result = await change(user, () => disableUser(user.id));
-		if (result === null || result.kind === 'refused') return;
-		confirming = null;
+		if (result === null || result.kind !== 'done') return;
+		// Only close the question this answer was for: another may be open by now.
+		const mine = confirming?.id === user.id;
+		if (mine) confirming = null;
+		disableTrigger = mine ? null : disableTrigger;
 		await load();
+		if (mine) {
+			await tick();
+			document.querySelector<HTMLElement>(`[data-account="${CSS.escape(user.email)}"] [data-enable]`)?.focus();
+		}
+	}
+
+	function onKeydown(event: KeyboardEvent): void {
+		if (event.key === 'Escape' && confirming !== null) void closeConfirm();
 	}
 
 	async function enable(user: AdminUser): Promise<void> {
@@ -137,6 +177,8 @@
 		}
 	}
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <div class="head">
 	<h1 class="page">Accounts</h1>
@@ -167,7 +209,9 @@
 	{/if}
 </section>
 
-{#if failed}
+{#if signedOut}
+	<p class="note">You are signed out. <a href={signIn}>Sign in</a> and try again.</p>
+{:else if failed}
 	<p class="note">{UNAVAILABLE}</p>
 {:else if users === null}
 	<LoadingStatus />
@@ -204,6 +248,7 @@
 								<button
 									type="button"
 									class="btn"
+									data-enable
 									aria-disabled={busy.includes(user.id) ? 'true' : undefined}
 									onclick={() => void enable(user)}>Re-enable</button
 								>
@@ -214,7 +259,8 @@
 									aria-disabled={busy.includes(user.id) ? 'true' : undefined}
 									onclick={() => void reset(user)}>Reset password</button
 								>
-								<button type="button" class="btn" onclick={() => void askDisable(user)}>Disable</button>
+								<button type="button" class="btn" onclick={(event) => void askDisable(user, event.currentTarget)}>Disable</button
+								>
 							{/if}
 						</span>
 					</div>
@@ -226,13 +272,13 @@
 
 {#if confirming !== null}
 	{@const target = confirming}
-	<section class="box confirm" role="group" aria-labelledby="confirm-h" data-disable-confirm>
+	<section class="box confirm" role="group" aria-labelledby="confirm-h" aria-describedby="confirm-p" data-disable-confirm>
 		<strong id="confirm-h">Disable {label(target)}?</strong>
 		<span class="confirm-text" id="confirm-p"
 			>They're signed out on their next action and can't sign in again. Their follows and read places stay. Their private
 			stories stay, and you can still see them.</span
 		>
-		<button type="button" class="btn" bind:this={cancelButton} onclick={() => (confirming = null)}>Cancel</button>
+		<button type="button" class="btn" bind:this={cancelButton} onclick={() => void closeConfirm()}>Cancel</button>
 		<button
 			type="button"
 			class="btn warn"
