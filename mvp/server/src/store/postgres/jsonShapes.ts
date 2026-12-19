@@ -1,5 +1,5 @@
 import { DashboardStoreError, asCalendarDate, asInstant, type JsonObject, type JsonValue } from './storeSupport.js';
-import type { MorningKind } from './vocabulary.js';
+import { ENTRY_LABELS, type MorningKind } from './vocabulary.js';
 
 /**
  * Deep checks for the JSON the store keeps (NEWS-228): Morning `data` by kind,
@@ -256,4 +256,112 @@ export function checkPanelPayload(kind: string, payload: JsonObject): void {
     throw new DashboardStoreError(`payload is larger than ${PANEL_PAYLOAD_MAX_BYTES} bytes`);
   }
   if (kind === 'seats') checkSeats(payload);
+  else if (Object.hasOwn(MODULE_CHECKS, kind)) MODULE_CHECKS[kind]?.(payload);
+}
+
+/**
+ * Story module kinds (NEWS-454): fronts, claims, figures, actors and watch. At most
+ * 30 rows (watch: 20 items), text up to 500 characters a field. Whether a branch or
+ * entry id points at this story is checked where the database is at hand (see
+ * panelModuleRefs).
+ */
+export const MODULE_ROWS_MAX = 30;
+export const WATCH_ITEMS_MAX = 20;
+const ACTOR_NAMES_MAX = 30;
+
+function moduleRows(s: Shape, payload: JsonObject, fields: readonly string[]): JsonObject[] {
+  s.only(payload, 'payload', ['rows']);
+  const rows = s.array(payload.rows, 'payload.rows', 1, MODULE_ROWS_MAX);
+  return rows.map((raw, i) => {
+    const path = `payload.rows[${i}]`;
+    const row = s.object(raw, path);
+    s.only(row, path, fields);
+    return row;
+  });
+}
+
+function checkDate(s: Shape, value: JsonValue | undefined, path: string): void {
+  s.run(path, () => asCalendarDate(s.text(value, path), 'date'));
+}
+
+function checkFronts(payload: JsonObject): void {
+  const s = new Shape('fronts payload');
+  moduleRows(s, payload, ['front', 'summary', 'branchId', 'label']).forEach((row, i) => {
+    const path = `payload.rows[${i}]`;
+    s.text(row.front, `${path}.front`);
+    s.text(row.summary, `${path}.summary`);
+    s.optionalText(row.branchId, `${path}.branchId`);
+    s.optionalText(row.label, `${path}.label`);
+  });
+}
+
+function checkLabel(s: Shape, value: JsonValue, path: string): void {
+  const label = s.text(value, path);
+  if (!(ENTRY_LABELS as readonly string[]).includes(label)) {
+    s.fail(`${path} must be one of ${ENTRY_LABELS.join(', ')}`);
+  }
+}
+
+function checkClaims(payload: JsonObject): void {
+  const s = new Shape('claims payload');
+  moduleRows(s, payload, ['claim', 'who', 'date', 'label', 'entryId']).forEach((row, i) => {
+    const path = `payload.rows[${i}]`;
+    s.text(row.claim, `${path}.claim`);
+    s.text(row.who, `${path}.who`);
+    checkDate(s, row.date, `${path}.date`);
+    checkLabel(s, row.label as JsonValue, `${path}.label`);
+    s.optionalText(row.entryId, `${path}.entryId`);
+  });
+}
+
+function checkFigures(payload: JsonObject): void {
+  const s = new Shape('figures payload');
+  moduleRows(s, payload, ['row', 'value', 'source', 'asOf']).forEach((row, i) => {
+    const path = `payload.rows[${i}]`;
+    s.text(row.row, `${path}.row`);
+    s.text(row.value, `${path}.value`);
+    s.text(row.source, `${path}.source`);
+    checkDate(s, row.asOf, `${path}.asOf`);
+  });
+}
+
+function checkActors(payload: JsonObject): void {
+  const s = new Shape('actors payload');
+  moduleRows(s, payload, ['group', 'names']).forEach((row, i) => {
+    const path = `payload.rows[${i}]`;
+    s.text(row.group, `${path}.group`);
+    s.array(row.names, `${path}.names`, 1, ACTOR_NAMES_MAX).forEach((name, j) =>
+      s.text(name, `${path}.names[${j}]`),
+    );
+  });
+}
+
+function checkWatch(payload: JsonObject): void {
+  const s = new Shape('watch payload');
+  s.only(payload, 'payload', ['items']);
+  s.array(payload.items, 'payload.items', 1, WATCH_ITEMS_MAX).forEach((item, i) =>
+    s.text(item, `payload.items[${i}]`),
+  );
+}
+
+const MODULE_CHECKS: Record<string, ((payload: JsonObject) => void) | undefined> = {
+  fronts: checkFronts,
+  claims: checkClaims,
+  figures: checkFigures,
+  actors: checkActors,
+  watch: checkWatch,
+};
+
+/** The branch and entry ids a module's rows point at, for the store to check against the story. */
+export function panelModuleRefs(kind: string, payload: JsonObject): { branchIds: string[]; entryIds: string[] } {
+  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  const pick = (field: string): string[] =>
+    rows.flatMap((raw) => {
+      const value = raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? raw[field] : undefined;
+      return typeof value === 'string' ? [value] : [];
+    });
+  return {
+    branchIds: kind === 'fronts' ? pick('branchId') : [],
+    entryIds: kind === 'claims' ? pick('entryId') : [],
+  };
 }

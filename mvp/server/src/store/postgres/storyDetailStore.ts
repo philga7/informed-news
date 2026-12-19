@@ -57,6 +57,8 @@ export type StoryPanelRecord = {
   title: string;
   payload: JsonObject;
   sort: number;
+  /** Set on an ingest read-back when the panel is the story's lead (NEWS-454). */
+  lead?: true;
 };
 
 export type StoryLinkRecord = { fromStoryId: string; toStoryId: string; note: string };
@@ -357,6 +359,8 @@ export type StoryPanelInput = {
   title: string;
   payload: JsonObject;
   sort?: number;
+  /** The story's lead panel (NEWS-454). Stored as `lead: true` inside the payload: no schema change. */
+  lead?: boolean | null;
 };
 
 /** Check a panel, including its payload's shape for its kind (NEWS-228). */
@@ -369,7 +373,18 @@ export function prepareStoryPanel(input: StoryPanelInput): StoryPanelRecord {
     payload: asJsonObject(input.payload, 'payload'),
     sort: asInteger(input.sort ?? 0, 'sort'),
   };
+  if (Object.hasOwn(record.payload, 'lead')) {
+    throw new DashboardStoreError('payload.lead is reserved: send lead on the panel, beside payload');
+  }
+  if (input.lead !== undefined && input.lead !== null && typeof input.lead !== 'boolean') {
+    throw new DashboardStoreError('lead must be true, false or null');
+  }
   checkPanelPayload(record.kind, record.payload);
+  if (input.lead === true) {
+    record.payload = { ...record.payload, lead: true };
+    // The flag is stored in the payload, so the 32 KB cap counts it too.
+    checkPanelPayload('lead', record.payload);
+  }
   return record;
 }
 

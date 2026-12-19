@@ -36,6 +36,7 @@ import {
   type StoryInput,
   type StoryRecord,
 } from './dashboardStore.js';
+import { panelModuleRefs } from './jsonShapes.js';
 import {
   DashboardStoreError,
   asId,
@@ -342,6 +343,9 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
   noRepeats(sources.map((row) => row.id), 'source');
   noRepeats(dates.map((row) => row.id), 'date');
   noRepeats(panels.map((row) => row.id), 'panel');
+  if (panels.filter((row) => row.payload.lead === true).length > 1) {
+    throw new DashboardStoreError('panels: only one panel in a post can be the lead');
+  }
   noRepeats(tags.map((row) => row.slug), 'tag');
   noRepeats(categoryIds, 'category');
   noRepeats(links.map((row) => row.toStoryId), 'link to');
@@ -394,6 +398,7 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
       const by = writerParams(writer);
       for (const source of sources) writes += await upsertSource(client, source, by);
       for (const date of dates) writes += await upsertDate(client, date, by);
+      await checkPanelRefs(client, id, panels);
       for (const panel of panels) writes += await upsertPanel(client, panel, by);
       // The upserts only touch rows of this story; a row another story wrote
       // in the meantime is caught here.
@@ -490,6 +495,35 @@ async function upsertDate(client: PoolClient, row: StoryDateRecord, by: WriterVa
        IS DISTINCT FROM (EXCLUDED.starts_on, EXCLUDED.ends_on, EXCLUDED.label)`,
     [row.id, row.storyId, row.startsOn, row.endsOn, row.label, ...by],
   );
+}
+
+/**
+ * A fronts row's branchId must be a branch of this story, and a claims row's entryId
+ * an unremoved entry of it (NEWS-454). Rows already stored are not re-checked: this
+ * runs on what a post sends.
+ */
+async function checkPanelRefs(client: PoolClient, storyId: string, panels: StoryPanelRecord[]): Promise<void> {
+  for (const panel of panels) {
+    const { branchIds, entryIds } = panelModuleRefs(panel.kind, panel.payload);
+    for (const branchId of branchIds) {
+      const found = await client.query(
+        `SELECT 1 FROM stories WHERE id = $1 AND role = 'branch' AND hub_id = $2 AND removed_at IS NULL`,
+        [branchId, storyId],
+      );
+      if (found.rowCount === 0) {
+        throw new DashboardStoreError(`fronts payload: branchId ${branchId} is not an unremoved branch of this story`);
+      }
+    }
+    for (const entryId of entryIds) {
+      const found = await client.query(
+        'SELECT 1 FROM story_entries WHERE id = $1 AND story_id = $2 AND removed_at IS NULL',
+        [entryId, storyId],
+      );
+      if (found.rowCount === 0) {
+        throw new DashboardStoreError(`claims payload: entryId ${entryId} is not an entry of this story`);
+      }
+    }
+  }
 }
 
 async function upsertPanel(client: PoolClient, row: StoryPanelRecord, by: WriterValues): Promise<number> {
@@ -722,6 +756,13 @@ export type IngestedStory = StoryRecord & {
   links: StoryLinkRecord[];
 };
 
+/** A stored `lead: true` in the payload reads back as the panel's own `lead` (NEWS-454). */
+function panelWithLead(payload: JsonObject): { payload: JsonObject; lead?: true } {
+  if (payload.lead !== true) return { payload };
+  const { lead: _lead, ...rest } = payload;
+  return { payload: rest, lead: true };
+}
+
 async function readIngestedStory(pool: Pool, id: string): Promise<IngestedStory | null> {
   const story = await readStory(pool, id);
   if (story === null) return null;
@@ -790,7 +831,7 @@ async function readIngestedStory(pool: Pool, id: string): Promise<IngestedStory 
       storyId: row.story_id,
       kind: row.kind,
       title: row.title,
-      payload: row.payload,
+      ...panelWithLead(row.payload),
       sort: row.sort,
     })),
     links: links.rows.map((row) => ({ fromStoryId: id, toStoryId: row.to_story_id, note: row.note })),
