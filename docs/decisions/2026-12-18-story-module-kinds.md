@@ -5,7 +5,7 @@
 - **Limits.** At most 30 rows per kind (`watch`: at most 20 items), every text field at most 500 characters, the payload at most 32 KB. Over a limit is 422 `invalid`, naming the field.
 - **`fronts`.** The branch id is optional. When given, it must be an unremoved branch of this story (422 otherwise). The site shows the branch's title unless a `label` is sent.
 - **`claims`.** `label` is one of the eight labels, by their NEWS-269 values. `entryId`, when given, must be an unremoved entry of this story (422 otherwise).
-- **`lead`.** At most one `lead: true` panel in a post (two is 422). The site draws the lead panel first. A post that names a new lead clears the old stored lead, even when that panel is left out of the post (Phil, Dec 19).
+- **`lead`.** At most one `lead: true` panel in a post (two is 422). The site draws the lead panel first. A post that names a new lead clears the old stored lead, even when that panel is left out of the post (Phil, Dec 19). Only the flag this change writes (`lead: true`) is cleared; another `lead` value in a panel stored before this change is left alone.
 - **Old posts.** Unknown kinds and posts without these fields behave as today. Nothing already stored is re-checked.
 
 **Why:** The d+ boards (SDPHub, SDPElection, SDPModules) draw story modules that Story Desk's brief can fill only if the contract checks them. A checked shape stops a post the site could not draw, and the limits keep a module to what fits a rail.

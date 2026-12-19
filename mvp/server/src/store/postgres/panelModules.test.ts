@@ -227,6 +227,15 @@ test('lead: a later post with a new lead clears the old stored lead, even when t
   assert.equal(read.panels.filter((p) => p.lead === true).length, 1);
   // Posting the same again changes nothing.
   assert.equal((await putStory(pool, TEST_WRITER, moved)).outcome, 'unchanged');
+  // A free-form panel stored before NEWS-454 with its own `lead` key keeps it.
+  const old = uid('old-polls');
+  await pool.query(
+    `INSERT INTO story_panels (id, story_id, kind, title, payload) VALUES ($1, $2, 'polls', 'Old', '{"lead":"Bloc A ahead"}'::jsonb)`,
+    [old, post.id],
+  );
+  assert.equal((await putStory(pool, TEST_WRITER, { ...post, panels: [{ ...first, lead: true }] })).outcome, 'updated');
+  const kept = await pool.query<{ payload: unknown }>('SELECT payload FROM story_panels WHERE id = $1', [old]);
+  assert.deepEqual(kept.rows[0]?.payload, { lead: 'Bloc A ahead' });
 });
 
 test('old posts: unknown kinds and seats behave as before, and nothing stored is re-checked', async (t) => {

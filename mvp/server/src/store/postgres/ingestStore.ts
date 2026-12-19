@@ -569,7 +569,7 @@ async function clearOtherLeads(client: PoolClient, storyId: string, leadId: stri
   return changed(
     client,
     `UPDATE story_panels SET payload = payload - 'lead'
-     WHERE story_id = $1 AND id <> $2 AND payload ? 'lead'`,
+     WHERE story_id = $1 AND id <> $2 AND payload->'lead' = 'true'::jsonb`,
     [storyId, leadId],
   );
 }
