@@ -31,6 +31,8 @@
 		 * grow when it lands.
 		 */
 		reserveStatus?: boolean;
+		/** NEWS-462: the page's read says the news service can't be reached; the header says so. */
+		cantReach?: boolean;
 		children?: Snippet;
 	}
 
@@ -44,6 +46,7 @@
 		live = null,
 		signedIn = false,
 		reserveStatus = false,
+		cantReach = false,
 		children,
 	}: Props = $props();
 
@@ -211,6 +214,9 @@
 		{:else}
 			<span class="slot slot-search" data-header-slot="search" aria-hidden="true"></span>
 		{/if}
+		{#if cantReach}
+			<span class="cant-reach" data-cant-reach>● can't reach</span>
+		{/if}
 		{#if status}
 			<div class="status">
 				<span class="dot" data-state={dot} title={dotLabel} aria-hidden="true"></span>
@@ -269,6 +275,14 @@
 {/if}
 
 <style>
+	.cant-reach {
+		font-family: var(--font-mono);
+		font-size: 12px;
+		color: #e5a53d;
+		margin-left: auto;
+		white-space: nowrap;
+	}
+
 	.shell-header {
 		padding-bottom: 0.9rem;
 		border-bottom: 1px solid #242428;

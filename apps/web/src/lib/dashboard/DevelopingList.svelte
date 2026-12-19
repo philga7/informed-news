@@ -185,6 +185,11 @@
 		layout?: 'full' | 'line';
 		/** What an empty list says. */
 		emptyText?: string;
+		/**
+		 * NEWS-462: why Follow, Hide, Undo and Unhide are off right now (the news service can't be
+		 * reached and the view is the last good one). Null: they work.
+		 */
+		actionsOff?: string | null;
 	}
 
 	let {
@@ -198,6 +203,7 @@
 		part = 'all',
 		onlyWithNews = false,
 		actionSeq = 0,
+		actionsOff = null,
 		onAction,
 		variant = 'home',
 		layout = 'full',
@@ -439,11 +445,11 @@
 		</p>
 		{#if hasAccount}
 			<p class="actions">
-				<button type="button" aria-label="{followWord(row)} {row.title}" onclick={() => onFollow(row)}>
+				<button type="button" aria-label="{followWord(row)} {row.title}" onclick={() => onFollow(row)} disabled={actionsOff !== null} title={actionsOff ?? undefined}>
 					{followWord(row)}
 				</button>
 				<span aria-hidden="true">{' · '}</span>
-				<button type="button" aria-label="Hide {row.title}" onclick={() => onHide(row)}>Hide</button>
+				<button type="button" aria-label="Hide {row.title}" onclick={() => onHide(row)} disabled={actionsOff !== null} title={actionsOff ?? undefined}>Hide</button>
 			</p>
 		{/if}
 		{#if hasAccount && failure !== null && failure.place === 'row' && failure.id === row.id}
@@ -517,11 +523,11 @@
 			{/if}
 			{#if hasAccount}
 				<p class="actions">
-					<button type="button" aria-label="{followWord(row)} {row.title}" onclick={() => onFollow(row)}>
+					<button type="button" aria-label="{followWord(row)} {row.title}" onclick={() => onFollow(row)} disabled={actionsOff !== null} title={actionsOff ?? undefined}>
 						{followWord(row)}
 					</button>
 					<span aria-hidden="true">{' · '}</span>
-					<button type="button" aria-label="Hide {row.title}" onclick={() => onHide(row)}>Hide</button>
+					<button type="button" aria-label="Hide {row.title}" onclick={() => onHide(row)} disabled={actionsOff !== null} title={actionsOff ?? undefined}>Hide</button>
 				</p>
 			{/if}
 		</div>
@@ -535,7 +541,7 @@
 {#snippet undoLine(item: JustHidden)}
 	<p class="undo" data-undo>
 		<span>Hidden.</span>
-		<button type="button" aria-label="Undo hiding {item.title}" onclick={() => onUndo(item)}>Undo</button>
+		<button type="button" aria-label="Undo hiding {item.title}" onclick={() => onUndo(item)} disabled={actionsOff !== null} title={actionsOff ?? undefined}>Undo</button>
 		{#if failure !== null && failure.place === 'undo' && failure.id === item.id}
 			<span role="alert" class="failure">{failure.message}</span>
 		{/if}
@@ -597,7 +603,7 @@
 			{#each hidden as item (item.id)}
 				<li>
 					<span>{item.title}</span>
-					<button type="button" aria-label="Unhide {item.title}" onclick={() => onUnhide(item.id)}>Unhide</button>
+					<button type="button" aria-label="Unhide {item.title}" onclick={() => onUnhide(item.id)} disabled={actionsOff !== null} title={actionsOff ?? undefined}>Unhide</button>
 					{#if failure !== null && failure.place === 'hidden' && failure.id === item.id}
 						<p role="alert" class="failure">{failure.message}</p>
 					{/if}

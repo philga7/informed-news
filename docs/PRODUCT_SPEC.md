@@ -110,7 +110,11 @@ Refresh in the header works as on the Brief, and the dot and a line for assistiv
 
 **Scenario:** Given you are signed in, when you open `/`, then you see the same dashboard as `/shell`, and the address stays `/`.
 
-**Scenario:** Given you are signed in and the database is unavailable, when you open `/shell`, then the page says data unavailable and the blocks are empty.
+**Scenario:** Given you open `/shell` or a story page and the news service can't be reached (the read fails to connect, or answers 502, 503 or 504), then the page shows one amber message in place of the panels: "The news service can't be reached right now." with "Your stories and read places are safe. Try again in a minute or two." on Home (a story page says "This story can't be loaded right now." and links to Home), and the header says "● can't reach" with no Search. Home shows "Trying again in 0:30 · tried 1 time". The page tries again by itself after 30 seconds, then 60 seconds, then every 2 minutes while the tab is visible, and "Try again now" tries at once. Given another server error (any other 5xx) or an answer the page can't read, then it says "Something went wrong on our side". Given the device is offline, then it says "You're offline". A 401 still links to sign-in and a 404 on a story still says "Story not found".
+
+**Scenario:** Given Home has loaded and a later read fails, then the page keeps what it showed, with a line above it: "Can't reach the news service. Showing what you had at 10:26 PM." (offline says "You're offline." and another server error says "Something went wrong on our side." in its place) and a "Try again" button, which also retries by itself on the same schedule. Follow, Hide, Undo and Unhide are off until a read succeeds.
+
+**Scenario:** Given you sign in and the news service can't be reached (the request fails to connect, or a 502, 503 or 504 comes back with no reason from the API), then the form says "Can't reach the news service, so you weren't signed in. Your password wasn't checked. Try again shortly." A wrong password still gets the usual refusal.
 
 **Scenario:** Given you are signed in and nothing has been posted, when you open `/shell`, then each filled block, including CFP, says nothing yet, and the Topics heatmap says "Nothing new: no topic shown an item in 2 days."
 
