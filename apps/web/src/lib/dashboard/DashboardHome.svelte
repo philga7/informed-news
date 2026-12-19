@@ -597,7 +597,7 @@
 			</div>
 			{#if emptyHome}
 				<section class="area box yours" data-area="yours">
-					<YourStoriesBox stories={offered.slice(0, 4)} total={offered.length} onReload={load} onPending={setPending} />
+					<YourStoriesBox stories={offered.slice(0, 4)} total={offered.length} onReload={load} onPending={setPending} canPick={!admin} />
 				</section>
 			{/if}
 			<!-- "What's moving" (NEWS-383): Breaking items and the stories with news, newest first. A failed

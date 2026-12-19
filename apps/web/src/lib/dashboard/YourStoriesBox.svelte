@@ -13,18 +13,25 @@
 		total,
 		onReload,
 		onPending,
+		canPick = true,
 	}: {
 		stories: DashboardStory[];
 		total: number;
 		onReload: () => void;
 		onPending?: (pending: boolean) => void;
+		/** False for the operator: the picker sends them back to Home, so the link is left out. */
+		canPick?: boolean;
 	} = $props();
 
 	const FOLLOW_FAILED = 'Follow failed. Try again.';
 	let failedId = $state<string | null>(null);
+	/** A Follow in flight: taps wait for its answer, as the other Follow controls do. */
+	let pendingId = $state<string | null>(null);
 	const now = Date.now();
 
 	async function follow(id: string): Promise<void> {
+		if (pendingId !== null) return;
+		pendingId = id;
 		failedId = null;
 		onPending?.(true);
 		beginWrite();
@@ -34,6 +41,7 @@
 		} finally {
 			onPending?.(false);
 			endWrite();
+			pendingId = null;
 		}
 		if (ok) onReload();
 		else failedId = id;
@@ -63,7 +71,7 @@
 					<span class="meta">{meta(story)}</span>
 					{#if failedId === story.id}<span class="failed" role="alert">{FOLLOW_FAILED}</span>{/if}
 				</div>
-				<button type="button" class="follow" aria-label="Follow {story.title}" onclick={() => void follow(story.id)}
+				<button type="button" class="follow" aria-label="Follow {story.title}" disabled={pendingId !== null} onclick={() => void follow(story.id)}
 					>Follow</button
 				>
 			</li>
@@ -71,7 +79,7 @@
 	</ul>
 	<p class="links">
 		<a href={STORIES_LIST_HREF}>Browse all {pluralCount(total, 'story', 'stories')} ›</a>
-		<a href={PICKER_HREF}>Pick several at once ›</a>
+		{#if canPick}<a href={PICKER_HREF}>Pick several at once ›</a>{/if}
 	</p>
 </div>
 

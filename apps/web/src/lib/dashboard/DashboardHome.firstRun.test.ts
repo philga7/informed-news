@@ -123,6 +123,32 @@ describe('Home with nothing followed (NEWS-458)', () => {
 		]);
 	});
 
+	it('has the picker link for an account but not for the operator, whom the picker sends back to Home', async () => {
+		serve(operator);
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Your stories · 0 new' });
+		expect(screen.getByRole('link', { name: 'Browse all 5 stories ›' })).toBeVisible();
+		expect(screen.queryByRole('link', { name: 'Pick several at once ›' })).not.toBeInTheDocument();
+	});
+
+	it('ignores a second tap while a Follow is in flight', async () => {
+		let release: (response: Response) => void = () => {};
+		const held = new Promise<Response>((resolve) => (release = resolve));
+		const mock = installBriefFetchMock(({ url, method }) => {
+			if (url === '/api/me') return jsonResponse(200, operator);
+			if (url === '/api/dashboard') return jsonResponse(200, dashboard);
+			if (url.endsWith('/follow-state') && method === 'PUT') return held;
+			return jsonResponse(404, { ok: false });
+		});
+		restore = mock.restore;
+		render(DashboardHome);
+		const follow = await screen.findByRole('button', { name: 'Follow Newest' });
+		await fireEvent.click(follow);
+		await fireEvent.click(follow);
+		expect(mock.calls.filter((call) => call.method === 'PUT')).toHaveLength(1);
+		release(jsonResponse(200, { ok: true, state: 'follow' }));
+	});
+
 	it('says so when a Follow fails', async () => {
 		const mock = installBriefFetchMock(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, operator);
