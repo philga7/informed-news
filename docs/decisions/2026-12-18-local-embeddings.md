@@ -1,6 +1,6 @@
 # Local embeddings on the VPS, briefs from Claude Opus (NEWS-477)
 
-**Decision:** informed-news splits its AI work in two. Matching (duplicate catching, semantic search, linking an item to a story) runs on a local embedding model on the VPS. Cited briefs of a story come from the hosted Claude runner. In detail:
+**Decision:** Phil chose on Fri Dec 18, 2026 (about 8:45 PM ET) to split informed-news's AI work in two. Matching (duplicate catching, semantic search, linking an item to a story) runs on a local embedding model on the VPS. Cited briefs of a story come from the hosted Claude runner. In detail:
 
 1. **What is embedded first:** the text the app already stores, meaning story entries, Breaking items and CFP items. A raw article feed under the curated stories is later work, for when the OSINT harness brings raw feeds in. The milestone 1 speed test samples about 1,000 entries and Breaking items, not articles.
 2. **Embedding model:** Google's EmbeddingGemma 2 (Apache 2.0), run locally in llama.cpp's `llama-server`, bound to localhost. Milestone 1 benches only this model. IBM's Granite Embedding 311M Multilingual R2 is the fallback only if EmbeddingGemma 2 fails milestone 1's go bar.
