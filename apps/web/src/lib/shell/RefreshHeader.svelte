@@ -100,6 +100,7 @@
 	updates={view.updates}
 	running={view.refreshing}
 	{canRefresh}
+	showAdmin={canRefresh}
 	live={active ? live : null}
 	signedIn={showSearch && !cantReach}
 	{cantReach}

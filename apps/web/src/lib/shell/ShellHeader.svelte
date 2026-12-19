@@ -5,7 +5,7 @@
 	import type { BriefStatus } from '$lib/brief/briefClient';
 	import FetchStatus from '$lib/dashboard/FetchStatus.svelte';
 	import { dateLine, headerParts, type HeaderUpdates } from './headerTimes';
-	import { SETTINGS_HREF, SHELL_NAV, type ShellPage } from './shellNav';
+	import { ADMIN_HREF, SETTINGS_HREF, SHELL_NAV, type ShellPage } from './shellNav';
 
 	/**
 	 * The header on every shell page (NEWS-340): name, main links, a status dot with the
@@ -21,6 +21,8 @@
 		onRefresh?: () => void;
 		/** NEWS-445: Refresh spends the admin's budget, so only the admin sees it. */
 		canRefresh?: boolean;
+		/** NEWS-463: the operator's Admin link. Signed in as the admin only; everyone else has no link. */
+		showAdmin?: boolean;
 		/** Home's live-push chip (NEWS-384). Other pages pass nothing and keep the slot empty. */
 		live?: LiveStatus | null;
 		/** Signed in: the Search button and ⌘K / Ctrl-K (NEWS-387). Signed out has neither. */
@@ -43,6 +45,7 @@
 		running = false,
 		onRefresh = () => {},
 		canRefresh = false,
+		showAdmin = false,
 		live = null,
 		signedIn = false,
 		reserveStatus = false,
@@ -210,6 +213,10 @@
 						></path></svg
 					><span class="settings-word">Settings</span></a
 				>
+				{#if showAdmin}
+					<!-- NEWS-463: the operator's Admin button (AdminAccounts, PhoneAdmin), beside Settings. -->
+					<a class="admin-link" href={ADMIN_HREF} aria-current={current === 'admin' ? 'page' : undefined} data-header-admin>Admin</a>
+				{/if}
 			</span>
 		{:else}
 			<span class="slot slot-search" data-header-slot="search" aria-hidden="true"></span>
@@ -409,6 +416,22 @@
 		color: #ededed;
 	}
 
+	/* NEWS-463: Admin sits on the date line like Settings, just left of it (the top row has no room). */
+	.admin-link {
+		position: absolute;
+		top: calc(100% + 0.4rem);
+		right: 4.75rem;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: #8fb3ff;
+		text-decoration: none;
+	}
+
+	.admin-link:hover,
+	.admin-link[aria-current='page'] {
+		color: #ededed;
+	}
+
 	/* The slots were empty and took no width before NEWS-387 and NEWS-384: at 1280 the header row already uses about
 	   1130px of 1232, so reserving the button and chip now would wrap the times line. NEWS-387
 	   and NEWS-384 fill them in place and shorten the times line to fit (NEWS-382 plan). */
@@ -553,6 +576,27 @@
 			gap: 0.25rem 1rem;
 			flex-wrap: wrap;
 			margin-right: 0;
+		}
+
+		/* NEWS-463: PhoneAdmin's 44px Admin button, at the right end of the nav row (below the
+		   44px top row); the nav leaves it room. Out of the grid, so the row's other parts keep their places. */
+		.admin-link {
+			position: absolute;
+			top: 44px;
+			right: 0;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			min-height: 44px;
+			padding: 0 0.75rem;
+			box-sizing: border-box;
+			color: #8fb3ff;
+			border: 1px solid #8fb3ff;
+			border-radius: 8px;
+		}
+
+		.top:has(.admin-link) nav {
+			margin-right: 5rem;
 		}
 
 		/* Out of the phone grid until their tickets place them (NEWS-382). */

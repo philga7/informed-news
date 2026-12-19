@@ -196,3 +196,31 @@ describe('ShellHeader Settings link (NEWS-460)', () => {
 		expect(phone).toMatch(/\.settings-link\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px/);
 	});
 });
+
+describe('ShellHeader Admin link (NEWS-463)', () => {
+	it('links to Admin for the operator', () => {
+		render(ShellHeader, { props: { signedIn: true, showAdmin: true } });
+		const link = screen.getByRole('link', { name: 'Admin' });
+		expect(link).toHaveAttribute('href', '/shell/admin');
+		expect(link).not.toHaveAttribute('aria-current');
+	});
+
+	it('marks the link as the current page on an admin page', () => {
+		render(ShellHeader, { props: { signedIn: true, showAdmin: true, current: 'admin' } });
+		expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('aria-current', 'page');
+	});
+
+	it('has no Admin link for a reader or signed out', () => {
+		render(ShellHeader, { props: { signedIn: true } });
+		expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull();
+		cleanup();
+		render(ShellHeader, { props: { showAdmin: true } });
+		expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull();
+	});
+
+	it('is a 44px button on a phone', () => {
+		const source = readFileSync(join(import.meta.dirname, 'ShellHeader.svelte'), 'utf8');
+		const phone = source.slice(source.indexOf('@media (max-width: 39.99rem)'));
+		expect(phone).toMatch(/\.admin-link\s*\{[^}]*min-height:\s*44px/);
+	});
+});
