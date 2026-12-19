@@ -43,6 +43,8 @@ test('one var without the other, a bad time, or a long notice is ignored with on
     { MAINTENANCE_NOTICE: 'x', MAINTENANCE_UNTIL: 'tomorrow' },
     { MAINTENANCE_NOTICE: 'x', MAINTENANCE_UNTIL: '2026-12-20T06:00:00' }, // no zone
     { MAINTENANCE_NOTICE: 'x', MAINTENANCE_UNTIL: '2026-13-45T06:00:00Z' },
+    { MAINTENANCE_NOTICE: 'x', MAINTENANCE_UNTIL: '2026-02-30T06:00:00Z' }, // rolls into March
+    { MAINTENANCE_NOTICE: 'x', MAINTENANCE_UNTIL: '2026-12-20T24:00:00Z' },
     { MAINTENANCE_NOTICE: 'x'.repeat(281), MAINTENANCE_UNTIL: FUTURE },
   ]) {
     const { result, warnings } = collect(env);

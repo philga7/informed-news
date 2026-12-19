@@ -8,7 +8,19 @@
 
 export const MAINTENANCE_NOTICE_MAX_CHARS = 280;
 
-const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i;
+const ISO_WITH_ZONE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+
+/** Shape plus real calendar values: Date.parse alone lets 2026-02-30 roll into March. */
+function parseStrictIso(value: string): number {
+  const m = ISO_WITH_ZONE.exec(value);
+  if (!m) return Number.NaN;
+  const [year, month, day, hour, minute, second] = [m[1], m[2], m[3], m[4], m[5], m[6] ?? '0'].map(Number);
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth) return Number.NaN;
+  if (hour > 23 || minute > 59 || second > 59) return Number.NaN;
+  return Date.parse(value);
+}
 
 export type MaintenanceNotice = { notice: string; untilMs: number; until: string };
 
@@ -24,7 +36,7 @@ export function readMaintenanceNotice(
     warn('Maintenance notice ignored: set both MAINTENANCE_NOTICE and MAINTENANCE_UNTIL.');
     return null;
   }
-  const untilMs = ISO_WITH_ZONE.test(untilRaw) ? Date.parse(untilRaw) : Number.NaN;
+  const untilMs = parseStrictIso(untilRaw);
   if (Number.isNaN(untilMs)) {
     warn('Maintenance notice ignored: MAINTENANCE_UNTIL must be an ISO 8601 time with a zone, such as 2026-12-20T06:00:00Z.');
     return null;
