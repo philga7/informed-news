@@ -142,6 +142,9 @@ const EMPTY = {
   morning: { bluf: null, weather: null, market: null, osint: null },
 };
 
+/** What an account without Morning gets (NEWS-446): no `morning` at all. */
+const { morning: _noMorning, ...NO_MORNING } = EMPTY;
+
 function user(pool: Pool, name: string): Promise<UserRecord> {
   return createUser(pool, {
     email: `${name}-${randomUUID()}@example.com`,
@@ -283,7 +286,7 @@ test('shared stories, the owner, the admin, and a session with no user id', asyn
   const asOwner = await getDashboard(base, ownerCookie);
   assert.equal(asOwner.status, 200);
   assert.deepEqual(asOwner.body, {
-    ...EMPTY,
+    ...NO_MORNING,
     developing: [bare(mine, { mine: true }), bare(shared)],
   });
 
@@ -298,7 +301,7 @@ test('shared stories, the owner, the admin, and a session with no user id', asyn
   const anonCookie = await login(base, { password: 'pw' });
   const asAnon = await getDashboard(base, anonCookie);
   assert.equal(asAnon.status, 200);
-  assert.deepEqual(asAnon.body, { ...EMPTY, developing: [bare(shared)] });
+  assert.deepEqual(asAnon.body, { ...NO_MORNING, developing: [bare(shared)] });
 });
 
 test('hide removes a story, follow keeps it, and hiding a hub leaves its branch', async (t) => {
@@ -325,7 +328,7 @@ test('hide removes a story, follow keeps it, and hiding a hub leaves its branch'
   const { status, body } = await getDashboard(base, cookie);
   assert.equal(status, 200);
   assert.deepEqual(body, {
-    ...EMPTY,
+    ...NO_MORNING,
     developing: [
       bare(followed, { followState: 'follow' }),
       bare(child, { hubTitle: 'Hub', hubId: parent.id }),
@@ -366,7 +369,7 @@ test('newCount, readUpTo, and quiet follow the viewer marker', async (t) => {
   const { status, body } = await getDashboard(base, cookie);
   assert.equal(status, 200);
   assert.deepEqual(body, {
-    ...EMPTY,
+    ...NO_MORNING,
     developing: [
       bare(fresh, {
         latestEntryAt: '2026-11-10T10:00:00.000Z',
@@ -425,7 +428,8 @@ test('an opened marker with no read time is not read', async (t) => {
   });
   await markOpened(pool, reader.id, { kind: 'weather' }, '2026-11-20T12:00:00Z');
 
-  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  // The reader is the operator, the one account with Morning on (NEWS-446).
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}), operatorEmail: reader.email });
   const cookie = await login(base, { email: reader.email, password: 'secret' });
   const { status, body } = await getDashboard(base, cookie);
   assert.equal(status, 200);
@@ -511,7 +515,7 @@ test('category counts include zero and count a story in each of its categories',
   const { status, body } = await getDashboard(base, cookie);
   assert.equal(status, 200);
   assert.deepEqual(body, {
-    ...EMPTY,
+    ...NO_MORNING,
     developing: [
       bare(both, {
         categories: [
@@ -586,7 +590,8 @@ test('morning returns the latest item of each card, and the weather tracker foll
     postedAt: '2026-11-20T09:00:00Z',
     data: marketData,
   });
-  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  // The reader is the operator, the one account with Morning on (NEWS-446).
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}), operatorEmail: reader.email });
   const cookie = await login(base, { email: reader.email, password: 'secret' });
   const first = await getDashboard(base, cookie);
   assert.equal(first.status, 200);
@@ -760,7 +765,7 @@ test('PUT follow, then hide: one row, state hide, and the story leaves developin
   const dash = await getDashboard(base, cookie);
   assert.equal(dash.status, 200);
   assert.deepEqual(dash.body, {
-    ...EMPTY,
+    ...NO_MORNING,
     hidden: [{ id: story.id, title: 'Shared' }],
   });
 });
@@ -775,21 +780,21 @@ test('DELETE clears a hidden story with an empty 204, and a second DELETE is als
   const hidden = await followState(base, 'PUT', story.id, cookie, { state: 'hide' });
   assert.equal(hidden.status, 200);
   const before = await getDashboard(base, cookie);
-  assert.deepEqual(before.body, { ...EMPTY, hidden: [{ id: story.id, title: 'Shared' }] });
+  assert.deepEqual(before.body, { ...NO_MORNING, hidden: [{ id: story.id, title: 'Shared' }] });
 
   const cleared = await followState(base, 'DELETE', story.id, cookie);
   assert.equal(cleared.status, 204);
   assert.equal(cleared.text, '');
   const after = await getDashboard(base, cookie);
   assert.equal(after.status, 200);
-  assert.deepEqual(after.body, { ...EMPTY, developing: [bare(story)] });
+  assert.deepEqual(after.body, { ...NO_MORNING, developing: [bare(story)] });
   assert.deepEqual(await listFollowStates(pool, reader.id), []);
 
   const again = await followState(base, 'DELETE', story.id, cookie);
   assert.equal(again.status, 204);
   assert.equal(again.text, '');
   const still = await getDashboard(base, cookie);
-  assert.deepEqual(still.body, { ...EMPTY, developing: [bare(story)] });
+  assert.deepEqual(still.body, { ...NO_MORNING, developing: [bare(story)] });
 });
 
 test("another user's private story and an unknown id are 404; the admin can hide and clear", async (t) => {
@@ -825,12 +830,12 @@ test("another user's private story and an unknown id are 404; the admin can hide
   const owned = await followState(base, 'PUT', story.id, ownerCookie, { state: 'hide' });
   assert.equal(owned.status, 200);
   const ownerHidden = await getDashboard(base, ownerCookie);
-  assert.deepEqual(ownerHidden.body, { ...EMPTY, hidden: [{ id: story.id, title: 'Private' }] });
+  assert.deepEqual(ownerHidden.body, { ...NO_MORNING, hidden: [{ id: story.id, title: 'Private' }] });
   const ownerClear = await followState(base, 'DELETE', story.id, ownerCookie);
   assert.equal(ownerClear.status, 204);
   assert.equal(ownerClear.text, '');
   const ownerAfter = await getDashboard(base, ownerCookie);
-  assert.deepEqual(ownerAfter.body, { ...EMPTY, developing: [bare(story, { mine: true })] });
+  assert.deepEqual(ownerAfter.body, { ...NO_MORNING, developing: [bare(story, { mine: true })] });
 
   const adminHide = await followState(base, 'PUT', story.id, adminCookie, { state: 'hide' });
   assert.equal(adminHide.status, 200);
@@ -1027,7 +1032,7 @@ test('a missing state or mute is 400 and writes nothing', async (t) => {
 
   const dash = await getDashboard(base, cookie);
   assert.equal(dash.status, 200);
-  assert.deepEqual(dash.body, { ...EMPTY, developing: [bare(story)] });
+  assert.deepEqual(dash.body, { ...NO_MORNING, developing: [bare(story)] });
 });
 
 test('morning skips a newer removed card and returns the older unremoved card of that kind', async (t) => {
@@ -1058,16 +1063,16 @@ test('morning skips a newer removed card and returns the older unremoved card of
 
   for (const admin of [false, true]) {
     const dash = await readDashboard(pool, { userId: null, admin });
-    assert.deepEqual(dash.morning.bluf, {
+    assert.deepEqual(dash.morning?.bluf, {
       id: 'bluf-old',
       postedAt: '2026-11-19T08:00:00.000Z',
       body: 'Older picture',
       link: null,
       data: null,
     });
-    assert.equal(dash.morning.weather, null);
-    assert.equal(dash.morning.market, null);
-    assert.equal(dash.morning.osint, null);
+    assert.equal(dash.morning?.weather, null);
+    assert.equal(dash.morning?.market, null);
+    assert.equal(dash.morning?.osint, null);
     const text = JSON.stringify(dash.morning);
     assert.equal(text.includes('Newer picture'), false);
     assert.equal(text.includes('bluf-new'), false);
@@ -1267,11 +1272,14 @@ test('PUT /api/weather/read-marker clears the Weather +1, forward-only; a newer 
   const one = await user(pool, 'one');
   const two = await user(pool, 'two');
   await weatherCard(pool, 'w-1', '2026-11-20T11:32:00Z');
-  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  // Only the operator has Morning (NEWS-446): each account is the operator on its own server.
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}), operatorEmail: one.email });
+  const twoBase = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}), operatorEmail: two.email });
   const oneCookie = await login(base, { email: one.email, password: 'secret' });
-  const twoCookie = await login(base, { email: two.email, password: 'secret' });
+  const twoCookie = await login(twoBase, { email: two.email, password: 'secret' });
   const weatherOf = async (cookie: string) =>
-    ((await getDashboard(base, cookie)).body as { trackers: { weather: unknown } }).trackers.weather;
+    ((await getDashboard(cookie === twoCookie ? twoBase : base, cookie)).body as { trackers: { weather: unknown } })
+      .trackers.weather;
 
   assert.deepEqual(await weatherOf(oneCookie), { newCount: 1 });
   const put = await putWeatherMarker(base, oneCookie, { readUpTo: '2026-11-20T11:32:00.000Z' });
@@ -1291,14 +1299,20 @@ test('PUT /api/weather/read-marker clears the Weather +1, forward-only; a newer 
 test('PUT /api/weather/read-marker: 403, 400s, and no change on refusal (NEWS-347)', async (t) => {
   const pool = await scratch(t);
   const one = await user(pool, 'one');
-  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}), operatorEmail: one.email });
   const noAccount = await login(base, { password: 'pw' });
   const cookie = await login(base, { email: one.email, password: 'secret' });
   const after = { ok: false, error: 'readUpTo is after the latest weather card' };
 
+  // With accounts on, a session with no account has no Morning, so no weather card (NEWS-446).
   const denied = await putWeatherMarker(base, noAccount, { readUpTo: '2026-11-20T11:32:00Z' });
-  assert.equal(denied.status, 403);
-  assert.deepEqual(denied.body, { ok: false, error: 'needs an account' });
+  assert.equal(denied.status, 404);
+  assert.deepEqual(denied.body, { ok: false, error: 'not found' });
+  // Accounts off: the MVP password reads Morning but has no account to keep a read place for.
+  const off = await serve(t, { ingest: ingest(pool) });
+  const offDenied = await putWeatherMarker(off, await login(off, { password: 'pw' }), { readUpTo: '2026-11-20T11:32:00Z' });
+  assert.equal(offDenied.status, 403);
+  assert.deepEqual(offDenied.body, { ok: false, error: 'needs an account' });
 
   const none = await putWeatherMarker(base, cookie, { readUpTo: '2026-11-20T11:32:00Z' });
   assert.equal(none.status, 400);

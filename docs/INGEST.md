@@ -266,7 +266,7 @@ A story panel's `payload` is checked by its `kind`:
 
 ## The Morning read route
 
-Not an agent route: `GET /api/morning/<card>/<date>` is behind the user session, like `/api/dashboard`, for the Morning detail page `/shell/morning/<card>/<date>` (NEWS-367, [DECISIONS.md](DECISIONS.md#2026-12-09--morning-detail-pages-the-sections-field-and-the-morning-read-route-news-367)). It writes nothing: no read marker and no read place.
+Not an agent route: `GET /api/morning/<card>/<date>` is behind the user session, like `/api/dashboard`, for the Morning detail page `/shell/morning/<card>/<date>` (NEWS-367, [DECISIONS.md](DECISIONS.md#2026-12-09--morning-detail-pages-the-sections-field-and-the-morning-read-route-news-367)). It writes nothing: no read marker and no read place. It answers only a session whose account has Morning on (the operator's, by default; NEWS-446); any other session gets 404 `{ "ok": false, "error": "not found" }`, as does `GET /api/morning/market/series`.
 
 - **The day of a post** is the date in its id, when the id ends `<card>:<YYYY-MM-DD>` with the post's own card and a real date, after any prefix ending in `:`, and optionally followed by a correction suffix `:c<n>`. So `osint:2026-11-12`, `grok:morning:osint:2026-11-12` and `grok:morning:osint:2026-11-12:c1` all name Nov 12. A post with any other id is stored as before, but is not reachable by date. Send Morning ids in this shape.
 - **Two posts for one day** (an original and its correction): the latest `postedAt` is shown, then the greatest id. Remove the original, or simply post the correction later, so the correction shows.

@@ -1,5 +1,9 @@
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
+import type { AdminRule } from '../auth/admin.js';
+import { viewerFrom } from '../dashboard/dashboardRoutes.js';
+import { morningOn } from '../dashboard/morningAccess.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
+import { pgErrorCode } from '../store/postgres/storeSupport.js';
 import { createChangeFeed, type ChangeFeed } from './changeFeed.js';
 
 /**
@@ -9,7 +13,9 @@ import { createChangeFeed, type ChangeFeed } from './changeFeed.js';
  * `/api/dashboard`. A keep-alive comment goes out every 25 s, so a proxy idle timeout longer
  * than that never closes the stream (NEWS-381). After `maxAgeMs` the server says `bye` and
  * closes; the page reconnects at once, which checks the session again (logout revocation is
- * NEWS-371's).
+ * NEWS-371's). A session without Morning (NEWS-446) never hears `morning`: it is taken out of
+ * each event, and an event left with no kinds is not sent. That is decided on connect, so a
+ * changed Morning setting applies from the next connect.
  */
 
 export const KEEP_ALIVE_MS = 25_000;
@@ -22,7 +28,12 @@ export type StreamOptions = {
   feed?: ChangeFeed | null;
 };
 
-export function createStreamRouter(ingest: IngestConfig | undefined, options: StreamOptions = {}): Router {
+export function createStreamRouter(
+  ingest: IngestConfig | undefined,
+  options: StreamOptions = {},
+  /** Who reads Morning (NEWS-446). The default has no operator, so only an account's own setting counts. */
+  rule: AdminRule = { accountsOn: true },
+): Router {
   const router = Router();
   const keepAliveMs = options.keepAliveMs ?? KEEP_ALIVE_MS;
   const maxAgeMs = options.maxAgeMs ?? STREAM_MAX_AGE_MS;
@@ -33,6 +44,26 @@ export function createStreamRouter(ingest: IngestConfig | undefined, options: St
       res.status(503).json({ ok: false, error: 'live push needs the database' });
       return;
     }
+    void openStream(req, res, feed);
+  });
+
+  /** NEWS-446: whether this session hears `morning`. A failed read means no (fail closed). */
+  async function hearsMorning(req: Request, res: Response): Promise<boolean> {
+    const pool = ingest?.pool ?? null;
+    try {
+      if (pool !== null && ingest) await ingest.ready();
+      return await morningOn(pool, viewerFrom(req, res, rule.operatorEmail), req, res, rule);
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Stream Morning check failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      return false;
+    }
+  }
+
+  async function openStream(req: Request, res: Response, feed: ChangeFeed): Promise<void> {
+    const morning = await hearsMorning(req, res);
+    // The page may have gone while the setting was read: then there is nothing to open.
+    if (req.destroyed || res.closed || res.writableEnded) return;
     res.status(200);
     res.set({
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -53,7 +84,9 @@ export function createStreamRouter(ingest: IngestConfig | undefined, options: St
     // A comment first, so a proxy that waits for the first bytes sends the headers on.
     write(': connected\n\n');
 
-    const unsubscribe = feed.subscribe((kinds) => {
+    const unsubscribe = feed.subscribe((changed) => {
+      const kinds = morning ? changed : changed.filter((kind) => kind !== 'morning');
+      if (kinds.length === 0) return;
       write(`event: change\ndata: ${JSON.stringify({ kinds })}\n\n`);
     });
     const keepAlive = setInterval(() => write(': keep-alive\n\n'), keepAliveMs);
@@ -73,7 +106,7 @@ export function createStreamRouter(ingest: IngestConfig | undefined, options: St
 
     req.on('close', finish);
     res.on('close', finish);
-  });
+  }
 
   return router;
 }
