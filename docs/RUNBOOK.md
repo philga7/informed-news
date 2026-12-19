@@ -171,6 +171,21 @@ printf 'live=%s\n' "$running_id"
 curl -fsS http://127.0.0.1:3001/healthz
 ```
 
+### Planned-maintenance notice (NEWS-450)
+
+Before planned downtime, `/healthz` can carry a notice for the shell to show. Set both in `/opt/informed-news/.env`:
+
+```
+MAINTENANCE_NOTICE=Planned maintenance. Back by 2 AM ET.
+MAINTENANCE_UNTIL=2026-12-20T07:00:00Z
+```
+
+Then recreate the container (the values are read once at startup, so editing `.env` alone changes nothing). `/healthz` then answers `{"status":"ok","version":"X.Y.Z","notice":"…","until":"2026-12-20T07:00:00.000Z"}`. The version guard in Deploy shell reads only `version`, and the check hostname ([If the guard times out](#if-the-guard-times-out)) proxies the same app, so both keep working.
+
+- **Both are required.** One without the other, an `until` that is not an ISO 8601 time with a zone (`Z` or `+hh:mm`), or a notice over 280 characters is ignored, and one `Maintenance notice ignored: …` warning is logged at startup (`docker logs`). The body then has no `notice`.
+- **It ends itself.** Once `until` has passed, `notice` and `until` leave the body without a restart. Remove the two lines and recreate the container at the next deploy to tidy up.
+- The shell banner that shows it is a later ticket; until then the notice is visible only in `curl -s https://news-api.informedcrew.com/healthz`.
+
 ## Tailscale
 
 Tailscale Serve is on. It is tailnet only and proxies to the app on this machine. No Tailscale auth key goes in the app env file.

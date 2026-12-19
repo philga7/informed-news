@@ -1,3 +1,4 @@
+import { activeMaintenanceFields, readMaintenanceNotice } from './maintenanceNotice.js';
 import { createStreamRouter, type StreamOptions } from './stream/streamRoutes.js';
 import cors from 'cors';
 import express from 'express';
@@ -466,8 +467,14 @@ export function createApp(deps: CreateAppDeps = {}): Express {
 
   // NEWS-435: the version lets the shell deploy check what live runs. `status` stays first, so
   // the Docker health check (r.ok) and the uptime keyword "status":"ok" keep matching.
+  // NEWS-450: `notice` and `until` follow only while a valid planned-maintenance notice is active.
+  const maintenance = readMaintenanceNotice(process.env);
   app.get('/healthz', (_req, res) => {
-    res.json({ status: 'ok', version: readAppVersion() });
+    res.json({
+      status: 'ok',
+      version: readAppVersion(),
+      ...activeMaintenanceFields(maintenance, now().getTime()),
+    });
   });
 
   if (!deps.shellHandler) {
