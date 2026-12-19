@@ -150,7 +150,8 @@ test('unknown card and future or pre-first dates are 404; a malformed date is 40
   const none = await serve(t, { ingest: ingest(null) });
   const noneCookie = await login(none);
   assert.equal((await get(none, `/api/morning/market/${d2}`, noneCookie)).status, 503);
-  assert.equal((await get(none, '/api/morning/market/2026-02-30', noneCookie)).status, 400, 'the date is checked first');
+  // Who may read Morning is checked first (NEWS-446), and that needs the database.
+  assert.equal((await get(none, '/api/morning/market/2026-02-30', noneCookie)).status, 503);
 });
 
 test('the read writes nothing', async (t) => {
