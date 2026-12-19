@@ -1,6 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
 import type { IngestConfig } from '../ingest/openIngest.js';
+import type { AdminRule } from '../auth/admin.js';
+import { NO_MORNING, morningOn } from './morningAccess.js';
 import { mayAddressStory } from './storyAccess.js';
 import { mayWriteStory } from './privateStoryRoutes.js';
 import { readNewestCfpRoundupTime } from '../store/postgres/cfpRead.js';
@@ -39,6 +41,9 @@ import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/s
  * sparklines (NEWS-380). It is registered before the dated read. It writes nothing.
  * GET /api/morning/:card/:date reads one Morning card's post for one ET day,
  * for its detail page (NEWS-367). It writes nothing.
+ * NEWS-446: a session without Morning (morningAccess.ts) gets no `.morning`, weather
+ * tracker or weather-alerts time from /api/dashboard and /api/dashboard/updates, and 404
+ * from both Morning reads and PUT /api/weather/read-marker, before any other check.
  * A missing database, a rejected ready(), or a failed query is 503 with no
  * SQL in the body.
  */
@@ -139,8 +144,16 @@ function markerJson(record: ReadMarkerRecord) {
 export function createDashboardRouter(deps: {
   ingest?: IngestConfig;
   operatorEmail?: string;
+  /** True when the server has user accounts; with them off the MVP password is the operator (NEWS-445). */
+  accountsOn: boolean;
 }): Router {
   const router = Router();
+  const morningRule: AdminRule = { operatorEmail: deps.operatorEmail, accountsOn: deps.accountsOn };
+
+  /** NEWS-446: whether this session reads Morning. */
+  function mayReadMorning(pool: Pool, viewer: DashboardViewer, req: Request, res: Response): Promise<boolean> {
+    return morningOn(pool, viewer, req, res, morningRule);
+  }
 
   router.get('/dashboard', (req, res) => {
     void respond(req, res);
@@ -159,7 +172,10 @@ export function createDashboardRouter(deps: {
     }
     try {
       await config.ready();
-      const updates = await readDashboardUpdates(config.pool, viewerFrom(req, res, deps.operatorEmail));
+      const viewer = viewerFrom(req, res, deps.operatorEmail);
+      // No Morning: no weather card, so no weather-alerts time (NEWS-446).
+      const weather = (await mayReadMorning(config.pool, viewer, req, res)) ? 'read' : null;
+      const updates = await readDashboardUpdates(config.pool, viewer, weather);
       if (!res.headersSent) res.json({ ok: true, updates });
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
@@ -176,7 +192,9 @@ export function createDashboardRouter(deps: {
     }
     try {
       await config.ready();
-      const body = await readDashboard(config.pool, viewerFrom(req, res, deps.operatorEmail));
+      const viewer = viewerFrom(req, res, deps.operatorEmail);
+      const morning = await mayReadMorning(config.pool, viewer, req, res);
+      const body = await readDashboard(config.pool, viewer, { morning });
       if (!res.headersSent) res.json({ ok: true, ...body });
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
@@ -190,6 +208,23 @@ export function createDashboardRouter(deps: {
   });
 
   async function respondMarketSeries(req: Request, res: Response): Promise<void> {
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    try {
+      await config.ready();
+      if (!(await mayReadMorning(config.pool, viewerFrom(req, res, deps.operatorEmail), req, res))) {
+        res.status(404).json(NO_MORNING);
+        return;
+      }
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Market series read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+      return;
+    }
     const raw = req.query.days;
     let requested = SERIES_DEFAULT_DAYS;
     if (raw !== undefined) {
@@ -200,13 +235,7 @@ export function createDashboardRouter(deps: {
       requested = Number(raw);
     }
     const days = Math.min(SERIES_MAX_DAYS, Math.max(SERIES_MIN_DAYS, requested));
-    const config = deps.ingest;
-    if (!config?.pool) {
-      res.status(503).json(UNAVAILABLE);
-      return;
-    }
     try {
-      await config.ready();
       const series = await readMarketSeries(config.pool, days);
       if (!res.headersSent) res.json({ ok: true, limit: days, ...series });
     } catch (error: unknown) {
@@ -221,6 +250,24 @@ export function createDashboardRouter(deps: {
   });
 
   async function respondMorning(req: Request, res: Response): Promise<void> {
+    const config = deps.ingest;
+    if (!config?.pool) {
+      res.status(503).json(UNAVAILABLE);
+      return;
+    }
+    const viewer = viewerFrom(req, res, deps.operatorEmail);
+    try {
+      await config.ready();
+      if (!(await mayReadMorning(config.pool, viewer, req, res))) {
+        res.status(404).json(NO_MORNING);
+        return;
+      }
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Morning read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
+      return;
+    }
     const card = typeof req.params.card === 'string' ? req.params.card : '';
     const date = typeof req.params.date === 'string' ? req.params.date : '';
     if (!isMorningCard(card)) {
@@ -231,14 +278,8 @@ export function createDashboardRouter(deps: {
       res.status(400).json(BAD_MORNING_DATE);
       return;
     }
-    const config = deps.ingest;
-    if (!config?.pool) {
-      res.status(503).json(UNAVAILABLE);
-      return;
-    }
     try {
-      await config.ready();
-      const result = await readMorningDay(config.pool, viewerFrom(req, res, deps.operatorEmail), card, date);
+      const result = await readMorningDay(config.pool, viewer, card, date);
       if (res.headersSent) return;
       if (result.status === 'bad_date') res.status(400).json(BAD_MORNING_DATE);
       else if (result.status === 'not_found') res.status(404).json(MORNING_NOT_FOUND);
@@ -551,7 +592,13 @@ export function createDashboardRouter(deps: {
     }
     try {
       await config.ready();
-      const userId = viewerFrom(req, res, deps.operatorEmail).userId;
+      const viewer = viewerFrom(req, res, deps.operatorEmail);
+      // NEWS-446: the weather card is Morning's; without Morning there is no card to mark.
+      if (!(await mayReadMorning(config.pool, viewer, req, res))) {
+        res.status(404).json(NO_MORNING);
+        return;
+      }
+      const userId = viewer.userId;
       if (userId === null) {
         res.status(403).json(NEEDS_ACCOUNT);
         return;
