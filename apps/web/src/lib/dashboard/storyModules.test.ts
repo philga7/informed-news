@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import StoryModule from './StoryModule.svelte';
 import StoryRail from './StoryRail.svelte';
 import StoryTimeline from './StoryTimeline.svelte';
@@ -365,6 +365,31 @@ describe('the lead above the timeline (NEWS-456)', () => {
 			},
 		],
 	};
+
+	it('draws a lead seats panel above the timeline, not in the rail', () => {
+		// A wide screen (NEWS-456 chamber needs 360px or more).
+		vi.stubGlobal('matchMedia', (query: string) => ({ matches: !query.includes('max-width'), media: query }));
+		const seat = {
+			title: 'Knesset',
+			segments: [
+				{ name: 'Coalition', value: 64 },
+				{ name: 'Opposition', value: 56 },
+			],
+			threshold: 61,
+			total: 120,
+			note: null,
+			lead: true,
+		};
+		render(StoryTimeline, { props: { timeline, highlightId: null, rail: { ...empty, seats: [seat] } } });
+		const lead = document.querySelector('[data-lead="seats"]');
+		const section = document.querySelector('section.timeline');
+		expect(lead).not.toBeNull();
+		expect(lead?.compareDocumentPosition(section as Node) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+		expect(within(lead as HTMLElement).getByRole('heading', { name: 'Knesset' })).toBeVisible();
+		expect(lead?.querySelectorAll('[data-seat]').length).toBe(120);
+		expect(screen.getAllByRole('heading', { name: 'Knesset' })).toHaveLength(1);
+		vi.unstubAllGlobals();
+	});
 
 	it('draws the lead module above the timeline, and a tap on a front picks its chip', async () => {
 		render(StoryTimeline, {
