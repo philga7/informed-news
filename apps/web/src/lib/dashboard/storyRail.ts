@@ -453,11 +453,12 @@ export function formatModuleDate(iso: string, now: Date): string {
 export function storyRailVisible(rail: StoryRail | null, entries: RailEntry[]): boolean {
 	if (entriesPerDay(entries).length > 0) return true;
 	if (rail === null) return false;
-	if (railPanels(rail).seats.length > 0) return true;
+	const panels = railPanels(rail);
+	if (panels.seats.length > 0) return true;
 	if (rail.dates.length > 0) return true;
 	if (rail.sources.groups.some((group) => group.outlets.length > 0)) return true;
 	if (rail.related.length > 0) return true;
-	if (railPanels(rail).modules.length > 0) return true;
+	if (panels.modules.length > 0) return true;
 	if ((rail.breaking ?? []).length > 0) return true;
 	if ((rail.alsoIn ?? []).length > 0) return true;
 	return false;
