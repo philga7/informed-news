@@ -219,6 +219,19 @@ describe('BriefScreen empty topic copy', () => {
 	});
 });
 
+describe('BriefScreen settings button', () => {
+	it('is named Brief settings, and its dialog title says the same (NEWS-476)', async () => {
+		const mock = install({ brief: overview({ sections: [], quiet: [] }) });
+		render(BriefScreen);
+		await screen.findByRole('heading', { name: 'Your topics', level: 2 });
+		expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
+		await fireEvent.click(screen.getByRole('button', { name: 'Brief settings' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Brief settings' });
+		expect(within(dialog).getByRole('heading', { name: 'Brief settings', level: 2 })).toBeVisible();
+		mock.restore();
+	});
+});
+
 describe('BriefScreen filtered reload', () => {
 	it('fetches filtered stories once until Refresh, then once more while Filtered is showing', async () => {
 		const mock = install({
