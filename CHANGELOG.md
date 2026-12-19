@@ -1,3 +1,15 @@
+## [0.116.0](https://github.com/philga7/informed-news/compare/v0.115.1...v0.116.0) (2026-12-19)
+
+### Features
+
+* **NEWS-462:** unreachable and offline states ([#479](https://github.com/philga7/informed-news/issues/479)) ([3e37e21](https://github.com/philga7/informed-news/commit/3e37e2183a78e9de264bdf16d5cdff9c0ec34920))
+
+## [0.115.1](https://github.com/philga7/informed-news/compare/v0.115.0...v0.115.1) (2026-12-19)
+
+### Bug Fixes
+
+* **NEWS-446:** Morning data only for accounts with Morning on ([#478](https://github.com/philga7/informed-news/issues/478)) ([b7f87f6](https://github.com/philga7/informed-news/commit/b7f87f6e3d486bb74e3952fe70feff46e2c1f13a))
+
 ## [0.115.0](https://github.com/philga7/informed-news/compare/v0.114.0...v0.115.0) (2026-12-19)
 
 ### Features

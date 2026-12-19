@@ -137,7 +137,7 @@ describe('DashboardHome', () => {
 		expect(mock.calls.every((call) => call.credentials === 'include')).toBe(true);
 	});
 
-	it('shows data unavailable and no Breaking heading when the dashboard is 503', async () => {
+	it('shows the unreachable state and no Breaking heading when the dashboard is 503 (NEWS-462)', async () => {
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
 			if (url === '/api/dashboard') return jsonResponse(503, { ok: false, error: 'data unavailable' });
@@ -146,14 +146,16 @@ describe('DashboardHome', () => {
 
 		render(DashboardHome);
 
-		expect(await screen.findByText('data unavailable')).toBeVisible();
-		expect(screen.getAllByText('data unavailable')).toHaveLength(1);
+		expect(await screen.findByText("The news service can't be reached right now.")).toBeVisible();
+		expect(screen.getByText(/Trying again in 0:30 · tried 1 time/)).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Try again now' })).toBeVisible();
+		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		expect(screen.queryByRole('heading', { name: /^What's moving/ })).not.toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: 'Sign in to see the dashboard' })).not.toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Home' })).toBeVisible();
 	});
 
-	it('shows data unavailable when the dashboard body is not ok', async () => {
+	it('says "Something went wrong on our side" when the dashboard body is not ok (NEWS-462)', async () => {
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
 			if (url === '/api/dashboard') return jsonResponse(200, { ok: false, error: 'nope' });
@@ -162,7 +164,7 @@ describe('DashboardHome', () => {
 
 		render(DashboardHome);
 
-		expect(await screen.findByText('data unavailable')).toBeVisible();
+		expect(await screen.findByText('Something went wrong on our side')).toBeVisible();
 		expect(screen.queryByRole('heading', { name: /^What's moving/ })).not.toBeInTheDocument();
 		expect(screen.queryByText('nope')).not.toBeInTheDocument();
 	});
@@ -471,7 +473,7 @@ describe('DashboardHome', () => {
 		});
 	});
 
-	it('shows data unavailable when breaking has a bad shape', async () => {
+	it('says "Something went wrong on our side" when breaking has a bad shape (NEWS-462)', async () => {
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
 			if (url === '/api/dashboard') {
@@ -482,11 +484,11 @@ describe('DashboardHome', () => {
 
 		render(DashboardHome);
 
-		expect(await screen.findByText('data unavailable')).toBeVisible();
+		expect(await screen.findByText('Something went wrong on our side')).toBeVisible();
 		expect(screen.queryByRole('heading', { name: /^What's moving/ })).not.toBeInTheDocument();
 	});
 
-	it('shows data unavailable when breaking is missing', async () => {
+	it('says "Something went wrong on our side" when breaking is missing (NEWS-462)', async () => {
 		const { breaking: _breaking, ...without } = emptyDashboard;
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
@@ -496,7 +498,7 @@ describe('DashboardHome', () => {
 
 		render(DashboardHome);
 
-		expect(await screen.findByText('data unavailable')).toBeVisible();
+		expect(await screen.findByText('Something went wrong on our side')).toBeVisible();
 	});
 
 	it('shows the Breaking rows and drops one after Hide and the reload', async () => {
@@ -975,6 +977,8 @@ describe('DashboardHome refresh status', () => {
 			await vi.advanceTimersByTimeAsync(0);
 			expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 			expect(screen.getByText('Kept headline')).toBeVisible();
+			// NEWS-462: a lost read retries by itself while the tab is visible; this test is about the 5-minute re-check alone.
+			vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
 			dashboardStatus = 503;
 			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
 			expect(screen.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
@@ -1096,6 +1100,8 @@ describe('DashboardHome refresh status', () => {
 			await vi.advanceTimersByTimeAsync(0);
 			expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 			const afterLoad = overviews;
+			// NEWS-462: a lost read retries by itself while the tab is visible; this test is about the 5-minute re-check alone.
+			vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
 			dashboardStatus = 503;
 			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
 			expect(screen.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
@@ -1616,6 +1622,22 @@ describe('one Home for every account (NEWS-459)', () => {
 		render(DashboardHome);
 		expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
+	});
+
+	it('draws no Morning strip, Weather pill or Market read when the dashboard leaves Morning out, whatever the settings say (NEWS-446)', async () => {
+		const { morning: _morning, ...noMorning } = emptyDashboard;
+		const mock = serve(operator, settings({ ...testerPanels, morning: true }), {
+			...noMorning,
+			trackers: { stories: [], weather: null },
+		});
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Stories · following first' });
+		await flushPaint();
+		expect(screen.queryByRole('heading', { name: 'Morning' })).not.toBeInTheDocument();
+		expect(document.querySelector('[data-area="morning"]')).toBeNull();
+		expect(screen.queryByRole('link', { name: /Weather/ })).not.toBeInTheDocument();
+		expect(mock.calls.some((call) => call.url.startsWith('/api/morning/'))).toBe(false);
+		expect(document.querySelector('.dash .grid')?.getAttribute('style') ?? '').not.toContain('morning');
 	});
 
 	it('lays the grid out for the panels drawn, so a hidden panel leaves no empty row (NEWS-459)', async () => {

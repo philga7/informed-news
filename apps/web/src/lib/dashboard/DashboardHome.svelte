@@ -29,6 +29,9 @@
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
 	import TopicsHeatmap from '$lib/topics/TopicsHeatmap.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import UnreachableNotice from '$lib/shell/UnreachableNotice.svelte';
+	import LostBanner from '$lib/shell/LostBanner.svelte';
+	import { classifyFailure, isOnline, statusClass, type FailureKind } from '$lib/api/reachability';
 	import type { LiveStatus } from '$lib/shell/LiveChip.svelte';
 	import { createLiveStream, type LiveStream } from '$lib/shell/liveStream';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
@@ -69,10 +72,15 @@
 	type View =
 		| { kind: 'loading' }
 		| { kind: 'signed-out' }
-		| { kind: 'unavailable' }
+		| { kind: 'unavailable'; failure: FailureKind; tries: number }
 		| { kind: 'ready'; dashboard: DashboardOk; hasAccount: boolean; panels: PanelSettings | null };
 
 	let view = $state<View>({ kind: 'loading' });
+	/**
+	 * NEWS-462: Home was loaded, then a read failed. The last good view stays under a line that says
+	 * so (Follow and Hide are off); `tries` counts the failed reads since.
+	 */
+	let lost = $state<{ failure: FailureKind; tries: number } | null>(null);
 	/** NEWS-445: from /api/me; the header shows Refresh to the admin only. */
 	let admin = $state(false);
 	/** The Topics heatmap's data (My topics, NEWS-312 and NEWS-386), read after the dashboard is ready. */
@@ -179,7 +187,7 @@
 	/** True while the view on screen came from a push read (the feed then holds new rows). */
 	let fromPush = $state(false);
 	/** When the last good dashboard read landed, for OFF · AS OF. */
-	let lastGoodAt: number | null = null;
+	let lastGoodAt = $state<number | null>(null);
 	let stream: LiveStream | null = null;
 	let pushTimer: ReturnType<typeof setTimeout> | null = null;
 	/** Events close together make one read. */
@@ -191,6 +199,7 @@
 		stream = null;
 		live = null;
 		admin = false;
+		lost = null;
 		view = { kind: 'signed-out' };
 	}
 
@@ -310,9 +319,15 @@
 	}
 
 	async function loadOnce(background: boolean, pushed = false): Promise<void> {
-		const unavailable = (): void => {
-			if (background && view.kind === 'ready') return;
-			view = { kind: 'unavailable' };
+		// NEWS-462: a failed read keeps the last good view with a line above it; with nothing to keep, it
+		// draws the unreachable (or "went wrong on our side", or offline) state.
+		const unavailable = (input: Parameters<typeof classifyFailure>[0] = { thrown: true }): void => {
+			const failure = classifyFailure(input, isOnline());
+			if (view.kind === 'ready') {
+				lost = { failure, tries: (lost?.tries ?? 0) + 1 };
+				return;
+			}
+			view = { kind: 'unavailable', failure, tries: (view.kind === 'unavailable' ? view.tries : 0) + 1 };
 		};
 		const generation = ++loadGeneration;
 		try {
@@ -320,6 +335,11 @@
 			if (generation !== loadGeneration) return;
 			if (me.status === 401) {
 				signedOut();
+				return;
+			}
+			// A failed /api/me leaves Home in the same state as a failed dashboard read.
+			if (statusClass(me.status) !== 'ok') {
+				unavailable({ status: me.status });
 				return;
 			}
 			const meBody: unknown = await me.json().catch(() => null);
@@ -347,7 +367,7 @@
 			const body: unknown = await dashboard.json().catch(() => null);
 			if (generation !== loadGeneration) return;
 			if (!dashboard.ok || !isDashboard(body)) {
-				unavailable();
+				unavailable({ status: dashboard.status, unparsable: dashboard.ok });
 				return;
 			}
 			const read = await panelsRead;
@@ -370,6 +390,7 @@
 			fromPush = pushed || (background && stream?.state === 'live');
 			lastGoodAt = Date.now();
 			if (live !== null) live = { ...live, asOf: lastGoodAt };
+			lost = null;
 			view = { kind: 'ready', dashboard: body, hasAccount: account, panels };
 			const showsMorning = shownPanels(panels, { admin, morningSent: body.morning !== undefined }).has('morning');
 			if (showsMorning && body.morning?.market != null && (!seriesRequested || seriesStale)) void loadSeries();
@@ -391,6 +412,14 @@
 		}
 	}
 
+	/** The retry button and the automatic retry: read again, in front, with the last view kept. */
+	async function retryNow(): Promise<void> {
+		const wasReady = view.kind === 'ready';
+		await load(false);
+		// A load on a ready page reads the header again itself; a first view that had failed does not.
+		if (!wasReady && view.kind === 'ready') void header?.reload();
+	}
+
 	/**
 	 * The header's 5-minute and tab-visible re-check (NEWS-366). Home supplies the header times
 	 * with the dashboard, so it re-loads the dashboard, then re-reads the header whatever the
@@ -403,6 +432,9 @@
 		await load(true);
 		await header?.reload();
 	}
+
+	/** NEWS-462: why Follow and Hide are off while the last good view is on screen. */
+	const actionsOff = $derived(lost === null ? null : "Can't reach the news service");
 
 	/** NEWS-459: What's moving's Yours/All choice in this browser, or null for the default. */
 	let storedScope = $state<FeedScope | null>(null);
@@ -517,6 +549,8 @@
 		onRecheck={recheck}
 		{live}
 		{admin}
+		cantReach={(view.kind === 'unavailable' && view.failure === 'unreachable') ||
+			(lost !== null && lost.failure === 'unreachable')}
 	/>
 
 	{#if view.kind === 'loading'}
@@ -592,8 +626,11 @@
 	{:else if view.kind === 'signed-out'}
 		<p class="notice"><a href="/shell/sign-in">Sign in to see the dashboard</a></p>
 	{:else if view.kind === 'unavailable'}
-		<p class="notice">data unavailable</p>
+		<UnreachableNotice kind={view.failure} place="home" tries={view.tries} onRetry={retryNow} />
 	{:else if view.kind === 'ready'}
+		{#if lost !== null}
+			<LostBanner kind={lost.failure} at={lastGoodAt} tries={lost.tries} onRetry={retryNow} />
+		{/if}
 		<!-- The Round 4 feed-first layout (NEWS-382). The DOM order is the phone's visual order
 		     (NEWS-391): trackers, feed, Morning, Developing, then the rail. At 960px and up the grid
 		     puts Morning above the feed; below that the rail wrapper is `display: contents`. -->
@@ -663,6 +700,7 @@
 					onAction={nextAction}
 					onReload={load}
 					onPending={setPending}
+					actionsOff={actionsOff}
 				/>
 			</section>
 			{/if}
@@ -709,6 +747,7 @@
 							onAction={nextAction}
 							onReload={load}
 							onPending={setPending}
+							actionsOff={actionsOff}
 						/>
 					</details>
 				</section>

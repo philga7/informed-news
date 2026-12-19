@@ -79,9 +79,18 @@ export type DashboardRead = {
   };
   breaking: BreakingItemRow[];
   cfp: CfpRead;
-  morning: Record<MorningKind, MorningCard | null>;
+  /** Left out for a session without Morning (NEWS-446). */
+  morning?: Record<MorningKind, MorningCard | null>;
   updates: DashboardUpdates;
 };
+
+/**
+ * NEWS-446: `morning: false` reads no Morning at all. The answer then has no `morning`,
+ * no weather tracker and no weather-alerts time, since those come from the weather card.
+ * The route decides (dashboard/morningAccess.ts); there is no default, so no caller reads
+ * Morning without saying so.
+ */
+export type DashboardReadOptions = { morning: boolean; now?: Date };
 
 /**
  * The header's update times (NEWS-340), UTC ISO or null when there is nothing:
@@ -112,10 +121,14 @@ function alertsAtOf(card: MorningCard | null): string | null {
   return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
 }
 
+/**
+ * `weather` is the weather card already read, `null` for none (a session without Morning
+ * passes `null`, NEWS-446), or `'read'` to look the latest one up here.
+ */
 export async function readDashboardUpdates(
   pool: Pool,
   viewer: DashboardViewer,
-  weather?: MorningCard | null,
+  weather: MorningCard | null | 'read',
   now: Date = new Date(),
 ): Promise<DashboardUpdates> {
   const times = await pool.query<{ stories_at: Date | string | null; cfp_at: Date | string | null }>(
@@ -124,7 +137,7 @@ export async function readDashboardUpdates(
   );
   const row = times.rows[0];
   let card = weather;
-  if (card === undefined) {
+  if (card === 'read') {
     const latest = await pool.query<MorningSqlRow>(
       `SELECT id, kind, body, link, posted_at, data FROM morning_items
        WHERE removed_at IS NULL AND kind = 'weather'
@@ -475,14 +488,41 @@ export function storiesFollowedFirst(read: StoryListRead): DashboardStoryRow[] {
 export async function readDashboard(
   pool: Pool,
   viewer: DashboardViewer,
-  now: Date = new Date(),
+  options: DashboardReadOptions,
 ): Promise<DashboardRead> {
+  const now = options.now ?? new Date();
   const { developing, quiet, hidden, categories: counted } = await readStoryList(pool, viewer, now, {
     followedCountsOnly: true,
   });
 
+  const morning = options.morning ? await readMorningCards(pool) : undefined;
+  const weather = morning?.weather ?? null;
+  const weatherMark =
+    morning === undefined || viewer.userId === null ? undefined : await weatherReadUpTo(pool, viewer.userId);
+  return {
+    developing,
+    quiet,
+    hidden,
+    categories: counted,
+    trackers: {
+      // The trackers keep plain recency: following changes the list's order, not the badges (NEWS-405).
+      stories: [...developing]
+        .sort(byLatestThenTitle)
+        .filter((row) => row.newCount > 0)
+        .map((row) => ({ id: row.id, title: row.title, newCount: row.newCount })),
+      weather: weatherTracker(weather, weatherMark),
+    },
+    breaking: await readBreaking(pool, viewer, now),
+    cfp: await readCfp(pool, viewer.userId),
+    ...(morning === undefined ? {} : { morning }),
+    updates: await readDashboardUpdates(pool, viewer, weather, now),
+  };
+}
+
+/** The latest unremoved card of each Morning kind. */
+async function readMorningCards(pool: Pool): Promise<Record<MorningKind, MorningCard | null>> {
   const morningRows = await pool.query<MorningSqlRow>(MORNING_SQL);
-  const morning: DashboardRead['morning'] = { bluf: null, weather: null, market: null, osint: null };
+  const morning: Record<MorningKind, MorningCard | null> = { bluf: null, weather: null, market: null, osint: null };
   for (const row of morningRows.rows) {
     const kind = morningKind(row.kind);
     const card = cardFrom(row);
@@ -499,26 +539,7 @@ export async function readDashboard(
       }
     }
   }
-
-  const weatherMark = viewer.userId === null ? undefined : await weatherReadUpTo(pool, viewer.userId);
-  return {
-    developing,
-    quiet,
-    hidden,
-    categories: counted,
-    trackers: {
-      // The trackers keep plain recency: following changes the list's order, not the badges (NEWS-405).
-      stories: [...developing]
-        .sort(byLatestThenTitle)
-        .filter((row) => row.newCount > 0)
-        .map((row) => ({ id: row.id, title: row.title, newCount: row.newCount })),
-      weather: weatherTracker(morning.weather, weatherMark),
-    },
-    breaking: await readBreaking(pool, viewer, now),
-    cfp: await readCfp(pool, viewer.userId),
-    morning,
-    updates: await readDashboardUpdates(pool, viewer, morning.weather, now),
-  };
+  return morning;
 }
 
 /**
