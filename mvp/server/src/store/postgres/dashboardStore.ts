@@ -272,11 +272,12 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * confirmed CFP status (NEWS-270) was 6, corrections with soft removes
  * (NEWS-265) were 7, closed stories with the due-read index (NEWS-404,
  * NEWS-402) were 8, the story owner changes (NEWS-411) were 9, the per-account Home panel
- * settings (NEWS-447) were 10, and the account session epoch (NEWS-466) is 11. Bump it in the same change as any edit to schema.sql: a database whose version row is
+ * settings (NEWS-447) were 10, the account session epoch (NEWS-466) was 11, and the
+ * admin's visibility time (NEWS-452) is 12. Bump it in the same change as any edit to schema.sql: a database whose version row is
  * current runs nothing, so an edit without a bump never reaches it. A test
  * pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 11;
+export const DASHBOARD_SCHEMA_VERSION = 12;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an
@@ -396,7 +397,10 @@ export function prepareStory(input: StoryInput & { id?: string | null }): StoryR
  * branches cannot be private. The hub row is locked so it cannot change
  * between this check and the write.
  */
-export async function checkPrivateStoryRules(client: PoolClient, record: StoryRecord): Promise<void> {
+export async function checkPrivateStoryRules(
+  client: PoolClient,
+  record: Pick<StoryRecord, 'id' | 'role' | 'hubId' | 'ownerUserId'>,
+): Promise<void> {
   if (record.hubId !== null) {
     const hub = await client.query<{ owner_user_id: string | null }>(
       'SELECT owner_user_id FROM stories WHERE id = $1 FOR SHARE',
