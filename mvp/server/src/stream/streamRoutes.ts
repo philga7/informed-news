@@ -4,7 +4,7 @@ import { viewerFrom } from '../dashboard/dashboardRoutes.js';
 import { morningOn } from '../dashboard/morningAccess.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { pgErrorCode } from '../store/postgres/storeSupport.js';
-import { createChangeFeed, type ChangeFeed } from './changeFeed.js';
+import { createChangeFeed, type ChangeFeed, type ChangeKind } from './changeFeed.js';
 
 /**
  * `GET /api/stream` (NEWS-384): server-sent events for Home. Mounted after the API session
@@ -61,9 +61,19 @@ export function createStreamRouter(
   }
 
   async function openStream(req: Request, res: Response, feed: ChangeFeed): Promise<void> {
+    // Listen at once and hold what arrives while the setting is read, so no change is lost.
+    const held: ChangeKind[][] = [];
+    let deliver: ((changed: ChangeKind[]) => void) | null = null;
+    const unsubscribe = feed.subscribe((changed) => {
+      if (deliver) deliver(changed);
+      else held.push(changed);
+    });
     const morning = await hearsMorning(req, res);
     // The page may have gone while the setting was read: then there is nothing to open.
-    if (req.destroyed || res.closed || res.writableEnded) return;
+    if (req.destroyed || res.closed || res.writableEnded) {
+      unsubscribe();
+      return;
+    }
     res.status(200);
     res.set({
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -84,11 +94,12 @@ export function createStreamRouter(
     // A comment first, so a proxy that waits for the first bytes sends the headers on.
     write(': connected\n\n');
 
-    const unsubscribe = feed.subscribe((changed) => {
+    deliver = (changed) => {
       const kinds = morning ? changed : changed.filter((kind) => kind !== 'morning');
       if (kinds.length === 0) return;
       write(`event: change\ndata: ${JSON.stringify({ kinds })}\n\n`);
-    });
+    };
+    for (const changed of held.splice(0)) deliver(changed);
     const keepAlive = setInterval(() => write(': keep-alive\n\n'), keepAliveMs);
     const maxAge = setTimeout(() => {
       write('event: bye\ndata: {}\n\n');

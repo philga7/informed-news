@@ -646,7 +646,7 @@ The shell is set in Geist Sans, with Geist Mono for times, kickers, uppercase la
 
 When you are signed in, every shell page has a **Search** button in the header (on a phone, a magnifier beside Refresh), and ⌘K on a Mac or Ctrl-K elsewhere opens the same search box from anywhere on the page, even while you are typing in another box (on a Mac, Ctrl-K is left to the text field). Signed out there is no button and the shortcut does nothing.
 
-An empty box lists **Go to**: Home, Stories, Topics, Sources, and today's BLUF, Weather, Market brief and OSINT brief pages ("today" in New York time; a card not posted yet opens its page's not-posted state). Type and, a moment after you stop, the box shows up to five matches in each group:
+An empty box lists **Go to**: Home, Stories, Topics, Sources, and today's BLUF, Weather, Market brief and OSINT brief pages ("today" in New York time; a card not posted yet opens its page's not-posted state). Those four are listed for every account for now; for an account without Morning on they open a page that says there is no such post. Type and, a moment after you stop, the box shows up to five matches in each group:
 
 - **Stories** you can see, by title or NOW line, newest first, each with its status (or "Branch"), "+N new" when you have unread entries, and how long ago its latest entry was. Hidden stories, removed stories and other people's private stories are never searched; the admin sees private stories, as everywhere.
 - **Topics** you have not hidden, by name or keyword, the ones you follow first, each with how many stories the Brief shows for it ("Topic · 9 shown").

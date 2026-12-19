@@ -293,3 +293,43 @@ test('the live stream names morning only to an account with Morning on', async (
   assert.equal(theirs.text().match(/event: change/g)?.length, 1);
   assert.doesNotMatch(theirs.text(), /morning/);
 });
+
+test('a change that lands while the stream reads the Morning setting is held and sent, filtered', async (t) => {
+  const pool = await scratch(t);
+  const other = await reader(pool);
+  const feed = manualFeed();
+  let gate: Promise<void> = Promise.resolve();
+  const base = await serve(t, {
+    ingest: { pool, ready: () => gate },
+    accounts: createAccounts(pool, {}),
+    operatorEmail: OPERATOR,
+    stream: { feed },
+  });
+  const cookie = await login(base, { email: other.email, password: 'secret' });
+  let release: () => void = () => {};
+  gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const stream = await new Promise<{ text: () => string }>((resolve, reject) => {
+    let body = '';
+    const req = http.get(`${base}/api/stream`, { headers: { cookie } }, (res) => {
+      res.setEncoding('utf8');
+      res.on('data', (chunk: string) => {
+        body += chunk;
+      });
+    });
+    req.on('error', (error) => {
+      if ((error as NodeJS.ErrnoException).code !== 'ECONNRESET') reject(error);
+    });
+    t.after(() => void req.destroy());
+    resolve({ text: () => body });
+  });
+  // Subscribed while the setting read waits.
+  await until(() => feed.size() === 1, 'the subscription');
+  feed.emit(['breaking', 'morning']);
+  feed.emit(['morning']);
+  release();
+  await until(() => /"kinds":\["breaking"\]/.test(stream.text()), 'the held event');
+  assert.equal(stream.text().match(/event: change/g)?.length, 1);
+  assert.doesNotMatch(stream.text(), /morning/);
+});
