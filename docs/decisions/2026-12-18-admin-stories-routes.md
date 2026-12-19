@@ -13,6 +13,7 @@ The routes are `GET /api/admin/stories` and `POST /api/admin/stories/:id/close |
 
 - A reader-written story cannot be given to another account either (`409`): it stays private to the reader who wrote it. Making it "private" to that same reader is accepted. The grill named only "shared"; this keeps a reader's writing from reaching anyone else.
 - `ownerKept` applies to any agent's re-post once the admin has set visibility, including an agent that did not create the story (which would otherwise get `409` for changing who can see it). It does not apply to a reader's edits in the site, which always keep the reader as owner.
+- Close, check now and skip work on a reader-written story too, as the `checks` CLI does (answer 4); close with a summary replaces its NOW line. The AdminStories board labels a reader's story "view only" with a More menu, so the page may offer only remove there; a server guard (`409`) is a one-line change if Phil wants it.
 - `visibility_set_at` is never cleared by a route; it is cleared only in SQL. A removed story's visibility is not changed (`409`).
 - Status codes: unknown story `404`; removed story `409` (except remove, which answers `unchanged`); closed story on check-now `409`; close with no summary and no NOW line `400`; reassign to an unknown agent `400`, to a disabled agent, or of a reader's story or one with no creator, `409`; visibility to an unknown account `400`.
 - The list returns every story (removed ones included) by id, with no paging, and counts: public and private (not removed), closed (not removed) and removed.

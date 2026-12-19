@@ -713,7 +713,7 @@ Each Morning card may also carry up to eight detail sections (a heading, a plain
 
 **Scenario:** Given the admin made a bot's story private to an account, or shared it, when an agent re-posts the story with a different owner or none, then the rest of the post is stored, the owner stays as the admin set it, and the agent is told the owner was kept. A story the admin never set follows the rule above.
 
-**Scenario:** Given a reader wrote a private story in the site, when the admin tries to make it shared or give it to another account, then it is refused and the story stays private to that reader. The admin can still remove it, with a reason.
+**Scenario:** Given a reader wrote a private story in the site, when the admin tries to make it shared or give it to another account, then it is refused and the story stays private to that reader. It cannot be handed to an agent either. The admin can still remove it, with a reason, close it, or change its next check.
 
 **Scenario:** Given the admin removes a story through the admin API, when they give no reason, then it is refused; with a reason, the story reads back removed, by the admin's account, and removing it again keeps the first reason. There is no restore and no hard delete in the site.
 

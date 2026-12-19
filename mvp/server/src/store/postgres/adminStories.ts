@@ -23,7 +23,10 @@ export type AdminStory = {
   visibilitySetAt: string | null;
   /** The agent the story belongs to (its creator), when an agent created it. */
   agent: { id: string; name: string } | null;
-  /** A reader wrote it in the site: the admin views it and may remove it, nothing else. */
+  /**
+   * A reader wrote it in the site. Its visibility cannot change and it cannot be
+   * reassigned; remove, close, check now and skip work on it as on any story.
+   */
   readerWritten: boolean;
   /** Branches that are not removed. */
   branches: number;

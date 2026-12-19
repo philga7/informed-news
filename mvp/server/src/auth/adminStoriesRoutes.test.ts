@@ -560,6 +560,11 @@ test("answer 1: after the admin sets visibility, an agent re-post keeps the admi
   const cleared = await w.agentPost(hub('k1', { status: 'stalled' }));
   assert.deepEqual([cleared.status, cleared.body.outcome, cleared.body.ownerKept], [200, 'unchanged', true]);
   assert.equal((await row(w.pool, 'k1')).owner_user_id, w.reader.id);
+  // Another agent still cannot post a story the admin made private: it never reaches ownerKept.
+  const hidden = await w.agentPost(hub('k1', { ownerUserId: w.reader.id, title: 'Other' }), otherAgent.token);
+  assert.equal(hidden.status, 409, hidden.text);
+  assert.equal(hidden.body.ownerKept, undefined);
+  assert.deepEqual([(await row(w.pool, 'k1')).owner_user_id, (await row(w.pool, 'k1')).written_by_agent_id], [w.reader.id, TEST_AGENT_ID]);
   // Leaves the owner as it is: no ownerKept.
   const same = await w.agentPost(hub('k1', { ownerUserId: w.reader.id, status: 'developing' }));
   assert.deepEqual(same.body, { kind: 'story', id: 'k1', outcome: 'updated' });
