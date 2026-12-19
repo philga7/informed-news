@@ -24,11 +24,19 @@ function walkTests(dir, out = []) {
   return out;
 }
 
-// Test-file paths named in any script (test, test:shell-build, ...), so a file
-// run by another script still counts as covered.
-function listedTestFiles(scripts) {
+// Scripts that CI runs (ci.yml: `npm test` and `npm run test:shell-build`).
+// A file named only in some other script would never run in CI, so it does not
+// count as covered. A new script that names test files must be added here and
+// to CI together.
+const CI_SCRIPTS = ['test', 'test:shell-build'];
+
+// Test-file paths named in the CI scripts, so a file run by test:shell-build
+// still counts as covered.
+function listedTestFiles(scripts, ciScripts) {
   const listed = new Set();
-  for (const command of Object.values(scripts ?? {})) {
+  for (const name of ciScripts) {
+    const command = scripts?.[name];
+    if (command === undefined) continue;
     for (const token of String(command).split(/\s+/)) {
       if (/\.test\.(ts|js|mjs)$/.test(token)) listed.add(token);
     }
@@ -37,8 +45,8 @@ function listedTestFiles(scripts) {
 }
 
 /** Returns problem strings; empty means the list matches disk. */
-export function checkServerTestList({ scripts, filesOnDisk, existsFromServerDir }) {
-  const listed = listedTestFiles(scripts);
+export function checkServerTestList({ scripts, filesOnDisk, existsFromServerDir, ciScripts = CI_SCRIPTS }) {
+  const listed = listedTestFiles(scripts, ciScripts);
   const problems = [];
   for (const file of [...filesOnDisk].sort()) {
     if (!listed.has(file)) {
@@ -70,10 +78,11 @@ describe('server test list (NEWS-467)', () => {
   };
   const exists = () => true;
 
-  it('passes when every file is listed, in any script', () => {
+  it('passes when every file is listed in a CI script', () => {
     assert.deepEqual(
       checkServerTestList({
         scripts,
+        ciScripts: ['test', 'test:other'],
         filesOnDisk: ['src/a.test.ts', 'src/sub/b.test.ts', 'src/c.test.ts'],
         existsFromServerDir: exists,
       }),
@@ -99,6 +108,16 @@ describe('server test list (NEWS-467)', () => {
     });
     assert.equal(problems.length, 1);
     assert.match(problems[0], /^src\/gone\.test\.ts is listed .* missing on disk/);
+  });
+
+  it('does not count a file named only in a script CI does not run', () => {
+    const problems = checkServerTestList({
+      scripts: { test: 'node --test src/a.test.ts', 'test:local': 'node --test src/b.test.ts' },
+      filesOnDisk: ['src/a.test.ts', 'src/b.test.ts'],
+      existsFromServerDir: exists,
+    });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /^src\/b\.test\.ts is not in /);
   });
 
   it('names every missing file, not just the first', () => {
