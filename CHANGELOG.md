@@ -1,3 +1,9 @@
+## [0.120.0](https://github.com/philga7/informed-news/compare/v0.119.0...v0.120.0) (2026-12-19)
+
+### Features
+
+* **NEWS-456:** draw the seats panel as a chamber ([#490](https://github.com/philga7/informed-news/issues/490)) ([e2a4ba9](https://github.com/philga7/informed-news/commit/e2a4ba9549e4595066cfe9eaac35bccd09d3fc25))
+
 ## [0.119.0](https://github.com/philga7/informed-news/compare/v0.118.0...v0.119.0) (2026-12-19)
 
 ### Features
