@@ -81,6 +81,9 @@ test('an empty story returns empty rail parts and a null sources note', async (t
   const pool = await scratch(t);
   const story = await hub(pool, 'Empty');
   assert.deepEqual(await rail(pool, story.id), {
+    branches: [],
+    breaking: [],
+    alsoIn: [],
     seats: [],
     dates: [],
     sources: { groups: [], note: null },
