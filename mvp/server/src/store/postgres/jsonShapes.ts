@@ -256,7 +256,7 @@ export function checkPanelPayload(kind: string, payload: JsonObject): void {
     throw new DashboardStoreError(`payload is larger than ${PANEL_PAYLOAD_MAX_BYTES} bytes`);
   }
   if (kind === 'seats') checkSeats(payload);
-  else if (MODULE_CHECKS_HAS(kind)) MODULE_CHECKS[kind]?.(payload);
+  else if (Object.hasOwn(MODULE_CHECKS, kind)) MODULE_CHECKS[kind]?.(payload);
 }
 
 /**
@@ -351,7 +351,6 @@ const MODULE_CHECKS: Record<string, ((payload: JsonObject) => void) | undefined>
   actors: checkActors,
   watch: checkWatch,
 };
-const MODULE_CHECKS_HAS = (kind: string): boolean => Object.hasOwn(MODULE_CHECKS, kind);
 
 /** The branch and entry ids a module's rows point at, for the store to check against the story. */
 export function panelModuleRefs(kind: string, payload: JsonObject): { branchIds: string[]; entryIds: string[] } {

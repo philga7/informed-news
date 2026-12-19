@@ -507,11 +507,11 @@ async function checkPanelRefs(client: PoolClient, storyId: string, panels: Story
     const { branchIds, entryIds } = panelModuleRefs(panel.kind, panel.payload);
     for (const branchId of branchIds) {
       const found = await client.query(
-        `SELECT 1 FROM stories WHERE id = $1 AND role = 'branch' AND hub_id = $2`,
+        `SELECT 1 FROM stories WHERE id = $1 AND role = 'branch' AND hub_id = $2 AND removed_at IS NULL`,
         [branchId, storyId],
       );
       if (found.rowCount === 0) {
-        throw new DashboardStoreError(`fronts payload: branchId ${branchId} is not a branch of this story`);
+        throw new DashboardStoreError(`fronts payload: branchId ${branchId} is not an unremoved branch of this story`);
       }
     }
     for (const entryId of entryIds) {

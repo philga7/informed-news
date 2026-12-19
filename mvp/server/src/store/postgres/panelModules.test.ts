@@ -109,7 +109,7 @@ test('shape: missing fields, unknown fields, non-dates and a payload key named l
   await invalid(send(panel('fronts', { rows: [{ front: 'F' }] })), /rows\[0\]\.summary must be text/);
   await invalid(send(panel('fronts', { rows: [{ front: 'F', summary: 'S', extra: 1 }] })), /unknown field extra/);
   await invalid(send(panel('fronts', { rows: [{ front: 'F', summary: 'S' }], more: 1 })), /unknown field more/);
-  await invalid(send(panel('fronts', { rows: [{ front: 'F', summary: 'S' }], lead: true })), /unknown field lead/);
+  await invalid(send(panel('fronts', { rows: [{ front: 'F', summary: 'S' }], lead: true })), /payload.lead is reserved/);
   await invalid(send(panel('claims', { rows: [{ claim: 'C', who: 'W', date: 'Nov 12', label: 'reported' }] })), /rows\[0\]\.date/);
   await invalid(send(panel('claims', { rows: [{ claim: 'C', who: 'W', label: 'reported' }] })), /rows\[0\]\.date must be text/);
   await invalid(send(panel('figures', { rows: [{ row: 'r', value: 'v', source: 's', asOf: 'soon' }] })), /rows\[0\]\.asOf/);
@@ -143,10 +143,12 @@ test('fronts: a branch id must be a branch of this story', async (t) => {
   });
   assert.equal((await putStory(pool, TEST_WRITER, post())).outcome, 'updated');
   assert.equal((await putStory(pool, TEST_WRITER, post(branch.id))).outcome, 'updated');
-  await invalid(putStory(pool, TEST_WRITER, post(foreign.id)), /branchId .* is not a branch of this story/);
-  await invalid(putStory(pool, TEST_WRITER, post(otherHub.id)), /is not a branch of this story/);
-  await invalid(putStory(pool, TEST_WRITER, post(owner.id)), /is not a branch of this story/);
-  await invalid(putStory(pool, TEST_WRITER, post('story:nope')), /is not a branch of this story/);
+  await invalid(putStory(pool, TEST_WRITER, post(foreign.id)), /branchId .* is not an unremoved branch of this story/);
+  await invalid(putStory(pool, TEST_WRITER, post(otherHub.id)), /is not an unremoved branch of this story/);
+  await invalid(putStory(pool, TEST_WRITER, post(owner.id)), /is not an unremoved branch of this story/);
+  await softRemove(pool, TEST_WRITER, 'story', branch.id, 'withdrawn');
+  await invalid(putStory(pool, TEST_WRITER, post(branch.id)), /is not an unremoved branch of this story/);
+  await invalid(putStory(pool, TEST_WRITER, post('story:nope')), /is not an unremoved branch of this story/);
 });
 
 test('claims: an entry id must be an unremoved entry of this story', async (t) => {
@@ -219,6 +221,8 @@ test('old posts: unknown kinds and seats behave as before, and nothing stored is
   assert.equal((await putStory(pool, TEST_WRITER, post)).outcome, 'unchanged');
   const read = (await readIngested(pool, 'story', post.id, { agentId: TEST_AGENT_ID })) as IngestedStory;
   assert.deepEqual(read.panels.find((p) => p.kind === 'polls')?.payload, { anything: [1, 2, { deep: true }] });
+  // The reserved key is refused for any kind: only the panel's own lead sets it.
+  await invalid(putStory(pool, TEST_WRITER, hub({ panels: [panel('polls', { lead: true })] })), /payload\.lead is reserved/);
   // A kind the site has no shape for is still accepted with rows of any size.
   const many = hub({ panels: [panel('polls', { rows: Array(100).fill({ a: 1 }) })] });
   assert.equal((await putStory(pool, TEST_WRITER, many)).outcome, 'created');

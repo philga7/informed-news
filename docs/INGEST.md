@@ -266,14 +266,14 @@ A story panel's `payload` is checked by its `kind`:
 
 | Kind | Row fields | Notes |
 |---|---|---|
-| `fronts` | `front`, `summary`, optional `branchId`, optional `label` | `branchId` must be a branch of this story, or the post is 422. The site shows that branch's title unless `label` is sent |
+| `fronts` | `front`, `summary`, optional `branchId`, optional `label` | `branchId` must be an unremoved branch of this story, or the post is 422. The site shows that branch's title unless `label` is sent |
 | `claims` | `claim`, `who`, `date`, `label`, optional `entryId` | `label` is one of the eight entry labels (`official_ruling`, `official`, `on_record`, `reported`, `working`, `single_outlet`, `claim_no_new_evidence`, `claim_no_evidence_shown`). `entryId` must be an unremoved entry of this story, or the post is 422 |
 | `figures` | `row`, `value`, `source`, `asOf` | `value` is text, so a unit or a range fits |
 | `actors` | `group`, `names` | `names` is 1 to 30 texts |
 | `watch` | `items` (a list of text) | An ordered list; the site shows the top 5, then all |
 
   The branch and entry ids are checked against what is stored when the post arrives, so post the branch or entry first. Panels already stored are not checked again.
-- `lead`: a panel may carry `"lead": true` (or `false`/`null`) beside `payload`, on any kind. At most one panel in a post may be the lead, or the post is **422**; the site draws the lead panel first. A story read back (`GET /api/ingest/story/<id>`) shows `lead: true` on that panel. Post the panel again without `lead` to drop it. The flag is kept inside the stored payload, so there is no schema change; a payload key named `lead` is therefore reserved, and the five module kinds and `seats` refuse it.
+- `lead`: a panel may carry `"lead": true` (or `false`/`null`) beside `payload`, on any kind. At most one panel in a post may be the lead, or the post is **422**; the site draws the lead panel first. A story read back (`GET /api/ingest/story/<id>`) shows `lead: true` on that panel. Post the panel again without `lead` to drop it. The flag is kept inside the stored payload, so there is no schema change; a payload key named `lead` is therefore reserved, and any kind refuses it (422).
 - Any other kind: any JSON object up to 32 KB, as before. A post without these fields behaves as it always did.
 
 ## The Morning read route

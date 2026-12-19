@@ -3,7 +3,7 @@
 **Decision:** Phil, Dec 18, 2026, about 4:27 PM ET (all recommendations). A story panel keeps `{ id, kind, title, payload, sort }`. Five new kinds get a checked payload: `fronts`, `claims`, `figures`, `actors` and `watch`. A panel may also carry `lead: true`. The change is additive and needs no schema change.
 
 - **Limits.** At most 30 rows per kind (`watch`: at most 20 items), every text field at most 500 characters, the payload at most 32 KB. Over a limit is 422 `invalid`, naming the field.
-- **`fronts`.** The branch id is optional. When given, it must be a branch of this story (422 otherwise). The site shows the branch's title unless a `label` is sent.
+- **`fronts`.** The branch id is optional. When given, it must be an unremoved branch of this story (422 otherwise). The site shows the branch's title unless a `label` is sent.
 - **`claims`.** `label` is one of the eight labels, by their NEWS-269 values. `entryId`, when given, must be an unremoved entry of this story (422 otherwise).
 - **`lead`.** At most one `lead: true` panel in a post (two is 422). The site draws the lead panel first.
 - **Old posts.** Unknown kinds and posts without these fields behave as today. Nothing already stored is re-checked.

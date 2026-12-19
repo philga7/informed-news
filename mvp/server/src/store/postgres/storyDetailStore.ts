@@ -373,10 +373,17 @@ export function prepareStoryPanel(input: StoryPanelInput): StoryPanelRecord {
     payload: asJsonObject(input.payload, 'payload'),
     sort: asInteger(input.sort ?? 0, 'sort'),
   };
-  checkPanelPayload(record.kind, record.payload);
-  if (input.lead === true) record.payload = { ...record.payload, lead: true };
-  else if (input.lead !== undefined && input.lead !== null && input.lead !== false) {
+  if (Object.hasOwn(record.payload, 'lead')) {
+    throw new DashboardStoreError('payload.lead is reserved: send lead on the panel, beside payload');
+  }
+  if (input.lead !== undefined && input.lead !== null && typeof input.lead !== 'boolean') {
     throw new DashboardStoreError('lead must be true or left out');
+  }
+  checkPanelPayload(record.kind, record.payload);
+  if (input.lead === true) {
+    record.payload = { ...record.payload, lead: true };
+    // The flag is stored in the payload, so the 32 KB cap counts it too.
+    checkPanelPayload('lead', record.payload);
   }
   return record;
 }
