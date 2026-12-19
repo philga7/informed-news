@@ -348,7 +348,7 @@
 		border-top: 1px solid #1d1d21;
 	}
 
-	.row:first-of-type {
+	.box-head + .row {
 		border-top: none;
 	}
 
