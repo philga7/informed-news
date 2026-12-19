@@ -82,6 +82,14 @@ WHERE b.occurred_at >= ($4::date::timestamp AT TIME ZONE 'America/New_York')
   AND ${BREAKING_VISIBLE}
 ${BREAKING_ORDER}`;
 
+/** One story's items ($4), same window and visibility as the dashboard block (NEWS-455). */
+const BREAKING_STORY_SQL = `${BREAKING_SELECT}
+WHERE b.occurred_at >= $3::timestamptz - make_interval(hours => ${BREAKING_WINDOW_HOURS})
+  AND b.occurred_at <= $3::timestamptz
+  AND b.story_id = $4::text
+  AND ${BREAKING_VISIBLE}
+${BREAKING_ORDER}`;
+
 function isoTime(value: Date | string): string {
   const parsed = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(parsed.getTime())) {
@@ -115,6 +123,25 @@ export async function readBreakingForDay(
   now: Date = new Date(),
 ): Promise<BreakingItemRow[]> {
   const result = await pool.query<BreakingSql>(BREAKING_DAY_SQL, [viewer.admin, viewer.userId, now.toISOString(), day]);
+  return result.rows.map(rowFrom);
+}
+
+/**
+ * The Breaking items about one story (NEWS-455): the dashboard's window, order,
+ * limit, and private, hidden and removed rules, narrowed to `storyId`.
+ */
+export async function readBreakingForStory(
+  pool: Pool,
+  viewer: BreakingViewer,
+  storyId: string,
+  now: Date = new Date(),
+): Promise<BreakingItemRow[]> {
+  const result = await pool.query<BreakingSql>(BREAKING_STORY_SQL, [
+    viewer.admin,
+    viewer.userId,
+    now.toISOString(),
+    storyId,
+  ]);
   return result.rows.map(rowFrom);
 }
 

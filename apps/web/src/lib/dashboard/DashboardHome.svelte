@@ -1,6 +1,16 @@
 <script lang="ts">
 	import { apiUrl } from '$lib/api/apiUrl';
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import YourStoriesBox from './YourStoriesBox.svelte';
+	import {
+		PICKER_HREF,
+		confirmFirstRun,
+		pickableStories,
+		readSkipped,
+		sessionStore,
+		showsPicker,
+	} from '$lib/firstRun/firstRun';
 	import DevelopingList, {
 		isDashboardCategory,
 		isDashboardStory,
@@ -19,6 +29,9 @@
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
 	import TopicsHeatmap from '$lib/topics/TopicsHeatmap.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import UnreachableNotice from '$lib/shell/UnreachableNotice.svelte';
+	import LostBanner from '$lib/shell/LostBanner.svelte';
+	import { classifyFailure, isOnline, statusClass, type FailureKind } from '$lib/api/reachability';
 	import type { LiveStatus } from '$lib/shell/LiveChip.svelte';
 	import { createLiveStream, type LiveStream } from '$lib/shell/liveStream';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
@@ -59,10 +72,15 @@
 	type View =
 		| { kind: 'loading' }
 		| { kind: 'signed-out' }
-		| { kind: 'unavailable' }
+		| { kind: 'unavailable'; failure: FailureKind; tries: number }
 		| { kind: 'ready'; dashboard: DashboardOk; hasAccount: boolean; panels: PanelSettings | null };
 
 	let view = $state<View>({ kind: 'loading' });
+	/**
+	 * NEWS-462: Home was loaded, then a read failed. The last good view stays under a line that says
+	 * so (Follow and Hide are off); `tries` counts the failed reads since.
+	 */
+	let lost = $state<{ failure: FailureKind; tries: number } | null>(null);
 	/** NEWS-445: from /api/me; the header shows Refresh to the admin only. */
 	let admin = $state(false);
 	/** The Topics heatmap's data (My topics, NEWS-312 and NEWS-386), read after the dashboard is ready. */
@@ -169,7 +187,7 @@
 	/** True while the view on screen came from a push read (the feed then holds new rows). */
 	let fromPush = $state(false);
 	/** When the last good dashboard read landed, for OFF · AS OF. */
-	let lastGoodAt: number | null = null;
+	let lastGoodAt = $state<number | null>(null);
 	let stream: LiveStream | null = null;
 	let pushTimer: ReturnType<typeof setTimeout> | null = null;
 	/** Events close together make one read. */
@@ -181,6 +199,7 @@
 		stream = null;
 		live = null;
 		admin = false;
+		lost = null;
 		view = { kind: 'signed-out' };
 	}
 
@@ -300,9 +319,15 @@
 	}
 
 	async function loadOnce(background: boolean, pushed = false): Promise<void> {
-		const unavailable = (): void => {
-			if (background && view.kind === 'ready') return;
-			view = { kind: 'unavailable' };
+		// NEWS-462: a failed read keeps the last good view with a line above it; with nothing to keep, it
+		// draws the unreachable (or "went wrong on our side", or offline) state.
+		const unavailable = (input: Parameters<typeof classifyFailure>[0] = { thrown: true }): void => {
+			const failure = classifyFailure(input, isOnline());
+			if (view.kind === 'ready') {
+				lost = { failure, tries: (lost?.tries ?? 0) + 1 };
+				return;
+			}
+			view = { kind: 'unavailable', failure, tries: (view.kind === 'unavailable' ? view.tries : 0) + 1 };
 		};
 		const generation = ++loadGeneration;
 		try {
@@ -310,6 +335,11 @@
 			if (generation !== loadGeneration) return;
 			if (me.status === 401) {
 				signedOut();
+				return;
+			}
+			// A failed /api/me leaves Home in the same state as a failed dashboard read.
+			if (statusClass(me.status) !== 'ok') {
+				unavailable({ status: me.status });
 				return;
 			}
 			const meBody: unknown = await me.json().catch(() => null);
@@ -337,7 +367,7 @@
 			const body: unknown = await dashboard.json().catch(() => null);
 			if (generation !== loadGeneration) return;
 			if (!dashboard.ok || !isDashboard(body)) {
-				unavailable();
+				unavailable({ status: dashboard.status, unparsable: dashboard.ok });
 				return;
 			}
 			const read = await panelsRead;
@@ -360,6 +390,7 @@
 			fromPush = pushed || (background && stream?.state === 'live');
 			lastGoodAt = Date.now();
 			if (live !== null) live = { ...live, asOf: lastGoodAt };
+			lost = null;
 			view = { kind: 'ready', dashboard: body, hasAccount: account, panels };
 			const showsMorning = shownPanels(panels, { admin, morningSent: body.morning !== undefined }).has('morning');
 			if (showsMorning && body.morning?.market != null && (!seriesRequested || seriesStale)) void loadSeries();
@@ -381,6 +412,14 @@
 		}
 	}
 
+	/** The retry button and the automatic retry: read again, in front, with the last view kept. */
+	async function retryNow(): Promise<void> {
+		const wasReady = view.kind === 'ready';
+		await load(false);
+		// A load on a ready page reads the header again itself; a first view that had failed does not.
+		if (!wasReady && view.kind === 'ready') void header?.reload();
+	}
+
 	/**
 	 * The header's 5-minute and tab-visible re-check (NEWS-366). Home supplies the header times
 	 * with the dashboard, so it re-loads the dashboard, then re-reads the header whatever the
@@ -393,6 +432,9 @@
 		await load(true);
 		await header?.reload();
 	}
+
+	/** NEWS-462: why Follow and Hide are off while the last good view is on screen. */
+	const actionsOff = $derived(lost === null ? null : "Can't reach the news service");
 
 	/** NEWS-459: What's moving's Yours/All choice in this browser, or null for the default. */
 	let storedScope = $state<FeedScope | null>(null);
@@ -429,20 +471,55 @@
 	);
 
 	/**
+	 * NEWS-458: the newest shared stories, offered in the "Your stories" box when an account follows
+	 * none (it replaces the Stories panel until something is followed).
+	 */
+	const offered = $derived(view.kind === 'ready' ? pickableStories(view.dashboard.developing, view.dashboard.quiet) : []);
+	const emptyHome = $derived(view.kind === 'ready' && view.hasAccount && followed.size === 0 && offered.length > 0);
+
+	/**
+	 * NEWS-458: a first sign-in goes to the picker once the topic states are known. Checked once per
+	 * Home mount, so unfollowing the only story later in the session never redirects.
+	 */
+	let pickerChecked = false;
+	$effect(() => {
+		if (pickerChecked || view.kind !== 'ready' || !myTopicsLoaded || myTopics === null) return;
+		pickerChecked = true;
+		const topicStates = myTopics.canFollow && myTopics.statesUnknown !== true ? myTopics.states : null;
+		const first = showsPicker({
+			hasAccount: view.hasAccount,
+			admin,
+			developing: view.dashboard.developing,
+			quiet: view.dashboard.quiet,
+			hidden: view.dashboard.hidden,
+			cfpReadUpTo: view.dashboard.cfp.readUpTo,
+			topicStates,
+			skipped: readSkipped(sessionStore()),
+		});
+		if (!first) return;
+		void confirmFirstRun().then((confirmed) => {
+			if (confirmed && alive) void goto(PICKER_HREF, { replaceState: true });
+		});
+	});
+
+	/**
 	 * NEWS-459: the grid rows for the panels drawn, so a hidden panel leaves no empty row and no
 	 * doubled gap. Wide: trackers, Morning, then the feed and Stories beside the rail. Narrow: the
 	 * phone order (NEWS-382).
 	 */
-	function gridAreas(panels: ReadonlySet<string>): string {
+	function gridAreas(panels: ReadonlySet<string>, empty = false): string {
 		const wide = [
 			"'trackers trackers'",
 			...(panels.has('morning') ? ["'morning morning'"] : []),
+			...(empty ? ["'yours right'"] : []),
 			...(panels.has('moving') ? ["'moving right'"] : []),
-			"'developing right'",
+			...(empty ? [] : ["'developing right'"]),
 		];
 		const rows = [...wide.slice(0, -1).map(() => 'auto'), '1fr'].join(' ');
-		const narrow = ['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet']
-			.filter((area) => area === 'trackers' || area === 'developing' || panels.has(area))
+		const narrow = ['trackers', 'yours', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet']
+			.filter((area) =>
+				area === 'trackers' || (area === 'yours' ? empty : area === 'developing' ? !empty : panels.has(area)),
+			)
 			.map((area) => `'${area}'`);
 		return `--areas-wide: ${wide.join(' ')}; --rows-wide: ${rows}; --areas-narrow: ${narrow.join(' ')}`;
 	}
@@ -472,6 +549,8 @@
 		onRecheck={recheck}
 		{live}
 		{admin}
+		cantReach={(view.kind === 'unavailable' && view.failure === 'unreachable') ||
+			(lost !== null && lost.failure === 'unreachable')}
 	/>
 
 	{#if view.kind === 'loading'}
@@ -547,12 +626,15 @@
 	{:else if view.kind === 'signed-out'}
 		<p class="notice"><a href="/shell/sign-in">Sign in to see the dashboard</a></p>
 	{:else if view.kind === 'unavailable'}
-		<p class="notice">data unavailable</p>
+		<UnreachableNotice kind={view.failure} place="home" tries={view.tries} onRetry={retryNow} />
 	{:else if view.kind === 'ready'}
+		{#if lost !== null}
+			<LostBanner kind={lost.failure} at={lastGoodAt} tries={lost.tries} onRetry={retryNow} />
+		{/if}
 		<!-- The Round 4 feed-first layout (NEWS-382). The DOM order is the phone's visual order
 		     (NEWS-391): trackers, feed, Morning, Developing, then the rail. At 960px and up the grid
 		     puts Morning above the feed; below that the rail wrapper is `display: contents`. -->
-		<div class="grid" style={gridAreas(shown)}>
+		<div class="grid" style={gridAreas(shown, emptyHome)}>
 			<div class="area trackers" data-area="trackers">
 				<TrackersLine
 					trackers={!shown.has('morning') ||
@@ -565,6 +647,11 @@
 					onToggle={setOnlyWithNews}
 				/>
 			</div>
+			{#if emptyHome}
+				<section class="area box yours" data-area="yours">
+					<YourStoriesBox stories={offered.slice(0, 4)} total={offered.length} onReload={load} onPending={setPending} canPick={!admin} {actionsOff} />
+				</section>
+			{/if}
 			<!-- "What's moving" (NEWS-383): Breaking items and the stories with news, newest first. A failed
 			     background re-check keeps the last dashboard, so the feed keeps its last list. -->
 			{#if shown.has('moving')}
@@ -594,6 +681,7 @@
 				/>
 			</section>
 			{/if}
+			{#if !emptyHome}
 			<section class="area box developing" data-area="developing">
 				<div class="box-head">
 					<h2>Stories · following first</h2>
@@ -612,8 +700,10 @@
 					onAction={nextAction}
 					onReload={load}
 					onPending={setPending}
+					actionsOff={actionsOff}
 				/>
 			</section>
+			{/if}
 			<div class="column right" data-column="right">
 				<!-- The Topics heatmap (NEWS-386) draws its own box, with neutral tiles until My topics loads. -->
 				{#if shown.has('topics')}
@@ -657,6 +747,7 @@
 							onAction={nextAction}
 							onReload={load}
 							onPending={setPending}
+							actionsOff={actionsOff}
 						/>
 					</details>
 				</section>
@@ -725,6 +816,10 @@
 
 	.developing {
 		grid-area: developing;
+	}
+
+	.yours {
+		grid-area: yours;
 	}
 
 	.topics {
