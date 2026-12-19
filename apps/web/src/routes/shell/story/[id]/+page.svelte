@@ -134,7 +134,8 @@
 				return;
 			}
 			view = { kind: 'ready', timeline: body, rail };
-			if (shownOnce) void header?.reload();
+			// A retry after a failed first load reads the header again too: its own read on mount failed.
+			if (shownOnce || retry) void header?.reload();
 			shownOnce = true;
 		} catch {
 			if (generation !== loadGeneration || !refreshWatchAlive) return;

@@ -1214,6 +1214,7 @@ describe('Story timeline page', () => {
 		let up = false;
 		const mock = install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/brief/overview') return up ? jsonResponse(200, overviewReady) : jsonResponse(503, { ok: false });
 			if (url.includes('/timeline')) return up ? jsonResponse(200, { ok: true, ...timeline() }) : jsonResponse(503, { ok: false });
 			return jsonResponse(404, { ok: false });
 		});
@@ -1223,6 +1224,8 @@ describe('Story timeline page', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Try again now' }));
 		await vi.waitFor(() => expect(screen.queryByText("This story can't be loaded right now.")).toBeNull());
 		expect(mock.calls.filter((call) => call.url.includes('/timeline')).length).toBeGreaterThanOrEqual(2);
+		// The header's own read failed on mount, so the retry reads it again and Search comes back.
+		await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Search' })).toBeVisible());
 	});
 });
 

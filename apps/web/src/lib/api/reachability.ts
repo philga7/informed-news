@@ -3,7 +3,8 @@
  * side", and when it tries again (Unreachable and PhoneUnreachable drawings).
  *
  * - A fetch that throws, or a 502, 503 or 504: unreachable.
- * - Any other failed status, or a body that won't parse: "Something went wrong on our side".
+ * - Any other failed status (other 5xx, or a 4xx the page doesn't handle itself), or a body that won't
+ *   parse: "Something went wrong on our side".
  * - 401 (signed out) and 404 (missing) are the pages' own states, as before.
  * - A device that reports `navigator.onLine === false`: "You're offline", for any failure.
  */
@@ -20,6 +21,7 @@ export function statusClass(status: number): StatusClass {
 	return 'other';
 }
 
+/** `unparsable` marks a 2xx whose body failed the page's check; it classifies like any non-502/503/504 answer. */
 export type FailureInput = { thrown: true } | { status: number; unparsable?: boolean };
 
 export function classifyFailure(input: FailureInput, online: boolean): FailureKind {
