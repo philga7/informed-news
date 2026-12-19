@@ -1,3 +1,9 @@
+## [0.117.0](https://github.com/philga7/informed-news/compare/v0.116.0...v0.117.0) (2026-12-19)
+
+### Features
+
+* **NEWS-452:** admin stories routes ([#480](https://github.com/philga7/informed-news/issues/480)) ([6dd88c1](https://github.com/philga7/informed-news/commit/6dd88c1a2f28c5c621121e191e3c775ee5563498))
+
 ## [0.116.0](https://github.com/philga7/informed-news/compare/v0.115.1...v0.116.0) (2026-12-19)
 
 ### Features
