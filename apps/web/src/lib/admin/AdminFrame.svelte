@@ -47,7 +47,7 @@
 	<ShellFrame current="admin">
 		<div class="admin">
 			<nav class="tabs" aria-label="Admin">
-				<span class="tabs-label">ADMIN · PHIL ONLY</span>
+				<span class="tabs-label">ADMIN</span>
 				{#each TABS as tab (tab.id)}
 					{#if tab.href}
 						<a
