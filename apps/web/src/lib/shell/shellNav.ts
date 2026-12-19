@@ -6,7 +6,7 @@ export type ShellPage = 'home' | 'stories' | 'topics' | 'sources' | 'settings';
 
 /**
  * The reader's Settings page (NEWS-460). It is not one of the main links: the header draws it
- * at the end of the row, for a signed-in reader only.
+ * on the date line (wide) or as a gear beside Search (phone), for a signed-in reader only.
  */
 export const SETTINGS_HREF = '/shell/settings';
 

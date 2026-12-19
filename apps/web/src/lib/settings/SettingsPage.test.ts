@@ -95,7 +95,7 @@ describe('Settings page: Home panels (NEWS-460)', () => {
 
 	it('keeps the toggle disabled while its own save is out', async () => {
 		let release: (r: Response) => void = () => {};
-		install({ put: () => new Promise<Response>((resolve) => (release = resolve)) });
+		const mock = install({ put: () => new Promise<Response>((resolve) => (release = resolve)) });
 		render(SettingsPage);
 		const quiet = await waitFor(() => toggleFor('Quiet'));
 		await fireEvent.click(quiet);
@@ -104,6 +104,7 @@ describe('Settings page: Home panels (NEWS-460)', () => {
 		// A second tap while the save is out changes nothing and sends nothing.
 		await fireEvent.click(toggleFor('Quiet'));
 		expect(toggleFor('Quiet').checked).toBe(false);
+		expect(mock.calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
 		release(jsonResponse(200, { ok: true, panels: { ...READER_PANELS, quiet: false } }));
 		await waitFor(() => expect(toggleFor('Quiet').getAttribute('aria-disabled')).toBeNull());
 	});

@@ -104,7 +104,7 @@ test('a good save sticks across a reload', async ({ page }) => {
 	const cfp = page.locator('[data-panel-row="cfp"] input');
 	await cfp.click();
 	await expect(cfp).not.toBeChecked();
-	await expect(cfp).toBeEnabled();
+	await expect(cfp).not.toHaveAttribute('aria-disabled', 'true');
 	await page.reload();
 	await expect(page.locator('[data-panel-row="cfp"] input')).not.toBeChecked();
 });
