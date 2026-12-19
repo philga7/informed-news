@@ -3,6 +3,7 @@ import { mayAddressStory } from '../../dashboard/storyAccess.js';
 import type { DashboardViewer } from './dashboardRead.js';
 import { readStory } from './dashboardStore.js';
 import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
+import { readStoryAssociations, type StoryAssociations } from './storyAssociationsRead.js';
 
 /**
  * The story page's right rail (NEWS-281): seat panels, next dates, source
@@ -11,7 +12,8 @@ import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js'
  * An admin gets this rail plus `removed`. Source counts for a non-admin skip
  * citations on removed entries. An admin still counts every entry. A related
  * link whose target story is removed is absent unless the viewer is admin. An
- * admin link keeps its title and note and adds `removed`.
+ * admin link keeps its title and note and adds `removed`. The rail also carries
+ * the site's own associations (NEWS-455): `branches`, `breaking` and `alsoIn`.
  */
 
 export type StoryRailSeatsPanel = {
@@ -38,7 +40,7 @@ export type StoryRailRelated = {
   removed?: { text: string };
 };
 
-export type StoryRail = {
+export type StoryRail = StoryAssociations & {
   seats: StoryRailSeatsPanel[];
   dates: StoryRailDate[];
   sources: { groups: StoryRailSourceGroup[]; note: string | null };
@@ -272,11 +274,13 @@ export async function readStoryRail(
   const detail = removedDetail(removal?.removed_at, removal?.removed_reason ?? null);
   if (detail !== undefined && !viewer.admin) return { removed: true, text: detail.text };
 
-  const today = todayInNewYork(options.now ?? new Date());
+  const now = options.now ?? new Date();
+  const today = todayInNewYork(now);
   return {
+    ...(await readStoryAssociations(pool, story, viewer, now)),
     seats: await listSeats(pool, storyId),
     dates: await listUpcomingDates(pool, storyId, today),
-    sources: { groups: await listSourceGroups(pool, storyId, viewer.admin, options.now ?? new Date()), note: story.sourcesNote },
+    sources: { groups: await listSourceGroups(pool, storyId, viewer.admin, now), note: story.sourcesNote },
     related: await listRelated(pool, storyId, viewer),
     ...(detail === undefined ? {} : { removed: detail }),
   };

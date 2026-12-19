@@ -230,6 +230,20 @@ The right rail, when it has anything to show, is five kinds of panel, in this or
 
 A private story is listed only for its owner and for the operator. A story you hid is left out. The page does not say that a story was left out. Signed out, the page still only links to sign-in.
 
+The rail read (`GET /api/stories/:id/rail`) also carries what the site works out about the story, for the story modules to draw later (NEWS-455). Nothing on the page changes yet.
+
+- `branches`: for a hub, each branch's id, title, status and NOW line (`nowSummary`, `nowUpdatedAt`), in id order. A branch has none.
+- `breaking`: the Breaking items whose story is this one, in the dashboard's 24-hour window, newest first, with the same fields.
+- `alsoIn`: for each tag this story has that another story also has, the tag and those stories' ids and titles.
+
+All three follow the Home rules: a private story is for its owner and the operator, a story you hid is left out, and a removed story or item is for the operator only, who sees it marked removed.
+
+**Scenario:** Given a hub with a branch whose NOW line is "Qatar mediation stalled", when the rail is read, then `branches` has that branch with its title, status and NOW line.
+
+**Scenario:** Given a story with a Breaking item about it, one about another story, and one removed, when a reader reads the rail, then `breaking` has only the first.
+
+**Scenario:** Given two stories share the tag "israel" and a third that shares it is removed, when a reader reads the first story's rail, then `alsoIn` names the second story only.
+
 When a story was removed, anyone who is not the operator sees one line, "Removed on <date>: <reason>", and a link home, with no title, timeline, or rail. The operator's account sees the story as it was stored, with "Removed on <date>: <reason>" above its header. When one update was removed and the story was not, a reader sees the same kind of line in that update's place and the rest of the story draws; the operator's account still sees the update, with its removal line above it. A removal line is not an update: it is never NEW, it is not in the entry count, the chip counts, the footer count, Entries per day, or What changed, and it does not take one of the ten places in a page of entries. It shows under All, and is left out under any other chip and under New only. A link that names a removed update opens on its removal line, highlighted. When a related story was removed, a reader does not see that title and the page does not say one was left out. The operator's account still sees the title. When a branch's hub was removed, a reader still sees the branch and the hub's name as plain text, with no link, date or reason. The operator's account still sees the hub name as a link.
 
 **Scenario:** Given you have an account and a story has new entries, when you open its story page and scroll past every entry in the new block, then the dashboard +N for that story clears, and the page says you are caught up and how many entries cleared. Opening the page without scrolling that far does not clear the count.
