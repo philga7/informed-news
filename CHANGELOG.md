@@ -1,3 +1,9 @@
+## [0.121.0](https://github.com/philga7/informed-news/compare/v0.120.0...v0.121.0) (2026-12-19)
+
+### Features
+
+* **NEWS-456:** story page modules ([#491](https://github.com/philga7/informed-news/issues/491)) ([4ba62c8](https://github.com/philga7/informed-news/commit/4ba62c8b03ae566f58f7e8233725c69773a98c1f))
+
 ## [0.120.0](https://github.com/philga7/informed-news/compare/v0.119.0...v0.120.0) (2026-12-19)
 
 ### Features
