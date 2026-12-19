@@ -308,7 +308,7 @@ With an account you can **Follow** and **Hide** a topic, on its page and beside 
 
 While All topics or a topic page loads, grey placeholder shapes (still, with no shimmer) stand in for the topic pills, the Brief's story cards and the My topics column, and assistive tech hears "Loading…" once. They show no topic names and no Follow or Hide, and they wait for your topic choices, so a hidden topic never flashes. The pills and My topics fill in once your choices load; the story cards stay placeholders until the stories arrive. Signed out, the sign-in link takes their place. The writing screens, Edit topics and Filtered keep their "Loading…" text.
 
-All topics shows the topic Brief: a row of pills (All, then each topic you have not hidden, with its shown count) and one section per topic with stories. A topic page shows only that topic: its name, level and counts, Follow and Hide topic, the pills with that topic marked, and its stories under "Stories · last two days, pinned first, then by significance". Both pages keep the Brief's tools: Add story, Settings with keyword filters, Approved / Filtered / All, three stories then **More**, full stories, Like, **Less like this**, Remove on your own stories, and Mark as read. A topic page opened with `?story=<id>` opens that story (under More too) and scrolls to it.
+All topics shows the topic Brief: a row of pills (All, then each topic you have not hidden, with its shown count) and one section per topic with stories. A topic page shows only that topic: its name, level and counts, Follow and Hide topic, the pills with that topic marked, and its stories under "Stories · last two days, pinned first, then by significance". Both pages keep the Brief's tools: Add story, Brief settings (the button is named “Brief settings” so it is not confused with the header’s Settings link) with keyword filters, Approved / Filtered / All, three stories then **More**, full stories, Like, **Less like this**, Remove on your own stories, and Mark as read. A topic page opened with `?story=<id>` opens that story (under More too) and scrolls to it.
 
 Signed out, All topics and topic pages stay readable. There is no Follow or Hide, and their My topics column has a **Sign in** link that comes back to the same page, query included. The dashboard signed out shows only its sign-in link. On a topic page the Filtered view (Approved / Filtered / All) still lists every filtered story, not only that topic's.
 
@@ -599,10 +599,10 @@ You can reach this page from the Brief refresh bar and from Topics. It is not in
 
 ## Keyword filters
 
-Settings → Filters can blur or hide stories on the topic Brief by keyword. This is saved in the browser. The server still has the story.
+Brief settings → Filters can blur or hide stories on the topic Brief by keyword. This is saved in the browser. The server still has the story.
 
 - **Blur** obscures a matching card until you click it or press Enter on it.
-- **Hide** removes matching cards. Stories from More move up to keep three on screen. A topic left with nothing disappears (it is not listed as quiet). If every story is hidden, the Brief says “Your keyword filters hide every story in your Brief” and links to **Adjust filters**, which opens Settings on the Filters tab.
+- **Hide** removes matching cards. Stories from More move up to keep three on screen. A topic left with nothing disappears (it is not listed as quiet). If every story is hidden, the Brief says “Your keyword filters hide every story in your Brief” and links to **Adjust filters**, which opens Brief settings on the Filters tab.
 
 A match is decided when the Brief loads. A summary that arrives after you open a card does not hide or blur that card. An open card keeps that decision across a reload, including the reload after a refresh. Closing every open card lets those stories be judged again. Changing the filter settings judges again immediately.
 

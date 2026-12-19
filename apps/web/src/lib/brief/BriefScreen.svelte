@@ -1021,7 +1021,7 @@
 	<header class="top">
 		{#if !embedded}<h1 class="brand">Informed News</h1>{/if}
 		<div class="top-actions">
-			<button type="button" aria-label="Settings" onclick={() => openSettings('language')}>Settings</button>
+			<button type="button" aria-label="Brief settings" onclick={() => openSettings('language')}>Brief settings</button>
 			{#if !sharedActive && admin}
 				<button type="button" onclick={openAddStory}>Add story</button>
 			{/if}
@@ -1214,7 +1214,7 @@
 {#if settingsOpen}
 	<div class="backdrop">
 		<div class="dialog" role="dialog" aria-modal="true" aria-labelledby={settingsTitleId}>
-			<h2 id={settingsTitleId}>Settings</h2>
+			<h2 id={settingsTitleId}>Brief settings</h2>
 			<div role="tablist" aria-label="Settings sections">
 				{#each SETTINGS_TABS as tab (tab)}
 					<button
