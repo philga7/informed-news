@@ -6,7 +6,29 @@ Each ship-loop pull request adds a fragment in [whats-new.d/](whats-new.d/README
 
 This is not the release log. Releases are recorded in `CHANGELOG.md` by semantic-release. Do not hand-edit `CHANGELOG.md` to mirror these notes.
 
+## 2026-12-19
+
+On Topics, the Brief's Settings button (language, stories, about and filters) is now called "Brief settings", so it is not confused with the Settings link in the header. Old #settings links still open it.
+
+The admin has an **Admin** link in the header, which opens the Accounts page. From there the admin invites a reader (the temporary password shows once, with Copy), resets a password, and disables or re-enables an account. No one else sees the link, and anyone else who opens the page gets "404 Not Found".
+
+When the news service can't be reached, Home and story pages now say so plainly, with a "Try again now" button, and try again by themselves (after 30 seconds, 60 seconds, then every 2 minutes). A device that is offline says "You're offline", and a server fault says "Something went wrong on our side". If the service drops after Home has loaded, you keep what you had, with a line saying when it was current, and Follow and Hide are off until it is back. Sign-in now tells a network failure apart from a wrong password.
+
+First sign-in now opens a short picker: choose the stories (and, if you like, topics) you want to follow, or skip it. Home with nothing followed shows a "Your stories" box with the four most recently updated stories and a Follow button on each, and What's moving starts on All.
+
+Morning stays on the operator's account. Any other account is sent no Morning cards, no Weather on the trackers line and no weather-alerts time, and its Morning pages and Market lines answer not found, so the operator's places, tickers and holdings never reach another reader's browser. The operator who turns Morning off in Settings gets the same.
+
 ## 2026-12-18
+
+On Home's Breaking rows, a label's panel says "This update: 1 source." only when the row shows a source name or a link.
+
+Stories you followed before followed-only counts arrived now start the same way a new follow does: only their latest 3 updates count as new, not every update they ever had.
+
+If your account is disabled and later turned back on, every device that was signed in before stays signed out: sign in again with your password. Your follows and read places are as you left them.
+
+There is a Settings page for every reader, linked from the header. Choose which Home panels you see (each saves as soon as you tap it, on every device), change your password (your other devices are then signed out), or sign out.
+
+Home is the same page for every account. "What's moving" has a Yours/All switch: Yours shows the stories you follow and the Breaking news about them, and it is where Home starts when you follow a story. Your choice is remembered in this browser. "Developing stories" is now "Stories · following first".
 
 Every label on an update is now a button. Tap it to see what that label rests on, how many sources the update has, and a link to how labels are set. Esc or a tap elsewhere closes it. The same label works on Home's Breaking rows. Each update on a story page also has a quiet Report link that opens an email with the story and update already filled in.
 
@@ -436,7 +458,7 @@ Stories can stay saved on an always-on copy of the Brief, and search still runs 
 
 Reading the Brief is steadier.
 
-- Keyword filters in Settings can blur or hide stories on the topic Brief, including stories waiting under More. A story you have open stays visible while its summary or full story loads, and after a refresh, until you close every open story. Expand all skips stories that are still blurred.
+- Keyword filters in Brief settings can blur or hide stories on the topic Brief, including stories waiting under More. A story you have open stays visible while its summary or full story loads, and after a refresh, until you close every open story. Expand all skips stories that are still blurred.
 - Keyboard movement follows the stories on screen and stays on the same story when the list changes. Enter activates a button or link you have focused, instead of opening the selected story. A blurred story is described by the words that filtered it, and opening it shows the title. Success and information notices are announced politely to screen readers.
 - A shared link whose story is missing returns you to the latest Brief with a short notice. On a shared story, the title is ordinary text, and the usual keys do not collapse it. Opening that same shared link again after View latest stories follows it again.
 - When Topics or Add story cannot complete a save because the server failed, they ask you to try again.
