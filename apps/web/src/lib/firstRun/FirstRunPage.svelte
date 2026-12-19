@@ -20,6 +20,7 @@
 		pluralCount,
 		STATUS_WORD,
 		writeSkipped,
+		sessionStore,
 	} from './firstRun';
 
 	/**
@@ -117,7 +118,7 @@
 
 	function skip(): void {
 		try {
-			writeSkipped(window.sessionStorage);
+			writeSkipped(sessionStore());
 		} finally {
 			void goto('/shell');
 		}

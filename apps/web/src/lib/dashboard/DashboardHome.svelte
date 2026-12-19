@@ -3,7 +3,14 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import YourStoriesBox from './YourStoriesBox.svelte';
-	import { PICKER_HREF, pickableStories, readSkipped, showsPicker } from '$lib/firstRun/firstRun';
+	import {
+		PICKER_HREF,
+		confirmFirstRun,
+		pickableStories,
+		readSkipped,
+		sessionStore,
+		showsPicker,
+	} from '$lib/firstRun/firstRun';
 	import DevelopingList, {
 		isDashboardCategory,
 		isDashboardStory,
@@ -438,9 +445,14 @@
 	const offered = $derived(view.kind === 'ready' ? pickableStories(view.dashboard.developing, view.dashboard.quiet) : []);
 	const emptyHome = $derived(view.kind === 'ready' && view.hasAccount && followed.size === 0 && offered.length > 0);
 
-	/** NEWS-458: a first sign-in goes to the picker once the topic states are known. */
+	/**
+	 * NEWS-458: a first sign-in goes to the picker once the topic states are known. Checked once per
+	 * Home mount, so unfollowing the only story later in the session never redirects.
+	 */
+	let pickerChecked = false;
 	$effect(() => {
-		if (view.kind !== 'ready' || !myTopicsLoaded || myTopics === null) return;
+		if (pickerChecked || view.kind !== 'ready' || !myTopicsLoaded || myTopics === null) return;
+		pickerChecked = true;
 		const topicStates = myTopics.canFollow && myTopics.statesUnknown !== true ? myTopics.states : null;
 		const first = showsPicker({
 			hasAccount: view.hasAccount,
@@ -450,9 +462,12 @@
 			hidden: view.dashboard.hidden,
 			cfpReadUpTo: view.dashboard.cfp.readUpTo,
 			topicStates,
-			skipped: readSkipped(window.sessionStorage),
+			skipped: readSkipped(sessionStore()),
 		});
-		if (first) void goto(PICKER_HREF, { replaceState: true });
+		if (!first) return;
+		void confirmFirstRun().then((confirmed) => {
+			if (confirmed && alive) void goto(PICKER_HREF, { replaceState: true });
+		});
 	});
 
 	/**

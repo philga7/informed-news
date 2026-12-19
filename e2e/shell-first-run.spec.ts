@@ -68,6 +68,10 @@ async function install(page: Page, me: unknown = READER) {
 	await page.route('**/api/me/settings', (route) => route.fulfill({ json: { ok: true, panels: PANELS } }));
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: OVERVIEW }));
 	await page.route('**/api/topic-states', (route) => route.fulfill({ json: { ok: true, states: [] } }));
+	// The closed-stories read Home makes before sending a first sign-in to the picker (nothing acted on).
+	await page.route('**/api/stories?closed=1', (route) =>
+		route.fulfill({ json: { ok: true, stories: [], hidden: [], categories: [], closedCount: 0 } }),
+	);
 	await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: null } }));
 	await page.route('**/api/dashboard', (route) =>
 		route.fulfill({

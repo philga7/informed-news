@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { goto } from '$app/navigation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import { resetSkippedForTests } from '$lib/firstRun/firstRun';
 import DashboardHome from './DashboardHome.svelte';
 
 vi.mock('$app/navigation', async (importOriginal) => ({
@@ -51,7 +52,17 @@ const dashboard = {
 const overview = {
 	ok: true,
 	signedIn: true,
-	topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 1, filteredOut: 0, lastNewAt: null, keywords: [] }],
+	topics: [
+		{
+			topicId: 'iran',
+			name: 'Iran war',
+			level: 'core',
+			shown: 1,
+			filteredOut: 0,
+			lastNewAt: null,
+			keywords: [],
+		},
+	],
 };
 
 const tester = { ok: true, user: { id: 'u-tester' }, admin: false };
@@ -59,12 +70,26 @@ const operator = { ok: true, user: { id: 'u-phil' }, admin: true };
 
 let restore: (() => void) | null = null;
 
-function serve(me: unknown, body: Record<string, unknown> = dashboard, states: unknown[] = []) {
+const emptyStories = {
+	ok: true,
+	stories: [],
+	hidden: [],
+	categories: [],
+	closedCount: 0,
+};
+
+function serve(
+	me: unknown,
+	body: Record<string, unknown> = dashboard,
+	states: unknown[] = [],
+	stories: Record<string, unknown> = emptyStories,
+) {
 	const mock = installBriefFetchMock(({ url, method }) => {
 		if (url === '/api/me') return jsonResponse(200, me);
 		if (url === '/api/dashboard') return jsonResponse(200, body);
 		if (url === '/api/brief/overview') return jsonResponse(200, overview);
 		if (url === '/api/topic-states') return jsonResponse(200, { ok: true, states });
+		if (url === '/api/stories?closed=1') return jsonResponse(200, stories);
 		if (url === '/api/me/settings') return jsonResponse(404, { ok: false });
 		if (url.endsWith('/follow-state') && method === 'PUT') return jsonResponse(200, { ok: true, state: 'follow' });
 		return jsonResponse(404, { ok: false });
@@ -76,6 +101,7 @@ function serve(me: unknown, body: Record<string, unknown> = dashboard, states: u
 beforeEach(() => {
 	vi.mocked(goto).mockClear();
 	window.sessionStorage.clear();
+	resetSkippedForTests();
 });
 
 afterEach(() => {
@@ -85,14 +111,18 @@ afterEach(() => {
 });
 
 describe('Home with nothing followed (NEWS-458)', () => {
-	it('shows the four newest stories with Follow, in place of the Stories panel, and starts What\'s moving on All', async () => {
+	it("shows the four newest stories with Follow, in place of the Stories panel, and starts What's moving on All", async () => {
 		serve(tester);
 		render(DashboardHome);
 
-		const heading = await screen.findByRole('heading', { name: 'Your stories · 0 new' });
+		const heading = await screen.findByRole('heading', {
+			name: 'Your stories · 0 new',
+		});
 		const box = within(heading.closest('section') as HTMLElement);
 		expect(box.getByText("You're not following any stories yet.")).toBeVisible();
-		const titles = box.getAllByRole('link', { name: /^(Newest|Fourth|Third|Second|Oldest)$/ }).map((a) => a.textContent);
+		const titles = box
+			.getAllByRole('link', { name: /^(Newest|Fourth|Third|Second|Oldest)$/ })
+			.map((a) => a.textContent);
 		expect(titles).toEqual(['Newest', 'Fourth', 'Third', 'Second']);
 		expect(box.getAllByRole('button', { name: /^Follow / })).toHaveLength(4);
 		expect(box.getByRole('link', { name: 'Browse all 5 stories ›' })).toHaveAttribute('href', '/shell/stories');
@@ -119,7 +149,12 @@ describe('Home with nothing followed (NEWS-458)', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: 'Follow Newest' }));
 		await waitFor(() => expect(reads).toBe(2));
 		expect(mock.calls.filter((call) => call.url === '/api/stories/e/follow-state')).toEqual([
-			{ url: '/api/stories/e/follow-state', method: 'PUT', body: { state: 'follow' }, credentials: 'include' },
+			{
+				url: '/api/stories/e/follow-state',
+				method: 'PUT',
+				body: { state: 'follow' },
+				credentials: 'include',
+			},
 		]);
 	});
 
@@ -162,7 +197,10 @@ describe('Home with nothing followed (NEWS-458)', () => {
 	});
 
 	it('gives way to the normal panels once a story is followed', async () => {
-		serve(tester, { ...dashboard, developing: [story('a', 'Mine', { followState: 'follow' })] });
+		serve(tester, {
+			...dashboard,
+			developing: [story('a', 'Mine', { followState: 'follow' })],
+		});
 		render(DashboardHome);
 		expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 		expect(screen.queryByRole('heading', { name: 'Your stories · 0 new' })).not.toBeInTheDocument();
@@ -176,34 +214,47 @@ describe('Home with nothing followed (NEWS-458)', () => {
 	});
 });
 
+/** My topics has loaded (its topic-states read is the last input to the picker check). */
+async function settled(): Promise<void> {
+	const heatmap = await screen.findByTestId('topics-heatmap');
+	// The skeleton's key placeholder is gone once the My topics read has landed (or failed).
+	await waitFor(() => expect(heatmap.querySelector('.placeholder')).toBeNull());
+	// Let the closed-stories confirm (a fetch and a microtask chain) run before a negative check.
+	for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 describe('the first sign-in redirect (NEWS-458)', () => {
 	it('goes to the picker for an account with no follows, no topic states and no read place', async () => {
 		serve(tester);
 		render(DashboardHome);
-		await waitFor(() => expect(goto).toHaveBeenCalledWith('/shell/welcome', { replaceState: true }));
+		await waitFor(() =>
+			expect(goto).toHaveBeenCalledWith('/shell/welcome', {
+				replaceState: true,
+			}),
+		);
 	});
 
 	it('never sends the operator there', async () => {
 		serve(operator);
 		render(DashboardHome);
-		await screen.findByRole('heading', { name: 'Your stories · 0 new' });
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await settled();
 		expect(goto).not.toHaveBeenCalled();
 	});
 
 	it('does not send an account that follows a topic', async () => {
 		serve(tester, dashboard, [{ topicId: 'iran', state: 'follow' }]);
 		render(DashboardHome);
-		await screen.findByRole('heading', { name: 'Your stories · 0 new' });
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await settled();
 		expect(goto).not.toHaveBeenCalled();
 	});
 
 	it('does not send an account with a read place', async () => {
-		serve(tester, { ...dashboard, cfp: { ...dashboard.cfp, readUpTo: '2026-12-01T09:00:00.000Z' } });
+		serve(tester, {
+			...dashboard,
+			cfp: { ...dashboard.cfp, readUpTo: '2026-12-01T09:00:00.000Z' },
+		});
 		render(DashboardHome);
-		await screen.findByRole('heading', { name: 'Your stories · 0 new' });
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await settled();
 		expect(goto).not.toHaveBeenCalled();
 	});
 
@@ -211,8 +262,7 @@ describe('the first sign-in redirect (NEWS-458)', () => {
 		window.sessionStorage.setItem('informed-news:first-run-skipped', 'true');
 		serve(tester);
 		render(DashboardHome);
-		await screen.findByRole('heading', { name: 'Your stories · 0 new' });
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await settled();
 		expect(goto).not.toHaveBeenCalled();
 	});
 
@@ -225,8 +275,95 @@ describe('the first sign-in redirect (NEWS-458)', () => {
 		});
 		restore = mock.restore;
 		render(DashboardHome);
+		await settled();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('does not send an account whose only story is hidden', async () => {
+		serve(tester, { ...dashboard, hidden: [{ id: 'z', title: 'Gone' }] });
+		render(DashboardHome);
+		await settled();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('does not send an account with a story-level read place', async () => {
+		serve(tester, {
+			...dashboard,
+			developing: [...dashboard.developing, story('r', 'Read one', { readUpTo: '2026-12-01T09:00:00.000Z' })],
+		});
+		render(DashboardHome);
+		await settled();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('does not send an account that owns a private story', async () => {
+		serve(tester, {
+			...dashboard,
+			developing: [...dashboard.developing, story('p', 'Private one', { private: true, mine: true })],
+		});
+		render(DashboardHome);
+		await settled();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('does not send an account whose only follow is on a closed story', async () => {
+		const mock = serve(tester, dashboard, [], {
+			...emptyStories,
+			stories: [story('x', 'Closed one', { status: 'closed', followState: 'follow' })],
+			closedCount: 1,
+		});
+		render(DashboardHome);
+		await waitFor(() => expect(mock.calls.some((call) => call.url === '/api/stories?closed=1')).toBe(true));
+		await settled();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('does not send a sign-in when the closed-stories read fails', async () => {
+		const mock = installBriefFetchMock(({ url }) => {
+			if (url === '/api/me') return jsonResponse(200, tester);
+			if (url === '/api/dashboard') return jsonResponse(200, dashboard);
+			if (url === '/api/brief/overview') return jsonResponse(200, overview);
+			if (url === '/api/topic-states') return jsonResponse(200, { ok: true, states: [] });
+			return jsonResponse(503, { ok: false });
+		});
+		restore = mock.restore;
+		render(DashboardHome);
+		await waitFor(() => expect(mock.calls.some((call) => call.url === '/api/stories?closed=1')).toBe(true));
+		await settled();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('does not redirect on a reload after the reader unfollows their only story', async () => {
+		let followed = true;
+		let reads = 0;
+		const mock = installBriefFetchMock(({ url, method }) => {
+			if (url === '/api/me') return jsonResponse(200, tester);
+			if (url === '/api/dashboard') {
+				reads += 1;
+				return jsonResponse(200, {
+					...dashboard,
+					developing: followed
+						? [story('a', 'Mine', { followState: 'follow' }), ...dashboard.developing.slice(1)]
+						: dashboard.developing,
+				});
+			}
+			if (url === '/api/brief/overview') return jsonResponse(200, overview);
+			if (url === '/api/topic-states') return jsonResponse(200, { ok: true, states: [] });
+			if (url === '/api/stories?closed=1') return jsonResponse(200, emptyStories);
+			if (url.endsWith('/follow-state') && method === 'DELETE') {
+				followed = false;
+				return jsonResponse(200, { ok: true });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		restore = mock.restore;
+		render(DashboardHome);
+		await screen.findByRole('heading', { name: 'Stories · following first' });
+		await settled();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Following Mine' }));
+		await waitFor(() => expect(reads).toBeGreaterThanOrEqual(2));
 		await screen.findByRole('heading', { name: 'Your stories · 0 new' });
-		await new Promise((resolve) => setTimeout(resolve, 50));
+		await settled();
 		expect(goto).not.toHaveBeenCalled();
 	});
 });
