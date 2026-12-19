@@ -85,6 +85,7 @@ test('an empty story returns empty rail parts and a null sources note', async (t
     breaking: [],
     alsoIn: [],
     seats: [],
+    modules: [],
     dates: [],
     sources: { groups: [], note: null },
     related: [],
@@ -632,4 +633,84 @@ test('sources: citations on an entry dated after now are not counted until its t
   const result = await rail(pool, story.id);
   assert.ok(result && result.removed !== true);
   assert.deepEqual(result.sources.groups, [{ label: null, outlets: [{ name: 'Ynet', count: 1, url: null }] }]);
+});
+
+test('modules: the five module kinds in sort then id order, with the lead flag (NEWS-456)', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Modules');
+  await createStoryPanel(pool, TEST_WRITER, {
+    id: 'm-watch',
+    storyId: story.id,
+    kind: 'watch',
+    title: 'What to watch',
+    sort: 3,
+    payload: { items: ['Speaker vote', 'Court petition'] },
+  });
+  await createStoryPanel(pool, TEST_WRITER, {
+    id: 'm-fronts',
+    storyId: story.id,
+    kind: 'fronts',
+    title: 'Where things stand',
+    sort: 1,
+    lead: true,
+    payload: { rows: [{ front: 'Mandate', summary: 'Eisenkot holds it' }] },
+  });
+  await createStoryPanel(pool, TEST_WRITER, {
+    id: 'm-figures',
+    storyId: story.id,
+    kind: 'figures',
+    title: 'Costs',
+    sort: 2,
+    payload: { rows: [{ row: 'US cost', value: '$47B+', source: 'Pentagon', asOf: '2026-10-27' }] },
+  });
+  await createStoryPanel(pool, TEST_WRITER, {
+    id: 'm-note',
+    storyId: story.id,
+    kind: 'note',
+    title: 'Not a module',
+    sort: 0,
+    payload: { text: 'free form' },
+  });
+  // Stored before the contract checked it: left out, not drawn.
+  await pool.query(
+    `INSERT INTO story_panels (id, story_id, kind, title, payload, sort, written_by_agent_id)
+     VALUES ('m-bad', $1, 'claims', 'Bad claims', $2::jsonb, 0, $3)`,
+    [story.id, JSON.stringify({ rows: [{ claim: 'x' }] }), TEST_AGENT_ID],
+  );
+
+  const result = await rail(pool, story.id);
+  assert.ok(result && result.removed !== true);
+  assert.deepEqual(result.modules, [
+    {
+      id: 'm-fronts',
+      kind: 'fronts',
+      title: 'Where things stand',
+      payload: { rows: [{ front: 'Mandate', summary: 'Eisenkot holds it' }] },
+      lead: true,
+    },
+    {
+      id: 'm-figures',
+      kind: 'figures',
+      title: 'Costs',
+      payload: { rows: [{ row: 'US cost', value: '$47B+', source: 'Pentagon', asOf: '2026-10-27' }] },
+    },
+    { id: 'm-watch', kind: 'watch', title: 'What to watch', payload: { items: ['Speaker vote', 'Court petition'] } },
+  ]);
+});
+
+test('seats: the lead seats panel carries lead (NEWS-456)', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Election');
+  await createStoryPanel(pool, TEST_WRITER, {
+    id: 'seats-lead',
+    storyId: story.id,
+    kind: 'seats',
+    title: '26th Knesset',
+    lead: true,
+    payload: { segments: [{ name: 'Coalition', value: 58 }], total: 120, threshold: 61 },
+  });
+  const result = await rail(pool, story.id);
+  assert.ok(result && result.removed !== true);
+  assert.equal(result.seats[0]?.lead, true);
+  assert.deepEqual(result.modules, []);
 });

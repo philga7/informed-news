@@ -9,10 +9,16 @@
 		formatChartDay,
 		formatChartMonth,
 		formatStoryDateRange,
+		formatModuleDate,
 		httpCitation,
+		newYorkDay,
+		railPanels,
 		type RailEntry,
 		type StoryRail,
 	} from './storyRail';
+	import StoryModule from './StoryModule.svelte';
+	import { entryLabelChip } from './entryLabels';
+	import type { ChipKey } from './storyFilters';
 	import SeatsChart from './SeatsChart.svelte';
 	import { CHAMBER_MIN_WIDTH_PX } from './seatsChamber';
 
@@ -39,10 +45,26 @@
 		if (!phone && fold instanceof HTMLDetailsElement && fold.open) event.preventDefault();
 	}
 
-	let { rail, entries, now = new Date() }: { rail: StoryRail | null; entries: RailEntry[]; now?: Date } =
-		$props();
+	interface Props {
+		rail: StoryRail | null;
+		entries: RailEntry[];
+		now?: Date;
+		/** NEWS-456: the story, for module links to its entries. */
+		storyId?: string;
+		/** NEWS-456: the timeline chip a front picks, and what a tap on it does. */
+		chipFor?: (front: string) => ChipKey | null;
+		onPick?: (key: ChipKey) => void;
+	}
 
-	const seats = $derived((rail?.seats ?? []).filter((panel) => panel.segments.length > 0));
+	let { rail, entries, now = new Date(), storyId = '', chipFor, onPick }: Props = $props();
+
+	/** The lead panel is drawn above the timeline, not here (NEWS-456). */
+	const panels = $derived(railPanels(rail));
+	const seats = $derived(panels.seats);
+	const modules = $derived(panels.modules);
+	const branches = $derived(rail?.branches ?? []);
+	const breaking = $derived(rail?.breaking ?? []);
+	const alsoIn = $derived(rail?.alsoIn ?? []);
 	const dates = $derived(rail?.dates ?? []);
 	const chart = $derived(entryChart(entries));
 	const buckets = $derived(chart.buckets);
@@ -52,7 +74,14 @@
 	const sourceNote = $derived(sourceGroups.length > 0 ? (rail?.sources.note ?? null) : null);
 	const related = $derived(rail?.related ?? []);
 	const visible = $derived(
-		seats.length > 0 || dates.length > 0 || buckets.length > 0 || sourceGroups.length > 0 || related.length > 0,
+		seats.length > 0 ||
+			modules.length > 0 ||
+			breaking.length > 0 ||
+			dates.length > 0 ||
+			buckets.length > 0 ||
+			sourceGroups.length > 0 ||
+			related.length > 0 ||
+			alsoIn.length > 0,
 	);
 
 	const chartEnds = $derived.by(() => {
@@ -77,6 +106,37 @@
 				</details>
 			</section>
 		{/each}
+
+		{#each modules as module (module.id)}
+			<section class="card" aria-labelledby="rail-module-{module.id}" data-rail-module={module.kind}>
+				<details class="fold" open={!folded}>
+					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-module-{module.id}">{module.title}</span></summary>
+				<StoryModule {module} {storyId} {branches} {now} {chipFor} {onPick} />
+				</details>
+			</section>
+		{/each}
+
+		{#if breaking.length > 0}
+			<section class="card" aria-labelledby="rail-breaking">
+				<details class="fold" open={!folded}>
+					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-breaking">BREAKING ABOUT THIS STORY</span></summary>
+				<ul class="breaking">
+					{#each breaking as item (item.id)}
+						{@const chip = entryLabelChip(item.label)}
+						<li>
+							<span class="when">{formatModuleDate(newYorkDay(new Date(item.occurredAt)), now)}</span>
+							<span class="label" data-tone={chip.tone}>{chip.text}</span>
+							{#if item.entryId !== null && item.storyId !== null}
+								<a href="/shell/story/{encodeURIComponent(item.storyId)}?entry={encodeURIComponent(item.entryId)}">{item.headline}</a>
+							{:else}
+								<span class="what">{item.headline}</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				</details>
+			</section>
+		{/if}
 
 		{#if dates.length > 0}
 			<section class="card" aria-labelledby="rail-dates">
@@ -165,6 +225,22 @@
 				</details>
 			</section>
 		{/if}
+
+		{#if alsoIn.length > 0}
+			<section class="card" aria-labelledby="rail-also-in">
+				<details class="fold" open={!folded}>
+					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-also-in">ALSO IN</span></summary>
+				<ul class="also-in">
+					{#each alsoIn as group (group.tag.slug)}
+						<li>
+							<span class="tag">{group.tag.name.replace(/^#+/, '')}</span>
+							{#each group.stories as story, index (story.id)}{#if index > 0}<span class="sep">, </span>{/if}<a href="/shell/story/{encodeURIComponent(story.id)}">{story.title}</a>{/each}
+						</li>
+					{/each}
+				</ul>
+				</details>
+			</section>
+		{/if}
 	</aside>
 {/if}
 
@@ -209,7 +285,9 @@
 	}
 
 	.dates,
-	.related {
+	.related,
+	.breaking,
+	.also-in {
 		list-style: none;
 		margin: 0.55rem 0 0;
 		padding: 0;
@@ -317,6 +395,58 @@
 	.related a {
 		color: var(--tl-text);
 		overflow-wrap: anywhere;
+	}
+
+	.breaking li,
+	.also-in li {
+		margin-top: 0.45rem;
+		color: var(--tl-body);
+		font-size: 0.82rem;
+		overflow-wrap: anywhere;
+	}
+
+	.breaking li {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		align-items: baseline;
+	}
+
+	.breaking a,
+	.also-in a {
+		color: var(--tl-text);
+		overflow-wrap: anywhere;
+	}
+
+	.label {
+		font-family: var(--font-mono);
+		font-size: 0.65rem;
+		letter-spacing: 0.04em;
+		border: 1px solid #3f3f46;
+		border-radius: 4px;
+		padding: 0 0.3rem;
+		color: #c4c4ca;
+	}
+
+	.label[data-tone='green'] {
+		color: #3fcf8e;
+		border-color: #2b6b50;
+	}
+
+	.label[data-tone='amber'] {
+		color: #e5a53d;
+		border-color: #6b5228;
+	}
+
+	.tag {
+		margin-right: 0.4rem;
+		color: var(--tl-muted);
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+	}
+
+	.sep {
+		color: var(--tl-muted);
 	}
 
 	.related li {

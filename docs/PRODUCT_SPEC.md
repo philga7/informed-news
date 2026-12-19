@@ -248,7 +248,7 @@ A link with `?entry=<id>` highlights that entry. An unknown entry id opens at th
 
 A sign-in with no account sees a shared story only: no Follow, Hide, NEW marks, divider, or caught-up line. A private story opens for its owner and for the operator, and says Private. Anyone else sees Story not found.
 
-The right rail, when it has anything to show, is five kinds of panel, in this order:
+The right rail, when it has anything to show, holds these panels, in this order. The story modules, Breaking about this story and Also in (NEWS-456, described below) slot in after Seats, Breaking after the modules and Also in last; a panel the agent marked lead is drawn above the timeline instead of here.
 
 - Seats. Each seats panel for the story is its own card, titled with that panel's name. A bar is split in proportion to each bloc, with the bloc's name and number under it, a mark at the number needed to govern when the story has one, and a one-line note. When the story gives the chamber's total number of seats, the bar stands for that total: seats no bloc holds are an empty stretch at the end, and the mark sits at its true place. Without a total, the bar is the blocs' sum. When the chamber has 650 seats or fewer and the screen is 360px wide or more, the card draws the chamber itself instead of the bar (NEWS-456): a half circle with one dot per seat, coloured bloc by bloc from left to right in the order the story lists them, seats no bloc holds in grey in the middle, and the number needed to govern in the open centre with "to govern" under it. The legend lists each bloc with its number, and "Unheld" with the rest. A bigger chamber, or a phone narrower than 360px, still gets the bar.
 - Next dates. Up to five dates from today on, in Eastern time, soonest first. A single day reads like "Tue Nov 17". A range reads like "Dec 9-11". The label may wrap. A date that is already over is left out, including a range that has ended. A range that is still going is kept.
@@ -258,7 +258,7 @@ The right rail, when it has anything to show, is five kinds of panel, in this or
 
 A private story is listed only for its owner and for the operator. A story you hid is left out. The page does not say that a story was left out. Signed out, the page still only links to sign-in.
 
-The rail read (`GET /api/stories/:id/rail`) also carries what the site works out about the story, for the story modules to draw later (NEWS-455). Nothing on the page changes yet.
+The rail read (`GET /api/stories/:id/rail`) also carries what the site works out about the story (NEWS-455), which the story modules draw (NEWS-456).
 
 - `branches`: for a hub, each branch's id, title, status and NOW line (`nowSummary`, `nowUpdatedAt`), in id order. A branch has none.
 - `breaking`: the Breaking items whose story is this one, in the dashboard's 24-hour window, newest first, with the same fields.
@@ -271,6 +271,25 @@ All three follow the Home rules: a private story is for its owner and the operat
 **Scenario:** Given a story with a Breaking item about it, one about another story, and one removed, when a reader reads the rail, then `breaking` has only the first.
 
 **Scenario:** Given two stories share the tag "israel" and a third that shares it is removed, when a reader reads the first story's rail, then `alsoIn` names the second story only.
+
+**Story modules (NEWS-456).** The rail read also carries `modules`: the story's fronts, claims, figures, actors and watch panels, in their sort order, each with the shape the agent sent (a stored panel that no longer passes its check is left out). A seats panel or a module the agent marked lead carries `lead: true`.
+
+- **Lead.** The one panel marked lead sits above the timeline, under What changed, on every screen. The rest go in the rail, after the seats panels, folded under the timeline on a phone like the other rail cards. A story with no lead panel looks as it did. Empty modules are left out.
+- **Rows.** A module shows at most five rows, then "All N ›", which shows the rest ("Fewer" folds them again).
+- **Fronts.** Each row shows the front's name and its summary. A row that names a branch shows that branch's NOW line in place of the summary (the summary when the branch has none), "from branch:" with the row's label or else the branch's title, and a "Branch ›" link. A row whose name matches a tag on the story's entries (by name or slug, in any case) is a button: a tap turns New only off, picks that tag's timeline chip and brings the timeline into view. Any other row is plain text.
+- **Claims.** Each claim shows its label chip (the eight entry labels), the claim, who said it and the date, and "entry ›" to that entry when the row names one.
+- **Figures.** Each row shows the figure, its value, its source and date, and a "stale" mark when the date is more than 30 days before today in New York.
+- **Actors.** Each group in bold, then its names. **Watch.** A numbered list.
+- **Breaking about this story.** A rail card listing `breaking`: the date, the label chip and the headline, linked to its entry when it has one.
+- **Also in.** A rail card listing each shared tag and the other stories that carry it, linked.
+
+**Scenario:** Given a hub whose fronts panel is marked lead, with six rows, when you open it, then the fronts card sits between What changed and the timeline with five rows and "All 6 ›", and the fronts card is not in the rail.
+
+**Scenario:** Given a front "Hormuz" and an entry tagged "hormuz", when you tap the Hormuz row, then the Hormuz chip is picked and only matching entries show.
+
+**Scenario:** Given a front that names a branch whose NOW line is "Two carriers remain", when you open the hub, then that row shows "Two carriers remain", "from branch:" with the branch's title, and "Branch ›" to the branch.
+
+**Scenario:** Given a figures row dated more than 30 days ago, when you open the story page, then that row is marked stale.
 
 When a story was removed, anyone who is not the operator sees one line, "Removed on <date>: <reason>", and a link home, with no title, timeline, or rail. The operator's account sees the story as it was stored, with "Removed on <date>: <reason>" above its header. When one update was removed and the story was not, a reader sees the same kind of line in that update's place and the rest of the story draws; the operator's account still sees the update, with its removal line above it. A removal line is not an update: it is never NEW, it is not in the entry count, the chip counts, the footer count, Entries per day, or What changed, and it does not take one of the ten places in a page of entries. It shows under All, and is left out under any other chip and under New only. A link that names a removed update opens on its removal line, highlighted. When a related story was removed, a reader does not see that title and the page does not say one was left out. The operator's account still sees the title. When a branch's hub was removed, a reader still sees the branch and the hub's name as plain text, with no link, date or reason. The operator's account still sees the hub name as a link.
 
