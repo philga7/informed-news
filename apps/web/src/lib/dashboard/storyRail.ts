@@ -202,6 +202,8 @@ function breakingFrom(value: unknown): RailBreaking | null {
 	if (!isRecord(value) || !isText(value.id) || !isText(value.occurredAt) || !isText(value.headline)) return null;
 	if (!isEntryLabel(value.label)) return null;
 	if (value.removed !== undefined) return null;
+	// The rail formats its New York day: an unreadable time drops the item, not the rail.
+	if (Number.isNaN(Date.parse(value.occurredAt))) return null;
 	const storyId = isText(value.storyId) ? value.storyId : null;
 	const entryId = isText(value.entryId) ? value.entryId : null;
 	return { id: value.id, occurredAt: value.occurredAt, headline: value.headline, label: value.label, storyId, entryId };
@@ -427,7 +429,6 @@ export const MODULE_ROWS_SHOWN = 5;
 /** A figure older than this many days is marked stale (drawing SDPHub). */
 export const FIGURE_STALE_DAYS = 30;
 
-/** True when a figure's `asOf` date is more than 30 days before today in New York. */
 /** An instant's calendar day in New York, YYYY-MM-DD. */
 export function newYorkDay(instant: Date): string {
 	return new Intl.DateTimeFormat('en-CA', {
@@ -438,6 +439,7 @@ export function newYorkDay(instant: Date): string {
 	}).format(instant);
 }
 
+/** True when a figure's `asOf` date is more than 30 days before today in New York. */
 export function figureStale(asOf: string, now: Date): boolean {
 	return dayNumber(newYorkDay(now)) - dayNumber(asOf) > FIGURE_STALE_DAYS;
 }

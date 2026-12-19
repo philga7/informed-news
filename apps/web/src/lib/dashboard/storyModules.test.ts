@@ -79,6 +79,11 @@ describe('reading the rail (NEWS-456)', () => {
 			],
 		});
 		expect(rail?.breaking?.map((item) => item.id)).toEqual(['b1']);
+		const bad = readStoryRail({
+			...base,
+			breaking: [{ id: 'b3', occurredAt: 'yesterday', headline: 'x', label: 'on_record', storyId: null, entryId: null }],
+		});
+		expect(bad?.breaking).toEqual([]);
 		expect(rail?.alsoIn).toEqual([{ tag: { slug: 'israel', name: 'Israel' }, stories: [{ id: 's2', title: 'Election' }] }]);
 	});
 

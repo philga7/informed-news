@@ -22,7 +22,8 @@
 	let { lead, storyId, branches = [], now = new Date(), chipFor, onPick }: Props = $props();
 
 	/** As in the rail: decided once, when the page opens. */
-	let wide = $state(false);
+	// Starts true, so only a phone under 360px swaps (chamber to bar) after the page opens.
+	let wide = $state(true);
 	onMount(() => {
 		wide =
 			typeof window.matchMedia === 'function' && window.matchMedia(`(min-width: ${CHAMBER_MIN_WIDTH_PX}px)`).matches;
