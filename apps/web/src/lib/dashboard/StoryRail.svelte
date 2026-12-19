@@ -13,14 +13,23 @@
 		type RailEntry,
 		type StoryRail,
 	} from './storyRail';
+	import SeatsChart from './SeatsChart.svelte';
+	import { CHAMBER_MIN_WIDTH_PX } from './seatsChamber';
 
 	/**
 	 * NEWS-344 (PhoneStory): on a phone the rail sits under the timeline with each section
 	 * folded until tapped. Wide screens open every section. Decided once, when the page opens.
 	 */
 	let folded = $state(false);
+	/**
+	 * NEWS-456: a screen 360px wide or more can draw seats as a chamber. Decided once, too.
+	 * It starts true, so only a phone under 360px swaps (chamber to bar) after the page opens.
+	 */
+	let wide = $state(true);
 	onMount(() => {
-		folded = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 39.99rem)').matches;
+		const media = typeof window.matchMedia === 'function' ? window.matchMedia.bind(window) : null;
+		folded = media !== null && media('(max-width: 39.99rem)').matches;
+		wide = media !== null && media(`(min-width: ${CHAMBER_MIN_WIDTH_PX}px)`).matches;
 	});
 
 	/** Wide screens keep the rail open: a click on an open heading does nothing there. */
@@ -32,8 +41,6 @@
 
 	let { rail, entries, now = new Date() }: { rail: StoryRail | null; entries: RailEntry[]; now?: Date } =
 		$props();
-
-	const COLORS = ['#8fb0ff', '#3ecf8e', '#f2a93b', '#e07a5f', '#c4b5fd', '#7fd1c7', '#f0d27a', '#f4a4c0'];
 
 	const seats = $derived((rail?.seats ?? []).filter((panel) => panel.segments.length > 0));
 	const dates = $derived(rail?.dates ?? []);
@@ -58,74 +65,15 @@
 	});
 
 	const chartMax = $derived(Math.max(1, ...buckets.map((bucket) => bucket.count)));
-
-	function seatLabel(panel: (typeof seats)[number]): string {
-		const parts = panel.segments.map((segment) => `${segment.name} ${segment.value}`);
-		if (panel.threshold !== null && barSize(panel) > 0) parts.push(`threshold ${panel.threshold}`);
-		if (typeof panel.total === 'number') parts.push(`total ${panel.total}`);
-		return parts.join(', ');
-	}
-
-	function segmentSum(panel: (typeof seats)[number]): number {
-		return panel.segments.reduce((total, segment) => total + segment.value, 0);
-	}
-
-	/** What the whole bar stands for: the sent total when it holds the segments, else their sum (NEWS-330). */
-	function barSize(panel: (typeof seats)[number]): number {
-		const sum = segmentSum(panel);
-		return typeof panel.total === 'number' && panel.total >= sum ? panel.total : sum;
-	}
-
-	/** Seats in the total that no segment holds: the empty end of the bar. */
-	function restOf(panel: (typeof seats)[number]): number {
-		return barSize(panel) - segmentSum(panel);
-	}
-
-	function markerAt(panel: (typeof seats)[number]): number | null {
-		if (panel.threshold === null) return null;
-		const size = barSize(panel);
-		if (size <= 0) return null;
-		return Math.min(1, Math.max(0, panel.threshold / size));
-	}
 </script>
 
 {#if visible}
 	<aside class="story-rail" aria-label="Story details">
 		{#each seats as panel, panelIndex (panel.title + String(panelIndex))}
-			{@const marker = markerAt(panel)}
 			<section class="card" aria-labelledby="rail-seats-{panelIndex}">
 				<details class="fold" open={!folded}>
 					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-seats-{panelIndex}">{panel.title}</span></summary>
-				<div class="seat-bar" role="img" aria-label={seatLabel(panel)}>
-					<div class="seat-fill">
-						{#each panel.segments as segment, index (segment.name + String(index))}
-							{#if segment.value > 0}
-								<span
-									class="seg"
-									style:flex={String(segment.value)}
-									style:background={COLORS[index % COLORS.length]}
-								></span>
-							{/if}
-						{/each}
-						{#if restOf(panel) > 0}
-							<span class="seg rest" style:flex={String(restOf(panel))} data-rest="true"></span>
-						{/if}
-					</div>
-					{#if marker !== null}
-						<span class="threshold" style:left="{marker * 100}%" data-threshold="true"></span>
-					{/if}
-				</div>
-				<ul class="legend">
-					{#each panel.segments as segment, index (segment.name + String(index))}
-						<li>
-							<span class="swatch" style:background={COLORS[index % COLORS.length]}></span>
-							{segment.name} {segment.value}
-						</li>
-					{/each}
-				</ul>
-				{#if panel.note !== null}
-					<p class="note">{panel.note}</p>
-				{/if}
+				<SeatsChart {panel} {wide} />
 				</details>
 			</section>
 		{/each}
@@ -260,38 +208,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	.seat-bar {
-		position: relative;
-		height: 0.7rem;
-	}
-
-	.seat-fill {
-		display: flex;
-		height: 100%;
-		border-radius: 999px;
-		overflow: hidden;
-		background: var(--tl-line);
-	}
-
-	.seg {
-		min-width: 0;
-		height: 100%;
-	}
-
-	/* Seats in the sent total that no bloc holds (NEWS-330). */
-	.seg.rest {
-		background: #232328;
-	}
-
-	.threshold {
-		position: absolute;
-		top: -2px;
-		bottom: -2px;
-		width: 2px;
-		background: var(--tl-text);
-	}
-
-	.legend,
 	.dates,
 	.related {
 		list-style: none;
@@ -299,7 +215,6 @@
 		padding: 0;
 	}
 
-	.legend li,
 	.dates li {
 		display: flex;
 		gap: 0.45rem;
@@ -308,13 +223,6 @@
 		color: var(--tl-body);
 		font-size: 0.82rem;
 		overflow-wrap: anywhere;
-	}
-
-	.swatch {
-		width: 0.55rem;
-		height: 0.55rem;
-		border-radius: 2px;
-		flex: none;
 	}
 
 	.note {
