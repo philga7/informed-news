@@ -292,3 +292,93 @@ describe('StoryRail sections fold on a phone (NEWS-344)', () => {
 		await vi.waitFor(() => expect(screen.getByText('NEXT DATES').closest('details')).not.toHaveAttribute('open'));
 	});
 });
+
+describe('seats drawn as a chamber (NEWS-456)', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	/** A screen this many pixels wide: answers min-width and max-width queries as a browser would. */
+	function screenWidth(px: number): void {
+		vi.stubGlobal('matchMedia', (query: string) => {
+			const min = /min-width:\s*(\d+)px/.exec(query);
+			const max = /max-width:\s*([\d.]+)rem/.exec(query);
+			const matches = min !== null ? px >= Number(min[1]) : max !== null ? px <= Number(max[1]) * 16 : false;
+			return { matches, media: query };
+		});
+	}
+
+	function knesset(total: number | null = 120): Rail {
+		return {
+			...empty,
+			seats: [
+				{
+					title: '26th Knesset',
+					segments: [
+						{ name: 'Coalition', value: 58 },
+						{ name: 'Opposition', value: 52 },
+					],
+					threshold: 61,
+					total,
+					note: '61 to govern: neither bloc has it.',
+				},
+			],
+		};
+	}
+
+	it('draws one seat per seat, coalition from the left, unheld in the middle, with the threshold label', async () => {
+		screenWidth(1280);
+		render(StoryRail, { props: { rail: knesset(), entries: [], now: NOW } });
+		await vi.waitFor(() => expect(document.querySelector('[data-seats="chamber"]')).not.toBeNull());
+		const seats = [...document.querySelectorAll('[data-seat]')].map((seat) => seat.getAttribute('data-seat'));
+		expect(seats).toHaveLength(120);
+		expect(seats.slice(0, 58).every((value) => value === '0')).toBe(true);
+		expect(seats.slice(58, 68).every((value) => value === 'unheld')).toBe(true);
+		expect(seats.slice(68).every((value) => value === '1')).toBe(true);
+		expect(document.querySelector('[data-threshold-label="true"]')).toHaveTextContent('61');
+		expect(screen.getByText('to govern')).toBeInTheDocument();
+		expect(screen.getByRole('img', { name: /Coalition 58, Opposition 52, threshold 61, total 120/ })).toBeVisible();
+		expect(document.querySelector('[data-unheld="true"]')).toHaveTextContent('Unheld 10');
+		expect(screen.getByText('61 to govern: neither bloc has it.')).toBeVisible();
+		expect(document.querySelector('[data-seats="bar"]')).toBeNull();
+	});
+
+	it('draws a chamber on a 390px phone', async () => {
+		screenWidth(390);
+		render(StoryRail, { props: { rail: knesset(), entries: [], now: NOW } });
+		await vi.waitFor(() => expect(document.querySelector('[data-seats="chamber"]')).not.toBeNull());
+	});
+
+	it('draws the bar on a phone under 360px', async () => {
+		screenWidth(320);
+		render(StoryRail, { props: { rail: knesset(), entries: [], now: NOW } });
+		await vi.waitFor(() => expect(screen.getByText('26th Knesset').closest('details')).not.toHaveAttribute('open'));
+		expect(document.querySelector('[data-seats="bar"]')).not.toBeNull();
+		expect(document.querySelector('[data-seats="chamber"]')).toBeNull();
+	});
+
+	it('draws the bar for a chamber over 650 seats', async () => {
+		screenWidth(1280);
+		const rail = knesset(651);
+		render(StoryRail, { props: { rail, entries: [], now: NOW } });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(document.querySelector('[data-seats="bar"]')).not.toBeNull();
+		expect(document.querySelector('[data-seats="chamber"]')).toBeNull();
+	});
+
+	it('draws exactly 650 seats as a chamber', async () => {
+		screenWidth(1280);
+		render(StoryRail, { props: { rail: knesset(650), entries: [], now: NOW } });
+		await vi.waitFor(() => expect(document.querySelectorAll('[data-seat]')).toHaveLength(650));
+	});
+
+	it('leaves out the threshold label when no threshold was sent', async () => {
+		screenWidth(1280);
+		const rail = knesset();
+		const panel = rail.seats[0];
+		if (panel !== undefined) panel.threshold = null;
+		render(StoryRail, { props: { rail, entries: [], now: NOW } });
+		await vi.waitFor(() => expect(document.querySelector('[data-seats="chamber"]')).not.toBeNull());
+		expect(document.querySelector('[data-threshold-label="true"]')).toBeNull();
+	});
+});
