@@ -5,7 +5,7 @@
 	import type { BriefStatus } from '$lib/brief/briefClient';
 	import FetchStatus from '$lib/dashboard/FetchStatus.svelte';
 	import { dateLine, headerParts, type HeaderUpdates } from './headerTimes';
-	import { SHELL_NAV, type ShellPage } from './shellNav';
+	import { SETTINGS_HREF, SHELL_NAV, type ShellPage } from './shellNav';
 
 	/**
 	 * The header on every shell page (NEWS-340): name, main links, a status dot with the
@@ -195,6 +195,18 @@
 						><circle cx="7" cy="7" r="5"></circle><path d="M11 11l3.5 3.5"></path></svg
 					><span class="search-word">Search</span>{#if shortcut}<kbd aria-hidden="true">{shortcut}</kbd>{/if}
 				</button>
+				<!-- NEWS-460: the reader's Settings, beside Search: it lands with it, so nothing else moves. -->
+				<a
+					class="settings-link"
+					href={SETTINGS_HREF}
+					aria-current={current === 'settings' ? 'page' : undefined}
+					data-header-settings
+					><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"
+						><circle cx="8" cy="8" r="2.2"></circle><path
+								d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"
+						></path></svg
+					><span class="settings-word">Settings</span></a
+				>
 			</span>
 		{:else}
 			<span class="slot slot-search" data-header-slot="search" aria-hidden="true"></span>
@@ -352,6 +364,35 @@
 		border: 1px solid #34343a;
 		border-radius: 4px;
 		padding: 0 0.25rem;
+	}
+
+	/* NEWS-460: Search and Settings side by side in the one slot. */
+	.slot-search.filled {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+	}
+
+	/* NEWS-460: the Settings link. The 1280 row has no room left (a gear there wraps the times
+	   line), so on a wide screen it is a small word at the right end of the date line, out of the
+	   row's flow: it takes no width and moves nothing when it lands. A phone has a 44px gear beside Search. */
+	.settings-link {
+		position: absolute;
+		top: calc(100% + 0.4rem);
+		right: 0;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: #8b8b93;
+		text-decoration: none;
+	}
+
+	.settings-link svg {
+		display: none;
+	}
+
+	.settings-link:hover,
+	.settings-link[aria-current='page'] {
+		color: #ededed;
 	}
 
 	/* The slots were empty and took no width before NEWS-387 and NEWS-384: at 1280 the header row already uses about
@@ -517,7 +558,7 @@
 
 		/* PhoneHome: a 44px search icon beside Refresh (NEWS-387). */
 		.slot-search.filled {
-			display: block;
+			display: flex;
 			grid-area: search;
 			justify-self: end;
 			margin-right: 0.375rem;
@@ -534,6 +575,39 @@
 		.search-btn .search-word,
 		.search-btn kbd {
 			display: none;
+		}
+
+		/* NEWS-460: a 44px gear beside Search; the word is for assistive tech. */
+		.settings-link {
+			position: static;
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			min-width: 44px;
+			min-height: 44px;
+			box-sizing: border-box;
+			color: #a6a6ad;
+			border: 1px solid #3f3f46;
+			border-radius: 8px;
+		}
+
+		.settings-link[aria-current='page'] {
+			color: #8fb3ff;
+			border-color: #8fb3ff;
+		}
+
+		.settings-link svg {
+			display: block;
+		}
+
+		.settings-word {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			margin: -1px;
+			overflow: hidden;
+			clip: rect(0 0 0 0);
+			white-space: nowrap;
 		}
 
 		.slot-live.filled {

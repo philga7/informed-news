@@ -171,3 +171,28 @@ describe('ShellHeader Refresh is the admin\'s (NEWS-445)', () => {
 		expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
 	});
 });
+
+describe('ShellHeader Settings link (NEWS-460)', () => {
+	it('links to Settings for a signed-in reader', () => {
+		render(ShellHeader, { props: { signedIn: true } });
+		const link = screen.getByRole('link', { name: 'Settings' });
+		expect(link).toHaveAttribute('href', '/shell/settings');
+		expect(link).not.toHaveAttribute('aria-current');
+	});
+
+	it('has no Settings link signed out', () => {
+		render(ShellHeader, { props: {} });
+		expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull();
+	});
+
+	it('marks the link as the current page on Settings', () => {
+		render(ShellHeader, { props: { signedIn: true, current: 'settings' } });
+		expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+	});
+
+	it('is a 44px gear on a phone', () => {
+		const source = readFileSync(join(import.meta.dirname, 'ShellHeader.svelte'), 'utf8');
+		const phone = source.slice(source.indexOf('@media (max-width: 39.99rem)'));
+		expect(phone).toMatch(/\.settings-link\s*\{[^}]*min-width:\s*44px[^}]*min-height:\s*44px/);
+	});
+});
