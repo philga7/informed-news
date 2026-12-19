@@ -68,7 +68,9 @@ const story = {
 	private: false,
 };
 
-const calm = { ...story, id: 'q1', title: 'Fed rates', nowSummary: 'Waiting.', newCount: 0 };
+// NEWS-458: an account that follows nothing sees the "Your stories" box in place of the Stories panel,
+// so these layout tests follow one quiet story.
+const calm = { ...story, id: 'q1', title: 'Fed rates', nowSummary: 'Waiting.', newCount: 0, followState: 'follow' as const };
 
 const dashboard = {
 	ok: true,
@@ -164,12 +166,12 @@ describe('Home grid areas (NEWS-382)', () => {
 	});
 
 	it('puts the What\'s moving feed in the feed slot, with the story that has news (NEWS-383)', async () => {
-		serve({ ...dashboard, developing: [{ ...story, latestEntryAt: '2026-11-12T02:00:00.000Z', latestEntryPrecision: 'time' }] });
+		serve({ ...dashboard, developing: [{ ...story, followState: 'follow' as const, latestEntryAt: '2026-11-12T02:00:00.000Z', latestEntryPrecision: 'time' }] });
 		const { container } = render(DashboardHome);
 		await screen.findByRole('heading', { name: /Stories · following first/ });
 		const moving = container.querySelector<HTMLElement>('[data-area="moving"]');
 		if (!moving) throw new Error('no moving area');
-		expect(within(moving).getByRole('heading', { name: "What's moving" })).toBeVisible();
+		expect(within(moving).getByRole('heading', { name: "What's moving · yours" })).toBeVisible();
 		expect(within(moving).queryByRole('heading', { name: /^Breaking/ })).not.toBeInTheDocument();
 		const row = within(moving).getByRole('listitem');
 		expect(row).toHaveAttribute('data-kind', 'story');

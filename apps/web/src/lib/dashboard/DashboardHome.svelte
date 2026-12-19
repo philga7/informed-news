@@ -1,6 +1,16 @@
 <script lang="ts">
 	import { apiUrl } from '$lib/api/apiUrl';
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import YourStoriesBox from './YourStoriesBox.svelte';
+	import {
+		PICKER_HREF,
+		confirmFirstRun,
+		pickableStories,
+		readSkipped,
+		sessionStore,
+		showsPicker,
+	} from '$lib/firstRun/firstRun';
 	import DevelopingList, {
 		isDashboardCategory,
 		isDashboardStory,
@@ -429,20 +439,55 @@
 	);
 
 	/**
+	 * NEWS-458: the newest shared stories, offered in the "Your stories" box when an account follows
+	 * none (it replaces the Stories panel until something is followed).
+	 */
+	const offered = $derived(view.kind === 'ready' ? pickableStories(view.dashboard.developing, view.dashboard.quiet) : []);
+	const emptyHome = $derived(view.kind === 'ready' && view.hasAccount && followed.size === 0 && offered.length > 0);
+
+	/**
+	 * NEWS-458: a first sign-in goes to the picker once the topic states are known. Checked once per
+	 * Home mount, so unfollowing the only story later in the session never redirects.
+	 */
+	let pickerChecked = false;
+	$effect(() => {
+		if (pickerChecked || view.kind !== 'ready' || !myTopicsLoaded || myTopics === null) return;
+		pickerChecked = true;
+		const topicStates = myTopics.canFollow && myTopics.statesUnknown !== true ? myTopics.states : null;
+		const first = showsPicker({
+			hasAccount: view.hasAccount,
+			admin,
+			developing: view.dashboard.developing,
+			quiet: view.dashboard.quiet,
+			hidden: view.dashboard.hidden,
+			cfpReadUpTo: view.dashboard.cfp.readUpTo,
+			topicStates,
+			skipped: readSkipped(sessionStore()),
+		});
+		if (!first) return;
+		void confirmFirstRun().then((confirmed) => {
+			if (confirmed && alive) void goto(PICKER_HREF, { replaceState: true });
+		});
+	});
+
+	/**
 	 * NEWS-459: the grid rows for the panels drawn, so a hidden panel leaves no empty row and no
 	 * doubled gap. Wide: trackers, Morning, then the feed and Stories beside the rail. Narrow: the
 	 * phone order (NEWS-382).
 	 */
-	function gridAreas(panels: ReadonlySet<string>): string {
+	function gridAreas(panels: ReadonlySet<string>, empty = false): string {
 		const wide = [
 			"'trackers trackers'",
 			...(panels.has('morning') ? ["'morning morning'"] : []),
+			...(empty ? ["'yours right'"] : []),
 			...(panels.has('moving') ? ["'moving right'"] : []),
-			"'developing right'",
+			...(empty ? [] : ["'developing right'"]),
 		];
 		const rows = [...wide.slice(0, -1).map(() => 'auto'), '1fr'].join(' ');
-		const narrow = ['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet']
-			.filter((area) => area === 'trackers' || area === 'developing' || panels.has(area))
+		const narrow = ['trackers', 'yours', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet']
+			.filter((area) =>
+				area === 'trackers' || (area === 'yours' ? empty : area === 'developing' ? !empty : panels.has(area)),
+			)
 			.map((area) => `'${area}'`);
 		return `--areas-wide: ${wide.join(' ')}; --rows-wide: ${rows}; --areas-narrow: ${narrow.join(' ')}`;
 	}
@@ -552,7 +597,7 @@
 		<!-- The Round 4 feed-first layout (NEWS-382). The DOM order is the phone's visual order
 		     (NEWS-391): trackers, feed, Morning, Developing, then the rail. At 960px and up the grid
 		     puts Morning above the feed; below that the rail wrapper is `display: contents`. -->
-		<div class="grid" style={gridAreas(shown)}>
+		<div class="grid" style={gridAreas(shown, emptyHome)}>
 			<div class="area trackers" data-area="trackers">
 				<TrackersLine
 					trackers={!shown.has('morning') ||
@@ -565,6 +610,11 @@
 					onToggle={setOnlyWithNews}
 				/>
 			</div>
+			{#if emptyHome}
+				<section class="area box yours" data-area="yours">
+					<YourStoriesBox stories={offered.slice(0, 4)} total={offered.length} onReload={load} onPending={setPending} canPick={!admin} />
+				</section>
+			{/if}
 			<!-- "What's moving" (NEWS-383): Breaking items and the stories with news, newest first. A failed
 			     background re-check keeps the last dashboard, so the feed keeps its last list. -->
 			{#if shown.has('moving')}
@@ -594,6 +644,7 @@
 				/>
 			</section>
 			{/if}
+			{#if !emptyHome}
 			<section class="area box developing" data-area="developing">
 				<div class="box-head">
 					<h2>Stories · following first</h2>
@@ -614,6 +665,7 @@
 					onPending={setPending}
 				/>
 			</section>
+			{/if}
 			<div class="column right" data-column="right">
 				<!-- The Topics heatmap (NEWS-386) draws its own box, with neutral tiles until My topics loads. -->
 				{#if shown.has('topics')}
@@ -725,6 +777,10 @@
 
 	.developing {
 		grid-area: developing;
+	}
+
+	.yours {
+		grid-area: yours;
 	}
 
 	.topics {

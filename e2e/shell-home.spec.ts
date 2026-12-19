@@ -106,7 +106,8 @@ const story = {
 const fullDashboard = {
 	...dashboard,
 	developing: [story],
-	quiet: [{ ...story, id: 'story-2', title: 'Fed rates', newCount: 0, nowSummary: 'Waiting.' }],
+	// NEWS-458: an account that follows nothing sees the "Your stories" box, so one quiet story is followed.
+	quiet: [{ ...story, id: 'story-2', title: 'Fed rates', newCount: 0, nowSummary: 'Waiting.', followState: 'follow' }],
 };
 
 const PHONE_ORDER = ['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet'];
