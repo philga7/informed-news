@@ -87,6 +87,14 @@ describe('AdminAgentsPage (NEWS-465)', () => {
 		expect(document.body.textContent).not.toMatch(/token_hash|sk-/);
 	});
 
+	it('says there are no agents outside the table, so the table keeps only rows', async () => {
+		install({ agents: [] });
+		render(AdminAgentsPage);
+		const note = await screen.findByText('No agents yet.');
+		expect(note.closest('[role="table"]')).toBeNull();
+		expect(screen.getByText('0 agents · 0 on')).toBeInTheDocument();
+	});
+
 	it('says that making a token stays in the CLI, and draws Integrations as an empty slot', async () => {
 		install();
 		render(AdminAgentsPage);

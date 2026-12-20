@@ -80,6 +80,21 @@ describe('AdminCategoriesPage (NEWS-465)', () => {
 		expect(screen.getByRole('heading', { name: 'Story categories · 3' })).toBeInTheDocument();
 	});
 
+	it('says the list may be stale, not that the add failed, when the list cannot be read after an add', async () => {
+		let reads = 0;
+		install({ list: () => (reads++ === 0 ? jsonResponse(200, { ok: true, categories: CATEGORIES }) : jsonResponse(503, { ok: false })) });
+		render(AdminCategoriesPage);
+		const list = await screen.findByRole('list', { name: 'Story categories' });
+		const form = list.parentElement!.querySelector('form')!;
+		await fireEvent.input(within(form).getByLabelText('Id'), { target: { value: 'economy' } });
+		await fireEvent.input(within(form).getByLabelText('Name'), { target: { value: 'Economy' } });
+		await fireEvent.click(within(form).getByRole('button', { name: 'Add' }));
+		await waitFor(() => expect(document.querySelector('[data-list-error]')).not.toBeNull());
+		// The add went through: the form is empty, and the error is not under the Add button.
+		expect((within(form).getByLabelText('Id') as HTMLInputElement).value).toBe('');
+		expect(form.parentElement!.querySelector('form + [role="alert"]')).toBeNull();
+	});
+
 	it('shows the server words for a refusal and keeps what was typed', async () => {
 		install({ add: () => jsonResponse(409, { ok: false, error: 'a category with id world already exists' }) });
 		render(AdminCategoriesPage);

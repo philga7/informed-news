@@ -101,10 +101,10 @@
 						</span>
 					</div>
 				{/each}
-				{#if agents.length === 0}
-					<p class="empty">No agents yet.</p>
-				{/if}
 			</div>
+			{#if agents.length === 0}
+				<p class="empty">No agents yet.</p>
+			{/if}
 		</div>
 		<p class="cli">
 			Making a token and rotating one stay in the CLI (<span class="cmd">npm run agents -- add | rotate</span>), because

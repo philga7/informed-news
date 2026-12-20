@@ -22,15 +22,18 @@
 	let name = $state('');
 	let adding = $state(false);
 	let formError = $state<string | null>(null);
+	/** A change went through but the list could not be read again: it may be stale. */
+	let listError = $state<string | null>(null);
 
 	async function load(): Promise<void> {
 		const read = await readCategories();
+		listError = null;
 		if (read.kind === 'signed-out') signedOut = true;
 		else if (read.kind === 'ready') {
 			categories = read.categories;
 			failed = false;
 		} else if (categories === null) failed = true;
-		else formError = UNAVAILABLE;
+		else listError = UNAVAILABLE;
 	}
 
 	onMount(() => {
@@ -70,6 +73,7 @@
 		{:else if categories === null}
 			<LoadingStatus />
 		{:else}
+			{#if listError !== null}<p class="error" role="alert" data-list-error>{listError}</p>{/if}
 			<ul class="list" aria-label="Story categories">
 				{#each categories as category (category.id)}
 					<li class="row" data-category={category.id}>
