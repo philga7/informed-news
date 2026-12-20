@@ -135,9 +135,42 @@ describe('party rows (NEWS-443)', () => {
 		expect(partyShade('#f2a93b', 1)).toBe('hsl(36 88% 73%)');
 		expect(partyShade('#f2a93b', 2)).toBe('hsl(36 88% 45%)');
 		expect(partyShade('#f2a93b', 3)).toBe('hsl(36 88% 83%)');
+		// The first shades do not move when the bloc has a few more parties.
+		expect(partyShade('#8fb0ff', 3, 5)).toBe('hsl(222 100% 54%)');
 		for (const bloc of ['#8fb0ff', '#f2a93b', '#3ecf8e']) {
-			const shades = Array.from({ length: 20 }, (_, index) => partyShade(bloc, index));
+			const shades = Array.from({ length: 20 }, (_, index) => partyShade(bloc, index, 20));
 			expect(new Set(shades).size).toBe(20);
+		}
+	});
+
+	function lightnessOf(shade: string): number {
+		return Number(/(\d+(?:\.\d+)?)%\)$/.exec(shade)?.[1]);
+	}
+	function minGap(values: number[]): number {
+		const sorted = [...values].sort((a, b) => a - b);
+		return Math.min(...sorted.slice(1).map((value, at) => value - (sorted[at] ?? 0)));
+	}
+
+	it('keeps every pair of parties in a bloc visibly apart', () => {
+		for (const bloc of ['#8fb0ff', '#3ecf8e', '#f2a93b', '#e07a5f', '#c4b5fd', '#7fd1c7', '#f0d27a', '#f4a4c0']) {
+			for (const count of [2, 3, 4, 5, 6, 7]) {
+				const lights = Array.from({ length: count }, (_, index) => lightnessOf(partyShade(bloc, index, count)));
+				// Seven shades across the 40-90 range, one of them the bloc colour, leave at least 7 points between any two.
+				expect(minGap(lights), `${bloc} x${count}`).toBeGreaterThanOrEqual(7);
+			}
+			const lights = Array.from({ length: 20 }, (_, index) => lightnessOf(partyShade(bloc, index, 20)));
+			// Twenty shades across 50 points cannot be closer than 2.6 apart; allow rounding.
+			expect(minGap(lights), `${bloc} x20`).toBeGreaterThanOrEqual(2.5);
+		}
+	});
+
+	it('never shades a party near the grey of unheld seats or near black or white', () => {
+		for (const bloc of ['#8fb0ff', '#3ecf8e', '#f2a93b', '#e07a5f', '#c4b5fd', '#7fd1c7', '#f0d27a', '#f4a4c0']) {
+			for (let index = 0; index < 20; index += 1) {
+				const lightness = lightnessOf(partyShade(bloc, index, 20));
+				expect(lightness).toBeGreaterThanOrEqual(40);
+				expect(lightness).toBeLessThanOrEqual(90);
+			}
 		}
 	});
 

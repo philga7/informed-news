@@ -51,7 +51,7 @@
 	function seatColor(index: number): string {
 		const slot = slots[index];
 		if (slot === undefined || slot.segment === null) return UNHELD;
-		return slot.party === null ? blocColor(slot.segment) : partyShade(blocColor(slot.segment), slot.party);
+		return slot.party === null ? blocColor(slot.segment) : partyShade(blocColor(slot.segment), slot.party, parties[slot.segment]?.length);
 	}
 </script>
 
@@ -61,7 +61,7 @@
 			{#each rows as party, at (party.name + String(at))}
 				<li>
 					{#if shaded}
-						<span class="swatch small" class:round style:background={partyShade(blocColor(bloc), at)}></span>
+						<span class="swatch small" class:round style:background={partyShade(blocColor(bloc), at, rows.length)}></span>
 					{/if}
 					<span class="name">{party.name}</span>
 					<span class="count">{party.value}</span>
@@ -273,7 +273,7 @@
 		}
 
 		.parties li:not(:last-child)::after {
-			content: '\00b7';
+			content: '\00b7' / '';
 			margin-left: 0.1rem;
 		}
 	}

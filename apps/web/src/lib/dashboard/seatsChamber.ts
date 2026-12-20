@@ -154,32 +154,53 @@ function shadeOffset(attempt: number): number {
 	return attempt % 2 === 1 ? step : -step;
 }
 
-/** Lightness stays inside this range so a shade is never near white or near black. */
-const SHADE_MIN = 30;
-const SHADE_MAX = 90;
-
 /**
- * The lightness for each of the first `count` parties of a bloc whose colour sits at `base`:
- * the bloc's own, then lighter and darker by turns, clamped, and never the same as an
- * earlier party's (a clamped shade that repeats is skipped for the next try).
+ * Lightness stays inside this range so a shade is never near white or near black, and
+ * keeps seats at least 3:1 against the dark card and well clear of the unheld grey.
  */
-function shadeLightness(base: number, count: number): number[] {
+const SHADE_MIN = 40;
+const SHADE_MAX = 90;
+/** Drawn shades closer than this to an earlier one are skipped. */
+const SHADE_GAP = 8;
+
+/** The shades the drawing steps through: the bloc's own, then lighter and darker by turns. */
+function steppedLightness(base: number): number[] {
 	const used: number[] = [];
-	for (let attempt = 0; used.length < count && attempt < 12; attempt += 1) {
+	for (let attempt = 0; attempt < 12; attempt += 1) {
 		const lightness = Math.min(SHADE_MAX, Math.max(SHADE_MIN, base + shadeOffset(attempt)));
-		if (!used.includes(lightness)) used.push(lightness);
-	}
-	// Past a dozen tries the steps all clamp: take the free lightnesses nearest the bloc's own.
-	const rest: number[] = [];
-	for (let lightness = SHADE_MIN; lightness <= SHADE_MAX; lightness += 1) {
-		if (!used.includes(lightness)) rest.push(lightness);
-	}
-	rest.sort((a, b) => Math.abs(a - base) - Math.abs(b - base) || a - b);
-	for (const lightness of rest) {
-		if (used.length >= count) break;
-		used.push(lightness);
+		if (used.every((other) => Math.abs(other - lightness) >= SHADE_GAP)) used.push(lightness);
 	}
 	return used;
+}
+
+/** `count` lightnesses spread evenly over the range with the bloc's own kept as the first. */
+function spreadLightness(base: number, count: number): number[] {
+	const others = count - 1;
+	let best = { lower: 0, gap: -1 };
+	for (let lower = 0; lower <= others; lower += 1) {
+		const upper = others - lower;
+		const below = lower === 0 ? Infinity : (base - SHADE_MIN) / lower;
+		const above = upper === 0 ? Infinity : (SHADE_MAX - base) / upper;
+		const gap = Math.min(below, above);
+		if (gap > best.gap) best = { lower, gap };
+	}
+	const spread: number[] = [];
+	for (let step = 1; step <= best.lower; step += 1) spread.push(base - (step * (base - SHADE_MIN)) / best.lower);
+	for (let step = 1; step <= others - best.lower; step += 1) spread.push(base + (step * (SHADE_MAX - base)) / (others - best.lower));
+	spread.sort((a, b) => Math.abs(a - base) - Math.abs(b - base) || a - b);
+	return [base, ...spread.map((lightness) => Math.round(lightness * 10) / 10)];
+}
+
+/**
+ * The lightness for each of `count` parties of a bloc whose colour sits at `base`. Up to as
+ * many parties as the drawn steps allow, those steps (the bloc's own, then lighter and darker
+ * by turns, clamped, none within a few points of another). Past that, all of them are spread
+ * evenly so no two parties sit close.
+ */
+function shadeLightness(base: number, count: number): number[] {
+	const stepped = steppedLightness(Math.min(SHADE_MAX, Math.max(SHADE_MIN, base)));
+	if (count <= stepped.length) return stepped.slice(0, count);
+	return spreadLightness(Math.min(SHADE_MAX, Math.max(SHADE_MIN, base)), count);
 }
 
 function hexToHsl(hex: string): { h: number; s: number; l: number } {
@@ -198,10 +219,10 @@ function hexToHsl(hex: string): { h: number; s: number; l: number } {
 	return { h: Math.round(hue * 60), s: Math.round(saturation * 100), l: Math.round(lightness * 100) };
 }
 
-/** A party's colour: its bloc's hue and saturation, a lighter or darker shade by position. */
-export function partyShade(blocColor: string, partyIndex: number): string {
+/** A party's colour: its bloc's hue and saturation, a lighter or darker shade by position among `partyCount`. */
+export function partyShade(blocColor: string, partyIndex: number, partyCount = partyIndex + 1): string {
 	const { h, s, l } = hexToHsl(blocColor);
-	const lightness = shadeLightness(l, partyIndex + 1)[partyIndex] ?? l;
+	const lightness = shadeLightness(l, Math.max(partyCount, partyIndex + 1))[partyIndex] ?? l;
 	return `hsl(${h} ${s}% ${lightness}%)`;
 }
 
