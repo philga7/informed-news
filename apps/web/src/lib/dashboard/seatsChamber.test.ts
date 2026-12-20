@@ -135,7 +135,7 @@ describe('party rows (NEWS-443)', () => {
 		expect(partyShade('#f2a93b', 1)).toBe('hsl(36 88% 73%)');
 		expect(partyShade('#f2a93b', 2)).toBe('hsl(36 88% 45%)');
 		expect(partyShade('#f2a93b', 3)).toBe('hsl(36 88% 83%)');
-		// The first shades do not move when the bloc has a few more parties.
+		// Within the drawn steps (5 for this colour) the first shades do not move when the bloc has more parties; past them all shades are re-spread, so a story that adds a party can recolour earlier ones.
 		expect(partyShade('#8fb0ff', 3, 5)).toBe('hsl(222 100% 54%)');
 		for (const bloc of ['#8fb0ff', '#f2a93b', '#3ecf8e']) {
 			const shades = Array.from({ length: 20 }, (_, index) => partyShade(bloc, index, 20));
