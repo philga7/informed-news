@@ -5,6 +5,7 @@
 	import {
 		ADMIN_AGENTS_HREF,
 		ADMIN_CATEGORIES_HREF,
+		ADMIN_CHECKS_HREF,
 		ADMIN_HREF,
 		ADMIN_INTEGRATIONS_HREF,
 	} from '$lib/shell/shellNav';
@@ -17,11 +18,11 @@
 	 * answer, the same as the server's 404 for the admin routes; nothing of the frame is drawn
 	 * while the answer is out, so it never flashes.
 	 *
-	 * Accounts, Agents and Categories & topics have pages. Stories and Checks are drawn, and are
-	 * not links until their own tickets give them a page. Integrations is the drawing's slot, a
+	 * Accounts, Checks (NEWS-401), Agents and Categories & topics have pages. Stories is drawn, and is
+	 * not a link until its own ticket gives it a page. Integrations is the drawing's slot, a
 	 * box on the Agents page: wide screens only.
 	 */
-	let { current, children }: { current: 'accounts' | 'agents' | 'categories'; children: Snippet } = $props();
+	let { current, children }: { current: 'accounts' | 'checks' | 'agents' | 'categories'; children: Snippet } = $props();
 
 	let access = $state<'reading' | 'admin' | 'denied'>('reading');
 
@@ -35,7 +36,7 @@
 	const TABS: readonly Tab[] = [
 		{ id: 'accounts', label: 'Accounts', href: ADMIN_HREF },
 		{ id: 'stories', label: 'Stories' },
-		{ id: 'checks', label: 'Checks' },
+		{ id: 'checks', label: 'Checks', href: ADMIN_CHECKS_HREF },
 		{ id: 'agents', label: 'Agents', href: ADMIN_AGENTS_HREF },
 		{ id: 'categories', label: 'Categories & topics', phoneLabel: 'Categories', href: ADMIN_CATEGORIES_HREF },
 		{ id: 'integrations', label: 'Integrations', slot: true, href: ADMIN_INTEGRATIONS_HREF },

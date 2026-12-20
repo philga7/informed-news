@@ -225,4 +225,22 @@ describe('Edit topics, in the admin Categories & topics tab (NEWS-465)', () => {
 		await screen.findByLabelText('MVP password');
 		expect(mock.calls.some((c) => c.url === '/api/logout' && c.method === 'POST')).toBe(true);
 	});
+
+	it('clears the signed-in hint when it logs out (NEWS-457)', async () => {
+		const map = new Map<string, string>([['informed-news:signed-in', 'true']]);
+		vi.stubGlobal('localStorage', {
+			getItem: (k: string) => map.get(k) ?? null,
+			setItem: (k: string, v: string) => void map.set(k, v),
+			removeItem: (k: string) => void map.delete(k),
+		} as Storage);
+		try {
+			install({ topics: [IRAN], rules: [], signedIn: true });
+			render(TopicsPage);
+			await fireEvent.click(await screen.findByRole('button', { name: 'Log out' }));
+			await screen.findByLabelText('MVP password');
+			expect(map.has('informed-news:signed-in')).toBe(false);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
 });

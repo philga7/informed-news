@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { apiUrl } from '$lib/api/apiUrl';
+	import { writeSignedInHint } from '$lib/landing/signedInHint';
+	import { signOut } from '$lib/settings/settingsClient';
 	import { onMount } from 'svelte';
 	import TopicCard from '$lib/topics/TopicCard.svelte';
 	import TopicForm from '$lib/topics/TopicForm.svelte';
@@ -301,6 +303,8 @@
 				return;
 			}
 
+			writeSignedInHint(true);
+
 			password = '';
 			unauthenticated = false;
 			await loadAll();
@@ -314,11 +318,7 @@
 
 	async function handleLogout(): Promise<void> {
 		try {
-			await fetch(apiUrl('/api/logout'), {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				credentials: 'include',
-			});
+			await signOut();
 		} catch (err) {
 			console.error('Error during topics logout', err);
 		} finally {

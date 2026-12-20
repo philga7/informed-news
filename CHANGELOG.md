@@ -1,3 +1,9 @@
+## [0.122.0](https://github.com/philga7/informed-news/compare/v0.121.0...v0.122.0) (2026-12-20)
+
+### Features
+
+* **NEWS-401:** admin Checks view for tracked story checks ([#492](https://github.com/philga7/informed-news/issues/492)) ([988fb46](https://github.com/philga7/informed-news/commit/988fb46fbba0f65d59f1aa457016c966b020e984))
+
 ## [0.121.0](https://github.com/philga7/informed-news/compare/v0.120.0...v0.121.0) (2026-12-19)
 
 ### Features
