@@ -3,7 +3,6 @@
  * apps/kite `topicBrief.ts`. Same API shapes; URLs come from `$lib/brief/fixtures`.
  */
 import { lessLikeThisUrl, removeSeedUrl, type LessLikeThisBody } from '$lib/brief/fixtures';
-import { SIGN_IN_PATH } from '$lib/shell/signInReturn';
 
 export type StoryForLessLikeThis = {
 	title: string;
@@ -14,8 +13,6 @@ export const BRIEF_REMOVE_LABEL = 'Remove';
 export const BRIEF_REMOVE_PENDING = 'Removing…';
 export const BRIEF_REMOVE_ERROR = 'Could not remove this story. Try again.';
 export const BRIEF_REMOVE_LOGIN_HINT = 'Log in on Topics to remove stories';
-/** Login happens on the Topics page. */
-export const BRIEF_SEED_LOGIN_HREF = SIGN_IN_PATH;
 
 export const LESS_LIKE_THIS_LABEL = 'Less like this';
 export const LESS_LIKE_THIS_SUBJECT_HEADING = 'Not interested in this subject';

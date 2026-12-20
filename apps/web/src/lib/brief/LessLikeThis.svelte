@@ -1,5 +1,5 @@
 <script module lang="ts">
-	import { SIGN_IN_PATH } from '$lib/shell/signInReturn';
+	import { signInHere } from '$lib/shell/signInReturn';
 	import { ADMIN_CATEGORIES_HREF } from '$lib/shell/shellNav';
 	import { SvelteMap } from 'svelte/reactivity';
 
@@ -187,7 +187,7 @@
 
 			{#if failure?.link === 'login'}
 				<p role="alert">
-					<a href={SIGN_IN_PATH} class={linkClass}>{failure.message}</a>
+					<a href={signInHere()} class={linkClass}>{failure.message}</a>
 				</p>
 			{:else if failure?.link === 'topics'}
 				<p class="text-gray-700 dark:text-gray-300" role="alert">

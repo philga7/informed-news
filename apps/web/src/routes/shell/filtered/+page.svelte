@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SIGN_IN_PATH } from '$lib/shell/signInReturn';
+	import { signInHere } from '$lib/shell/signInReturn';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
 	import { onMount } from 'svelte';
 	import FilteredGroupSection from '$lib/topics/FilteredGroupSection.svelte';
@@ -79,7 +79,7 @@
 
 	{#if unauthenticated}
 		<p class="note" role="alert">
-			<a href={SIGN_IN_PATH}>{FILTERED_LOGIN_HINT}</a>
+			<a href={signInHere()}>{FILTERED_LOGIN_HINT}</a>
 		</p>
 	{:else}
 		<div class="bar">

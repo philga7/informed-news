@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SIGN_IN_PATH } from '$lib/shell/signInReturn';
+	import { signInHere } from '$lib/shell/signInReturn';
 	import { FILTERED_LOGIN, type FilteredVerdictItem } from './briefClient';
 	import FeedbackButtons from './FeedbackButtons.svelte';
 	import VerdictReasonExpander from './VerdictReasonExpander.svelte';
@@ -18,7 +18,7 @@
 	<p>Dropped by the last triage run. Advisory reasons are AI-assisted, not ground truth.</p>
 	{#if unauthenticated}
 		<p>
-			<a href={SIGN_IN_PATH}>{FILTERED_LOGIN}</a>
+			<a href={signInHere()}>{FILTERED_LOGIN}</a>
 		</p>
 	{:else if loading && items === null}
 		<p aria-live="polite">Loading filtered stories…</p>

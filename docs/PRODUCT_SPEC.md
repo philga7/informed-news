@@ -22,7 +22,7 @@ The topics, the mute rules and the Brief are shared by every reader, and a refre
 
 **Scenario:** Given you are the admin, when you choose Log out in Edit topics, then the topic list is cleared and the password form returns.
 
-Other pages that need a sign-in say **Log in on Topics** and link to the sign-in page at `/shell/sign-in`.
+Other pages that need a sign-in say **Log in on Topics** and link to the sign-in page at `/shell/sign-in`, which brings you back to the page you were on.
 
 Accounts are invite-only, one email and password each. The operator makes them with the `npm run users` script; there is no sign-up page. The sign-in page at `/shell/sign-in` takes an email and a password and sends them to `POST /api/login`; the password field in Edit topics still sends only the password. When the operator's account is named in the server settings, that password signs in as that account. Each account's place on the dashboard (how far it has read each story, CFP, and Weather, and what it follows or hides) is kept on the account. The dashboard at `/shell` shows the stories and what you follow or hide. How far you have read shows there when a place is already stored. Opening a story on its timeline page and scrolling past every new entry moves that place forward for the story. On the dashboard, scrolling past the CFP read-up-to line moves your CFP place forward. If the dashboard fits on screen without scrolling, waiting five seconds moves that place forward.
 
@@ -403,7 +403,7 @@ Signed out, All topics and topic pages stay readable. There is no Follow or Hide
 
 ### Edit topics
 
-Edit topics is the admin's list of what the Brief looks for and what it filters out. It is the second box of the admin area's Categories & topics tab (`/shell/admin/categories`, headed “Topics · what the Brief looks for”); the form and its rules are as they were, and the admin frame (see Admin) supplies the header and the 404. Changes save immediately. If the session ends while you edit, the box shows the password field and a link to the sign-in page at `/shell/sign-in`. `/shell/topics/edit` goes to the tab for the admin (replacing the old address in history) and shows “404 Not Found” to anyone else, signed in or out.
+Edit topics is the admin's list of what the Brief looks for and what it filters out. It is the second box of the admin area's Categories & topics tab (`/shell/admin/categories`, headed “Topics · what the Brief looks for”); the form and its rules are as they were, and the admin frame (see Admin) supplies the header and the 404. Changes save immediately. If the session ends while you edit, the box shows the password field and a link to the sign-in page at `/shell/sign-in`, which brings you back to the page you were on. `/shell/topics/edit` goes to the tab for the admin (replacing the old address in history) and shows “404 Not Found” to anyone else, signed in or out.
 
 - **Core** and **Watch** are desired topics. Core topics are not held to a significance bar. Watch topics keep a story only when it is judged a significant development.
 - **Undesired** topics describe what to filter out. They never get a Brief section.

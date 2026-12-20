@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { SIGN_IN_PATH } from '$lib/shell/signInReturn';
+	import { signInHere } from '$lib/shell/signInReturn';
 	import { onMount, untrack, type Snippet } from 'svelte';
 	import { REFRESH_LOGIN } from '$lib/brief/briefClient';
 	import ShellHeader from './ShellHeader.svelte';
@@ -109,7 +109,7 @@
 	onRefresh={() => void watch.refresh()}
 >
 	{#if active && view.message === REFRESH_LOGIN}
-		<p role="alert"><a href={SIGN_IN_PATH}>{REFRESH_LOGIN}</a></p>
+		<p role="alert"><a href={signInHere()}>{REFRESH_LOGIN}</a></p>
 	{:else if active && view.message}
 		<p role="alert">{view.message}</p>
 	{/if}

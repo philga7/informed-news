@@ -39,3 +39,14 @@ export function signInHref(returnTo: string): string {
 	if (path === null || path === HOME_PATH) return SIGN_IN_PATH;
 	return `${SIGN_IN_PATH}?next=${encodeURIComponent(path)}`;
 }
+
+/**
+ * The sign-in link for a "log in" hint on the page being viewed: after signing in the reader comes
+ * back here. Outside a browser, or on a page that cannot be returned to, it is the bare sign-in page.
+ */
+export function signInHere(): string {
+	if (typeof window === 'undefined') return SIGN_IN_PATH;
+	const { pathname, search } = window.location;
+	// The dashboard is at `/` as well as `/shell`: either needs no `next`.
+	return pathname === '/' && search === '' ? SIGN_IN_PATH : signInHref(`${pathname}${search}`);
+}
