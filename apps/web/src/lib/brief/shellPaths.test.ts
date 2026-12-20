@@ -13,6 +13,8 @@ describe('shellOwnsPath', () => {
 			'/latest',
 			'/latest/world',
 			'/latest/world/1',
+			'/how-it-works',
+			'/how-it-works/',
 		];
 		for (const pathname of owned) {
 			expect(shellOwnsPath(pathname), pathname).toBe(true);
@@ -26,6 +28,8 @@ describe('shellOwnsPath', () => {
 			'/briefish',
 			'/brief/extra',
 			'/latestish',
+			'/how-it-works/extra',
+			'/how-it-worksish',
 			'/topics',
 			'/transparency',
 			'/filtered',
