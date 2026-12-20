@@ -126,6 +126,7 @@
 
 	/* The shell frame draws a top rule on every section; these are boxes. */
 	section.box {
+		padding: 0.75rem 0.875rem;
 		border-top: 1px solid #242428;
 	}
 

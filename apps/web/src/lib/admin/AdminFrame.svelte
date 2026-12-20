@@ -174,7 +174,8 @@
 			display: inline;
 		}
 
-		.tab.slot {
+		/* The shell frame's phone rule makes a nav link inline-flex at a higher specificity. */
+		.tabs .tab.slot {
 			display: none;
 		}
 

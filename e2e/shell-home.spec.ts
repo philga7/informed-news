@@ -66,8 +66,9 @@ test('/shell pages and story links still open', async ({ page }) => {
 	await page.goto('/shell/topics');
 	await expect(page.getByRole('heading', { name: 'All topics' })).toBeVisible();
 
+	// NEWS-465: the old Edit topics address answers a signed-out viewer with the not-found words.
 	await page.goto('/shell/topics/edit');
-	await expect(page.getByRole('heading', { level: 1, name: 'Topics' })).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1, name: '404' })).toBeVisible();
 
 	await page.goto('/shell/filtered');
 	await expect(page.getByRole('heading', { level: 1, name: 'Filtered out' })).toBeVisible();

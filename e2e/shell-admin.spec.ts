@@ -75,6 +75,8 @@ for (const width of WIDTHS) {
 			const tabs = page.getByRole('navigation', { name: 'Admin' });
 			await expect(tabs.getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
 			for (const id of ['stories', 'checks', 'agents', 'categories']) await expect(tabs.locator(`[data-admin-tab="${id}"]`)).toBeVisible();
+			await expect(tabs.getByRole('link', { name: /^Agents$/ })).toHaveAttribute('href', '/shell/admin/agents');
+			await expect(tabs.locator('[data-admin-tab="categories"]')).toHaveAttribute('href', '/shell/admin/categories');
 			// Integrations is the drawing's slot on a wide screen; the phone's pill strip has no such tab.
 			await expect(tabs.locator('[data-admin-tab="integrations"]')).toBeVisible({ visible: width >= 640 });
 			// The header's Admin link is there and marked as this page.

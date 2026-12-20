@@ -377,6 +377,7 @@
 		.c-actions {
 			grid-area: actions;
 			display: grid;
+			justify-content: stretch;
 		}
 
 		.cli {
