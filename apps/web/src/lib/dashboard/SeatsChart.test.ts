@@ -58,6 +58,7 @@ describe('SeatsChart parties (NEWS-443)', () => {
 		expect(first.querySelector('.name')?.textContent).toBe('Coalition');
 		const parties = [...first.querySelectorAll('ul.parties > li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
 		expect(parties).toEqual(['Party A 32', 'Party B 11', 'Party C 8', 'Party D 7']);
+		expect(first.querySelectorAll('.parties .swatch')).toHaveLength(4);
 	});
 
 	it('keeps the bar blocs only on a narrow phone and lists the parties in the legend', () => {
@@ -65,6 +66,8 @@ describe('SeatsChart parties (NEWS-443)', () => {
 		expect(container.querySelector('[data-seats="bar"]')).not.toBeNull();
 		expect(container.querySelectorAll('.seat-fill .seg')).toHaveLength(3);
 		expect(container.querySelectorAll('.legend ul.parties > li')).toHaveLength(8);
+		// The bar has no party colours, so the legend shows no party swatches either.
+		expect(container.querySelectorAll('.parties .swatch')).toHaveLength(0);
 	});
 
 	it('keeps the bar over 650 seats, blocs only, with the parties in the legend', () => {

@@ -55,12 +55,14 @@
 	}
 </script>
 
-{#snippet partyRows(rows: { name: string; value: number }[] | null, bloc: number, round: boolean)}
+{#snippet partyRows(rows: { name: string; value: number }[] | null, bloc: number, round: boolean, shaded: boolean)}
 	{#if rows !== null}
 		<ul class="parties" data-parties={String(bloc)}>
 			{#each rows as party, at (party.name + String(at))}
 				<li>
-					<span class="swatch small" class:round style:background={partyShade(blocColor(bloc), at)}></span>
+					{#if shaded}
+						<span class="swatch small" class:round style:background={partyShade(blocColor(bloc), at)}></span>
+					{/if}
 					<span class="name">{party.name}</span>
 					<span class="count">{party.value}</span>
 				</li>
@@ -100,7 +102,7 @@
 				<span class="swatch round" style:background={blocColor(index)}></span>
 				<span class="name">{segment.name}</span>
 				<b class="count">{segment.value}</b>
-				{@render partyRows(parties[index] ?? null, index, true)}
+				{@render partyRows(parties[index] ?? null, index, true, true)}
 			</li>
 		{/each}
 		{#if rest > 0}
@@ -133,7 +135,7 @@
 			<li class="bloc">
 				<span class="swatch" style:background={blocColor(index)}></span>
 				<span class="name">{segment.name} {segment.value}</span>
-				{@render partyRows(parties[index] ?? null, index, false)}
+				{@render partyRows(parties[index] ?? null, index, false, false)}
 			</li>
 		{/each}
 	</ul>
