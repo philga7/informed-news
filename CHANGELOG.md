@@ -1,3 +1,9 @@
+## [0.125.0](https://github.com/philga7/informed-news/compare/v0.124.0...v0.125.0) (2026-12-20)
+
+### Features
+
+* **NEWS-443:** party-level seats in the seating chart ([#496](https://github.com/philga7/informed-news/issues/496)) ([478936d](https://github.com/philga7/informed-news/commit/478936d376cdeccaa0e074781fc2106f0d0495cc))
+
 ## [0.124.0](https://github.com/philga7/informed-news/compare/v0.123.0...v0.124.0) (2026-12-20)
 
 ### Features
