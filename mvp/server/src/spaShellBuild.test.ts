@@ -78,14 +78,19 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
     const root = await fetch(`${baseUrl}/`, { redirect: 'manual' });
     assert.equal(root.status, 200);
     const rootHtml = await root.text();
-    // The address stays /. The dashboard is served here; it is not a redirect to /shell.
-    assert.ok(rootHtml.includes('<h1>Informed News</h1>'), 'expected the dashboard heading at /');
+    // The address stays /. The shell is served here; it is not a redirect to /shell. NEWS-457: the page
+    // draws in the browser (Home or the landing page, once the session check ends), so the server
+    // renders no heading for it.
+    assert.ok(rootHtml.includes('/shell/_app/'), 'expected the shell at /');
     assert.equal(rootHtml.includes('Add story'), false, '/ is the dashboard, not the Brief');
-    const rootLinks = anchors(rootHtml);
-    assert.ok(
-      rootLinks.some((link) => link.href === '/shell' && link.text === 'Home'),
-      'expected a Home link to /shell',
-    );
+
+    // NEWS-457: the how-it-works page is open without a session.
+    const how = await fetch(`${baseUrl}/how-it-works`, { redirect: 'manual' });
+    assert.equal(how.status, 200);
+    const howHtml = await how.text();
+    assert.ok(howHtml.includes('/shell/_app/'), 'expected the shell at /how-it-works');
+    assert.ok(howHtml.includes('How this works'), 'expected the how-it-works heading');
+    assert.ok(howHtml.includes('id="label-official_ruling"'), 'expected the label rows');
 
     // NEWS-312: the old Brief address goes to All topics, which carries the topic Brief.
     const brief = await fetch(`${baseUrl}/brief`, { redirect: 'manual' });

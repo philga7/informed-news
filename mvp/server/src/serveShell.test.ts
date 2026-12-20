@@ -15,6 +15,8 @@ test('shellOwnsPath is true for the dashboard, the Brief, /shell, and /latest pa
     '/latest',
     '/latest/world',
     '/latest/world/1',
+    '/how-it-works',
+    '/how-it-works/',
   ];
   for (const pathname of owned) {
     assert.equal(shellOwnsPath(pathname), true, pathname);
@@ -28,6 +30,8 @@ test('shellOwnsPath is false for lookalikes and non-shell routes', () => {
     '/briefish',
     '/brief/extra',
     '/latestish',
+    '/how-it-works/extra',
+    '/how-it-worksish',
     '/topics',
     '/transparency',
     '/filtered',
