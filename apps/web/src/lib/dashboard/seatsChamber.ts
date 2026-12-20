@@ -217,11 +217,12 @@ export function seatSlots(segments: readonly { name?: string; value: number; par
 		total,
 	);
 	const seen = segments.map(() => 0);
+	const partyRows = segments.map((segment) => segmentParties(segment));
 	return order.map((segment) => {
 		if (segment === null) return { segment: null, party: null };
 		const spot = seen[segment] ?? 0;
 		seen[segment] = spot + 1;
-		const parties = segmentParties(segments[segment] ?? { value: 0 });
+		const parties = partyRows[segment] ?? null;
 		if (parties === null) return { segment, party: null };
 		let upTo = 0;
 		for (let party = 0; party < parties.length; party += 1) {
