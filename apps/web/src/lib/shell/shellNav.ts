@@ -20,6 +20,7 @@ export const ADMIN_AGENTS_HREF = `${ADMIN_HREF}/agents`;
 export const ADMIN_CATEGORIES_HREF = `${ADMIN_HREF}/categories`;
 export const ADMIN_INTEGRATIONS_HREF = `${ADMIN_AGENTS_HREF}#integrations`;
 export const ADMIN_CHECKS_HREF = `${ADMIN_HREF}/checks`;
+export const ADMIN_STORIES_HREF = `${ADMIN_HREF}/stories`;
 
 /**
  * Where the Stories page lives (NEWS-341). The story page breadcrumb links
