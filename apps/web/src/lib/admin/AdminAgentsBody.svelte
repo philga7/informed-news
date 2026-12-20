@@ -32,7 +32,9 @@
 		const read = await readAgents();
 		if (read.kind === 'signed-out') signedOut = true;
 		else if (read.kind === 'ready') agents = read.agents;
-		else failed = true;
+		// A failed re-read keeps the table on screen, with the error above it (as Categories does).
+		else if (agents === null) failed = true;
+		else tableError = UNAVAILABLE;
 	}
 
 	onMount(() => {
