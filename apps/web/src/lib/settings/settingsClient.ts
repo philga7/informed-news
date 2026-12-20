@@ -4,6 +4,7 @@
  * NEWS-448) and signing out. Every call here answers a plain result and never throws.
  */
 import { apiUrl } from '$lib/api/apiUrl';
+import { writeSignedInHint } from '$lib/landing/signedInHint';
 import { parsePanelSettings, type PanelKind, type PanelSettings } from '$lib/dashboard/homePanels';
 
 /** The new password's minimum length, as the server and the CLI count it. */
@@ -117,6 +118,8 @@ export async function changePassword(currentPassword: string, newPassword: strin
 export async function signOut(): Promise<boolean> {
 	try {
 		const response = await fetch(apiUrl('/api/logout'), { method: 'POST', credentials: 'include', cache: 'no-store' });
+		// NEWS-457: `/` no longer treats this browser as signed in when the API is down.
+		if (response.ok) writeSignedInHint(false);
 		return response.ok;
 	} catch {
 		return false;
