@@ -169,12 +169,17 @@ describe('row rules', () => {
 		expect(isViewOnly(story({ removed: { at: '2026-12-19T12:00:00.000Z', reason: 'x', by: null } }))).toBe(true);
 	});
 
-	it('NEWS-488: Feature on landing, or Featured · Unfeature, and nothing on a private or removed story', () => {
+	it('NEWS-488: Feature on landing, or Featured · Unfeature, and no Feature on a private or removed story', () => {
 		expect(featureAction(story())).toEqual({ label: 'Feature on landing', action: 'feature' });
 		expect(featureAction(story({ featured: true }))).toEqual({ label: 'Featured \u00B7 Unfeature', action: 'unfeature' });
 		expect(featureAction(story({ status: 'closed' }))).toEqual({ label: 'Feature on landing', action: 'feature' });
 		expect(featureAction(story({ visibility: 'private', owner: { id: 'u1', displayName: 'Riley' } }))).toBeNull();
-		expect(featureAction(story({ visibility: 'private', featured: true, owner: { id: 'u1', displayName: 'Riley' } }))).toBeNull();
+		// Featured and then made private: Unfeature stays, so the mark can be cleared.
+		expect(featureAction(story({ visibility: 'private', featured: true, owner: { id: 'u1', displayName: 'Riley' } }))).toEqual({
+			label: 'Featured \u00B7 Unfeature',
+			action: 'unfeature',
+		});
+		expect(featureAction(story({ featured: true, removed: { at: '2026-12-19T12:00:00.000Z', reason: 'x', by: null } }))).toBeNull();
 		expect(featureAction(story({ removed: { at: '2026-12-19T12:00:00.000Z', reason: 'x', by: null } }))).toBeNull();
 	});
 });

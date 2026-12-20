@@ -232,12 +232,12 @@ export function isViewOnly(story: AdminStory): boolean {
 }
 
 /**
- * NEWS-488: the row's landing action. None on a private or removed story, which the public
- * route never serves (a featured one made private keeps its mark until another is featured).
+ * NEWS-488: the row's landing action. Feature on landing only on a shared story: the public
+ * route never serves a private or removed one. A story featured and then made private keeps its
+ * mark (NEWS-493 will clear it on the server), so it still offers Unfeature to clear it.
  */
 export function featureAction(story: AdminStory): { label: string; action: 'feature' | 'unfeature' } | null {
-	if (story.removed !== null || story.visibility !== 'shared') return null;
-	return story.featured
-		? { label: 'Featured \u00B7 Unfeature', action: 'unfeature' }
-		: { label: 'Feature on landing', action: 'feature' };
+	if (story.removed !== null) return null;
+	if (story.featured) return { label: 'Featured \u00B7 Unfeature', action: 'unfeature' };
+	return story.visibility === 'shared' ? { label: 'Feature on landing', action: 'feature' } : null;
 }
