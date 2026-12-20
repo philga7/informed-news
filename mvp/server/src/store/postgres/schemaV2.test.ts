@@ -146,6 +146,7 @@ test('every time column is timestamptz and nothing stores a tone', async (t) => 
       'read_markers.last_opened_at',
       'read_markers.read_up_to',
       'stories.closed_at',
+      'stories.featured_at',
       'stories.last_checked_at',
       'stories.next_check_at',
       'stories.now_updated_at',

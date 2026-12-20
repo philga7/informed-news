@@ -30,7 +30,7 @@ test('v12 adds stories.visibility_set_at (null) over a v11 database with its sto
   await ensureDashboardSchema(pool);
   const version = await pool.query<{ version: number }>('SELECT version FROM dashboard_schema_version');
   assert.deepEqual(version.rows, [{ version: DASHBOARD_SCHEMA_VERSION }]);
-  assert.equal(DASHBOARD_SCHEMA_VERSION, 12);
+  assert.ok(DASHBOARD_SCHEMA_VERSION >= 12);
   const row = await pool.query(`SELECT visibility_set_at, title, status FROM stories WHERE id = 's1'`);
   assert.deepEqual(row.rows, [{ visibility_set_at: null, title: 'Hub', status: 'active' }]);
 
