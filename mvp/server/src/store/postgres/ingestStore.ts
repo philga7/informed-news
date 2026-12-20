@@ -722,13 +722,26 @@ export async function putCfpItem(
   post: CfpRoundupItemInput & { id: string },
 ): Promise<PutResult> {
   const record = prepareCfpRoundupItem({ ...post, id: asId(post.id, 'id') });
+  const storyId = record.storyId;
+  let guarded: StoryGuardRow | undefined;
+  // Like a Breaking item (NEWS-442): the story is locked, a private story of
+  // another agent answers as missing, and a new item on a removed story is refused.
   return putFixed<CfpRoundupItemRecord>(
     pool,
     record.id,
     (db) => readCfpRoundupItem(db, record.id),
     (stored) => isDeepStrictEqual(stored, record),
-    (client) => insertCfpRoundupItem(client, record, writer),
+    async (client) => {
+      if (storyId !== null) refuseIfRemoved(guarded, storyId);
+      await insertCfpRoundupItem(client, record, writer);
+      if (storyId !== null) await recheckStoryVisible(client, storyId, writer);
+    },
     'CFP item',
+    storyId === null
+      ? undefined
+      : async (client) => {
+          guarded = await lockStoryForShare(client, storyId, writer);
+        },
   );
 }
 

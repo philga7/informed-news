@@ -181,6 +181,9 @@ A Breaking item may point at a private story. Users other than its owner and the
 | `title` | text | Required |
 | `url`, `topic`, `sourceName` | text | Optional |
 | `status` | `working`, `unconfirmed` or `confirmed` | Optional |
+| `storyId` | story id | Optional. The story must exist, with the same refusal as a Breaking item's `storyId` (**422** `missing`). The story's page lists the item |
+
+A CFP item is fixed once stored, so a re-post with a different `storyId` (or with none, or one added to an item stored without) is **409**, like any other changed content; the same post again is `unchanged`. Items stored before `storyId` existed keep none: there is no back-fill. A CFP item may point at a private story. Users other than its owner and the admin (the `OPERATOR_EMAIL` account) will not see it in the story's page, which leaves out items about a story the reader has hidden. Another agent's private story answers **422** `missing`, and a new item on a removed story answers **422** `storyId <id> is removed`, as for a Breaking item. A hub does not roll up its branches' items: its page lists only items whose `storyId` is the hub itself. The Home CFP block does not show the link ([NEWS-442](https://informedcrew.atlassian.net/browse/NEWS-442)).
 
 ### `cfp_day_note` (the CFP footer)
 

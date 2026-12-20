@@ -274,6 +274,7 @@ function branchOf(pool: Pool, hubId: string, title: string, nowSummary: string |
 type Associations = {
   branches: { id: string; title: string; status: string; nowSummary: string | null; nowUpdatedAt: string | null; removed?: { text: string } }[];
   breaking: { id: string; storyId: string | null; removed?: { text: string } }[];
+  cfp: { id: string; storyId?: string; removed?: { text: string } }[];
   alsoIn: { tag: { slug: string; name: string }; stories: { id: string; title: string; removed?: { text: string } }[] }[];
 };
 
@@ -471,5 +472,5 @@ test('a story with no tags, branches or Breaking items has empty associations (N
   const base = await serve(t, { ingest: ingest(pool) });
   const cookie = await login(base, { password: 'pw' });
   const rail = await readAssociations(base, story.id, cookie);
-  assert.deepEqual([rail.branches, rail.breaking, rail.alsoIn], [[], [], []]);
+  assert.deepEqual([rail.branches, rail.breaking, rail.cfp, rail.alsoIn], [[], [], [], []]);
 });

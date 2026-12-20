@@ -289,6 +289,14 @@ test('Breaking, CFP and Morning items are fixed; the CFP footer is replaced by d
   assert.equal((await putCfpItem(pool, TEST_WRITER, cfp)).outcome, 'unchanged');
   await refused(putCfpItem(pool, TEST_WRITER, { ...cfp, status: 'unconfirmed' }), 'conflict');
 
+  // NEWS-442: a CFP item may name its story, as a Breaking item does.
+  const linked = { ...cfp, id: uid('cfp'), storyId: privateStory.id };
+  assert.equal((await putCfpItem(pool, TEST_WRITER, linked)).outcome, 'created', 'a private story is accepted');
+  assert.equal((await putCfpItem(pool, TEST_WRITER, linked)).outcome, 'unchanged');
+  await refused(putCfpItem(pool, TEST_WRITER, { ...linked, storyId: null }), 'conflict');
+  await refused(putCfpItem(pool, TEST_WRITER, { ...linked, id: uid('cfp'), storyId: uid('story') }), 'missing', /does not exist/);
+  await refused(putCfpItem(pool, TEST_WRITER, { ...cfp, id: uid('cfp'), storyId: 'no-such-story' }), 'missing', /does not exist/);
+
   const morning = {
     id: uid('morning'),
     kind: 'market' as const,
@@ -967,4 +975,20 @@ test('a new link waits out a concurrent removal of its target and is refused', a
   );
   await refused(write, 'invalid', /is removed$/);
   assert.equal(await readStory(pool, from.id), null);
+});
+
+test("another agent's CFP item cannot name a private story, and a new one cannot name a removed story (NEWS-442)", async (t) => {
+  const pool = store(t);
+  const owner = await user(pool);
+  const other = await otherWriter(pool);
+  const personal = storyPost({ ownerUserId: owner.id });
+  await putStory(pool, TEST_WRITER, personal);
+  const item = { id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Strike', url: null, storyId: personal.id };
+  await refused(putCfpItem(pool, other, item), 'missing', /does not exist/);
+  assert.equal((await pool.query('SELECT 1 FROM cfp_roundup_items WHERE id = $1', [item.id])).rowCount, 0);
+
+  const gone = storyPost();
+  await putStory(pool, TEST_WRITER, gone);
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'withdrawn');
+  await refused(putCfpItem(pool, TEST_WRITER, { ...item, storyId: gone.id }), 'invalid', /is removed$/);
 });
