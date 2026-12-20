@@ -298,6 +298,28 @@ describe('AdminAccountsPage review fixes (NEWS-463)', () => {
 		);
 	});
 
+	it('focuses the Disable button after a re-enable finishes (NEWS-485)', async () => {
+		const { setUsers } = install({ change: () => jsonResponse(200, { ok: true, user: OLD }) });
+		await open();
+		setUsers([PHIL, SAM, RILEY, { ...OLD, disabledAt: null }]);
+		within(row('test@example.com')).getByRole('button', { name: 'Re-enable' }).focus();
+		await fireEvent.click(within(row('test@example.com')).getByRole('button', { name: 'Re-enable' }));
+		await screen.findByText('4 accounts · 4 active · invite only');
+		await waitFor(() =>
+			expect(document.activeElement).toBe(within(row('test@example.com')).getByRole('button', { name: 'Disable' })),
+		);
+	});
+
+	it('leaves focus on Re-enable when the re-enable is refused (NEWS-485)', async () => {
+		install({ change: () => jsonResponse(403, { ok: false, error: 'sign in with your email to change accounts' }) });
+		await open();
+		const button = within(row('test@example.com')).getByRole('button', { name: 'Re-enable' });
+		button.focus();
+		await fireEvent.click(button);
+		expect(await screen.findByText('sign in with your email to change accounts')).toBeInTheDocument();
+		expect(document.activeElement).toBe(button);
+	});
+
 	it('offers sign-in when a change answers 401', async () => {
 		install({ change: () => jsonResponse(401, { ok: false, error: 'Unauthorized' }) });
 		await open();
