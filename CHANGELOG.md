@@ -1,3 +1,9 @@
+## [0.126.0](https://github.com/philga7/informed-news/compare/v0.125.0...v0.126.0) (2026-12-20)
+
+### Features
+
+* **NEWS-465:** admin agents and categories pages ([#497](https://github.com/philga7/informed-news/issues/497)) ([9aad1ef](https://github.com/philga7/informed-news/commit/9aad1efb7b6a9cebe496cd8c51303bf0b4e04a63))
+
 ## [0.125.0](https://github.com/philga7/informed-news/compare/v0.124.0...v0.125.0) (2026-12-20)
 
 ### Features
