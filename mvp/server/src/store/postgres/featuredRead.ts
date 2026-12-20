@@ -6,7 +6,7 @@ import { entryLabel, entryPrecision, storyStatus, type EntryLabel, type EntryPre
  * Read signed out, so it returns only the fields below and nothing else about the story.
  */
 
-/** Labels shown green: they rest on a ruling, an official record, or two outlets on record. */
+/** Labels shown green: they rest on a ruling, an official body's own record, or a named person on the record. */
 export const GREEN_LABELS: readonly EntryLabel[] = ['official_ruling', 'official', 'on_record'];
 /** Labels shown amber: one outlet, still being worked, or a claim with nothing new behind it. */
 export const AMBER_LABELS: readonly EntryLabel[] = [

@@ -9,7 +9,7 @@ import {
   setStoryVisibility,
   unfeatureStory,
 } from '../store/postgres/adminStories.js';
-import { closeStory, reassignStory, setNextCheck } from '../store/postgres/dueChecks.js';
+import { closeStory, listScheduledChecks, reassignStory, setNextCheck } from '../store/postgres/dueChecks.js';
 import { operatorRemoveStory } from '../store/postgres/softRemove.js';
 import { pgErrorCode } from '../store/postgres/storeSupport.js';
 
@@ -21,6 +21,7 @@ import { pgErrorCode } from '../store/postgres/storeSupport.js';
  *   GET  /api/admin/stories                  every story, removed ones too, with counts
  *   POST /api/admin/stories/:id/close        { summary? }  closes it, as `checks close [--summary]`
  *   POST /api/admin/stories/:id/reassign     { to, dryRun?, reason? }  as `checks reassign`
+ *   GET  /api/admin/checks                   every story with a next check and its state (NEWS-401), as `checks list`
  *   POST /api/admin/stories/:id/check-now    {}  due at once, as `checks now`
  *   POST /api/admin/stories/:id/skip         {}  no next check, as `checks skip`
  *   POST /api/admin/stories/:id/remove       { reason }  a soft remove by the admin's account
@@ -83,7 +84,7 @@ export function createAdminStoriesRouter(deps: {
     }
     res.status(404).json(NOT_FOUND);
   };
-  router.use('/admin/stories', adminOnly);
+  router.use(['/admin/stories', '/admin/checks'], adminOnly);
 
   // Every change needs an email sign-in: the shared MVP password is not enough.
   const emailSignInOnly: RequestHandler = (req, res, next) => {
@@ -139,6 +140,19 @@ export function createAdminStoriesRouter(deps: {
       res.json({ ok: true, counts, stories });
     } catch (error) {
       failed(res, 'story list', error);
+    }
+  });
+
+  router.get('/admin/checks', async (_req, res) => {
+    try {
+      const pool = await poolFor(res);
+      if (!pool) return;
+      const checks = await listScheduledChecks(pool, new Date());
+      const counts = { missed: 0, late: 0, due: 0, upcoming: 0 };
+      for (const check of checks) counts[check.state] += 1;
+      res.json({ ok: true, counts, checks });
+    } catch (error) {
+      failed(res, 'checks list', error);
     }
   });
 

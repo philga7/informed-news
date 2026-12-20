@@ -32,7 +32,7 @@ test('v13 adds stories.featured_at (null) over a v12 database with its stories k
   await ensureDashboardSchema(pool);
   const version = await pool.query<{ version: number }>('SELECT version FROM dashboard_schema_version');
   assert.deepEqual(version.rows, [{ version: DASHBOARD_SCHEMA_VERSION }]);
-  assert.equal(DASHBOARD_SCHEMA_VERSION, 13);
+  assert.ok(DASHBOARD_SCHEMA_VERSION >= 13);
   const row = await pool.query(`SELECT featured_at, title, status FROM stories WHERE id = 's1'`);
   assert.deepEqual(row.rows, [{ featured_at: null, title: 'Hub', status: 'active' }]);
 

@@ -15,6 +15,7 @@ export const SETTINGS_HREF = '/shell/settings';
  * Each admin tab is a page under it; Accounts is the area's front.
  */
 export const ADMIN_HREF = '/shell/admin';
+export const ADMIN_CHECKS_HREF = '/shell/admin/checks';
 
 /**
  * Where the Stories page lives (NEWS-341). The story page breadcrumb links

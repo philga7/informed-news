@@ -9,6 +9,7 @@ import { generateAgentToken, hashAgentToken } from '../ingest/agentToken.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { addAgent } from '../store/postgres/agentStore.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
+import { listScheduledChecks } from '../store/postgres/dueChecks.js';
 import { putStory, readIngested } from '../store/postgres/ingestStore.js';
 import { createUser, type UserRecord } from '../store/postgres/userStore.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_AGENT_ID, TEST_AGENT_TOKEN, testPool } from '../testing/dashboardTestDb.js';
@@ -185,6 +186,7 @@ function everyAction(id: string): Array<[string, string, unknown]> {
   const at = `/api/admin/stories/${encodeURIComponent(id)}`;
   return [
     ['GET', '/api/admin/stories', undefined],
+    ['GET', '/api/admin/checks', undefined],
     ['POST', `${at}/close`, { summary: 'Done.' }],
     ['POST', `${at}/reassign`, { to: 'Test agent', dryRun: true }],
     ['POST', `${at}/check-now`, {}],
@@ -600,4 +602,55 @@ test('answer 1: without an admin visibility change, re-posts behave as today', a
   assert.equal((await row(w.pool, 't1')).owner_user_id, null);
   const refused = await w.agentPost(hub('t1', { ownerUserId: w.reader.id }), otherAgent.token);
   assert.equal(refused.status, 409, "another agent still cannot change who can see it");
+});
+
+test('GET /api/admin/checks lists the scheduled checks in every state, as `checks list` does (NEWS-401)', async (t) => {
+  const w = await world(t);
+  const desk = await newAgent(w.pool, 'story-desk');
+  for (const id of ['c-missed', 'c-late', 'c-due', 'c-soon', 'c-none', 'c-closed', 'c-removed']) {
+    assert.equal((await w.agentPost(hub(id, { title: `Title ${id}` }), id === 'c-late' ? desk.token : TEST_AGENT_TOKEN)).status, 201);
+  }
+  const minutes = (m: number) => `now() + interval '${m} minutes'`;
+  const set = (id: string, at: string | null) =>
+    w.pool.query(`UPDATE stories SET next_check_at = ${at ?? 'NULL'} WHERE id = $1`, [id]);
+  await set('c-missed', minutes(-25 * 60));
+  await set('c-late', minutes(-120));
+  await set('c-due', minutes(-10));
+  await set('c-soon', minutes(24 * 60));
+  await set('c-none', null);
+  await w.pool.query(`UPDATE stories SET last_checked_at = now() - interval '3 hours' WHERE id = 'c-late'`);
+  await w.pool.query(`UPDATE stories SET status = 'closed' WHERE id = 'c-closed'`);
+  await set('c-closed', null);
+  await set('c-removed', minutes(-10));
+  await w.pool.query(`UPDATE stories SET removed_at = now(), removed_reason = 'spam', removed_by_agent_id = '${TEST_AGENT_ID}' WHERE id = 'c-removed'`);
+
+  const res = await send(w.base, 'GET', '/api/admin/checks', w.adminCookie);
+  assert.equal(res.status, 200, res.text);
+  assert.equal(res.cacheControl, 'private, no-store');
+  assert.equal(res.body.ok, true);
+  assert.deepEqual(
+    res.body.checks.map((c: any) => [c.id, c.state, c.agentName, c.title]),
+    [
+      ['c-missed', 'missed', 'Test agent', 'Title c-missed'],
+      ['c-late', 'late', 'story-desk', 'Title c-late'],
+      ['c-due', 'due', 'Test agent', 'Title c-due'],
+      ['c-soon', 'upcoming', 'Test agent', 'Title c-soon'],
+    ],
+  );
+  const late = res.body.checks[1];
+  assert.equal(typeof late.nextCheckAt, 'string');
+  assert.equal(typeof late.lastCheckedAt, 'string');
+  assert.equal(res.body.checks[0].lastCheckedAt, null);
+  assert.deepEqual(res.body.counts, { missed: 1, late: 1, due: 1, upcoming: 1 });
+  // The same rows the CLI lists.
+  const direct = await listScheduledChecks(w.pool, new Date());
+  assert.deepEqual(res.body.checks.map((c: any) => c.id), direct.map((c) => c.id));
+});
+
+test('the MVP password may read the checks (a read), and an empty list is still ok', async (t) => {
+  const w = await world(t);
+  const passwordOnly = await login(w.base, { password: 'pw' });
+  const res = await send(w.base, 'GET', '/api/admin/checks', passwordOnly);
+  assert.equal(res.status, 200, res.text);
+  assert.deepEqual(res.body, { ok: true, counts: { missed: 0, late: 0, due: 0, upcoming: 0 }, checks: [] });
 });
