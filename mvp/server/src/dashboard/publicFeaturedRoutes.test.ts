@@ -431,8 +431,8 @@ test('latestEntryAt is the newest standing entry, whatever its label (NEWS-495)'
     body: JSON.stringify({ reason: 'wrong' }),
   });
   assert.equal(removed.status, 200, await removed.text());
-  // Ingest refuses a future time, so move f1 ahead of the route's clock in the database.
-  await w.pool.query(`UPDATE story_entries SET occurred_at = '2026-12-25T09:00:00Z' WHERE id = 'f1'`);
+  // Ingest refuses a future time, so move f1 far ahead in the database (the read filters on the real clock).
+  await w.pool.query(`UPDATE story_entries SET occurred_at = '2099-12-25T09:00:00Z' WHERE id = 'f1'`);
   await feature(w, 's1'); // clears the cached answer
   const second = await publicRead(w.base);
   assert.equal(second.body.latestEntryAt, '2026-12-14T09:00:00.000Z');
