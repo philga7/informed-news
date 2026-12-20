@@ -44,7 +44,7 @@ You can change your own password (`POST /api/me/password` with your current and 
 
 **Scenario:** Given you give the wrong current password, or a new one under 12 characters, then nothing changes and you stay signed in.
 
-**Scenario:** Given the server has no database, when you sign in with an email, then it says accounts are not set up, and the Topics password works as before.
+**Scenario:** Given the server has no database, when you sign in with an email, then it says accounts are not set up. The password field no longer shows on its own page signed out; it appears only inside the Topics box of Categories & topics when a session ends mid-edit.
 
 ## Dashboard
 
@@ -403,7 +403,7 @@ Signed out, All topics and topic pages stay readable. There is no Follow or Hide
 
 ### Edit topics
 
-Edit topics is the admin's list of what the Brief looks for and what it filters out. It is the second box of the admin area's Categories & topics tab (`/shell/admin/categories`, headed “Topics · what the Brief looks for”); the form and its rules are as they were, and the admin frame (see Admin) supplies the header and the 404. Changes save immediately. If the session ends while you edit, the box shows the password field and a link to the sign-in page at `/shell/sign-in`, which brings you back to the page you were on. `/shell/topics/edit` goes to the tab for the admin (replacing the old address in history) and shows “404 Not Found” to anyone else, signed in or out.
+Edit topics is the admin's list of what the Brief looks for and what it filters out. It is the second box of the admin area's Categories & topics tab (`/shell/admin/categories`, headed “Topics · what the Brief looks for”); the form and its rules are as they were, and the admin frame (see Admin) supplies the header and the 404. Changes save immediately. If the session ends while you edit, the box shows the password field and a link to the sign-in page at `/shell/sign-in` (this form's link does not carry a return address, so after signing in you open the page again). `/shell/topics/edit` goes to the tab for the admin (replacing the old address in history) and shows “404 Not Found” to anyone else, signed in or out.
 
 - **Core** and **Watch** are desired topics. Core topics are not held to a significance bar. Watch topics keep a story only when it is judged a significant development.
 - **Undesired** topics describe what to filter out. They never get a Brief section.
@@ -632,13 +632,13 @@ Refresh collects stories from the configured news feeds and from search for your
 
 ## Always-on copy
 
-The Brief can keep running while this computer is off. Stories already saved are still there after a restart. If the extra search service is not set up, new stories still come from Google News. The always-on copy is running on the private machine, and it is not on the public internet. A laptop or phone can open it when Tailscale is installed on that device. Reading the Brief does not ask for the password. Refresh, Topics, Filtered out, and other changes still do. The steps are in [the runbook](RUNBOOK.md).
+The Brief can keep running while this computer is off. Stories already saved are still there after a restart. If the extra search service is not set up, new stories still come from Google News. The always-on copy is running on the private machine, and it is not on the public internet. A laptop or phone can open it when Tailscale is installed on that device. Reading the Brief does not ask you to sign in. Refresh, Topics, Filtered out, and other changes still do. The steps are in [the runbook](RUNBOOK.md).
 
 **Scenario:** Given stories were saved on the always-on copy, when it restarts, then those stories are still there.
 
 **Scenario:** Given the extra search service is not set up, when refresh runs, then new stories still come from Google News.
 
-**Scenario:** Given Tailscale is installed on your laptop or phone and you are on Phil's private network, when you open the always-on copy, then the dashboard shows at `/` without a password, All topics is at `/shell/topics`, and refresh, Topics, Filtered out, and other changes ask for the password.
+**Scenario:** Given Tailscale is installed on your laptop or phone and you are on Phil's private network, when you open the always-on copy, then the dashboard shows at `/` without a password, All topics is at `/shell/topics`, and refresh, Topics, Filtered out, and other changes ask you to sign in.
 
 **Scenario:** Given you are on the public internet, when you try to open the always-on copy, then it does not open.
 

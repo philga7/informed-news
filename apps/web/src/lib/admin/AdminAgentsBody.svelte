@@ -53,8 +53,9 @@
 			const next = result.agent;
 			agents = (agents ?? []).map((row) => (row.id === next.id ? next : row));
 		} else {
-			// The change went through but the row did not come back: read the list again.
-			await load();
+			// The change went through but the row did not come back: read the list again, unless
+			// another change is out (the read could overwrite its newer row).
+			if (busy.length === 0) await load();
 		}
 	}
 </script>
@@ -72,7 +73,7 @@
 	<LoadingStatus />
 {:else}
 	{#if tableError !== null}<p class="error" role="alert">{tableError}</p>{/if}
-	<section class="box table-box" aria-label="Agents">
+	<section class="box table-box">
 		<div class="scroll">
 			<div class="table" role="table" aria-label="Agents">
 				<div class="tr th" role="row">
@@ -95,6 +96,7 @@
 								type="button"
 								class="btn"
 								data-toggle
+								aria-label={`${agent.enabled ? 'Turn off' : 'Turn on'} ${agent.name}`}
 								aria-disabled={busy.includes(agent.name) ? 'true' : undefined}
 								onclick={() => void toggle(agent)}>{agent.enabled ? 'Turn off' : 'Turn on'}</button
 							>

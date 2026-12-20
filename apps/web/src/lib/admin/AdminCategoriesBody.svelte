@@ -95,7 +95,7 @@
 		{/if}
 	</section>
 
-	<section class="box" aria-labelledby="topics-h">
+	<section class="box topics-box" aria-labelledby="topics-h">
 		<h2 class="h2" id="topics-h">Topics · what the Brief looks for</h2>
 		<AdminTopicsSection />
 	</section>
@@ -124,6 +124,9 @@
 		border-radius: 10px;
 		padding: 0.75rem 0.875rem;
 		min-width: 0;
+	}
+
+	.box:not(.topics-box) {
 		font-family: var(--font-mono);
 		font-size: 0.75rem;
 	}
