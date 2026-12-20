@@ -59,7 +59,7 @@ describe('the root gate (/)', () => {
 		expect(gate.settled).toBe(true);
 	});
 
-	it('signed out shows the landing page and reads nothing but /api/me', async () => {
+	it('signed out shows the landing page and reads nothing but /api/me and the featured story (NEWS-487)', async () => {
 		const mock = install(() => jsonResponse(401, { ok: false }));
 		render(RootGate);
 		expect(
@@ -69,7 +69,7 @@ describe('the root gate (/)', () => {
 			}),
 		).toBeVisible();
 		expect(screen.queryByTestId('home-stub')).not.toBeInTheDocument();
-		expect(mock.calls.map((call) => call.url)).toEqual(['/api/me']);
+		await waitFor(() => expect(mock.calls.map((call) => call.url)).toEqual(['/api/me', '/api/public/featured']));
 	});
 
 	it('signed in shows Home, not the landing page', async () => {

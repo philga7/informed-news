@@ -1,12 +1,28 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { ENTRY_LABELS, entryLabelChip } from '$lib/dashboard/entryLabels';
+	import ExampleStoryCard from './ExampleStoryCard.svelte';
 	import { INVITE_ADDRESS } from './addresses';
+	import { loadFeaturedStory, type FeaturedStory } from './featuredStory';
 
 	/**
-	 * The signed-out `/` (NEWS-457; the Main and PhoneLanding drawings). Static copy: no API read, so
-	 * it loads with the API down. The example story card is not here (NEWS-487 builds it from a
-	 * live story). Sign in goes to the existing sign-in page; there is no sign-up (invite only).
+	 * The signed-out `/` (NEWS-457; the Main and PhoneLanding drawings). The copy is static, so the
+	 * page loads with the API down. Its one API read is the featured story for the example card
+	 * (NEWS-487, `GET /api/public/featured`): the card stays hidden until that answers, and is not
+	 * shown at all on a 204, a 429, any other error or the API being down; the hero then stands
+	 * alone. Sign in goes to the existing sign-in page; there is no sign-up (invite only).
 	 */
+	let featured = $state<FeaturedStory | null>(null);
+
+	onMount(() => {
+		let alive = true;
+		void loadFeaturedStory().then((story) => {
+			if (alive) featured = story;
+		});
+		return () => {
+			alive = false;
+		};
+	});
 </script>
 
 <div class="landing">
@@ -16,21 +32,26 @@
 		<a class="btn primary" href="/shell/sign-in">Sign in</a>
 	</header>
 
-	<section class="hero" aria-label="Welcome">
-		<div class="kicker">INVITE ONLY · EARLY TEST</div>
-		<h1>Follow a few situations. See what changed since you last looked.</h1>
-		<p class="lede">
-			Each update says what it rests on: a ruling, an official record, two outlets, one outlet, or a claim with nothing behind
-			it. Sources are one tap away.
-		</p>
-		<div class="actions">
-			<a class="btn primary" href="/shell/sign-in">Sign in</a>
-			<a class="btn" href="/how-it-works#labels">How labels are set</a>
-		</div>
-		<p class="invite">
-			Accounts are by invitation. No account? Ask for one at <span class="addr">{INVITE_ADDRESS}</span>
-		</p>
-	</section>
+	<div class="lead">
+		<section class="hero" aria-label="Welcome">
+			<div class="kicker">INVITE ONLY · EARLY TEST</div>
+			<h1>Follow a few situations. See what changed since you last looked.</h1>
+			<p class="lede">
+				Each update says what it rests on: a ruling, an official record, two outlets, one outlet, or a claim with nothing behind
+				it. Sources are one tap away.
+			</p>
+			<div class="actions">
+				<a class="btn primary" href="/shell/sign-in">Sign in</a>
+				<a class="btn" href="/how-it-works#labels">How labels are set</a>
+			</div>
+			<p class="invite">
+				Accounts are by invitation. No account? Ask for one at <span class="addr">{INVITE_ADDRESS}</span>
+			</p>
+		</section>
+		{#if featured !== null}
+			<ExampleStoryCard story={featured} />
+		{/if}
+	</div>
 
 	<section class="steps" aria-label="How it works">
 		<div class="box">
@@ -140,7 +161,15 @@
 		filter: brightness(1.08);
 	}
 
+	.lead {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 32px;
+		align-items: flex-start;
+	}
+
 	.hero {
+		flex: 1 1 380px;
 		display: flex;
 		flex-direction: column;
 		gap: 1rem;
@@ -279,6 +308,10 @@
 	@media (max-width: 39.99rem) {
 		.landing {
 			padding: 0.75rem 1rem 1.5rem;
+			gap: 1.1rem;
+		}
+
+		.lead {
 			gap: 1.1rem;
 		}
 
