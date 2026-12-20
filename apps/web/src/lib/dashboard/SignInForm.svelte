@@ -6,6 +6,8 @@
 	/** NEWS-462 (Unreachable drawing): a network failure, a 502, 503 or 504, or an offline device; the password was never checked. */
 	export const SIGN_IN_NETWORK =
 		"Can't reach the news service, so you weren't signed in. Your password wasn't checked. Try again shortly.";
+	/** NEWS-465: with Edit topics moved into Admin, this form is the one door for the site password alone. */
+	export const SIGN_IN_PASSWORD_ONLY_HINT = 'Leave the email blank to sign in with the site password.';
 </script>
 
 <script lang="ts">
@@ -26,7 +28,8 @@
 
 	async function submit(event: SubmitEvent): Promise<void> {
 		event.preventDefault();
-		if (busy || email === '' || password === '') return;
+		if (busy || password === '') return;
+		const trimmed = email.trim();
 		busy = true;
 		message = null;
 		try {
@@ -34,7 +37,8 @@
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				credentials: 'include',
-				body: JSON.stringify({ email, password }),
+				// A blank email sends the password alone: the server's site-password sign-in (no `email` key).
+				body: JSON.stringify(trimmed === '' ? { password } : { email, password }),
 			});
 			const body: unknown = await response.json().catch(() => null);
 			// A 502, 503 or 504 with no reason from the API is a proxy's answer: the account check never ran.
@@ -67,8 +71,9 @@
 <form onsubmit={submit}>
 	<label>
 		Email
-		<input type="email" autocomplete="email" bind:value={email} />
+		<input type="email" autocomplete="email" aria-describedby="sign-in-email-hint" bind:value={email} />
 	</label>
+	<p class="hint" id="sign-in-email-hint">{SIGN_IN_PASSWORD_ONLY_HINT}</p>
 	<label>
 		Password
 		<input type="password" autocomplete="current-password" bind:value={password} />
@@ -100,6 +105,12 @@
 		background: transparent;
 		border: 1px solid #3c414b;
 		padding: 0.3rem 0.5rem;
+	}
+
+	.hint {
+		margin: -0.5rem 0 0.75rem;
+		font-size: 0.75rem;
+		color: #b7b2a6;
 	}
 
 	button {
