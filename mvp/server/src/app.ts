@@ -94,6 +94,7 @@ import { createPrivateStoryRouter } from './dashboard/privateStoryRoutes.js';
 import { createAdminUsersRouter } from './auth/adminUsersRoutes.js';
 import { createAdminAgentsRouter } from './auth/adminAgentsRoutes.js';
 import { createAdminStoriesRouter } from './auth/adminStoriesRoutes.js';
+import { createPublicFeaturedRouter } from './dashboard/publicFeaturedRoutes.js';
 import { createSearchRouter } from './dashboard/searchRoutes.js';
 import type { TopicSummary } from './services/topicSummaries.js';
 import { createIngestRouter } from './ingest/ingestRoutes.js';
@@ -183,6 +184,8 @@ export type CreateAppDeps = {
   signInLimits?: Partial<SignInLimits>;
   /** Clock for the sign-in limiter, in ms; tests move it. Default: Date.now. */
   signInClock?: () => number;
+  /** Milliseconds now for the public featured read's cache and rate limit (NEWS-486; tests). */
+  publicFeaturedClock?: () => number;
 };
 
 /** Ingest paths (NEWS-422): every path under /api/ingest, as the proxy matches it, without regard to case. */
@@ -454,9 +457,18 @@ export function createApp(deps: CreateAppDeps = {}): Express {
       );
     }),
   );
+  // NEWS-486: the public featured-story read. Its cache is cleared by any agent
+  // write and any admin story change, so a story made private or removed drops out.
+  const publicFeatured = createPublicFeaturedRouter({ ingest: deps.ingest, clock: deps.publicFeaturedClock, now });
+
   // Ingest contract (NEWS-228): token auth, its own body limit, no session.
   // Mounted ahead of the /api JSON parser and the session guard.
-  app.use('/api/ingest', createIngestRouter(deps.ingest));
+  app.use('/api/ingest', createIngestRouter(deps.ingest, { onWrite: publicFeatured.clear }));
+
+  // NEWS-486: the one story read open signed out. Ahead of the JSON parser and the
+  // session middleware, so it reads no body or cookie and makes no session. Only
+  // GET /api/public/featured answers here; anything else falls through to the guard.
+  app.use('/api/public', publicFeatured.router);
 
   app.use('/api', express.json());
   app.use(createSessionMiddleware());
@@ -517,7 +529,10 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   // Admin agents and categories (NEWS-453): the OPERATOR_EMAIL account only; 404 to anyone else.
   app.use('/api', createAdminAgentsRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   // Admin stories (NEWS-452): the OPERATOR_EMAIL account only; 404 to anyone else.
-  app.use('/api', createAdminStoriesRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  app.use(
+    '/api',
+    createAdminStoriesRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, onChange: publicFeatured.clear }),
+  );
   // Cmd-K search (NEWS-387): signed in only, so after the session guard.
   app.use(
     '/api',

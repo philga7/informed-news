@@ -2,7 +2,13 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import type { Pool } from 'pg';
 import { viewerFrom } from '../dashboard/dashboardRoutes.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
-import { listAdminStories, readAdminStory, setStoryVisibility } from '../store/postgres/adminStories.js';
+import {
+  featureStory,
+  listAdminStories,
+  readAdminStory,
+  setStoryVisibility,
+  unfeatureStory,
+} from '../store/postgres/adminStories.js';
 import { closeStory, listScheduledChecks, reassignStory, setNextCheck } from '../store/postgres/dueChecks.js';
 import { operatorRemoveStory } from '../store/postgres/softRemove.js';
 import { pgErrorCode } from '../store/postgres/storeSupport.js';
@@ -21,6 +27,9 @@ import { pgErrorCode } from '../store/postgres/storeSupport.js';
  *   POST /api/admin/stories/:id/remove       { reason }  a soft remove by the admin's account
  *   POST /api/admin/stories/:id/visibility   { visibility: "shared" } or
  *                                            { visibility: "private", ownerUserId }
+ *   POST /api/admin/stories/:id/feature      {}  features it on the landing page,
+ *                                            clearing any other (NEWS-486)
+ *   POST /api/admin/stories/:id/unfeature    {}  clears its featured mark (NEWS-486)
  *
  * Only the admin (the account whose email is OPERATOR_EMAIL) gets through;
  * anyone else gets the 404 of a path that does not exist. A session made with
@@ -35,7 +44,7 @@ const NO_STORY = { ok: false, error: 'no story with that id' } as const;
 const REMOVED = { ok: false, error: 'the story was removed' } as const;
 const NEEDS_EMAIL_SIGN_IN = { ok: false, error: 'sign in with your email to change stories' } as const;
 
-const ACTIONS = 'close|reassign|check-now|skip|remove|visibility';
+const ACTIONS = 'close|reassign|check-now|skip|remove|visibility|feature|unfeature';
 
 class BadBody extends Error {}
 
@@ -58,8 +67,14 @@ function optionalText(value: unknown, name: string): string | null {
   return clean;
 }
 
-export function createAdminStoriesRouter(deps: { ingest?: IngestConfig; operatorEmail?: string }): Router {
+export function createAdminStoriesRouter(deps: {
+  ingest?: IngestConfig;
+  operatorEmail?: string;
+  /** Called after a change is written, before the answer (NEWS-486: clears the public featured cache). */
+  onChange?: () => void;
+}): Router {
   const router = Router();
+  const changed = (): void => deps.onChange?.();
 
   const adminOnly: RequestHandler = (req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -159,6 +174,7 @@ export function createAdminStoriesRouter(deps: { ingest?: IngestConfig; operator
           res.status(400).json({ ok: false, error: 'the story has no NOW line: give a summary' });
           return;
         case 'closed':
+          changed();
           await answerStory(res, pool, id, { summaryGiven: outcome.summaryGiven });
           return;
       }
@@ -186,6 +202,7 @@ export function createAdminStoriesRouter(deps: { ingest?: IngestConfig; operator
             res.status(409).json({ ok: false, error: 'the story is closed; an agent re-posts it open to check it again' });
             return;
           case 'set':
+            changed();
             await answerStory(res, pool, id);
             return;
         }
@@ -231,6 +248,7 @@ export function createAdminStoriesRouter(deps: { ingest?: IngestConfig; operator
           return;
         case 'reassigned': {
           const { result, dryRun: dry, from, to: target, moved, skipped } = outcome;
+          if (!dry) changed();
           await answerStory(res, pool, id, { result, dryRun: dry, from, to: target, moved, skipped });
           return;
         }
@@ -259,6 +277,7 @@ export function createAdminStoriesRouter(deps: { ingest?: IngestConfig; operator
         res.status(404).json(NO_STORY);
         return;
       }
+      changed();
       await answerStory(res, pool, id, { outcome });
     } catch (error) {
       failed(res, 'story remove', error);
@@ -301,11 +320,58 @@ export function createAdminStoriesRouter(deps: { ingest?: IngestConfig; operator
           res.status(422).json({ ok: false, error: outcome.error });
           return;
         case 'set':
+          changed();
           await answerStory(res, pool, id);
           return;
       }
     } catch (error) {
       failed(res, 'story visibility', error);
+    }
+  });
+
+  // NEWS-486: at most one story is featured; featuring one clears any other.
+  router.post('/admin/stories/:id/feature', async (req, res) => {
+    try {
+      fields(req, []);
+      const pool = await poolFor(res);
+      if (!pool) return;
+      const id = idOf(req);
+      const outcome = await featureStory(pool, id);
+      switch (outcome.result) {
+        case 'missing':
+          res.status(404).json(NO_STORY);
+          return;
+        case 'removed':
+          res.status(409).json(REMOVED);
+          return;
+        case 'private':
+          res.status(409).json({ ok: false, error: 'a private story cannot be featured' });
+          return;
+        case 'set':
+          changed();
+          await answerStory(res, pool, id);
+          return;
+      }
+    } catch (error) {
+      failed(res, 'story feature', error);
+    }
+  });
+
+  router.post('/admin/stories/:id/unfeature', async (req, res) => {
+    try {
+      fields(req, []);
+      const pool = await poolFor(res);
+      if (!pool) return;
+      const id = idOf(req);
+      const outcome = await unfeatureStory(pool, id);
+      if (outcome.result === 'missing') {
+        res.status(404).json(NO_STORY);
+        return;
+      }
+      changed();
+      await answerStory(res, pool, id);
+    } catch (error) {
+      failed(res, 'story unfeature', error);
     }
   });
 
