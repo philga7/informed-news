@@ -201,7 +201,24 @@ async function decide(
       if (peeked.story_id !== null && !ownItem && storyHidden(story, writer)) throw missingKind(kind);
       return finishOwned(row, writer, ITEM_FORBIDDEN);
     }
-    case 'cfp_item':
+    case 'cfp_item': {
+      const peek = await client.query<{ story_id: string | null }>(
+        `SELECT story_id FROM cfp_roundup_items WHERE id = $1`,
+        [id],
+      );
+      const peeked = peek.rows[0];
+      if (peeked === undefined) throw missingKind(kind);
+      const story = peeked.story_id === null ? null : await storyOf(client, peeked.story_id);
+      const found = await client.query<OwnedRow>(
+        `SELECT written_by_agent_id, written_by_user_id, removed_at FROM cfp_roundup_items WHERE id = $1 FOR UPDATE`,
+        [id],
+      );
+      const row = found.rows[0];
+      if (row === undefined) throw missingKind(kind);
+      const ownItem = sameParty(row.written_by_agent_id, row.written_by_user_id, writer);
+      if (peeked.story_id !== null && !ownItem && storyHidden(story, writer)) throw missingKind(kind);
+      return finishOwned(row, writer, ITEM_FORBIDDEN);
+    }
     case 'morning': {
       const { table } = TARGET[kind];
       const found = await client.query<OwnedRow>(

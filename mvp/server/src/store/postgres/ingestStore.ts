@@ -1028,7 +1028,14 @@ export async function readIngested(
     }
     case 'cfp_item': {
       const item = await readCfpRoundupItem(pool, id);
-      return item === null ? null : { ...item, ...(await attribution(pool, 'cfp_roundup_items', id)) };
+      if (item === null) return null;
+      const who = await attribution(pool, 'cfp_roundup_items', id);
+      // As a Breaking item (NEWS-442): an item about a private story reads back only for the agent that wrote it or may see the story.
+      const ownItem = who.writtenBy !== null && 'agent' in who.writtenBy && who.writtenBy.agent === reader.agentId;
+      if (item.storyId !== null && !ownItem && hiddenFrom(reader, await storyAccess(pool, item.storyId))) {
+        return null;
+      }
+      return { ...item, ...who };
     }
     case 'cfp_day_note': {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(id)) return null;

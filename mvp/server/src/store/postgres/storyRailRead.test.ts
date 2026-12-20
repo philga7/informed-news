@@ -807,6 +807,10 @@ test('cfp: items of a removed story are only for the admin (NEWS-442)', async (t
   const asAdmin = await rail(pool, story.id, { userId: null, admin: true });
   assert.ok(asAdmin && asAdmin.removed !== true);
   assert.deepEqual(asAdmin.cfp.map((i) => i.id), ['c1']);
+  const stub = asAdmin.cfp[0];
+  assert.ok(stub && 'removed' in stub);
+  assert.deepEqual(Object.keys(stub).sort(), ['id', 'removed']);
+  assert.match(stub.removed.text, /withdrawn/);
 });
 
 test('cfp: a hub returns only items that name the hub itself, not its branches\' (NEWS-442)', async (t) => {

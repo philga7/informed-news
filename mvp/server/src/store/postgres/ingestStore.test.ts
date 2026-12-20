@@ -992,3 +992,22 @@ test("another agent's CFP item cannot name a private story, and a new one cannot
   await softRemove(pool, TEST_WRITER, 'story', gone.id, 'withdrawn');
   await refused(putCfpItem(pool, TEST_WRITER, { ...item, storyId: gone.id }), 'invalid', /is removed$/);
 });
+
+test("a CFP item about a private story reads back, and is removed, only for agents that may see the story (NEWS-442)", async (t) => {
+  const pool = store(t);
+  const creator = await otherWriter(pool);
+  const stranger = await otherWriter(pool);
+  const owner = await user(pool);
+  const personal = storyPost({ ownerUserId: owner.id });
+  await putStory(pool, creator, personal);
+  const item = { id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Strike', url: null, storyId: personal.id };
+  await putCfpItem(pool, creator, item);
+  assert.ok(await readIngested(pool, 'cfp_item', item.id, creator));
+  assert.equal(await readIngested(pool, 'cfp_item', item.id, stranger), null);
+  await assert.rejects(softRemove(pool, stranger, 'cfp_item', item.id, 'dup'), /no cfp_item/);
+  assert.deepEqual(await softRemove(pool, creator, 'cfp_item', item.id, 'dup'), { outcome: 'removed' });
+
+  const shared = { ...item, id: uid('cfp'), storyId: null };
+  await putCfpItem(pool, creator, shared);
+  assert.ok(await readIngested(pool, 'cfp_item', shared.id, stranger));
+});
