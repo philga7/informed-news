@@ -15,7 +15,7 @@ import type { JsonObject } from './storeSupport.js';
  * citations on removed entries. An admin still counts every entry. A related
  * link whose target story is removed is absent unless the viewer is admin. An
  * admin link keeps its title and note and adds `removed`. The rail also carries
- * the site's own associations (NEWS-455): `branches`, `breaking` and `alsoIn`,
+ * the site's own associations (NEWS-455): `branches`, `breaking`, `cfp` and `alsoIn`,
  * and the story modules the agent sent (NEWS-456): `modules`.
  */
 

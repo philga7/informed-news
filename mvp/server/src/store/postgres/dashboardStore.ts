@@ -156,6 +156,8 @@ export type CfpRoundupItemRecord = {
   topic: string | null;
   sourceName: string | null;
   status: CfpStatus | null;
+  /** The story the item is about (NEWS-442). Null when none. */
+  storyId: string | null;
 };
 
 export type BreakingItemRecord = {
@@ -232,6 +234,7 @@ type CfpRow = {
   topic: string | null;
   source_name: string | null;
   status: string | null;
+  story_id: string | null;
 };
 
 type BreakingRow = {
@@ -273,11 +276,12 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * (NEWS-265) were 7, closed stories with the due-read index (NEWS-404,
  * NEWS-402) were 8, the story owner changes (NEWS-411) were 9, the per-account Home panel
  * settings (NEWS-447) were 10, the account session epoch (NEWS-466) was 11, the
- * admin's visibility time (NEWS-452) was 12, and the featured story (NEWS-486) is 13. Bump it in the same change as any edit to schema.sql: a database whose version row is
+ * admin's visibility time (NEWS-452) was 12, the featured story (NEWS-486) was 13,
+ * and a CFP item's story (NEWS-442) is 14. Bump it in the same change as any edit to schema.sql: a database whose version row is
  * current runs nothing, so an edit without a bump never reaches it. A test
  * pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 13;
+export const DASHBOARD_SCHEMA_VERSION = 14;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an
@@ -784,6 +788,7 @@ export type CfpRoundupItemInput = {
   topic?: string | null;
   sourceName?: string | null;
   status?: CfpStatus | null;
+  storyId?: string | null;
 };
 
 export function prepareCfpRoundupItem(input: CfpRoundupItemInput): CfpRoundupItemRecord {
@@ -795,6 +800,7 @@ export function prepareCfpRoundupItem(input: CfpRoundupItemInput): CfpRoundupIte
     topic: optionalText(input.topic),
     sourceName: optionalText(input.sourceName),
     status: input.status === null || input.status === undefined ? null : cfpStatus(input.status),
+    storyId: optionalText(input.storyId),
   };
 }
 
@@ -805,8 +811,9 @@ export async function insertCfpRoundupItem(
 ): Promise<void> {
   await db.query(
     `INSERT INTO cfp_roundup_items
-       (id, roundup_at, title, url, topic, source_name, status, written_by_agent_id, written_by_user_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+       (id, roundup_at, title, url, topic, source_name, status, story_id,
+        written_by_agent_id, written_by_user_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [
       record.id,
       record.roundupAt,
@@ -815,6 +822,7 @@ export async function insertCfpRoundupItem(
       record.topic,
       record.sourceName,
       record.status,
+      record.storyId,
       ...writerParams(writer),
     ],
   );
@@ -837,7 +845,7 @@ export async function readCfpRoundupItem(
   id: string,
 ): Promise<CfpRoundupItemRecord | null> {
   const result = await db.query<CfpRow>(
-    'SELECT id, roundup_at, title, url, topic, source_name, status FROM cfp_roundup_items WHERE id = $1',
+    'SELECT id, roundup_at, title, url, topic, source_name, status, story_id FROM cfp_roundup_items WHERE id = $1',
     [id],
   );
   const row = result.rows[0];
@@ -850,6 +858,7 @@ export async function readCfpRoundupItem(
     topic: row.topic,
     sourceName: row.source_name,
     status: row.status === null ? null : cfpStatus(row.status),
+    storyId: row.story_id,
   };
 }
 

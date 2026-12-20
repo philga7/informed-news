@@ -592,3 +592,12 @@ ALTER TABLE stories
 
 CREATE UNIQUE INDEX IF NOT EXISTS stories_one_featured
   ON stories ((featured_at IS NOT NULL)) WHERE featured_at IS NOT NULL;
+
+-- Schema v14 (NEWS-442): a CFP item may name the story it is about, as a Breaking
+-- item does. Null means no story. Existing rows stay null (no back-fill), and a
+-- CFP item stays fixed once stored. Everything below can be applied again safely.
+ALTER TABLE cfp_roundup_items
+  ADD COLUMN IF NOT EXISTS story_id text REFERENCES stories (id);
+
+CREATE INDEX IF NOT EXISTS cfp_roundup_items_story_idx
+  ON cfp_roundup_items (story_id, roundup_at DESC) WHERE story_id IS NOT NULL;
