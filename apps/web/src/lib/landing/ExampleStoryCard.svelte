@@ -2,7 +2,7 @@
 	import { entryLabelChip } from '$lib/dashboard/entryLabels';
 	import { STATUS_WORD } from '$lib/firstRun/firstRun';
 	import { entryWhen } from '$lib/dashboard/StoryTimeline.svelte';
-	import { liveUpdatedText, type FeaturedStory } from './featuredStory';
+	import { liveUpdatedText, updatedFrom, type FeaturedStory } from './featuredStory';
 
 	/**
 	 * The landing page's example story (NEWS-487; Main and PhoneLanding drawings, with the grill's
@@ -15,7 +15,8 @@
 	const ARROW = '\u2197';
 
 	// Read once when the card draws: a landing page left open keeps its first "updated …" line.
-	const updated = $derived(liveUpdatedText(story.entries, Date.now()));
+	// From the story's newest entry, not only the two shown (NEWS-495).
+	const updated = $derived(liveUpdatedText(updatedFrom(story), Date.now()));
 
 	function sinceDate(iso: string, precision: 'time' | 'day'): string {
 		const date = new Date(iso);

@@ -212,6 +212,8 @@ test('the featured story answers signed out with only the listed fields: green a
     firstEntryAt: '2026-12-10T09:00:00.000Z',
     firstEntryPrecision: 'time',
     nowSummary: 'NOW for s1.',
+    latestEntryAt: '2026-12-17T09:00:00.000Z',
+    latestEntryPrecision: 'time',
     entries: [
       {
         headline: 'Headline e4',
@@ -396,6 +398,53 @@ test('entry choice: falls back to the two newest when one kind is missing, and s
   );
 });
 
+test('latestEntryAt is the newest standing entry, whatever its label (NEWS-495)', async (t) => {
+  const w = await world(t);
+  await posted(w, [
+    hub('s1'),
+    entry('g1', 's1', 'official', '2026-12-10T09:00:00Z'),
+    entry('a1', 's1', 'working', '2026-12-11T09:00:00Z'),
+    entry('r1', 's1', 'reported', '2026-12-14T09:00:00Z'),
+  ]);
+  assert.equal((await feature(w, 's1')).status, 200);
+  const first = await publicRead(w.base);
+  assert.equal(first.status, 200, first.text);
+  assert.equal(first.body.latestEntryAt, '2026-12-14T09:00:00.000Z', 'the reported entry is the newest');
+  assert.equal(first.body.latestEntryPrecision, 'time');
+  assert.deepEqual(
+    first.body.entries.map((e: any) => e.headline),
+    ['Headline g1', 'Headline a1'],
+    'the card still shows the newest green and amber',
+  );
+
+  // A newer removed entry, a newer one dated ahead of now, and a newer one that a later entry
+  // corrects do not count. The correction itself stands (a day entry, so its precision is day).
+  await posted(w, [
+    entry('x1', 's1', 'reported', '2026-12-15T09:00:00Z'),
+    entry('f1', 's1', 'reported', '2026-12-12T09:00:00Z'),
+    entry('c1', 's1', 'reported', '2026-12-16T09:00:00Z'),
+    entry('c1c', 's1', 'working', '2026-12-13', { precision: 'day', corrects: 'c1' }),
+  ]);
+  const removed = await fetch(`${w.base}/api/ingest/entry/x1/remove`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${TEST_AGENT_TOKEN}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ reason: 'wrong' }),
+  });
+  assert.equal(removed.status, 200, await removed.text());
+  // Ingest refuses a future time, so move f1 ahead of the route's clock in the database.
+  await w.pool.query(`UPDATE story_entries SET occurred_at = '2026-12-25T09:00:00Z' WHERE id = 'f1'`);
+  await feature(w, 's1'); // clears the cached answer
+  const second = await publicRead(w.base);
+  assert.equal(second.body.latestEntryAt, '2026-12-14T09:00:00.000Z');
+
+  // With r1 removed too, the newest standing entry is the day-only correction.
+  await w.pool.query(`UPDATE story_entries SET removed_at = now(), removed_reason = 'x', removed_by_agent_id = 'test-agent' WHERE id = 'r1'`);
+  await feature(w, 's1');
+  const third = await publicRead(w.base);
+  assert.equal(third.body.latestEntryAt, '2026-12-13T00:00:00.000Z');
+  assert.equal(third.body.latestEntryPrecision, 'day');
+});
+
 test('a story with no entries answers with an empty list and no first entry', async (t) => {
   const w = await world(t);
   await posted(w, [hub('s1', { cadence: undefined, nowSummary: undefined, nowUpdatedAt: undefined })]);
@@ -410,6 +459,8 @@ test('a story with no entries answers with an empty list and no first entry', as
     firstEntryAt: null,
     firstEntryPrecision: null,
     nowSummary: null,
+    latestEntryAt: null,
+    latestEntryPrecision: null,
     entries: [],
   });
 });
