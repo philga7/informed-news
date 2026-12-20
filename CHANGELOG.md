@@ -1,3 +1,9 @@
+## [0.124.0](https://github.com/philga7/informed-news/compare/v0.123.0...v0.124.0) (2026-12-20)
+
+### Features
+
+* **NEWS-442:** link a CFP item to its story ([#495](https://github.com/philga7/informed-news/issues/495)) ([8bfdf27](https://github.com/philga7/informed-news/commit/8bfdf27a99e12338414d000760b4974549fd65b3))
+
 ## [0.123.0](https://github.com/philga7/informed-news/compare/v0.122.0...v0.123.0) (2026-12-20)
 
 ### Features
