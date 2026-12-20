@@ -1,9 +1,9 @@
 <script lang="ts">
-	import DashboardHome from '$lib/dashboard/DashboardHome.svelte';
+	import RootGate from '$lib/landing/RootGate.svelte';
 </script>
 
 <svelte:head>
 	<title>Informed News</title>
 </svelte:head>
 
-<DashboardHome />
+<RootGate />

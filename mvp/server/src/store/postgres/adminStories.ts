@@ -21,6 +21,8 @@ export type AdminStory = {
   owner: { id: string; displayName: string } | null;
   /** When the admin last set who can see it; null when the admin never has. */
   visibilitySetAt: string | null;
+  /** The story the landing page features (NEWS-486); at most one is. */
+  featured: boolean;
   /** The agent the story belongs to (its creator), when an agent created it. */
   agent: { id: string; name: string } | null;
   /**
@@ -54,6 +56,7 @@ type AdminRow = {
   owner_user_id: string | null;
   owner_name: string | null;
   visibility_set_at: Date | null;
+  featured: boolean;
   created_by_agent_id: string | null;
   agent_name: string | null;
   created_by_user_id: string | null;
@@ -72,7 +75,7 @@ type AdminRow = {
 
 const ADMIN_STORY_SQL = `
   SELECT s.id, s.title, s.role, s.hub_id, s.status, s.owner_user_id, o.display_name AS owner_name,
-         s.visibility_set_at, s.created_by_agent_id, a.name AS agent_name, s.created_by_user_id,
+         s.visibility_set_at, (s.featured_at IS NOT NULL) AS featured, s.created_by_agent_id, a.name AS agent_name, s.created_by_user_id,
          s.last_checked_at, s.next_check_at, s.removed_at, s.removed_reason,
          s.removed_by_agent_id, ra.name AS removed_agent_name,
          s.removed_by_user_id, ru.display_name AS removed_user_name,
@@ -111,6 +114,7 @@ function adminStory(row: AdminRow): AdminStory {
     owner:
       row.owner_user_id === null ? null : { id: row.owner_user_id, displayName: row.owner_name ?? row.owner_user_id },
     visibilitySetAt: iso(row.visibility_set_at),
+    featured: row.featured,
     agent:
       row.created_by_agent_id === null
         ? null
@@ -211,4 +215,43 @@ export async function setStoryVisibility(
     ]);
     return { result: 'set' };
   });
+}
+
+/** Any fixed number: it only has to be the same for every caller that sets the featured story. */
+const FEATURE_LOCK_KEY = 486_486;
+
+export type FeatureOutcome = { result: 'set' | 'missing' | 'removed' | 'private' };
+
+/**
+ * The admin features a story on the landing page (NEWS-486). At most one story
+ * is featured: setting it on one clears it from any other, in one transaction.
+ * Refused, with nothing changed: an unknown story, a removed one, or a private
+ * one (the landing page is read signed out). Featuring the featured story again
+ * keeps it featured.
+ */
+export async function featureStory(pool: Pool, id: string, now?: Date): Promise<FeatureOutcome> {
+  return inTransaction(pool, async (client) => {
+    // One setter at a time, so two at once cannot both pass the clear and trip the unique index.
+    await client.query('SELECT pg_advisory_xact_lock($1)', [FEATURE_LOCK_KEY]);
+    const found = await client.query<{ owner_user_id: string | null; removed: boolean }>(
+      'SELECT owner_user_id, removed_at IS NOT NULL AS removed FROM stories WHERE id = $1 FOR UPDATE',
+      [id],
+    );
+    const story = found.rows[0];
+    if (story === undefined) return { result: 'missing' };
+    if (story.removed) return { result: 'removed' };
+    if (story.owner_user_id !== null) return { result: 'private' };
+    await client.query('UPDATE stories SET featured_at = NULL WHERE featured_at IS NOT NULL AND id <> $1', [id]);
+    await client.query('UPDATE stories SET featured_at = COALESCE(featured_at, $2) WHERE id = $1', [id, now ?? new Date()]);
+    return { result: 'set' };
+  });
+}
+
+/**
+ * Clears the featured mark from this story, if it has it (NEWS-486). Works on a
+ * removed or private story too, so a stale mark can always be taken off.
+ */
+export async function unfeatureStory(pool: Pool, id: string): Promise<{ result: 'cleared' | 'missing' }> {
+  const result = await pool.query('UPDATE stories SET featured_at = NULL WHERE id = $1', [id]);
+  return { result: (result.rowCount ?? 0) === 0 ? 'missing' : 'cleared' };
 }

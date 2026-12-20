@@ -148,8 +148,15 @@ function changedKinds(results: readonly ItemResult[]): ChangeKind[] {
 
 export function createIngestRouter(
   config: IngestConfig | undefined,
-  options: { warn?: Logger; log?: Logger; now?: () => Date } = {},
+  options: {
+    warn?: Logger;
+    log?: Logger;
+    now?: () => Date;
+    /** Called after a write commits, before the answer (NEWS-486: clears the public featured cache). */
+    onWrite?: () => void;
+  } = {},
 ): Router {
+  const onWrite = options.onWrite ?? (() => undefined);
   const warn = options.warn ?? ((message) => console.error(message));
   const log = options.log ?? ((message) => console.log(message));
   const now = options.now ?? (() => new Date());
@@ -221,6 +228,7 @@ export function createIngestRouter(
         : undefined;
     if (batch === undefined) {
       const result = await runParsed(pool, writer, parseOrFail(body, warn), warn);
+      onWrite();
       const { status, ...rest } = result;
       res.status(status).json(rest);
       await notifyChange(pool, changedKinds([result]), warn);
@@ -249,6 +257,7 @@ export function createIngestRouter(
     for (const [index, item] of parsed.entries()) {
       results.push({ index, ...(await runParsed(pool, writer, item, warn)) });
     }
+    onWrite();
     res.status(200).json({ results });
     // Each item committed in its own transaction above; one notify names every kind that changed.
     await notifyChange(pool, changedKinds(results), warn);
@@ -367,6 +376,7 @@ export function createIngestRouter(
         id ?? '',
         parsed.reason,
       );
+      onWrite();
       res.status(200).json({ kind, id, outcome: result.outcome });
       const changed = changeKindOf(kind);
       if (result.outcome === 'removed' && changed !== null) await notifyChange(config?.pool as Pool, [changed], warn);

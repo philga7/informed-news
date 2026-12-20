@@ -30,15 +30,19 @@ async function signedIn(page: Page) {
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { ok: true } }));
 }
 
-test('opening / shows the shell dashboard and the address stays /', async ({ page }) => {
+test('opening / shows the landing page signed out, Home signed in, and the address stays /', async ({ page }) => {
 	await signedOut(page);
 	await page.goto('/');
 	expect(new URL(page.url()).pathname).toBe('/');
+	// NEWS-457: signed out, / is the landing page; the sign-in prompt is on the other signed-out routes.
+	await expect(page.getByRole('heading', { level: 1, name: /^Follow a few situations/ })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Sign in to see the dashboard' })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Add story' })).toHaveCount(0);
+	await expect(page.locator('body')).toHaveCSS('margin', '0px');
+	await page.goto('/shell');
 	await expect(page.getByRole('link', { name: 'Sign in to see the dashboard' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
 	await expect(page.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/shell/topics');
-	await expect(page.getByRole('button', { name: 'Add story' })).toHaveCount(0);
-	await expect(page.locator('body')).toHaveCSS('margin', '0px');
 
 	await signedIn(page);
 	await page.goto('/');

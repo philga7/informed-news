@@ -582,7 +582,18 @@ ALTER TABLE users
 ALTER TABLE stories
   ADD COLUMN IF NOT EXISTS visibility_set_at timestamptz;
 
--- Schema v13 (NEWS-442): a CFP item may name the story it is about, as a Breaking
+-- Schema v13 (NEWS-486): the story the landing page features. featured_at is
+-- when the admin featured it; null means not featured. The unique index holds
+-- at most one featured story, and the admin route clears the old one when it
+-- sets a new one. No row is rewritten. Everything below can be applied again
+-- safely.
+ALTER TABLE stories
+  ADD COLUMN IF NOT EXISTS featured_at timestamptz;
+
+CREATE UNIQUE INDEX IF NOT EXISTS stories_one_featured
+  ON stories ((featured_at IS NOT NULL)) WHERE featured_at IS NOT NULL;
+
+-- Schema v14 (NEWS-442): a CFP item may name the story it is about, as a Breaking
 -- item does. Null means no story. Existing rows stay null (no back-fill), and a
 -- CFP item stays fixed once stored. Everything below can be applied again safely.
 ALTER TABLE cfp_roundup_items

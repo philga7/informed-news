@@ -177,3 +177,37 @@ describe('sign-in page', () => {
 		expect(goto).toHaveBeenCalledWith('/shell');
 	});
 });
+
+function stubHint(): Map<string, string> {
+	const map = new Map<string, string>();
+	vi.stubGlobal('localStorage', {
+		getItem: (k: string) => map.get(k) ?? null,
+		setItem: (k: string, v: string) => void map.set(k, v),
+		removeItem: (k: string) => void map.delete(k),
+	} as Storage);
+	return map;
+}
+
+describe('SignInForm and the signed-in hint (NEWS-457)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('leaves the hint after a good sign in', async () => {
+		const map = stubHint();
+		install(() => jsonResponse(200, { ok: true }));
+		render(SignInForm, { onSignedIn: () => {} });
+		await fill('a@b.c', 'right');
+		await submit();
+		await flush();
+		expect(map.get('informed-news:signed-in')).toBe('true');
+	});
+
+	it('leaves no hint after a refusal', async () => {
+		const map = stubHint();
+		install(() => jsonResponse(401, { ok: false, error: 'Wrong password.' }));
+		render(SignInForm, { onSignedIn: () => {} });
+		await fill('a@b.c', 'nope');
+		await submit();
+		await flush();
+		expect(map.has('informed-news:signed-in')).toBe(false);
+	});
+});

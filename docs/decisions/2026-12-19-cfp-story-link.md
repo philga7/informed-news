@@ -1,6 +1,6 @@
 # A CFP item may name its story (NEWS-442)
 
-**Decision:** Phil, Dec 19, 2026. A `cfp_item` takes an optional `storyId`, as a `breaking` item does. The change is additive: a nullable `story_id` column on the CFP items table (schema v13), and the story rail's associations gain a `cfp` list beside `breaking`.
+**Decision:** Phil, Dec 19, 2026. A `cfp_item` takes an optional `storyId`, as a `breaking` item does. The change is additive: a nullable `story_id` column on the CFP items table (schema v14), and the story rail's associations gain a `cfp` list beside `breaking`.
 
 - **Contract.** The story must exist, with the same refusal Breaking gives for an unknown story. A private story of another agent answers as missing, and a new item on a removed story is refused, as for Breaking. The feeder matches only open, shared, unremoved stories (NEWS-490); the site accepts any existing story, since the contract only checks that it exists.
 - **Fixed once stored.** Unchanged. The same post is `unchanged`; a different `storyId` is a 409. Existing rows stay null, with no back-fill.
