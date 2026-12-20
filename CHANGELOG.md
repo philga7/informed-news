@@ -1,3 +1,9 @@
+## [0.127.0](https://github.com/philga7/informed-news/compare/v0.126.1...v0.127.0) (2026-12-20)
+
+### Features
+
+* **NEWS-487:** live example story on the landing page ([#499](https://github.com/philga7/informed-news/issues/499)) ([df522f6](https://github.com/philga7/informed-news/commit/df522f637ff725f79bc9fa7d522f088733021c2e))
+
 ## [0.126.1](https://github.com/philga7/informed-news/compare/v0.126.0...v0.126.1) (2026-12-20)
 
 ### Bug Fixes
