@@ -471,3 +471,36 @@ test('with no database the route answers 503 and gives nothing away', async (t) 
   const res = await publicRead(base);
   assert.deepEqual([res.status, res.body], [503, { error: 'data unavailable' }]);
 });
+
+test('an admin remove takes the featured story off at once, though the answer was cached', async (t) => {
+  const w = await world(t);
+  await posted(w, [hub('s1')]);
+  assert.equal((await feature(w, 's1')).status, 200);
+  assert.equal((await publicRead(w.base)).status, 200);
+  const removed = await send(w.base, 'POST', '/api/admin/stories/s1/remove', w.adminCookie, { reason: 'wrong' });
+  assert.equal(removed.status, 200, removed.text);
+  assert.equal((await publicRead(w.base)).status, 204);
+});
+
+test('reads that arrive while the cache is filling share one database read', async (t) => {
+  const pool = await scratch(t);
+  await pool.query(
+    `INSERT INTO stories (id, role, hub_id, title, status, featured_at) VALUES ('s1', 'hub', NULL, 'One', 'active', now())`,
+  );
+  let storyReads = 0;
+  const counting = new Proxy(pool, {
+    get(target, key, receiver) {
+      if (key === 'query') {
+        return (text: unknown, ...rest: unknown[]) => {
+          if (typeof text === 'string' && text.includes('s.featured_at IS NOT NULL')) storyReads += 1;
+          return (target.query as (...args: unknown[]) => unknown).call(target, text, ...rest);
+        };
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const base = await serve(t, { ingest: { pool: counting, ready: async () => undefined } });
+  const answers = await Promise.all(Array.from({ length: 10 }, (_, i) => publicRead(base, `203.0.113.${i + 1}`)));
+  assert.deepEqual(new Set(answers.map((a) => a.status)), new Set([200]));
+  assert.equal(storyReads, 1);
+});

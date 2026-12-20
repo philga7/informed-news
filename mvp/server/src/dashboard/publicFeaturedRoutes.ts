@@ -18,13 +18,16 @@ import { pgErrorCode } from '../store/postgres/storeSupport.js';
  * - The answer (the 204 too) is cached in memory for 5 minutes. `clear()` drops
  *   it; the server calls it when the featured flag changes, after any admin
  *   story change, and after any agent write. A read that started before a clear
- *   does not refill the cache with what it read.
+ *   does not refill the cache with what it read. Reads that arrive while the
+ *   cache is being filled wait for that one database read.
  * - Each client IP may read 60 times a minute (a fixed window per IP; an IPv6
  *   client by its /64), then gets 429 with Retry-After. The IP is `req.ip`: with
  *   the app's `trust proxy` (isTrustedPeer), X-Forwarded-For is read only through
  *   the private-range proxies in front (Caddy, the Docker hop), so a client
  *   cannot pick its own key by sending that header. Counters live in memory: the
- *   API is one process.
+ *   API is one process. Past 10,000 keys the oldest window is dropped, so a client
+ *   with very many addresses can reset others' windows: the limit is not a hard
+ *   cap per client; the cache is what keeps load off the database.
  */
 
 export const FEATURED_CACHE_MS = 5 * 60 * 1000;
@@ -53,11 +56,34 @@ export function createPublicFeaturedRouter(deps: {
   const router = Router();
 
   let cached: { story: FeaturedStory | null; until: number } | null = null;
+  // One database read at a time fills the cache: reads that arrive while it runs share it.
+  let pending: Promise<FeaturedStory | null> | null = null;
   let generation = 0;
   const clear = (): void => {
     cached = null;
+    pending = null;
     generation += 1;
   };
+
+  /** Reads the featured story once for everyone waiting, and caches it unless a clear came first. */
+  function fill(config: IngestConfig & { pool: NonNullable<IngestConfig['pool']> }, at: number): Promise<FeaturedStory | null> {
+    if (pending !== null) return pending;
+    const started = generation;
+    const read = (async () => {
+      await config.ready();
+      return readFeaturedStory(config.pool, now());
+    })();
+    pending = read;
+    read.then(
+      (story) => {
+        if (generation === started) cached = { story, until: at + FEATURED_CACHE_MS };
+      },
+      () => undefined,
+    ).finally(() => {
+      if (pending === read) pending = null;
+    });
+    return read;
+  }
 
   // A Map keeps insertion order, and a key is re-inserted when its window
   // restarts, so the first key is always the oldest window.
@@ -104,10 +130,7 @@ export function createPublicFeaturedRouter(deps: {
           res.status(503).json({ error: 'data unavailable' });
           return;
         }
-        const started = generation;
-        await config.ready();
-        story = await readFeaturedStory(config.pool, now());
-        if (generation === started) cached = { story, until: at + FEATURED_CACHE_MS };
+        story = await fill({ ...config, pool: config.pool }, at);
       }
       if (story === null) {
         res.status(204).end();
