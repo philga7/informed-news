@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import { apiUrl } from '$lib/api/apiUrl';
+	import { writeSignedInHint } from '$lib/landing/signedInHint';
 	import { statusClass } from '$lib/api/reachability';
 	export const SIGN_IN_FAILED = 'Sign in failed. Try again.';
 	/** NEWS-462 (Unreachable drawing): a network failure, a 502, 503 or 504, or an offline device; the password was never checked. */
@@ -46,6 +47,8 @@
 			const refused =
 				typeof body === 'object' && body !== null && (body as { ok?: unknown }).ok === false;
 			if (response.ok && !refused) {
+				// NEWS-457: `/` goes to Home for this browser even when the API is down later.
+				writeSignedInHint(true);
 				onSignedIn();
 				return;
 			}

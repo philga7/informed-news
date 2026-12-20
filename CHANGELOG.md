@@ -1,3 +1,16 @@
+## [0.123.0](https://github.com/philga7/informed-news/compare/v0.122.0...v0.123.0) (2026-12-20)
+
+### Features
+
+* **NEWS-457:** landing page and methodology page ([#493](https://github.com/philga7/informed-news/issues/493)) ([f91f92b](https://github.com/philga7/informed-news/commit/f91f92b09a17d8268262a361af6ca6fc1abc39b9))
+* **NEWS-486:** public featured-story read ([#494](https://github.com/philga7/informed-news/issues/494)) ([ae51bfc](https://github.com/philga7/informed-news/commit/ae51bfcf34a3bca44f5ac6698c7447eca52a1ea1))
+
+## [0.122.0](https://github.com/philga7/informed-news/compare/v0.121.0...v0.122.0) (2026-12-20)
+
+### Features
+
+* **NEWS-401:** admin Checks view for tracked story checks ([#492](https://github.com/philga7/informed-news/issues/492)) ([988fb46](https://github.com/philga7/informed-news/commit/988fb46fbba0f65d59f1aa457016c966b020e984))
+
 ## [0.121.0](https://github.com/philga7/informed-news/compare/v0.120.0...v0.121.0) (2026-12-19)
 
 ### Features
