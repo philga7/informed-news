@@ -230,6 +230,70 @@ test('seats: two panels in sort then id order; other kinds and malformed seats a
   ]);
 });
 
+test('seats: parties ride inside their segment; a malformed party list is dropped, not the panel (NEWS-443)', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Parties');
+  await createStoryPanel(pool, TEST_WRITER, {
+    id: 'panel-parties',
+    storyId: story.id,
+    kind: 'seats',
+    title: 'With parties',
+    sort: 1,
+    payload: {
+      segments: [
+        {
+          name: 'Coalition',
+          value: 58,
+          parties: [
+            { name: 'Party A', value: 40 },
+            { name: 'Party B', value: 18 },
+          ],
+        },
+        { name: 'Opposition', value: 52 },
+      ],
+      total: 120,
+    },
+  });
+  await pool.query(
+    `INSERT INTO story_panels (id, story_id, kind, title, payload, sort, written_by_agent_id)
+     VALUES ('panel-bad-parties', $1, 'seats', 'Bad parties', $2::jsonb, 2, $3)`,
+    [
+      story.id,
+      JSON.stringify({ segments: [{ name: 'Coalition', value: 58, parties: [{ name: 'A', value: 'many' }] }] }),
+      TEST_AGENT_ID,
+    ],
+  );
+
+  const result = await rail(pool, story.id);
+  assert.ok(result && result.removed !== true);
+  assert.deepEqual(result.seats, [
+    {
+      title: 'With parties',
+      segments: [
+        {
+          name: 'Coalition',
+          value: 58,
+          parties: [
+            { name: 'Party A', value: 40 },
+            { name: 'Party B', value: 18 },
+          ],
+        },
+        { name: 'Opposition', value: 52 },
+      ],
+      threshold: null,
+      total: 120,
+      note: null,
+    },
+    {
+      title: 'Bad parties',
+      segments: [{ name: 'Coalition', value: 58 }],
+      threshold: null,
+      total: null,
+      note: null,
+    },
+  ]);
+});
+
 test('sources: cited outlets grouped and counted; uncited sources are absent', async (t) => {
   const pool = await scratch(t);
   const story = await hub(pool, 'Sources', { sourcesNote: 'Counts are citations, not articles.' });

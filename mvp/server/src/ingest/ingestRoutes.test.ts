@@ -616,6 +616,19 @@ test('story module kinds: a good panel is stored, a bad row is 422 naming the fi
   assert.match(((await notBool.json()) as { error: string }).error, /lead must be true, false or null/);
 });
 
+test('seats parties: a post whose parties add up is stored; one that does not is 422 (NEWS-443)', async (t) => {
+  const post = await serve(t, config());
+  const seats = (parties: unknown) =>
+    story(uid('story'), {
+      panels: [{ id: uid('p'), kind: 'seats', title: 'Knesset', payload: { segments: [{ name: 'Coalition', value: 58, parties }], total: 120 } }],
+    });
+  const ok = [{ name: 'Party A', value: 40 }, { name: 'Party B', value: 18 }];
+  assert.equal((await post('/api/ingest', { json: seats(ok) })).status, 201);
+  const short = await post('/api/ingest', { json: seats([{ name: 'Party A', value: 40 }]) });
+  assert.equal(short.status, 422);
+  assert.match(((await short.json()) as { error: string }).error, /parties must add up to the segment's value \(58\), not 40/);
+});
+
 test('review fixes: bearer in any case, null sort, names on a parse failure, the request row cap, other body errors', async (t) => {
   const post = await serve(t, config());
   const lower = await post('/api/ingest', { json: story(), token: null, headers: { authorization: `bearer ${TOKEN}` } });

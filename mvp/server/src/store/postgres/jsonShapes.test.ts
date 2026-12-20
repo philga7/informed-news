@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PANEL_PAYLOAD_MAX_BYTES, checkMorningData, checkPanelPayload } from './jsonShapes.js';
-import type { JsonObject } from './storeSupport.js';
+import type { JsonObject, JsonValue } from './storeSupport.js';
 
 /** The Weather card from the Round 2 mockup, as Grok Bot would send it. */
 const WEATHER: JsonObject = {
@@ -180,6 +180,69 @@ test('a Seats panel may carry a total number of seats, at least its segments and
     /payload.total must be at least the threshold \(61\)/,
   );
   assert.throws(() => checkPanelPayload('seats', { ...seats, total: 'all' }), /payload.total must be a number/);
+});
+
+test('a Seats segment may carry parties that add up to it (NEWS-443)', () => {
+  const bloc = (parties: JsonValue | null, value = 58): JsonObject => ({
+    segments: [
+      { name: 'Coalition', value, parties },
+      { name: 'Opposition', value: 52 },
+    ],
+    threshold: 61,
+    total: 120,
+  });
+  const four = [
+    { name: 'Party A', value: 32 },
+    { name: 'Party B', value: 11 },
+    { name: 'Party C', value: 8 },
+    { name: 'Party D', value: 7 },
+  ];
+  checkPanelPayload('seats', bloc(four));
+  checkPanelPayload('seats', { segments: [{ name: 'Coalition', value: 58 }] });
+  checkPanelPayload('seats', bloc(null));
+  checkPanelPayload('seats', bloc([{ name: 'Only', value: 58 }]));
+  checkPanelPayload('seats', bloc([{ name: 'Nobody', value: 0 }], 0));
+
+  assert.throws(
+    () => checkPanelPayload('seats', bloc(four.slice(0, 3))),
+    /parties must add up to the segment's value \(58\), not 51/,
+  );
+  assert.throws(
+    () => checkPanelPayload('seats', bloc([...four, { name: 'Party E', value: 1 }])),
+    /parties must add up to the segment's value \(58\), not 59/,
+  );
+  assert.throws(() => checkPanelPayload('seats', bloc([])), /parties must hold 1 to 20/);
+  assert.throws(() => checkPanelPayload('seats', bloc('many')), /parties must be a list/);
+  assert.throws(
+    () => checkPanelPayload('seats', bloc([{ name: 'A', value: 57.5 }, { name: 'B', value: 0.5 }])),
+    /parties\[0\].value must be a whole number/,
+  );
+  assert.throws(
+    () => checkPanelPayload('seats', bloc([{ name: 'A', value: 60 }, { name: 'B', value: -2 }])),
+    /parties\[1\].value must be between 0/,
+  );
+  assert.throws(
+    () => checkPanelPayload('seats', bloc([{ name: '', value: 58 }])),
+    /parties\[0\].name must be text/,
+  );
+  assert.throws(
+    () => checkPanelPayload('seats', bloc([{ name: 'x'.repeat(501), value: 58 }])),
+    /parties\[0\].name is longer than 500/,
+  );
+  assert.throws(
+    () => checkPanelPayload('seats', bloc([{ name: 'A', value: 58, colour: 'red' }])),
+    /parties\[0\] has an unknown field colour/,
+  );
+});
+
+test('a bloc takes at most 20 parties (NEWS-443)', () => {
+  const parties = (count: number, each = 1) =>
+    Array.from({ length: count }, (_, i) => ({ name: `Party ${i}`, value: each }));
+  checkPanelPayload('seats', { segments: [{ name: 'Bloc', value: 20, parties: parties(20) }] });
+  assert.throws(
+    () => checkPanelPayload('seats', { segments: [{ name: 'Bloc', value: 21, parties: parties(21) }] }),
+    /parties must hold 1 to 20/,
+  );
 });
 
 test('a Seats panel is checked; other panel kinds only have a size cap', () => {
