@@ -8,8 +8,9 @@
 
 	/**
 	 * `/` (NEWS-457): nothing renders until the session check finishes, then Home (signed in) or
-	 * the landing page (signed out). The check is one `/api/me` read, and the landing page reads
-	 * nothing else. A 401 is signed out. When the API cannot answer (down, or a 5xx), a reader who
+	 * the landing page (signed out). The check is one `/api/me` read; the landing page's only other
+	 * read is the featured story for its example card (NEWS-487), which it can do without. A 401
+	 * is signed out. When the API cannot answer (down, or a 5xx), a reader who
 	 * signed in here before still gets Home, which draws its own "can't reach" state; anyone else
 	 * gets the landing page, which needs no API.
 	 */
