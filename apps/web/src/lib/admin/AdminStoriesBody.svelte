@@ -138,8 +138,15 @@
 		reason = '';
 		target = '';
 		preview = null;
-		if (kind === 'reassign' && agentChoices === null) void loadAgents(story.id);
-		if (kind === 'private' && accountChoices === null) void loadAccounts(story.id);
+		// Read the picker's list each time, so an agent turned off or an account disabled since shows current.
+		if (kind === 'reassign') {
+			agentChoices = null;
+			void loadAgents(story.id);
+		}
+		if (kind === 'private') {
+			accountChoices = null;
+			void loadAccounts(story.id);
+		}
 		await tick();
 		panelBox?.scrollIntoView?.({ block: 'nearest' });
 		panelBox?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
