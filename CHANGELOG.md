@@ -1,3 +1,9 @@
+## [0.126.1](https://github.com/philga7/informed-news/compare/v0.126.0...v0.126.1) (2026-12-20)
+
+### Bug Fixes
+
+* **NEWS-443, NEWS-465, NEWS-442:** review cleanup after the Dec 20 batch ([#498](https://github.com/philga7/informed-news/issues/498)) ([70bb518](https://github.com/philga7/informed-news/commit/70bb5183e42017e14b8f9e513b761267e5b98251))
+
 ## [0.126.0](https://github.com/philga7/informed-news/compare/v0.125.0...v0.126.0) (2026-12-20)
 
 ### Features
