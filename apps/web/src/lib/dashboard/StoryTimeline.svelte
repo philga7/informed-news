@@ -568,16 +568,22 @@
 			return Number.isFinite(extra) ? Math.max(0, extra) : 0;
 		};
 
+		/** NEWS-457: the footer under every page is not timeline, so it never makes a short page one to scroll. */
+		const footerHeight = (): number => {
+			const footer = document.querySelector('.site-footer');
+			return footer instanceof HTMLElement ? footer.getBoundingClientRect().height : 0;
+		};
+
 		const scrollRoom = (): number => {
 			const root = scrollRoot();
-			const room = root.scrollHeight - railOverhang() - root.clientHeight - root.scrollTop;
+			const room = root.scrollHeight - railOverhang() - footerHeight() - root.clientHeight - root.scrollTop;
 			if (!Number.isFinite(room)) return 0;
 			return Math.max(0, room);
 		};
 
 		const scrollSpan = (): number => {
 			const root = scrollRoot();
-			const span = root.scrollHeight - railOverhang() - root.clientHeight;
+			const span = root.scrollHeight - railOverhang() - footerHeight() - root.clientHeight;
 			return Number.isFinite(span) ? Math.max(0, span) : Number.POSITIVE_INFINITY;
 		};
 

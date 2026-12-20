@@ -1,4 +1,5 @@
 import { apiUrl } from '$lib/api/apiUrl';
+import { writeSignedInHint } from '$lib/landing/signedInHint';
 
 /**
  * NEWS-445: whether the signed-in reader is the admin, from `GET /api/me` (`admin`).
@@ -15,7 +16,10 @@ let inFlight: Promise<boolean> | null = null;
 async function readOnce(): Promise<boolean> {
 	try {
 		const response = await fetch(apiUrl('/api/me'), { credentials: 'include', cache: 'no-store' });
+		// NEWS-457: keep the landing page's signed-in hint current from the read every page already makes.
+		if (response.status === 401) writeSignedInHint(false);
 		if (!response.ok) return false;
+		writeSignedInHint(true);
 		const body: unknown = await response.json().catch(() => null);
 		return typeof body === 'object' && body !== null && (body as { admin?: unknown }).admin === true;
 	} catch {

@@ -116,7 +116,19 @@ Refresh in the header works as on the Brief, and the dot and a line for assistiv
 
 **Scenario:** Given you press Refresh on any shell page, when the refresh fails or never starts, then the header says "Refresh failed. Try again."; when the server refuses it because you are signed out, then it says "Log in on Topics to refresh" instead, as a link to Topics.
 
-**Scenario:** Given you are signed out, when you open `/` or `/shell`, then it links to the sign-in page and does not list stories, and the address of `/` stays `/`.
+**Scenario:** Given you are signed out, when you open `/shell`, then it links to the sign-in page and does not list stories.
+
+**Scenario:** Given you are signed out, when you open `/`, then you see the landing page and the address stays `/`; signed in, `/` is Home. Nothing at all is drawn on `/` until the session check finishes, so there is no flash of the wrong page.
+
+The landing page (signed-out `/`) says "INVITE ONLY · EARLY TEST", "Follow a few situations. See what changed since you last looked." and one line on what a label rests on. It has **Sign in** (to the sign-in page, in the top bar and under the headline) and **How labels are set** (to `/how-it-works`), and says accounts are by invitation and where to ask for one (inviteinformednews+informedcrewbot@mail.grokbot.com). Below are the three steps (Follow, Come back, Catch up and check) and the eight labels, with "What each one means ›". It reads nothing from the news service except the one session check, so it loads when the service is down. There is no sign-up, and no example story yet. If the session check cannot be answered (the service is down), a reader who has signed in on this browser before gets Home with its "can't be reached" state; anyone else gets the landing page.
+
+How this works (`/how-it-works`) is a static page that anyone can open, signed in or out. It explains how labels are set (one row per label, each with its "Rests on" line and an example, with the id `label-<value>` such as `#label-single_outlet`, which the label chips link to), who writes the updates, how sources are listed, corrections and removals, where it can be wrong, and how to report an error (a mailto to informednewsbugs+informedcrewbot@mail.grokbot.com). A side list jumps to each section; on a phone it is a folded list at the top with 44px rows.
+
+Every page ends with a footer: "How this works", "Report an error" (to `/how-it-works#report`), and the line "Updates are written by software agents and curated by one person. They can be wrong." On a phone the links stack and are 44px tall. On `/` the footer appears with the page, not before.
+
+**Scenario:** Given you open `/how-it-works#label-reported`, signed in or out, then the page opens at the REPORTED row.
+
+**Scenario:** Given you are on any page, when you choose "Report an error" in the footer, then you land on the Report an error section of How this works.
 
 **Scenario:** Given you are signed in, when you open `/`, then you see the same dashboard as `/shell`, and the address stays `/`.
 
