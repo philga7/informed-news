@@ -315,7 +315,7 @@ A ready QA process returns 200. This document does not claim that curl has been 
 
 `REFRESH_INTERVAL_HOURS=off` keeps the timer and the startup catch-up off. Refresh only during a capped window.
 
-QA Bot refreshes from the shell header's Refresh button, not a raw POST. Sign in on Edit topics (`/shell/topics/edit`), then read the header's status dot and fetch time. If the provider keys are off, Refresh is disabled. Turn the two provider keys on in `/opt/informed-news/qa.env` and recreate the container with the command in [Recreate without a build](#recreate-without-a-build), then press Refresh once. One press starts one fetch. Do not send a raw `POST /api/fetch`. The live env file stays untouched. Keys off remains the standing state outside a capped window.
+QA Bot refreshes from the shell header's Refresh button, not a raw POST. Sign in at `/shell/sign-in`: with the email sign-in, or leave the email blank to sign in with the site password alone (`/shell/topics/edit` now 404s signed out), then read the header's status dot and fetch time. If the provider keys are off, Refresh is disabled. Turn the two provider keys on in `/opt/informed-news/qa.env` and recreate the container with the command in [Recreate without a build](#recreate-without-a-build), then press Refresh once. One press starts one fetch. Do not send a raw `POST /api/fetch`. The live env file stays untouched. Keys off remains the standing state outside a capped window.
 
 ### Recreate without a build
 
@@ -449,7 +449,7 @@ There is no rename or delete, and readers have no category editor.
 
 ### Admin agents and categories routes (NEWS-453)
 
-The admin (the account whose email is `OPERATOR_EMAIL`) can read agents and categories, turn an agent off or on, and add a category, through the admin API routes below (no page for them yet). Any other signed-in account gets `404 { ok: false, error: "not found" }` from all of these, signed out is `401`, and without a database, or when the account check cannot reach it, they answer `404` to everyone. A session made with the MVP password alone reads but gets `403 { ok: false, error: "sign in with your email to change agents and categories" }` from every change. Every answer is `Cache-Control: private, no-store`.
+The admin (the account whose email is `OPERATOR_EMAIL`) can read agents and categories, turn an agent off or on, and add a category, through the admin API routes below, and from the Agents and Categories & topics pages (`/shell/admin/agents`, `/shell/admin/categories`). Any other signed-in account gets `404 { ok: false, error: "not found" }` from all of these, signed out is `401`, and without a database, or when the account check cannot reach it, they answer `404` to everyone. A session made with the MVP password alone reads but gets `403 { ok: false, error: "sign in with your email to change agents and categories" }` from every change. Every answer is `Cache-Control: private, no-store`.
 
 | Method | Path | Answer |
 |--------|------|--------|

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { safeReturnPath, signInHref } from './signInReturn';
+import { safeReturnPath, signInHere, signInHref } from './signInReturn';
 
 const ORIGIN = 'https://news.example';
 
@@ -48,5 +48,17 @@ describe('return after sign-in (NEWS-301)', () => {
 	it('returns to the Stories and Sources pages with their query (NEWS-341, NEWS-342)', () => {
 		expect(signInHref('/shell/stories?category=el')).toBe(`/shell/sign-in?next=${encodeURIComponent('/shell/stories?category=el')}`);
 		expect(signInHref('/shell/sources')).toBe(`/shell/sign-in?next=${encodeURIComponent('/shell/sources')}`);
+	});
+});
+
+describe('signInHere (NEWS-465)', () => {
+	it('links to sign-in with the page being viewed, and bare from Home or the sign-in page', () => {
+		window.history.pushState({}, '', '/shell/topics/iran?story=a');
+		expect(signInHere()).toBe(`/shell/sign-in?next=${encodeURIComponent('/shell/topics/iran?story=a')}`);
+		window.history.pushState({}, '', '/shell');
+		expect(signInHere()).toBe('/shell/sign-in');
+		window.history.pushState({}, '', '/shell/sign-in?next=%2Fshell');
+		expect(signInHere()).toBe('/shell/sign-in');
+		window.history.pushState({}, '', '/');
 	});
 });

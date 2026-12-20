@@ -3,7 +3,7 @@ import { goto } from '$app/navigation';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import SignInPage from '../../routes/shell/sign-in/+page.svelte';
-import SignInForm, { SIGN_IN_FAILED, SIGN_IN_NETWORK } from './SignInForm.svelte';
+import SignInForm, { SIGN_IN_FAILED, SIGN_IN_NETWORK, SIGN_IN_PASSWORD_ONLY_HINT } from './SignInForm.svelte';
 
 vi.mock('$app/navigation', async (importOriginal) => ({
 	...(await importOriginal<typeof import('$app/navigation')>()),
@@ -133,15 +133,34 @@ describe('SignInForm', () => {
 		expect(alert).not.toHaveTextContent(/Can't reach/);
 	});
 
-	it('sends nothing when a field is empty', async () => {
+	it('sends nothing without a password', async () => {
 		const mock = install(() => jsonResponse(200, { ok: true }));
 		render(SignInForm, { onSignedIn: () => {} });
 		await submit();
 		await fill('a@b.co', '');
 		await submit();
-		await fill('', 'pw');
-		await submit();
 		expect(mock.calls).toEqual([]);
+	});
+
+	it('signs in with the site password alone when the email is left blank (NEWS-465)', async () => {
+		const mock = install(() => jsonResponse(200, { ok: true }));
+		const onSignedIn = vi.fn();
+		render(SignInForm, { onSignedIn });
+
+		await fill('   ', 'site-pw');
+		await submit();
+		await flush();
+
+		expect(mock.calls).toEqual([
+			{ url: '/api/login', method: 'POST', body: { password: 'site-pw' }, credentials: 'include' },
+		]);
+		expect(onSignedIn).toHaveBeenCalledTimes(1);
+	});
+
+	it('says under the email field that a blank email uses the site password (NEWS-465)', () => {
+		render(SignInForm, { onSignedIn: () => {} });
+		expect(screen.getByLabelText('Email')).toHaveAccessibleDescription(SIGN_IN_PASSWORD_ONLY_HINT);
+		expect(screen.getByText(SIGN_IN_PASSWORD_ONLY_HINT)).toBeInTheDocument();
 	});
 
 	it('sends nothing on a second submit while a request runs', async () => {

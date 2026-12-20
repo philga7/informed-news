@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import type { Topic } from '$lib/topics/topics';
-import TopicsPage from './+page.svelte';
+import TopicsPage from './AdminTopicsSection.svelte';
 
 type Mock = ReturnType<typeof installBriefFetchMock>;
 let active: Mock | null = null;
@@ -78,7 +78,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-describe('/shell/topics/edit', () => {
+describe('Edit topics, in the admin Categories & topics tab (NEWS-465)', () => {
 	it('lists topics by Core, Watch and Undesired, with the mute rules, and loads with the session', async () => {
 		const mock = install({ topics: [IRAN, CHIPS, SPORTS], rules: [RULE], signedIn: true });
 		render(TopicsPage);
@@ -91,11 +91,8 @@ describe('/shell/topics/edit', () => {
 		expect(screen.getByText('horoscope')).toBeInTheDocument();
 
 		const gets = mock.calls.filter((c) => c.method === 'GET');
-		// ShellFrame reads the header's status and times (NEWS-340); the page's own reads are these.
 		// /api/me says whether this reader is the admin (NEWS-445).
-		const pageGets = gets.filter(
-			(c) => c.url !== '/api/brief/overview' && c.url !== '/api/dashboard/updates' && c.url !== '/api/me',
-		);
+		const pageGets = gets.filter((c) => c.url !== '/api/me');
 		expect(gets.some((c) => c.url === '/api/me')).toBe(true);
 		expect(pageGets.map((c) => c.url).sort()).toEqual(['/api/brief/mutes', '/api/topics']);
 		expect(gets.every((c) => c.credentials === 'include')).toBe(true);
@@ -114,14 +111,10 @@ describe('/shell/topics/edit', () => {
 		expect(mock.calls.some((c) => c.method !== 'GET')).toBe(false);
 	});
 
-	it('has the shell header with Home and Topics links and links to the filtered page', async () => {
+	it('links to the filtered page', async () => {
 		install({ topics: [IRAN], rules: [], signedIn: true });
 		render(TopicsPage);
 		await screen.findByText('Iran');
-		expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/shell');
-		expect(screen.getByRole('link', { name: '← Back to All topics' })).toHaveAttribute('href', '/shell/topics');
-		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('href', '/shell/topics');
-		expect(screen.getByRole('link', { name: 'Topics' })).toHaveAttribute('aria-current', 'page');
 		expect(screen.getByRole('link', { name: 'See what was filtered out' })).toHaveAttribute(
 			'href',
 			'/shell/filtered',

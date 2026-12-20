@@ -1,9 +1,9 @@
 <script lang="ts">
+	import { signInHere } from '$lib/shell/signInReturn';
 	import type { Attachment } from 'svelte/attachments';
 	import {
 		BRIEF_REMOVE_LABEL,
 		BRIEF_REMOVE_PENDING,
-		BRIEF_SEED_LOGIN_HREF,
 		postRemoveSeed,
 	} from './topicBriefActions';
 
@@ -55,7 +55,7 @@
 	{#if failure?.login}
 		<p class="mt-1" role="alert">
 			<a
-				href={BRIEF_SEED_LOGIN_HREF}
+				href={signInHere()}
 				class="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
 			>
 				{failure.message}

@@ -114,10 +114,8 @@ for (const width of [375, 390]) {
 	});
 }
 
-test('Back to All topics and old shared links stay inside the shell frame (NEWS-312)', async ({ page }) => {
-	await page.goto('/shell/topics/edit');
-	await expect(page.locator('body')).toHaveCSS('margin', '0px');
-	await page.getByRole('link', { name: /back to all topics/i }).click();
+test('All topics and old shared links stay inside the shell frame (NEWS-312)', async ({ page }) => {
+	await page.goto('/shell/topics');
 	await expect(page).toHaveURL('/shell/topics');
 	await expect(page.getByRole('heading', { name: 'All topics' })).toBeVisible();
 	await expect(page.locator('body')).toHaveCSS('margin', '0px');

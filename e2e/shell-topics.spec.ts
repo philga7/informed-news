@@ -37,6 +37,10 @@ async function installApi(page: Page, topics: Topic[]): Promise<{ topics: Topic[
 	const state = { topics };
 	// NEWS-445: topic and mute forms are the admin's.
 	await page.route('**/api/me', (route) => route.fulfill(json({ ok: true, user: null, admin: true })));
+	// NEWS-465: Edit topics lives in the admin Categories & topics tab, which also lists the categories.
+	await page.route('**/api/admin/categories', (route) =>
+		route.fulfill(json({ ok: true, categories: [{ id: 'world', name: 'World', sort: 0 }] })),
+	);
 	await page.route('**/api/topics', async (route) => {
 		if (route.request().method() === 'POST') {
 			const body = route.request().postDataJSON() as Record<string, unknown>;
@@ -90,7 +94,7 @@ async function installApi(page: Page, topics: Topic[]): Promise<{ topics: Topic[
 
 test('add a topic, then remove it', async ({ page }) => {
 	await installApi(page, [topic('t1', 'Iran')]);
-	await page.goto('/shell/topics/edit');
+	await page.goto('/shell/admin/categories');
 	await expect(page.getByRole('article', { name: 'Iran' })).toBeVisible();
 
 	const add = page.getByRole('region', { name: 'Add topic' });
@@ -104,15 +108,15 @@ test('add a topic, then remove it', async ({ page }) => {
 });
 
 for (const width of [375, 390]) {
-	for (const path of ['/shell/topics/edit', '/shell/filtered']) {
+	for (const path of ['/shell/admin/categories', '/shell/filtered']) {
 		test(`${path} does not scroll sideways at ${width}px`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 800 });
 			await installApi(page, [
 				topic('t1', LONG, { description: LONG, keywords: [LONG], searchQuery: LONG, notes: LONG }),
 			]);
 			await page.goto(path);
-			await expect(page.getByRole('heading', { level: 1, name: path === '/shell/topics/edit' ? 'Topics' : 'Filtered out' })).toBeVisible();
-			if (path === '/shell/topics/edit') await expect(page.getByRole('article', { name: LONG })).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1, name: path === '/shell/admin/categories' ? 'Categories & topics' : 'Filtered out' })).toBeVisible();
+			if (path === '/shell/admin/categories') await expect(page.getByRole('article', { name: LONG })).toBeVisible();
 			else await expect(page.getByTestId('filtered-item')).toBeVisible();
 
 			const overflow = await page.evaluate(() => ({
