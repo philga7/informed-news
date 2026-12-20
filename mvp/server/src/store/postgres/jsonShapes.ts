@@ -222,9 +222,35 @@ export function checkMorningData(kind: MorningKind, data: JsonObject | null): vo
   }
 }
 
+/** A bloc takes at most this many parties (NEWS-443). */
+const PARTIES_MAX = 20;
+
+/**
+ * A segment's optional parties (NEWS-443): whole seat counts that add up exactly to
+ * the segment's value. Names follow the segment's own rule.
+ */
+function checkParties(s: Shape, raw: JsonValue | undefined, path: string, segmentValue: number): void {
+  if (raw === undefined || raw === null) return;
+  const parties = s.array(raw, path, 1, PARTIES_MAX);
+  let sum = 0;
+  parties.forEach((entry, i) => {
+    const partyPath = `${path}[${i}]`;
+    const party = s.object(entry, partyPath);
+    s.only(party, partyPath, ['name', 'value']);
+    s.text(party.name, `${partyPath}.name`);
+    const value = s.number(party.value, `${partyPath}.value`, 0);
+    if (!Number.isInteger(value)) s.fail(`${partyPath}.value must be a whole number`);
+    sum += value;
+  });
+  if (sum !== segmentValue) {
+    s.fail(`${path} must add up to the segment's value (${segmentValue}), not ${sum}`);
+  }
+}
+
 /**
  * Seats: the proposal's segments, values, threshold and note, and an optional
  * total number of seats (NEWS-330). A total holds the segments and the threshold.
+ * A segment may list its parties (NEWS-443).
  */
 function checkSeats(payload: JsonObject): void {
   const s = new Shape('seats payload');
@@ -234,9 +260,11 @@ function checkSeats(payload: JsonObject): void {
   segments.forEach((raw, i) => {
     const path = `payload.segments[${i}]`;
     const segment = s.object(raw, path);
-    s.only(segment, path, ['name', 'value']);
+    s.only(segment, path, ['name', 'value', 'parties']);
     s.text(segment.name, `${path}.name`);
-    sum += s.number(segment.value, `${path}.value`, 0);
+    const value = s.number(segment.value, `${path}.value`, 0);
+    checkParties(s, segment.parties, `${path}.parties`, value);
+    sum += value;
   });
   s.optionalNumber(payload.threshold, 'payload.threshold', 0);
   s.optionalNumber(payload.total, 'payload.total', 0);

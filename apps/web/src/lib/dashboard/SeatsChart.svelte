@@ -3,8 +3,10 @@
 	 * A seats panel's chart (NEWS-330, NEWS-456). With 650 seats or fewer on a screen
 	 * 360px wide or more it draws a chamber: seats coloured in segment order, unheld
 	 * seats in the middle, the threshold in the open centre. Otherwise it draws the bar.
+	 * A bloc that lists its parties (NEWS-443) splits its seats among them, each a shade of
+	 * the bloc's colour, and the legend lists them under the bloc; the bar stays blocs only.
 	 */
-	import { chamberLayout, drawAsChamber, seatOrder } from './seatsChamber';
+	import { chamberLayout, drawAsChamber, partyShade, seatSlots, segmentParties } from './seatsChamber';
 	import type { RailSeat } from './storyRail';
 
 	let { panel, wide }: { panel: RailSeat; wide: boolean } = $props();
@@ -23,31 +25,49 @@
 	);
 	const chamber = $derived(whole && drawAsChamber(size, wide));
 	const layout = $derived(chamber ? chamberLayout(size) : null);
-	const order = $derived(
-		chamber
-			? seatOrder(
-					panel.segments.map((segment) => segment.value),
-					size,
-				)
-			: [],
-	);
+	const slots = $derived(chamber ? seatSlots(panel.segments, size) : []);
+	/** Each bloc's usable party rows, or null. */
+	const parties = $derived(panel.segments.map((segment) => segmentParties(segment)));
 	const marker = $derived.by(() => {
 		if (panel.threshold === null || size <= 0) return null;
 		return Math.min(1, Math.max(0, panel.threshold / size));
 	});
 
 	const label = $derived.by(() => {
-		const parts = panel.segments.map((segment) => `${segment.name} ${segment.value}`);
+		const parts = panel.segments.map((segment, index) => {
+			const rows = parties[index];
+			const named = rows ? ` (${rows.map((party) => `${party.name} ${party.value}`).join(', ')})` : '';
+			return `${segment.name} ${segment.value}${named}`;
+		});
 		if (panel.threshold !== null && size > 0) parts.push(`threshold ${panel.threshold}`);
 		if (typeof panel.total === 'number') parts.push(`total ${panel.total}`);
 		return parts.join(', ');
 	});
 
+	function blocColor(index: number): string {
+		return COLORS[index % COLORS.length] ?? UNHELD;
+	}
+
 	function seatColor(index: number): string {
-		const segment = order[index];
-		return segment === null || segment === undefined ? UNHELD : (COLORS[segment % COLORS.length] ?? UNHELD);
+		const slot = slots[index];
+		if (slot === undefined || slot.segment === null) return UNHELD;
+		return slot.party === null ? blocColor(slot.segment) : partyShade(blocColor(slot.segment), slot.party);
 	}
 </script>
+
+{#snippet partyRows(rows: { name: string; value: number }[] | null, bloc: number, round: boolean)}
+	{#if rows !== null}
+		<ul class="parties" data-parties={String(bloc)}>
+			{#each rows as party, at (party.name + String(at))}
+				<li>
+					<span class="swatch small" class:round style:background={partyShade(blocColor(bloc), at)}></span>
+					<span class="name">{party.name}</span>
+					<span class="count">{party.value}</span>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
 
 {#if layout !== null}
 	<div class="chamber" data-seats="chamber">
@@ -63,7 +83,7 @@
 					cy={seat.y.toFixed(1)}
 					r={layout.seatRadius.toFixed(2)}
 					fill={seatColor(index)}
-					data-seat={order[index] === null ? 'unheld' : String(order[index])}
+					data-seat={slots[index]?.segment === null ? 'unheld' : String(slots[index]?.segment)}
 				></circle>
 			{/each}
 			{#if panel.threshold !== null}
@@ -76,10 +96,11 @@
 	</div>
 	<ul class="legend chamber-legend">
 		{#each panel.segments as segment, index (segment.name + String(index))}
-			<li>
-				<span class="swatch round" style:background={COLORS[index % COLORS.length]}></span>
+			<li class="bloc">
+				<span class="swatch round" style:background={blocColor(index)}></span>
 				<span class="name">{segment.name}</span>
 				<b class="count">{segment.value}</b>
+				{@render partyRows(parties[index] ?? null, index, true)}
 			</li>
 		{/each}
 		{#if rest > 0}
@@ -95,7 +116,7 @@
 		<div class="seat-fill">
 			{#each panel.segments as segment, index (segment.name + String(index))}
 				{#if segment.value > 0}
-					<span class="seg" style:flex={String(segment.value)} style:background={COLORS[index % COLORS.length]}
+					<span class="seg" style:flex={String(segment.value)} style:background={blocColor(index)}
 					></span>
 				{/if}
 			{/each}
@@ -109,9 +130,10 @@
 	</div>
 	<ul class="legend">
 		{#each panel.segments as segment, index (segment.name + String(index))}
-			<li>
-				<span class="swatch" style:background={COLORS[index % COLORS.length]}></span>
-				{segment.name} {segment.value}
+			<li class="bloc">
+				<span class="swatch" style:background={blocColor(index)}></span>
+				<span class="name">{segment.name} {segment.value}</span>
+				{@render partyRows(parties[index] ?? null, index, false)}
 			</li>
 		{/each}
 	</ul>
@@ -191,8 +213,67 @@
 		overflow-wrap: anywhere;
 	}
 
+	.legend li.bloc {
+		flex-wrap: wrap;
+	}
+
 	.chamber-legend li {
 		align-items: center;
+	}
+
+	/* The parties under a bloc: one row each, indented under the bloc's name (NEWS-443). */
+	.parties {
+		flex-basis: 100%;
+		list-style: none;
+		margin: 0;
+		padding: 0 0 0 1rem;
+	}
+
+	.parties li {
+		display: flex;
+		gap: 0.45rem;
+		align-items: center;
+		margin-top: 0.2rem;
+		color: var(--tl-body, #9a9aa2);
+		font-size: 0.78rem;
+	}
+
+	.parties .count {
+		font-weight: 400;
+		color: var(--tl-body, #9a9aa2);
+	}
+
+	.swatch.small {
+		width: 0.45rem;
+		height: 0.45rem;
+	}
+
+	/* On a phone each bloc's parties are one line under its total: "Party A 32 · Party B 11". */
+	@media (max-width: 639px) {
+		.parties {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0 0.35rem;
+			padding-left: 0;
+		}
+
+		.parties li {
+			margin-top: 0.15rem;
+			gap: 0.25rem;
+		}
+
+		.parties .swatch {
+			display: none;
+		}
+
+		.parties .count {
+			margin-left: 0;
+		}
+
+		.parties li:not(:last-child)::after {
+			content: '\00b7';
+			margin-left: 0.1rem;
+		}
 	}
 
 	.name {

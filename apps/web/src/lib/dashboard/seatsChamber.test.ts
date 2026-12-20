@@ -5,7 +5,10 @@ import {
 	chamberLayout,
 	chamberRows,
 	drawAsChamber,
+	partyShade,
 	seatOrder,
+	seatSlots,
+	segmentParties,
 } from './seatsChamber';
 
 describe('chamber rows (NEWS-456)', () => {
@@ -96,5 +99,62 @@ describe('chamber or bar (NEWS-456)', () => {
 		expect(drawAsChamber(651, true)).toBe(false);
 		expect(drawAsChamber(120, false)).toBe(false);
 		expect(drawAsChamber(0, true)).toBe(false);
+	});
+});
+
+describe('party rows (NEWS-443)', () => {
+	const coalition = {
+		name: 'Coalition',
+		value: 58,
+		parties: [
+			{ name: 'Party A', value: 32 },
+			{ name: 'Party B', value: 11 },
+			{ name: 'Party C', value: 8 },
+			{ name: 'Party D', value: 7 },
+		],
+	};
+
+	it('takes a segment parties list only when it is whole numbers adding up to the segment', () => {
+		expect(segmentParties(coalition)).toEqual(coalition.parties);
+		expect(segmentParties({ name: 'Opposition', value: 52 })).toBeNull();
+		expect(segmentParties({ ...coalition, parties: [] })).toBeNull();
+		expect(segmentParties({ ...coalition, parties: coalition.parties.slice(0, 3) })).toBeNull();
+		expect(segmentParties({ ...coalition, parties: 'many' })).toBeNull();
+		expect(segmentParties({ ...coalition, parties: [{ name: 'A', value: 57.5 }, { name: 'B', value: 0.5 }] })).toBeNull();
+		expect(segmentParties({ ...coalition, parties: [{ name: 'A', value: 60 }, { name: 'B', value: -2 }] })).toBeNull();
+		expect(segmentParties({ ...coalition, parties: [{ name: 7, value: 58 }] })).toBeNull();
+	});
+
+	it('shades the bloc colour as the drawing does, never a new hue', () => {
+		expect(partyShade('#8fb0ff', 0)).toBe('hsl(222 100% 78%)');
+		expect(partyShade('#8fb0ff', 1)).toBe('hsl(222 100% 90%)');
+		expect(partyShade('#8fb0ff', 2)).toBe('hsl(222 100% 64%)');
+		// The drawing repeats 90% for the fourth party; a clamped shade that repeats takes the next try instead.
+		expect(partyShade('#8fb0ff', 3)).toBe('hsl(222 100% 54%)');
+		expect(partyShade('#f2a93b', 0)).toBe('hsl(36 88% 59%)');
+		expect(partyShade('#f2a93b', 1)).toBe('hsl(36 88% 73%)');
+		expect(partyShade('#f2a93b', 2)).toBe('hsl(36 88% 45%)');
+		expect(partyShade('#f2a93b', 3)).toBe('hsl(36 88% 83%)');
+		for (const bloc of ['#8fb0ff', '#f2a93b', '#3ecf8e']) {
+			const shades = Array.from({ length: 20 }, (_, index) => partyShade(bloc, index));
+			expect(new Set(shades).size).toBe(20);
+		}
+	});
+
+	it('splits a bloc seats into its parties in order, with the unheld seats still in the middle', () => {
+		const slots = seatSlots([coalition, { name: 'Opposition', value: 52 }], 120);
+		expect(slots).toHaveLength(120);
+		const run = (from: number, to: number) => slots.slice(from, to).map((slot) => `${slot.segment}.${slot.party}`);
+		expect(new Set(run(0, 32))).toEqual(new Set(['0.0']));
+		expect(new Set(run(32, 43))).toEqual(new Set(['0.1']));
+		expect(new Set(run(43, 51))).toEqual(new Set(['0.2']));
+		expect(new Set(run(51, 58))).toEqual(new Set(['0.3']));
+		expect(new Set(run(58, 68))).toEqual(new Set(['null.null']));
+		expect(new Set(run(68, 120))).toEqual(new Set(['1.null']));
+	});
+
+	it('leaves a segment with unusable parties as one block of seats', () => {
+		const slots = seatSlots([{ ...coalition, parties: [{ name: 'A', value: 1 }] }], 58);
+		expect(slots.every((slot) => slot.segment === 0 && slot.party === null)).toBe(true);
 	});
 });
