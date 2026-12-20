@@ -722,13 +722,26 @@ export async function putCfpItem(
   post: CfpRoundupItemInput & { id: string },
 ): Promise<PutResult> {
   const record = prepareCfpRoundupItem({ ...post, id: asId(post.id, 'id') });
+  const storyId = record.storyId;
+  let guarded: StoryGuardRow | undefined;
+  // Like a Breaking item (NEWS-442): the story is locked, a private story of
+  // another agent answers as missing, and a new item on a removed story is refused.
   return putFixed<CfpRoundupItemRecord>(
     pool,
     record.id,
     (db) => readCfpRoundupItem(db, record.id),
     (stored) => isDeepStrictEqual(stored, record),
-    (client) => insertCfpRoundupItem(client, record, writer),
+    async (client) => {
+      if (storyId !== null) refuseIfRemoved(guarded, storyId);
+      await insertCfpRoundupItem(client, record, writer);
+      if (storyId !== null) await recheckStoryVisible(client, storyId, writer);
+    },
     'CFP item',
+    storyId === null
+      ? undefined
+      : async (client) => {
+          guarded = await lockStoryForShare(client, storyId, writer);
+        },
   );
 }
 
@@ -1015,7 +1028,14 @@ export async function readIngested(
     }
     case 'cfp_item': {
       const item = await readCfpRoundupItem(pool, id);
-      return item === null ? null : { ...item, ...(await attribution(pool, 'cfp_roundup_items', id)) };
+      if (item === null) return null;
+      const who = await attribution(pool, 'cfp_roundup_items', id);
+      // As a Breaking item (NEWS-442): an item about a private story reads back only for the agent that wrote it or may see the story.
+      const ownItem = who.writtenBy !== null && 'agent' in who.writtenBy && who.writtenBy.agent === reader.agentId;
+      if (item.storyId !== null && !ownItem && hiddenFrom(reader, await storyAccess(pool, item.storyId))) {
+        return null;
+      }
+      return { ...item, ...who };
     }
     case 'cfp_day_note': {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(id)) return null;

@@ -181,6 +181,9 @@ A Breaking item may point at a private story. Users other than its owner and the
 | `title` | text | Required |
 | `url`, `topic`, `sourceName` | text | Optional |
 | `status` | `working`, `unconfirmed` or `confirmed` | Optional |
+| `storyId` | story id | Optional. The story must exist, with the same refusal as a Breaking item's `storyId` (**422** `missing`). The story's page lists the item |
+
+A CFP item is fixed once stored, so a re-post with a different `storyId` (or with none, or one added to an item stored without) is **409**, like any other changed content; the same post again is `unchanged`. Items stored before `storyId` existed keep none: there is no back-fill. A CFP item may point at a private story. Users other than its owner and the admin (the `OPERATOR_EMAIL` account) will not see it in the story's page, which leaves out items about a story the reader has hidden. Another agent's private story answers **422** `missing`, and a new item on a removed story answers **422** `storyId <id> is removed`, as for a Breaking item. A hub does not roll up its branches' items: its page lists only items whose `storyId` is the hub itself. The Home CFP block does not show the link ([NEWS-442](https://informedcrew.atlassian.net/browse/NEWS-442)).
 
 ### `cfp_day_note` (the CFP footer)
 
@@ -261,7 +264,7 @@ Text in `data` is up to 500 characters a field (a section's `body` is the one ex
 
 A story panel's `payload` is checked by its `kind`:
 
-- `seats`: `{ "segments": [ { "name": "Bloc A", "value": 58 } ], "threshold": 61, "total": 120, "note": "Ten seats undecided" }`. There are 1 to 20 segments, values are 0 or more, and `threshold`, `total` and `note` are optional. `total` is the number of seats in the chamber: it must be at least the segments' sum and at least `threshold`, or the post is **422**. With a total, the story page draws the segments as shares of it and puts the threshold mark at `threshold / total`; without one, the bar is the segments' sum, as before (NEWS-330).
+- `seats`: `{ "segments": [ { "name": "Bloc A", "value": 58 } ], "threshold": 61, "total": 120, "note": "Ten seats undecided" }`. There are 1 to 20 segments, values are 0 or more, and `threshold`, `total` and `note` are optional. `total` is the number of seats in the chamber: it must be at least the segments' sum and at least `threshold`, or the post is **422**. With a total, the story page draws the segments as shares of it and puts the threshold mark at `threshold / total`; without one, the bar is the segments' sum, as before (NEWS-330). A segment may also carry `parties`: `{ "name": "Coalition", "value": 58, "parties": [ { "name": "Party A", "value": 40 }, { "name": "Party B", "value": 18 } ] }`. It is optional per segment. There are 1 to 20 parties in a segment, each `name` is text up to 500 characters (as for segment names), each `value` is a whole number of 0 or more, and the parties' values must add up exactly to the segment's `value`, or the post is **422**. A payload with no `parties` behaves as before. The chamber splits the bloc's seats among its parties in the order sent, each a shade of the bloc's colour, and the legend lists the parties under the bloc; the bar stays blocs only (NEWS-443).
 - Story modules (NEWS-454, [decision](decisions/2026-12-18-story-module-kinds.md)). Each is `{ "rows": [...] }`, or `{ "items": [...] }` for `watch`. A list holds 1 to 30 rows (`watch`: 1 to 20 items), a text field is 1 to 500 characters, and any other key is refused. A dated field is a calendar date, `YYYY-MM-DD`. A bad row is **422** `invalid` naming the field, for example `payload.rows[2].summary is longer than 500 characters`.
 
 | Kind | Row fields | Notes |

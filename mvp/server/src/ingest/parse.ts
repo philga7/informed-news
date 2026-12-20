@@ -262,7 +262,7 @@ function parseBreaking(r: Reader): ParsedItem {
 }
 
 function parseCfpItem(r: Reader): ParsedItem {
-  r.only(['kind', 'id', 'roundupAt', 'title', 'url', 'topic', 'sourceName', 'status']);
+  r.only(['kind', 'id', 'roundupAt', 'title', 'url', 'topic', 'sourceName', 'status', 'storyId']);
   const id = r.text('id');
   const post = {
     id,
@@ -272,6 +272,7 @@ function parseCfpItem(r: Reader): ParsedItem {
     topic: r.optionalText('topic'),
     sourceName: r.optionalText('sourceName'),
     status: r.optionalText('status') as CfpStatus | null,
+    storyId: r.optionalText('storyId'),
   };
   return { kind: 'cfp_item', id, rows: 1, put: (pool, writer) => putCfpItem(pool, writer, post) };
 }

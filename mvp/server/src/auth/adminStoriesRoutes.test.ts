@@ -193,6 +193,8 @@ function everyAction(id: string): Array<[string, string, unknown]> {
     ['POST', `${at}/skip`, {}],
     ['POST', `${at}/remove`, { reason: 'spam' }],
     ['POST', `${at}/visibility`, { visibility: 'shared' }],
+    ['POST', `${at}/feature`, {}],
+    ['POST', `${at}/unfeature`, {}],
   ];
 }
 
@@ -281,6 +283,7 @@ test('GET /api/admin/stories lists every story with who sees it, its agent, next
     visibility: 'shared',
     owner: null,
     visibilitySetAt: null,
+    featured: false,
     agent: { id: desk.id, name: 'story-desk' },
     readerWritten: false,
     branches: 1,

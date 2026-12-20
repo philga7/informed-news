@@ -482,6 +482,33 @@ test('a confirmed CFP item is stored and read back; a status outside the list is
   assert.match(((await refused.json()) as { error: string }).error, /unexpected CFP status verified/);
 });
 
+test('a CFP item with a storyId is stored and read back with it; without one it is as before (NEWS-442)', async (t) => {
+  const post = await serve(t, config());
+  const hub = story(uid('story'));
+  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
+  const plain = { kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Plain' };
+  assert.equal((await post('/api/ingest', { json: plain })).status, 201);
+  const readPlain = (await (await post(`/api/ingest/cfp_item/${plain.id}`)).json()) as { item: { storyId: string | null } };
+  assert.equal(readPlain.item.storyId, null);
+
+  const linked = { ...plain, id: uid('cfp'), title: 'Linked', storyId: hub.id };
+  assert.equal((await post('/api/ingest', { json: linked })).status, 201);
+  const read = (await (await post(`/api/ingest/cfp_item/${linked.id}`)).json()) as { item: { storyId: string } };
+  assert.equal(read.item.storyId, hub.id);
+
+  const again = await post('/api/ingest', { json: linked });
+  assert.equal(again.status, 200);
+  assert.equal(((await again.json()) as { outcome: string }).outcome, 'unchanged');
+  const other = story(uid('story'));
+  assert.equal((await post('/api/ingest', { json: other })).status, 201);
+  assert.equal((await post('/api/ingest', { json: { ...linked, storyId: other.id } })).status, 409);
+  assert.equal((await post('/api/ingest', { json: { ...linked, storyId: null } })).status, 409);
+
+  const unknown = await post('/api/ingest', { json: { ...plain, id: uid('cfp'), storyId: 'no-such-story' } });
+  assert.equal(unknown.status, 422);
+  assert.match(((await unknown.json()) as { error: string }).error, /storyId no-such-story does not exist/);
+});
+
 test('a batch runs in order with a result per item, and one bad item does not stop the others', async (t) => {
   const post = await serve(t, config());
   const reader = await createUser(pool, { email: `${randomUUID()}@example.com`, passwordHash: 'h', displayName: 'R' });
@@ -587,6 +614,19 @@ test('story module kinds: a good panel is stored, a bad row is 422 naming the fi
   const notBool = await post('/api/ingest', { json: story(uid('story'), { panels: [panel({ lead: 'yes' }, { items: ['a'] })] }) });
   assert.equal(notBool.status, 422);
   assert.match(((await notBool.json()) as { error: string }).error, /lead must be true, false or null/);
+});
+
+test('seats parties: a post whose parties add up is stored; one that does not is 422 (NEWS-443)', async (t) => {
+  const post = await serve(t, config());
+  const seats = (parties: unknown) =>
+    story(uid('story'), {
+      panels: [{ id: uid('p'), kind: 'seats', title: 'Knesset', payload: { segments: [{ name: 'Coalition', value: 58, parties }], total: 120 } }],
+    });
+  const ok = [{ name: 'Party A', value: 40 }, { name: 'Party B', value: 18 }];
+  assert.equal((await post('/api/ingest', { json: seats(ok) })).status, 201);
+  const short = await post('/api/ingest', { json: seats([{ name: 'Party A', value: 40 }]) });
+  assert.equal(short.status, 422);
+  assert.match(((await short.json()) as { error: string }).error, /parties must add up to the segment's value \(58\), not 40/);
 });
 
 test('review fixes: bearer in any case, null sort, names on a parse failure, the request row cap, other body errors', async (t) => {

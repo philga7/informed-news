@@ -7,7 +7,8 @@ import { isEntryLabel, type EntryLabel } from './entryLabels';
 
 export type RailSeat = {
 	title: string;
-	segments: { name: string; value: number }[];
+	/** `parties` (NEWS-443) is read leniently: the chart ignores a list that is not whole numbers adding up to the bloc. */
+	segments: { name: string; value: number; parties?: { name: string; value: number }[] }[];
 	threshold: number | null;
 	/** The chamber's size, when the agent sent one (NEWS-330). Absent or null: the segments' sum. */
 	total?: number | null;

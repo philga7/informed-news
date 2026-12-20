@@ -15,13 +15,20 @@ import type { JsonObject } from './storeSupport.js';
  * citations on removed entries. An admin still counts every entry. A related
  * link whose target story is removed is absent unless the viewer is admin. An
  * admin link keeps its title and note and adds `removed`. The rail also carries
- * the site's own associations (NEWS-455): `branches`, `breaking` and `alsoIn`,
+ * the site's own associations (NEWS-455): `branches`, `breaking`, `cfp` and `alsoIn`,
  * and the story modules the agent sent (NEWS-456): `modules`.
  */
 
+/** A bloc as the rail shows it; `parties` is present only when the agent sent a readable list (NEWS-443). */
+export type StoryRailSeatsSegment = {
+  name: string;
+  value: number;
+  parties?: { name: string; value: number }[];
+};
+
 export type StoryRailSeatsPanel = {
   title: string;
-  segments: { name: string; value: number }[];
+  segments: StoryRailSeatsSegment[];
   threshold: number | null;
   /** The chamber's size when the agent sent one (NEWS-330). Null: the bar is the segments' sum. */
   total: number | null;
@@ -95,16 +102,30 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A segment's parties, or undefined when absent or not a list of name and number rows (read leniently). */
+function partiesFrom(raw: unknown): { name: string; value: number }[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const parties: { name: string; value: number }[] = [];
+  for (const entry of raw as unknown[]) {
+    if (!isRecord(entry)) return undefined;
+    const { name, value } = entry;
+    if (typeof name !== 'string' || typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+    parties.push({ name, value });
+  }
+  return parties;
+}
+
 /** A seats panel as the rail shows it, or null when the stored payload is not the seats shape. */
 function seatsFromRow(row: SeatsPanelRow): StoryRailSeatsPanel | null {
   const payload = row.payload;
   if (!isRecord(payload) || !Array.isArray(payload.segments)) return null;
-  const segments: { name: string; value: number }[] = [];
+  const segments: StoryRailSeatsSegment[] = [];
   for (const raw of payload.segments as unknown[]) {
     if (!isRecord(raw)) return null;
     const { name, value } = raw;
     if (typeof name !== 'string' || typeof value !== 'number' || !Number.isFinite(value)) return null;
-    segments.push({ name, value });
+    const parties = partiesFrom(raw.parties);
+    segments.push(parties === undefined ? { name, value } : { name, value, parties });
   }
   const { threshold, total, note } = payload;
   if (threshold !== undefined && threshold !== null && (typeof threshold !== 'number' || !Number.isFinite(threshold))) {
