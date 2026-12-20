@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
-	import { ADMIN_HREF } from '$lib/shell/shellNav';
+	import { ADMIN_CHECKS_HREF, ADMIN_HREF } from '$lib/shell/shellNav';
 	import { readViewerAdmin } from '$lib/shell/viewerAdmin';
 
 	/**
@@ -11,10 +11,10 @@
 	 * answer, the same as the server's 404 for the admin routes; nothing of the frame is drawn
 	 * while the answer is out, so it never flashes.
 	 *
-	 * Only Accounts has a page so far. The other tabs are drawn, and are not links until their
+	 * Only Accounts and Checks (NEWS-401) have a page so far. The other tabs are drawn, and are not links until their
 	 * own tickets give them a page. Integrations is the drawing's slot: wide screens only.
 	 */
-	let { current, children }: { current: 'accounts'; children: Snippet } = $props();
+	let { current, children }: { current: 'accounts' | 'checks'; children: Snippet } = $props();
 
 	let access = $state<'reading' | 'admin' | 'denied'>('reading');
 
@@ -28,7 +28,7 @@
 	const TABS: readonly Tab[] = [
 		{ id: 'accounts', label: 'Accounts', href: ADMIN_HREF },
 		{ id: 'stories', label: 'Stories' },
-		{ id: 'checks', label: 'Checks' },
+		{ id: 'checks', label: 'Checks', href: ADMIN_CHECKS_HREF },
 		{ id: 'agents', label: 'Agents' },
 		{ id: 'categories', label: 'Categories & topics', phoneLabel: 'Categories' },
 		{ id: 'integrations', label: 'Integrations', slot: true },
