@@ -87,7 +87,7 @@ describe('/shell/filtered', () => {
 		render(FilteredPage);
 		expect(await screen.findByRole('link', { name: 'Log in on Topics to see filtered stories' })).toHaveAttribute(
 			'href',
-			'/shell/topics/edit',
+			'/shell/sign-in',
 		);
 	});
 

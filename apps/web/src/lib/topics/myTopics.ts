@@ -1,4 +1,5 @@
 import { apiUrl } from '$lib/api/apiUrl';
+import { ADMIN_CATEGORIES_HREF } from '$lib/shell/shellNav';
 /**
  * My topics (NEWS-312): the per-topic counts from `GET /api/brief/overview`
  * (`topics`), the reader's follow and hide from `GET /api/topic-states`, and the
@@ -37,7 +38,8 @@ export type MyTopicsData = {
 export const TOPIC_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 export const TOPICS_HREF = '/shell/topics';
-export const TOPICS_EDIT_HREF = '/shell/topics/edit';
+/** Edit topics lives in the admin Categories & topics tab (NEWS-465). */
+export const TOPICS_EDIT_HREF = ADMIN_CATEGORIES_HREF;
 export const FILTERED_HREF = '/shell/filtered';
 
 export function topicHref(topicId: string, storyId?: string | null): string {

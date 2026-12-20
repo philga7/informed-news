@@ -15,6 +15,10 @@ export const SETTINGS_HREF = '/shell/settings';
  * Each admin tab is a page under it; Accounts is the area's front.
  */
 export const ADMIN_HREF = '/shell/admin';
+/** The admin tabs that have their own page (NEWS-465). Integrations is a slot on the Agents page. */
+export const ADMIN_AGENTS_HREF = `${ADMIN_HREF}/agents`;
+export const ADMIN_CATEGORIES_HREF = `${ADMIN_HREF}/categories`;
+export const ADMIN_INTEGRATIONS_HREF = `${ADMIN_AGENTS_HREF}#integrations`;
 
 /**
  * Where the Stories page lives (NEWS-341). The story page breadcrumb links

@@ -1,4 +1,6 @@
 <script module lang="ts">
+	import { SIGN_IN_PATH } from '$lib/shell/signInReturn';
+	import { ADMIN_CATEGORIES_HREF } from '$lib/shell/shellNav';
 	import { SvelteMap } from 'svelte/reactivity';
 
 	/** Saved result per story id for this page load; survives the card collapsing. */
@@ -124,7 +126,7 @@
 		{#if success}
 			<p class="text-gray-600 dark:text-gray-300" data-testid="less-like-this-success">
 				{success}
-				<a bind:this={topicsLink} href="/shell/topics/edit" class={linkClass}>{LESS_LIKE_THIS_TOPICS_LINK}</a>
+				<a bind:this={topicsLink} href={ADMIN_CATEGORIES_HREF} class={linkClass}>{LESS_LIKE_THIS_TOPICS_LINK}</a>
 			</p>
 		{/if}
 	</div>
@@ -185,12 +187,12 @@
 
 			{#if failure?.link === 'login'}
 				<p role="alert">
-					<a href="/shell/topics/edit" class={linkClass}>{failure.message}</a>
+					<a href={SIGN_IN_PATH} class={linkClass}>{failure.message}</a>
 				</p>
 			{:else if failure?.link === 'topics'}
 				<p class="text-gray-700 dark:text-gray-300" role="alert">
 					{failure.message}
-					<a href="/shell/topics/edit" class={linkClass}>{LESS_LIKE_THIS_TOPICS_LINK}</a>
+					<a href={ADMIN_CATEGORIES_HREF} class={linkClass}>{LESS_LIKE_THIS_TOPICS_LINK}</a>
 				</p>
 			{:else if failure}
 				<p class="text-red-700 dark:text-red-400" role="alert">{failure.message}</p>

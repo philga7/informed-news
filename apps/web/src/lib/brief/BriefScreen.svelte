@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SIGN_IN_PATH } from '$lib/shell/signInReturn';
 	import { goto, replaceState } from '$app/navigation';
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
@@ -1043,7 +1044,7 @@
 					onRefresh={admin ? refreshBrief : undefined}
 				/>
 				{#if refreshMessage === REFRESH_LOGIN}
-					<p role="alert"><a href={TOPICS_EDIT_HREF}>{REFRESH_LOGIN}</a></p>
+					<p role="alert"><a href={SIGN_IN_PATH}>{REFRESH_LOGIN}</a></p>
 				{:else if refreshMessage}
 					<p role="alert">{refreshMessage}</p>
 				{/if}

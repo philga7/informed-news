@@ -1,7 +1,13 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
-	import { ADMIN_HREF } from '$lib/shell/shellNav';
+	import AdminNotFound from './AdminNotFound.svelte';
+	import {
+		ADMIN_AGENTS_HREF,
+		ADMIN_CATEGORIES_HREF,
+		ADMIN_HREF,
+		ADMIN_INTEGRATIONS_HREF,
+	} from '$lib/shell/shellNav';
 	import { readViewerAdmin } from '$lib/shell/viewerAdmin';
 
 	/**
@@ -11,10 +17,11 @@
 	 * answer, the same as the server's 404 for the admin routes; nothing of the frame is drawn
 	 * while the answer is out, so it never flashes.
 	 *
-	 * Only Accounts has a page so far. The other tabs are drawn, and are not links until their
-	 * own tickets give them a page. Integrations is the drawing's slot: wide screens only.
+	 * Accounts, Agents and Categories & topics have pages. Stories and Checks are drawn, and are
+	 * not links until their own tickets give them a page. Integrations is the drawing's slot, a
+	 * box on the Agents page: wide screens only.
 	 */
-	let { current, children }: { current: 'accounts'; children: Snippet } = $props();
+	let { current, children }: { current: 'accounts' | 'agents' | 'categories'; children: Snippet } = $props();
 
 	let access = $state<'reading' | 'admin' | 'denied'>('reading');
 
@@ -29,9 +36,9 @@
 		{ id: 'accounts', label: 'Accounts', href: ADMIN_HREF },
 		{ id: 'stories', label: 'Stories' },
 		{ id: 'checks', label: 'Checks' },
-		{ id: 'agents', label: 'Agents' },
-		{ id: 'categories', label: 'Categories & topics', phoneLabel: 'Categories' },
-		{ id: 'integrations', label: 'Integrations', slot: true },
+		{ id: 'agents', label: 'Agents', href: ADMIN_AGENTS_HREF },
+		{ id: 'categories', label: 'Categories & topics', phoneLabel: 'Categories', href: ADMIN_CATEGORIES_HREF },
+		{ id: 'integrations', label: 'Integrations', slot: true, href: ADMIN_INTEGRATIONS_HREF },
 	];
 </script>
 
@@ -43,6 +50,11 @@
 	{/if}
 </svelte:head>
 
+{#snippet tabLabel(tab: Tab)}
+	{#if tab.phoneLabel}<span class="wide-only">{tab.label}</span><span class="phone-only">{tab.phoneLabel}</span
+		>{:else}<span>{tab.label}{#if tab.slot}{' '}<span class="dim">(slot)</span>{/if}</span>{/if}
+{/snippet}
+
 {#if access === 'admin'}
 	<ShellFrame current="admin">
 		<div class="admin">
@@ -52,16 +64,14 @@
 					{#if tab.href}
 						<a
 							class="tab"
+							class:slot={tab.slot}
 							href={tab.href}
 							aria-current={tab.id === current ? 'page' : undefined}
-							data-admin-tab={tab.id}>{tab.label}</a
+							data-admin-tab={tab.id}>{@render tabLabel(tab)}</a
 						>
 					{:else}
 						<!-- No page yet: not a link, and not in the tab order. -->
-						<span class="tab off" class:slot={tab.slot} aria-disabled="true" data-admin-tab={tab.id}
-							>{#if tab.phoneLabel}<span class="wide-only">{tab.label}</span><span class="phone-only">{tab.phoneLabel}</span
-								>{:else}<span>{tab.label}{#if tab.slot}{' '}<span class="dim">(slot)</span>{/if}</span>{/if}</span
-						>
+						<span class="tab off" aria-disabled="true" data-admin-tab={tab.id}>{@render tabLabel(tab)}</span>
 					{/if}
 				{/each}
 			</nav>
@@ -71,11 +81,7 @@
 		</div>
 	</ShellFrame>
 {:else if access === 'denied'}
-	<!-- The shell has no error page of its own: this is the default one's words. -->
-	<div class="not-found" data-admin-denied>
-		<h1>404</h1>
-		<p>Not Found</p>
-	</div>
+	<AdminNotFound />
 {/if}
 
 <style>
@@ -142,25 +148,6 @@
 	.body {
 		flex: 999 1 640px;
 		min-width: 0;
-	}
-
-	.not-found {
-		min-height: 100vh;
-		box-sizing: border-box;
-		padding: 1.25rem 1.5rem;
-		background: #0a0a0b;
-		color: #ededed;
-		font-family: var(--font-sans);
-	}
-
-	.not-found h1 {
-		margin: 0;
-		font-size: 1.5rem;
-	}
-
-	.not-found p {
-		margin: 0.25rem 0 0;
-		color: #a1a1aa;
 	}
 
 	/* PhoneAdmin: the tabs are a pill strip that scrolls inside itself, 44px targets. */

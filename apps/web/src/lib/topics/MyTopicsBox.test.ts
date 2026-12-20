@@ -36,7 +36,7 @@ describe('MyTopics', () => {
 		expect(details[0]?.textContent).toContain('Core · keywords Knesset, Eisenkot');
 		// The heading is plain text (NEWS-397: the box's heading link went with it); Edit topics is there signed in.
 		expect(within(box).getByRole('heading', { name: 'My topics' }).querySelector('a')).toBeNull();
-		expect(within(box).getByRole('link', { name: 'Edit topics' }).getAttribute('href')).toBe('/shell/topics/edit');
+		expect(within(box).getByRole('link', { name: 'Edit topics' }).getAttribute('href')).toBe('/shell/admin/categories');
 	});
 
 	it('puts followed topics first and hides hidden ones behind a line with Unhide', async () => {
