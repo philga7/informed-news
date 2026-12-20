@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import { SIGNED_IN_HINT_KEY, readSignedInHint, writeSignedInHint } from '$lib/landing/signedInHint';
-import { signOut } from './settingsClient';
+import { readViewerAdmin } from '$lib/shell/viewerAdmin';
+import { readViewer, signOut } from './settingsClient';
 
 /** NEWS-457 review: signing out clears the signed-in hint, so `/` never shows Home to the next visitor. */
 
@@ -42,5 +43,35 @@ describe('sign out and the signed-in hint', () => {
 		active = installBriefFetchMock(() => jsonResponse(500, { ok: false }));
 		expect(await signOut()).toBe(false);
 		expect(readSignedInHint()).toBe(true);
+	});
+});
+
+describe('reads of /api/me keep the hint current', () => {
+	it('readViewer writes the hint on a good read and clears it on a 401', async () => {
+		window.localStorage.clear();
+		active = installBriefFetchMock(() => jsonResponse(200, { ok: true, user: { email: 'a@b.c' } }));
+		await readViewer();
+		expect(readSignedInHint()).toBe(true);
+		active.restore();
+		active = installBriefFetchMock(() => jsonResponse(401, { ok: false }));
+		await readViewer();
+		expect(readSignedInHint()).toBe(false);
+	});
+
+	it('readViewer leaves the hint alone when the API is unavailable', async () => {
+		active = installBriefFetchMock(() => jsonResponse(503, { ok: false }));
+		await readViewer();
+		expect(readSignedInHint()).toBe(true);
+	});
+
+	it('readViewerAdmin writes the hint on a good read and clears it on a 401', async () => {
+		window.localStorage.clear();
+		active = installBriefFetchMock(() => jsonResponse(200, { ok: true, admin: false }));
+		await readViewerAdmin();
+		expect(readSignedInHint()).toBe(true);
+		active.restore();
+		active = installBriefFetchMock(() => jsonResponse(401, { ok: false }));
+		await readViewerAdmin();
+		expect(readSignedInHint()).toBe(false);
 	});
 });

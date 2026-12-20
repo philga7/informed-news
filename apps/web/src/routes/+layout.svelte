@@ -22,6 +22,8 @@
 		if (from && from.url.pathname === to.url.pathname) {
 			return;
 		}
+		// Going to `/` checks the session again, so the footer waits from the first frame.
+		if (to.url.pathname === '/') gate.settled = false;
 		if (shellOwnsPath(to.url.pathname)) {
 			return;
 		}
@@ -52,6 +54,7 @@
 
 	.site.shell-page {
 		min-height: 100vh;
+		min-height: 100dvh;
 		display: flex;
 		flex-direction: column;
 		background: #0a0a0b;

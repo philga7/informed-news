@@ -32,8 +32,13 @@ async function bodyOf(response: Response): Promise<unknown> {
 export async function readViewer(): Promise<SettingsViewer> {
 	try {
 		const response = await fetch(apiUrl('/api/me'), { credentials: 'include', cache: 'no-store' });
-		if (response.status === 401) return { kind: 'signed-out' };
+		if (response.status === 401) {
+			writeSignedInHint(false);
+			return { kind: 'signed-out' };
+		}
 		if (!response.ok) return { kind: 'unavailable' };
+		// NEWS-457: a good read keeps the landing page's hint current (a 401 above clears it).
+		writeSignedInHint(true);
 		const body = await bodyOf(response);
 		if (!isRecord(body) || body.ok !== true) return { kind: 'unavailable' };
 		if (body.user === null) return { kind: 'no-account' };
