@@ -6,7 +6,7 @@
 - **Fixed once stored.** Unchanged. The same post is `unchanged`; a different `storyId` is a 409. Existing rows stay null, with no back-fill.
 - **Read.** A story's rail returns its CFP items newest first by `roundupAt`. Private, hidden and removed-story rules are Breaking's: another user's private story shows none unless admin, and a story the reader hid shows none. A removed item stays in its place as a removal stub (`removed: { text }`), as on Home.
 - **No hub roll-up.** A hub returns only items whose `storyId` is the hub itself.
-- **Home.** The Home CFP block is unchanged: its rows carry no story link.
+- **Home.** The Home CFP block is unchanged: its rows carry no story link. CFP is a shared feed, so an item linked to a private or hidden story still shows on Home (its row carries no story id); only the story page, the ingest read-back and soft remove apply the story's privacy.
 
 **Why:** The story page can then show what CFP says about the story, the way it shows Breaking. Three tickets keep it small: this server half, the shell panel (NEWS-489) and the feeder's matching (NEWS-490).
 

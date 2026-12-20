@@ -13,6 +13,7 @@ import {
   ensureDashboardSchema,
   type StoryRecord,
 } from '../store/postgres/dashboardStore.js';
+import { createCfpRoundupItem } from '../store/postgres/dashboardStore.js';
 import { setFollowState } from '../store/postgres/followStore.js';
 import { softRemove } from '../store/postgres/softRemove.js';
 import { createStoryDate, createStoryLink, createStoryTag } from '../store/postgres/storyDetailStore.js';
@@ -423,6 +424,29 @@ test('the rail carries only the Breaking items about this story, under the dashb
   // The reader's own hide of this story takes its Breaking items out, as on the dashboard.
   await setFollowState(pool, reader.id, { kind: 'story', storyId: story.id }, 'hide');
   assert.deepEqual((await readAssociations(base, story.id, readerCookie)).breaking, []);
+});
+
+test('the rail carries the CFP items about this story, newest first, with removal stubs and the reader\'s hide (NEWS-442)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'This story');
+  const other = await hub(pool, 'Other story');
+  const put = (id: string, roundupAt: string, storyId: string) =>
+    createCfpRoundupItem(pool, TEST_WRITER, { id, roundupAt, title: `T ${id}`, url: null, storyId });
+  await put('c-old', '2026-12-01T10:00:00Z', story.id);
+  await put('c-new', '2026-12-02T10:00:00Z', story.id);
+  await put('c-gone', '2026-12-01T20:00:00Z', story.id);
+  await put('c-other', '2026-12-03T10:00:00Z', other.id);
+  await softRemove(pool, TEST_WRITER, 'cfp_item', 'c-gone', 'duplicate');
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+  const rail = await readAssociations(base, story.id, cookie);
+  assert.deepEqual(rail.cfp.map((item) => item.id), ['c-new', 'c-gone', 'c-old']);
+  assert.equal(rail.cfp[0]?.storyId, story.id);
+  assert.equal(typeof rail.cfp[1]?.removed?.text, 'string');
+
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: story.id }, 'hide');
+  assert.deepEqual((await readAssociations(base, story.id, cookie)).cfp, []);
 });
 
 test('also-in lists other visible stories that share a tag, and drops hidden, private and removed ones (NEWS-455)', async (t) => {
