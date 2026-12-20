@@ -58,7 +58,7 @@
 {#snippet partyRows(rows: { name: string; value: number }[] | null, bloc: number, round: boolean, shaded: boolean)}
 	{#if rows !== null}
 		<ul class="parties" data-parties={String(bloc)}>
-			{#each rows as party, at (party.name + String(at))}
+			{#each rows as party, at (`${at}:${party.name}`)}
 				<li>
 					{#if shaded}
 						<span class="swatch small" class:round style:background={partyShade(blocColor(bloc), at, rows.length)}></span>
@@ -97,7 +97,7 @@
 		</svg>
 	</div>
 	<ul class="legend chamber-legend">
-		{#each panel.segments as segment, index (segment.name + String(index))}
+		{#each panel.segments as segment, index (`${index}:${segment.name}`)}
 			<li class="bloc">
 				<span class="swatch round" style:background={blocColor(index)}></span>
 				<span class="name">{segment.name}</span>
@@ -116,7 +116,7 @@
 {:else}
 	<div class="seat-bar" role="img" aria-label={label} data-seats="bar">
 		<div class="seat-fill">
-			{#each panel.segments as segment, index (segment.name + String(index))}
+			{#each panel.segments as segment, index (`${index}:${segment.name}`)}
 				{#if segment.value > 0}
 					<span class="seg" style:flex={String(segment.value)} style:background={blocColor(index)}
 					></span>
@@ -131,7 +131,7 @@
 		{/if}
 	</div>
 	<ul class="legend">
-		{#each panel.segments as segment, index (segment.name + String(index))}
+		{#each panel.segments as segment, index (`${index}:${segment.name}`)}
 			<li class="bloc">
 				<span class="swatch" style:background={blocColor(index)}></span>
 				<span class="name">{segment.name} {segment.value}</span>

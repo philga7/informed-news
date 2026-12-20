@@ -151,6 +151,19 @@ describe('AdminAgentsPage (NEWS-465)', () => {
 		await within(row('story-desk')).findByRole('button', { name: /^Turn on/ });
 	});
 
+	it('keeps the table when the change went through but the re-read fails, with the error above it', async () => {
+		let reads = 0;
+		install({
+			change: () => jsonResponse(200, { ok: true }),
+			list: () => (++reads === 1 ? jsonResponse(200, { ok: true, agents: AGENTS }) : jsonResponse(503, { ok: false })),
+		});
+		render(AdminAgentsPage);
+		await fireEvent.click(await within(await waitForRow('story-desk')).findByRole('button', { name: /^Turn off/ }));
+		expect(await screen.findByRole('alert')).toHaveTextContent('data unavailable');
+		expect(row('story-desk')).not.toBeNull();
+		expect(reads).toBe(2);
+	});
+
 	it('says data unavailable when the list cannot be read, and signed out on a 401', async () => {
 		install({ list: () => jsonResponse(503, { ok: false }) });
 		render(AdminAgentsPage);

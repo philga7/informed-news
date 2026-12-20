@@ -38,6 +38,17 @@ const fills = (container: HTMLElement) =>
 	[...container.querySelectorAll('circle[data-seat]')].map((seat) => seat.getAttribute('fill'));
 
 describe('SeatsChart parties (NEWS-443)', () => {
+	it('draws a bloc whose party names and places run together (A1 at 1, A at 11) without a repeated key', () => {
+		const names = ['P0', 'A1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'A'];
+		const crowded = {
+			...panel,
+			segments: [{ name: 'Coalition', value: 12, parties: names.map((name) => ({ name, value: 1 })) }, { name: 'Opposition', value: 108 }],
+		} as RailSeat;
+		const { container } = render(SeatsChart, { panel: crowded, wide: true });
+		expect(container.textContent).toContain('A1');
+		expect(fills(container)).toHaveLength(120);
+	});
+
 	it('colours each party in its bloc as a shade of the bloc colour, in order', () => {
 		const { container } = render(SeatsChart, { panel, wide: true });
 		const colours = fills(container);
