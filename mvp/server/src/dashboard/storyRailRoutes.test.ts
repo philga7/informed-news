@@ -490,20 +490,29 @@ test('also-in lists other visible stories that share a tag, and drops hidden, pr
   assert.equal(typeof asAdmin.alsoIn[0]?.stories.find((s) => s.id === removed.id)?.removed?.text, 'string');
 });
 
-test('also-in caps each tag at 5 stories in id order, and hidden or removed ones take no slot (NEWS-484)', async (t) => {
+test('also-in caps each tag at 5 stories in id order, and hidden, removed or private ones take no slot (NEWS-484)', async (t) => {
   const pool = await scratch(t);
   const reader = await user(pool, 'reader');
+  const owner = await user(pool, 'owner');
   const admin = await user(pool, 'admin');
   const here = await hub(pool, 'This story');
   const others: StoryRecord[] = [];
   for (let n = 0; n < 9; n += 1) others.push(await hub(pool, `Other ${n}`));
+  const personal = await hub(pool, 'Someone else private', { ownerUserId: owner.id });
+  others.push(personal);
   for (const story of [here, ...others]) {
     await createStoryTag(pool, TEST_WRITER, { storyId: story.id, slug: 'israel', name: 'Israel' });
   }
+  // Code-point order, which the read's COLLATE "C" matches.
   const byId = [...others].sort((a, b) => (a.id < b.id ? -1 : 1));
-  // The two lowest ids are hidden / removed: they must not use up slots.
-  await setFollowState(pool, reader.id, { kind: 'story', storyId: byId[0]!.id }, 'hide');
-  await softRemove(pool, TEST_WRITER, 'story', byId[1]!.id, 'wrong');
+  const shared = byId.filter((s) => s.id !== personal.id);
+  // The two lowest shared ids are hidden / removed, and another reader's private story
+  // sits somewhere in the list: none of them may use up the reader's slots.
+  const hidden = shared[0]!;
+  const gone = shared[1]!;
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: hidden.id }, 'hide');
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'wrong');
+  const skipped = new Set([hidden.id, gone.id, personal.id]);
   const base = await serve(t, {
     ingest: ingest(pool),
     accounts: createAccounts(pool, {}),
@@ -514,7 +523,7 @@ test('also-in caps each tag at 5 stories in id order, and hidden or removed ones
   const asReader = await readAssociations(base, here.id, readerCookie);
   assert.deepEqual(
     asReader.alsoIn[0]?.stories.map((s) => s.id),
-    byId.slice(2, 7).map((s) => s.id),
+    byId.filter((s) => !skipped.has(s.id)).slice(0, 5).map((s) => s.id),
   );
 
   const adminCookie = await login(base, { email: admin.email, password: 'secret' });

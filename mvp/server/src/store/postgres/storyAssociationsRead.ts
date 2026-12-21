@@ -120,7 +120,7 @@ async function listAlsoIn(pool: Pool, storyId: string, viewer: DashboardViewer):
      JOIN story_tags other ON other.slug = mine.slug AND other.story_id <> mine.story_id
      JOIN stories s ON s.id = other.story_id
      WHERE mine.story_id = $1
-     ORDER BY mine.slug, s.id`,
+     ORDER BY mine.slug, s.id COLLATE "C"`,
     [storyId],
   );
   const visible = result.rows.filter((row) => mayShow(row, viewer));
