@@ -1,3 +1,9 @@
+## [0.127.1](https://github.com/philga7/informed-news/compare/v0.127.0...v0.127.1) (2026-12-21)
+
+### Bug Fixes
+
+* **NEWS-495:** landing card's updated time uses the story's newest entry ([#500](https://github.com/philga7/informed-news/issues/500)) ([3c1d96a](https://github.com/philga7/informed-news/commit/3c1d96ab2c20114a39739f65f37a81a0f33f9dbb))
+
 ## [0.127.0](https://github.com/philga7/informed-news/compare/v0.126.1...v0.127.0) (2026-12-20)
 
 ### Features

@@ -58,7 +58,7 @@ describe('AdminAccountsPage gate (NEWS-463)', () => {
 });
 
 describe('AdminAccountsPage (NEWS-463)', () => {
-	it('draws the tabs: Accounts, Checks, Agents and Categories links, the unbuilt ones not links, Integrations a slot', async () => {
+	it('draws the tabs: Accounts, Stories, Checks, Agents and Categories links, Integrations a slot', async () => {
 		install();
 		render(AdminAccountsPage);
 		const nav = await screen.findByRole('navigation', { name: 'Admin' });
@@ -67,14 +67,14 @@ describe('AdminAccountsPage (NEWS-463)', () => {
 		expect(accounts).toHaveAttribute('aria-current', 'page');
 		expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
 			'/shell/admin',
+			'/shell/admin/stories',
 			'/shell/admin/checks',
 			'/shell/admin/agents',
 			'/shell/admin/categories',
 			'/shell/admin/agents#integrations',
 		]);
-		for (const id of ['stories']) {
-			expect(nav.querySelector(`[data-admin-tab="${id}"]`)).toHaveAttribute('aria-disabled', 'true');
-		}
+		// NEWS-464: every drawn tab now has a page; none is left disabled.
+		expect(nav.querySelector('[aria-disabled="true"]')).toBeNull();
 		expect(nav).toHaveTextContent('Categories & topics');
 		expect(nav).toHaveTextContent('Integrations (slot)');
 	});
