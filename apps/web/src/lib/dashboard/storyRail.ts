@@ -36,6 +36,8 @@ export type StoryRail = {
 	branches?: RailBranch[];
 	/** Breaking items about this story (NEWS-455). */
 	breaking?: RailBreaking[];
+	/** CFP items about this story, newest first (NEWS-442). Absent from an older server: none. */
+	cfp?: (RailCfpItem | RailCfpStub)[];
 	/** Other stories that share one of this story's tags (NEWS-455). */
 	alsoIn?: RailAlsoIn[];
 };
@@ -65,6 +67,18 @@ export type RailBreaking = {
 	storyId: string | null;
 	entryId: string | null;
 };
+
+/** A CFP item about this story (NEWS-442 read, NEWS-489 panel). */
+export type RailCfpItem = {
+	id: string;
+	roundupAt: string;
+	title: string;
+	url: string | null;
+	sourceName: string | null;
+};
+
+/** A removed CFP item keeps its place: the rail sends `{ id, removed: { text } }`. */
+export type RailCfpStub = { id: string; removed: { text: string } };
 
 export type RailAlsoIn = { tag: { slug: string; name: string }; stories: { id: string; title: string }[] };
 
@@ -232,6 +246,23 @@ function breakingFrom(value: unknown): RailBreaking | null {
 	return { id: value.id, occurredAt: value.occurredAt, headline: value.headline, label: value.label, storyId, entryId };
 }
 
+function cfpFrom(value: unknown): RailCfpItem | RailCfpStub | null {
+	if (!isRecord(value) || !isText(value.id)) return null;
+	if (value.removed !== undefined) {
+		return isRecord(value.removed) && isText(value.removed.text)
+			? { id: value.id, removed: { text: value.removed.text } }
+			: null;
+	}
+	if (!isText(value.roundupAt) || Number.isNaN(Date.parse(value.roundupAt)) || !isText(value.title)) return null;
+	return {
+		id: value.id,
+		roundupAt: value.roundupAt,
+		title: value.title,
+		url: isText(value.url) ? value.url : null,
+		sourceName: isText(value.sourceName) ? value.sourceName : null,
+	};
+}
+
 function alsoInFrom(value: unknown): RailAlsoIn | null {
 	if (!isRecord(value) || !isRecord(value.tag) || !isText(value.tag.slug) || !isText(value.tag.name)) return null;
 	if (!Array.isArray(value.stories)) return null;
@@ -263,6 +294,7 @@ export function readStoryRail(value: unknown): StoryRail | null {
 		modules: listOf(raw.modules, moduleFrom),
 		branches: listOf(raw.branches, branchFrom),
 		breaking: listOf(raw.breaking, breakingFrom),
+		cfp: listOf(raw.cfp, cfpFrom),
 		alsoIn: listOf(raw.alsoIn, alsoInFrom),
 	};
 }
@@ -483,6 +515,7 @@ export function storyRailVisible(rail: StoryRail | null, entries: RailEntry[]): 
 	if (rail.related.length > 0) return true;
 	if (panels.modules.length > 0) return true;
 	if ((rail.breaking ?? []).length > 0) return true;
+	if ((rail.cfp ?? []).length > 0) return true;
 	if ((rail.alsoIn ?? []).length > 0) return true;
 	return false;
 }
