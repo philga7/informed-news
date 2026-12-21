@@ -1,3 +1,21 @@
+## [0.128.1](https://github.com/philga7/informed-news/compare/v0.128.0...v0.128.1) (2026-12-21)
+
+### Bug Fixes
+
+* **NEWS-485:** keep focus on the row after Re-enable ([#502](https://github.com/philga7/informed-news/issues/502)) ([637fda0](https://github.com/philga7/informed-news/commit/637fda0e7274112d87babb44baf78527623751b7))
+
+## [0.128.0](https://github.com/philga7/informed-news/compare/v0.127.1...v0.128.0) (2026-12-21)
+
+### Features
+
+* **NEWS-464, NEWS-488:** admin Stories page with the feature-on-landing toggle ([#501](https://github.com/philga7/informed-news/issues/501)) ([2f116a2](https://github.com/philga7/informed-news/commit/2f116a2ac1829ccfe7bf22258aa9ca98773d4ddf))
+
+## [0.127.1](https://github.com/philga7/informed-news/compare/v0.127.0...v0.127.1) (2026-12-21)
+
+### Bug Fixes
+
+* **NEWS-495:** landing card's updated time uses the story's newest entry ([#500](https://github.com/philga7/informed-news/issues/500)) ([3c1d96a](https://github.com/philga7/informed-news/commit/3c1d96ab2c20114a39739f65f37a81a0f33f9dbb))
+
 ## [0.127.0](https://github.com/philga7/informed-news/compare/v0.126.1...v0.127.0) (2026-12-20)
 
 ### Features

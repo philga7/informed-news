@@ -1,0 +1,3 @@
+date: 2026-12-20
+
+The admin area has a Stories page. It lists every story under Public, Private, Closed and Removed, with who sees it, its agent, its next check and its followers. From a row the admin can close a story, hand it to another agent after a preview of what would move, make it private or public, check it now, skip its next check, or remove it with a reason. **Feature on landing** puts a shared story on the landing page's example card, and **Featured · Unfeature** takes it off; featuring one replaces the one before. A reader's own private stories and removed stories are shown but can't be changed.

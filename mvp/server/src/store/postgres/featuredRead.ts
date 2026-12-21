@@ -35,6 +35,12 @@ export type FeaturedStory = {
   firstEntryAt: string | null;
   firstEntryPrecision: EntryPrecision | null;
   nowSummary: string | null;
+  /**
+   * The newest standing entry (not removed, not ahead of now, not corrected), whatever its
+   * label, with its precision; null with none (NEWS-495). The card's "updated" time.
+   */
+  latestEntryAt: string | null;
+  latestEntryPrecision: EntryPrecision | null;
   entries: FeaturedEntry[];
 };
 
@@ -96,6 +102,7 @@ export async function readFeaturedStory(pool: Pick<Pool, 'query'>, now: Date = n
     [row.id, at],
   );
   const entries = standing.rows;
+  const latest = entries[0];
   const green = entries.find((entry) => GREEN_LABELS.includes(entryLabel(entry.label)));
   const amber = entries.find((entry) => AMBER_LABELS.includes(entryLabel(entry.label)));
   const chosen = green !== undefined && amber !== undefined ? [green, amber] : entries.slice(0, 2);
@@ -123,6 +130,8 @@ export async function readFeaturedStory(pool: Pick<Pool, 'query'>, now: Date = n
     firstEntryAt: row.first_at === null ? null : row.first_at.toISOString(),
     firstEntryPrecision: row.first_precision === null ? null : entryPrecision(row.first_precision),
     nowSummary: row.now_summary,
+    latestEntryAt: latest === undefined ? null : latest.occurred_at.toISOString(),
+    latestEntryPrecision: latest === undefined ? null : entryPrecision(latest.occurred_precision),
     entries: chosen.map((entry) => ({
       headline: entry.headline,
       label: entryLabel(entry.label),
