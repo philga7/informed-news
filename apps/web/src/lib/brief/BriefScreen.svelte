@@ -263,6 +263,9 @@
 	});
 	/** Read controls need a sign-in, as Refresh does (NEWS-221). */
 	const canMarkRead = $derived(status?.signedIn === true);
+	/** So do Brief settings, whichever way they open (NEWS-357). */
+	const canSet = $derived(status?.signedIn === true);
+	const settingsShown = $derived(settingsOpen && canSet);
 	const hasUnread = $derived(renderedStories.some((story) => story.id && !readStories[story.id]));
 	const keyboardOrder = $derived(
 		renderedStories.flatMap((story) => {
@@ -451,7 +454,7 @@
 
 	function onKeyDown(event: KeyboardEvent): void {
 		if (event.metaKey || event.ctrlKey || event.altKey) return;
-		if (addStoryOpen || settingsOpen) {
+		if (addStoryOpen || settingsShown) {
 			if (event.key === 'Escape') {
 				event.preventDefault();
 				addStoryOpen = false;
@@ -1022,7 +1025,9 @@
 	<header class="top">
 		{#if !embedded}<h1 class="brand">Informed News</h1>{/if}
 		<div class="top-actions">
-			<button type="button" aria-label="Brief settings" onclick={() => openSettings('language')}>Brief settings</button>
+			{#if canSet}
+				<button type="button" aria-label="Brief settings" onclick={() => openSettings('language')}>Brief settings</button>
+			{/if}
 			{#if !sharedActive && admin}
 				<button type="button" onclick={openAddStory}>Add story</button>
 			{/if}
@@ -1114,12 +1119,14 @@
 			{#if afterHide.sections.length === 0 && afterHide.hiddenCount > 0}
 				<p>
 					{BRIEF_ALL_FILTERED}
-					<a
-						href="#settings/filters"
-						onclick={(event) => {
-							event.preventDefault();
-							openSettings('filters');
-						}}>Adjust filters</a>
+					{#if canSet}
+						<a
+							href="#settings/filters"
+							onclick={(event) => {
+								event.preventDefault();
+								openSettings('filters');
+							}}>Adjust filters</a>
+					{/if}
 				</p>
 			{:else if afterHide.sections.length === 0}
 				<p>
@@ -1192,7 +1199,9 @@
 	{:else if loaded}
 		{#if flatShown.length === 0 && flatHiddenCount > 0 && contentFilter.filterMode === 'hide'}
 			<p>All stories in this category were filtered</p>
-			<button type="button" onclick={() => openSettings('filters')}>Adjust filters</button>
+			{#if canSet}
+				<button type="button" onclick={() => openSettings('filters')}>Adjust filters</button>
+			{/if}
 		{/if}
 		{#each flatShown as story (storyKey(story))}
 			{@render card(story)}
@@ -1212,7 +1221,7 @@
 	{/if}
 </div>
 
-{#if settingsOpen}
+{#if settingsShown}
 	<div class="backdrop">
 		<div class="dialog" role="dialog" aria-modal="true" aria-labelledby={settingsTitleId}>
 			<h2 id={settingsTitleId}>Brief settings</h2>

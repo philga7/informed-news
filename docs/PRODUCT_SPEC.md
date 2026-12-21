@@ -418,7 +418,7 @@ While All topics or a topic page loads, grey placeholder shapes (still, with no 
 
 All topics shows the topic Brief: a row of pills (All, then each topic you have not hidden, with its shown count) and one section per topic with stories. A topic page shows only that topic: its name, level and counts, Follow and Hide topic, the pills with that topic marked, and its stories under "Stories · last two days, pinned first, then by significance". Both pages keep the Brief's tools: Add story, Brief settings (the button is named “Brief settings” so it is not confused with the header’s Settings link) with keyword filters, Approved / Filtered / All, three stories then **More**, full stories, Like, **Less like this**, Remove on your own stories, and Mark as read. A topic page opened with `?story=<id>` opens that story (under More too) and scrolls to it.
 
-Signed out, All topics and topic pages stay readable. There is no Follow or Hide, and their My topics column has a **Sign in** link that comes back to the same page, query included. The dashboard signed out shows only its sign-in link. On a topic page the Filtered view (Approved / Filtered / All) still lists every filtered story, not only that topic's.
+Signed out, All topics and topic pages stay readable. There is no Follow or Hide, no Brief settings (and no “Adjust filters” link to them), no Add story and no Mark as read, and their My topics column has a **Sign in** link that comes back to the same page, query included. The dashboard signed out shows only its sign-in link. On a topic page the Filtered view (Approved / Filtered / All) still lists every filtered story, not only that topic's.
 
 **Scenario:** Given you open All topics, when the page loads, then you see a section per topic with stories, the topic pills, and My topics beside them (below them on a narrow screen), each topic with "N shown · M filtered out" and a closed "why shown".
 
@@ -433,6 +433,8 @@ Signed out, All topics and topic pages stay readable. There is no Follow or Hide
 **Scenario:** Given a topic has nothing new, when you open its page, then it says "No new stories for this topic in the last two days."
 
 **Scenario:** Given you open a topic page for a topic that does not exist, when the page loads, then it says "Topic not found" and links to All topics.
+
+**Scenario:** Given you are signed out, when you open All topics or a topic page, then you can read the topics and stories, and there is no Brief settings, Add story, Mark as read, Follow or Hide; an address ending in `#settings/filters` opens no dialog.
 
 **Scenario:** Given you are signed out, when you open a topic page and choose Sign in, then after signing in you are back on that topic page.
 
@@ -707,7 +709,7 @@ You can reach this page from the Brief refresh bar and from Topics. It is not in
 
 ## Keyword filters
 
-Brief settings → Filters can blur or hide stories on the topic Brief by keyword. This is saved in the browser. The server still has the story.
+Brief settings → Filters can blur or hide stories on the topic Brief by keyword. This is saved in the browser. Opening Brief settings needs a sign-in; filters already saved in the browser still apply signed out. The server still has the story.
 
 - **Blur** obscures a matching card until you click it or press Enter on it.
 - **Hide** removes matching cards. Stories from More move up to keep three on screen. A topic left with nothing disappears (it is not listed as quiet). If every story is hidden, the Brief says “Your keyword filters hide every story in your Brief” and links to **Adjust filters**, which opens Brief settings on the Filters tab.
