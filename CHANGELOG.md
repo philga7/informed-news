@@ -1,3 +1,9 @@
+## [0.128.1](https://github.com/philga7/informed-news/compare/v0.128.0...v0.128.1) (2026-12-21)
+
+### Bug Fixes
+
+* **NEWS-485:** keep focus on the row after Re-enable ([#502](https://github.com/philga7/informed-news/issues/502)) ([637fda0](https://github.com/philga7/informed-news/commit/637fda0e7274112d87babb44baf78527623751b7))
+
 ## [0.128.0](https://github.com/philga7/informed-news/compare/v0.127.1...v0.128.0) (2026-12-21)
 
 ### Features
