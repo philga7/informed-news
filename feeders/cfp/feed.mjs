@@ -293,6 +293,16 @@ export function matchStory(item, stories) {
 			const w = tagWords(typeof t === 'string' ? t : t?.name);
 			if (w && text.includes(` ${w} `)) hits.add(w);
 		}
+		// A tag inside a longer tag that also hit is the same phrase: only the longest counts
+		// (`#hormuz` inside `#strait-of-hormuz` is one hit, not two).
+		for (const w of [...hits]) {
+			for (const h of hits) {
+				if (h !== w && ` ${h} `.includes(` ${w} `)) {
+					hits.delete(w);
+					break;
+				}
+			}
+		}
 		if (hits.size < MIN_TAG_HITS || hits.size < best) continue;
 		if (hits.size > best) {
 			best = hits.size;
@@ -303,7 +313,12 @@ export function matchStory(item, stories) {
 	return winners.length === 1 ? winners[0] : null;
 }
 
-class StoryReadError extends Error {}
+class StoryReadError extends Error {
+	constructor(message, status = null) {
+		super(message);
+		this.status = status;
+	}
+}
 
 async function getStoryJson(path, ctx) {
 	const base = ctx.env.INGEST_BASE_URL.replace(/\/+$/, '');
@@ -318,7 +333,7 @@ async function getStoryJson(path, ctx) {
 	}
 	if (!res.ok) {
 		await res.body?.cancel().catch(() => {});
-		throw new StoryReadError(`HTTP ${res.status}`);
+		throw new StoryReadError(`HTTP ${res.status}`, res.status);
 	}
 	try {
 		return await res.json();
@@ -348,7 +363,14 @@ async function readCandidates(ctx) {
 	}
 	const out = [];
 	for (const id of listed) {
-		const body = await getStoryJson(`/api/ingest/story/${encodeURIComponent(id)}`, ctx);
+		let body;
+		try {
+			body = await getStoryJson(`/api/ingest/story/${encodeURIComponent(id)}`, ctx);
+		} catch (err) {
+			// Made private or removed from view since the list was read: skip that one story.
+			if (err instanceof StoryReadError && err.status === 404) continue;
+			throw err;
+		}
 		const st = body?.item;
 		if (!st || !Array.isArray(st.tags)) throw new StoryReadError('an unreadable answer');
 		if (st.removedAt || st.status === 'closed' || st.ownerUserId) continue;
@@ -368,7 +390,7 @@ async function linkStories(items, ctx) {
 		stories = await readCandidates(ctx);
 	} catch (err) {
 		if (!(err instanceof StoryReadError)) throw err;
-		ctx.log(`the story list could not be read (${err.message}); items post without a story link`);
+		ctx.log(`the stories could not be read (${err.message}); items post without a story link`);
 		return;
 	}
 	for (const item of items) {

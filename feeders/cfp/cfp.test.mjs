@@ -596,6 +596,15 @@ test('a single hit links nothing', () => {
 	assert.equal(matchStory(comey, [story('s:comey', ['#comey', '#iran', '#hormuz'])]), null);
 });
 
+test('a tag inside a longer tag that also hit counts once (only the longest match)', () => {
+	const hormuz = { title: 'Ships halted in the Strait of Hormuz', url: 'https://example.com/world/shipping' };
+	assert.equal(matchStory(hormuz, [story('s:h', ['#hormuz', '#strait-of-hormuz'])]), null);
+	// A nested tag still counts when the longer one does not hit.
+	assert.equal(matchStory({ title: 'Hormuz traffic and Iran talks', url: 'https://example.com/x' }, [story('s:h', ['#hormuz', '#strait-of-hormuz', '#iran'])]), 's:h');
+	// Two separate phrases still count twice.
+	assert.equal(matchStory({ title: 'Strait of Hormuz: Iran warns', url: 'https://example.com/x' }, [story('s:h', ['#hormuz', '#strait-of-hormuz', '#iran'])]), 's:h');
+});
+
 test('a tie for the most hits links nothing; the higher count wins', () => {
 	const a = story('s:a', ['#comey', '#charges']);
 	const b = story('s:b', ['#james', '#dismissed']);
@@ -702,6 +711,16 @@ test('a failed read-back posts every item without storyId and logs one line', as
 	assert.equal(r.code, EXIT.OK);
 	assert.ok(f.calls.ingest[0].items.every((i) => !('storyId' in i)));
 	assert.equal(r.out.filter((l) => /without a story link/.test(l)).length, 1);
+	assert.equal(f.calls.telegram.length, 0);
+});
+
+test('a 404 on one read-back skips that story and still links the others', async () => {
+	const s = setup();
+	const f = fakeFetch({ stories: [story('s:a', ['#comey', '#charges']), story('s:gone', ['#iran', '#hormuz'])], readStatus: { 's:gone': 404 } });
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(linked(f)['cfp:825603'], 's:a');
+	assert.equal(r.out.filter((l) => /without a story link/.test(l)).length, 0);
 	assert.equal(f.calls.telegram.length, 0);
 });
 
