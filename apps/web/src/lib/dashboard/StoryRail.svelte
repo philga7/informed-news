@@ -16,6 +16,7 @@
 		type RailEntry,
 		type StoryRail,
 	} from './storyRail';
+	import StoryCfpPanel from './StoryCfpPanel.svelte';
 	import StoryModule from './StoryModule.svelte';
 	import { entryLabelChip } from './entryLabels';
 	import type { ChipKey } from './storyFilters';
@@ -64,6 +65,7 @@
 	const modules = $derived(panels.modules);
 	const branches = $derived(rail?.branches ?? []);
 	const breaking = $derived(rail?.breaking ?? []);
+	const cfp = $derived(rail?.cfp ?? []);
 	const alsoIn = $derived(rail?.alsoIn ?? []);
 	const dates = $derived(rail?.dates ?? []);
 	const chart = $derived(entryChart(entries));
@@ -77,6 +79,7 @@
 		seats.length > 0 ||
 			modules.length > 0 ||
 			breaking.length > 0 ||
+			cfp.length > 0 ||
 			dates.length > 0 ||
 			buckets.length > 0 ||
 			sourceGroups.length > 0 ||
@@ -137,6 +140,8 @@
 				</details>
 			</section>
 		{/if}
+
+		<StoryCfpPanel items={cfp} {now} {folded} onSummaryClick={keepOpenWhenWide} />
 
 		{#if dates.length > 0}
 			<section class="card" aria-labelledby="rail-dates">
