@@ -10,6 +10,8 @@ export const FEATURED: FeaturedStory = {
 	firstEntryAt: '2026-11-02T00:00:00.000Z',
 	firstEntryPrecision: 'day',
 	nowSummary: 'The FCC granted the waiver; carriers have not said when service starts.',
+	latestEntryAt: '2026-12-20T13:00:00.000Z',
+	latestEntryPrecision: 'time',
 	entries: [
 		{
 			headline: 'FCC grants the spectrum waiver',

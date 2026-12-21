@@ -58,7 +58,7 @@ describe('AdminAccountsPage gate (NEWS-463)', () => {
 });
 
 describe('AdminAccountsPage (NEWS-463)', () => {
-	it('draws the tabs: Accounts, Checks, Agents and Categories links, the unbuilt ones not links, Integrations a slot', async () => {
+	it('draws the tabs: Accounts, Stories, Checks, Agents and Categories links, Integrations a slot', async () => {
 		install();
 		render(AdminAccountsPage);
 		const nav = await screen.findByRole('navigation', { name: 'Admin' });
@@ -67,14 +67,14 @@ describe('AdminAccountsPage (NEWS-463)', () => {
 		expect(accounts).toHaveAttribute('aria-current', 'page');
 		expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
 			'/shell/admin',
+			'/shell/admin/stories',
 			'/shell/admin/checks',
 			'/shell/admin/agents',
 			'/shell/admin/categories',
 			'/shell/admin/agents#integrations',
 		]);
-		for (const id of ['stories']) {
-			expect(nav.querySelector(`[data-admin-tab="${id}"]`)).toHaveAttribute('aria-disabled', 'true');
-		}
+		// NEWS-464: every drawn tab now has a page; none is left disabled.
+		expect(nav.querySelector('[aria-disabled="true"]')).toBeNull();
 		expect(nav).toHaveTextContent('Categories & topics');
 		expect(nav).toHaveTextContent('Integrations (slot)');
 	});
@@ -296,6 +296,40 @@ describe('AdminAccountsPage review fixes (NEWS-463)', () => {
 		await waitFor(() =>
 			expect(document.activeElement).toBe(within(row('riley@example.com')).getByRole('button', { name: 'Re-enable' })),
 		);
+	});
+
+	it('focuses the Disable button after a re-enable finishes (NEWS-485)', async () => {
+		const { setUsers } = install({ change: () => jsonResponse(200, { ok: true, user: OLD }) });
+		await open();
+		setUsers([PHIL, SAM, RILEY, { ...OLD, disabledAt: null }]);
+		within(row('test@example.com')).getByRole('button', { name: 'Re-enable' }).focus();
+		await fireEvent.click(within(row('test@example.com')).getByRole('button', { name: 'Re-enable' }));
+		await screen.findByText('4 accounts · 4 active · invite only');
+		await waitFor(() =>
+			expect(document.activeElement).toBe(within(row('test@example.com')).getByRole('button', { name: 'Disable' })),
+		);
+	});
+
+	it('leaves focus alone after a re-enable when the operator has moved on (NEWS-485)', async () => {
+		const { setUsers } = install({ change: () => jsonResponse(200, { ok: true, user: OLD }) });
+		await open();
+		setUsers([PHIL, SAM, RILEY, { ...OLD, disabledAt: null }]);
+		await fireEvent.click(within(row('test@example.com')).getByRole('button', { name: 'Re-enable' }));
+		const email = screen.getByPlaceholderText('name@example.com');
+		email.focus();
+		await screen.findByText('4 accounts · 4 active · invite only');
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(document.activeElement).toBe(email);
+	});
+
+	it('leaves focus on Re-enable when the re-enable is refused (NEWS-485)', async () => {
+		install({ change: () => jsonResponse(403, { ok: false, error: 'sign in with your email to change accounts' }) });
+		await open();
+		const button = within(row('test@example.com')).getByRole('button', { name: 'Re-enable' });
+		button.focus();
+		await fireEvent.click(button);
+		expect(await screen.findByText('sign in with your email to change accounts')).toBeInTheDocument();
+		expect(document.activeElement).toBe(button);
 	});
 
 	it('offers sign-in when a change answers 401', async () => {

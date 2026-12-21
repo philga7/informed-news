@@ -170,6 +170,14 @@
 		if (result?.kind !== 'done') return;
 		issued = null;
 		await load();
+		// The focused Re-enable button is gone: focus goes to the row's new Disable (NEWS-485), unless
+		// the operator has moved on (typing in the Invite form) while the change and the read ran.
+		await tick();
+		const row = document.querySelector<HTMLElement>(`[data-account="${CSS.escape(user.email)}"]`);
+		const active = document.activeElement;
+		if (active === null || active === document.body || row?.contains(active)) {
+			row?.querySelector<HTMLElement>('[data-disable]')?.focus();
+		}
 	}
 
 	async function copy(): Promise<void> {
@@ -268,6 +276,7 @@
 								<button
 									type="button"
 									class="btn"
+									data-disable
 									aria-disabled={busy.includes(user.id) ? 'true' : undefined}
 									onclick={(event) => void askDisable(user, event.currentTarget)}>Disable</button
 								>
