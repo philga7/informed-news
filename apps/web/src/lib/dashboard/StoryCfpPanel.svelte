@@ -101,6 +101,7 @@
 	.h3,
 	.count {
 		font-family: var(--font-mono);
+		font-variant-caps: all-small-caps;
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		font-size: 0.72rem;
@@ -109,6 +110,7 @@
 	}
 
 	.h3 {
+		display: block;
 		margin: 0 0 0.55rem;
 		overflow-wrap: anywhere;
 	}
@@ -116,6 +118,22 @@
 	.count {
 		letter-spacing: 0;
 		white-space: nowrap;
+	}
+
+	/* Closed on any width (a phone turned to landscape), as the rail's other panels. */
+	.fold:not([open]) > .head {
+		align-items: center;
+		cursor: pointer;
+	}
+
+	.fold:not([open]) > .head .h3 {
+		margin: 0;
+	}
+
+	.fold:not([open]) > .head::after {
+		content: '▾';
+		color: var(--tl-muted);
+		font-size: 0.75rem;
 	}
 
 	.cfp-rows {
