@@ -13,3 +13,8 @@ export function apiUrl(path: string, base: string = API_BASE): string {
 	if (!/^\/api(\/|\?|$)/.test(path)) throw new Error(`apiUrl takes an /api path, got ${path}`);
 	return base === '' ? path : `${base}${path}`;
 }
+
+/** The API's health read, outside /api. It carries the planned-maintenance notice (NEWS-450, NEWS-462). */
+export function healthzUrl(base: string = API_BASE): string {
+	return `${base}/healthz`;
+}

@@ -153,6 +153,48 @@ for (const width of WIDTHS) {
 			await context.setOffline(false);
 		});
 
+		test('Planned maintenance: the banner, Dismiss, and the unreachable state once the API is down', async ({ page }) => {
+			const until = new Date(Date.now() + 2 * 3600_000).toISOString();
+			let up = true;
+			await page.route('**/healthz', (route) =>
+				up
+					? route.fulfill({
+							json: { status: 'ok', version: '0.0.0', notice: 'The news service will be down for maintenance tonight.', until },
+						})
+					: route.abort('connectionrefused'),
+			);
+			await page.route('**/api/**', async (route) => {
+				if (!up) return route.abort('connectionrefused');
+				const url = route.request().url();
+				if (url.endsWith('/api/me')) return route.fulfill({ json: { ok: true, user: { id: 'r', email: 'r@example.com' } } });
+				if (url.endsWith('/api/dashboard')) return route.fulfill({ json: DASHBOARD });
+				return route.fulfill({ status: 404, json: { ok: false } });
+			});
+			await page.goto('/shell');
+			const banner = page.locator('[data-maintenance]');
+			await expect(banner).toContainText('The news service will be down for maintenance tonight.');
+			const dismiss = banner.getByRole('button', { name: 'Dismiss' });
+			const box = (await dismiss.boundingBox())!;
+			expect(box.height).toBeGreaterThanOrEqual(44);
+			if (width < 640) expect(box.width).toBeGreaterThan((await banner.boundingBox())!.width * 0.8);
+			// The box lines up with the header under it (Home's phone padding is a little tighter than other pages').
+			const header = (await page.locator('.shell-header').boundingBox())!;
+			expect(Math.abs((await banner.boundingBox())!.x - header.x)).toBeLessThanOrEqual(3);
+			await expectFits(page, width);
+
+			await dismiss.click();
+			await expect(banner).toHaveCount(0);
+			await page.reload();
+			await expect(page.getByRole('link', { name: 'Iran talks' })).toBeVisible();
+			await expect(banner).toHaveCount(0);
+
+			up = false;
+			await page.reload();
+			await expect(page.getByText(UNREACHABLE)).toBeVisible();
+			await expect(page.getByText(/Planned maintenance until .+\. Your stories and read places are safe\./)).toBeVisible();
+			await expectFits(page, width);
+		});
+
 		test('Sign in, a network error is told apart from a wrong password', async ({ page }) => {
 			let mode: 'abort' | 'wrong' = 'abort';
 			await page.route('**/api/**', async (route) => {

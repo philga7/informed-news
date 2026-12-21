@@ -5,6 +5,7 @@
 	import { shellOwnsPath } from '$lib/brief/shellPaths';
 	import SiteFooter from '$lib/landing/SiteFooter.svelte';
 	import { gate } from '$lib/landing/gate.svelte';
+	import MaintenanceBanner from '$lib/shell/MaintenanceBanner.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -12,8 +13,8 @@
 		page.url.pathname === '/' || page.url.pathname === '/shell' || page.url.pathname.startsWith('/shell/') ||
 			page.url.pathname === '/how-it-works',
 	);
-	// NEWS-457: on `/` nothing draws until the session check ends, the footer included.
-	const showFooter = $derived(page.url.pathname !== '/' || gate.settled);
+	// NEWS-457: on `/` nothing draws until the session check ends, the footer and the maintenance banner included.
+	const drawn = $derived(page.url.pathname !== '/' || gate.settled);
 
 	beforeNavigate(({ from, to, cancel }) => {
 		if (!to) {
@@ -39,10 +40,13 @@
 <!-- NEWS-457: the footer sits under the page. The page keeps its own height; this wrapper only
      pushes the footer to the bottom of a short page, so a short page still does not scroll. -->
 <div class="site" class:shell-page={shellPage}>
+	{#if drawn}
+		<MaintenanceBanner />
+	{/if}
 	<main class:shell-page={shellPage}>
 		{@render children()}
 	</main>
-	{#if showFooter}
+	{#if drawn}
 		<SiteFooter />
 	{/if}
 </div>
