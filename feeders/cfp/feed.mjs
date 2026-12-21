@@ -407,7 +407,7 @@ export const cfpSpec = Object.freeze({
 	tokenKey: 'CFP_FEEDER_TOKEN',
 	build,
 	validate: validateCfp,
-	// A story removed, made private or closed between the read and the post: post the item unlinked
+	// A story removed or made private between the read and the post: post the item unlinked
 	// (NEWS-490: matching never blocks posting). Any other 422 still fails the run.
 	fix(item, error) {
 		if (item.storyId === undefined || !/\bstoryId\b/.test(String(error))) return null;
