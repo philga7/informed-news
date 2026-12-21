@@ -41,6 +41,19 @@ describe('CFP about this story (NEWS-489)', () => {
 		expect(within(panel).getByText('5 of 12')).toBeVisible();
 	});
 
+	it('starts closed on another story, and stays open on a new read of the same one (NEWS-496)', async () => {
+		const cfp = Array.from({ length: 12 }, (_, i) => item(i));
+		const view = draw(cfp);
+		const rows = () =>
+			within(screen.getByRole('region', { name: /cfp about this story/i })).getAllByRole('listitem').length;
+		await fireEvent.click(screen.getByRole('button', { name: 'Show all 12' }));
+		await view.rerender({ rail: { ...empty, cfp: [...cfp] }, storyId: 's' });
+		expect(rows()).toBe(12);
+		await view.rerender({ rail: { ...empty, cfp }, storyId: 'other' });
+		expect(rows()).toBe(5);
+		expect(screen.getByRole('button', { name: 'Show all 12' })).toBeVisible();
+	});
+
 	it('shows no count and no button for 5 or fewer', () => {
 		draw([item(0), item(1)]);
 		const panel = screen.getByRole('region', { name: /cfp about this story/i });

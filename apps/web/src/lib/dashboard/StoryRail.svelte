@@ -140,7 +140,10 @@
 			</section>
 		{/if}
 
-		<StoryCfpPanel items={cfp} {now} {folded} onSummaryClick={keepOpenWhenWide} />
+		<!-- Keyed by story, so "Show all" on one story never carries over to the next. -->
+		{#key storyId}
+			<StoryCfpPanel items={cfp} {now} {folded} onSummaryClick={keepOpenWhenWide} />
+		{/key}
 
 		{#if dates.length > 0}
 			<section class="card" aria-labelledby="rail-dates">
