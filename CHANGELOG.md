@@ -1,3 +1,9 @@
+## [0.130.3](https://github.com/philga7/informed-news/compare/v0.130.2...v0.130.3) (2026-12-21)
+
+### Bug Fixes
+
+* **NEWS-494:** refuse duplicate party names and cap them at 80 characters ([#510](https://github.com/philga7/informed-news/issues/510)) ([4233a8d](https://github.com/philga7/informed-news/commit/4233a8de4179a227ca496887be2c73e8e9a424c2))
+
 ## [0.130.2](https://github.com/philga7/informed-news/compare/v0.130.1...v0.130.2) (2026-12-21)
 
 ### Bug Fixes
