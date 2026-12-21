@@ -310,6 +310,18 @@ describe('AdminAccountsPage review fixes (NEWS-463)', () => {
 		);
 	});
 
+	it('leaves focus alone after a re-enable when the operator has moved on (NEWS-485)', async () => {
+		const { setUsers } = install({ change: () => jsonResponse(200, { ok: true, user: OLD }) });
+		await open();
+		setUsers([PHIL, SAM, RILEY, { ...OLD, disabledAt: null }]);
+		await fireEvent.click(within(row('test@example.com')).getByRole('button', { name: 'Re-enable' }));
+		const email = screen.getByPlaceholderText('name@example.com');
+		email.focus();
+		await screen.findByText('4 accounts · 4 active · invite only');
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(document.activeElement).toBe(email);
+	});
+
 	it('leaves focus on Re-enable when the re-enable is refused (NEWS-485)', async () => {
 		install({ change: () => jsonResponse(403, { ok: false, error: 'sign in with your email to change accounts' }) });
 		await open();
