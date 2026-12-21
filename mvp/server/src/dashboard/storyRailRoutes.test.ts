@@ -113,8 +113,13 @@ function user(pool: Pool, name: string): Promise<UserRecord> {
   });
 }
 
-function hub(pool: Pool, title: string, extras: { ownerUserId?: string | null } = {}): Promise<StoryRecord> {
+function hub(
+  pool: Pool,
+  title: string,
+  extras: { ownerUserId?: string | null; id?: string } = {},
+): Promise<StoryRecord> {
   return createStory(pool, TEST_WRITER, {
+    ...(extras.id === undefined ? {} : { id: extras.id }),
     role: 'hub',
     hubId: null,
     title,
@@ -498,7 +503,9 @@ test('also-in caps each tag at 5 stories in id order, and hidden, removed or pri
   const here = await hub(pool, 'This story');
   const others: StoryRecord[] = [];
   for (let n = 0; n < 9; n += 1) others.push(await hub(pool, `Other ${n}`));
-  const personal = await hub(pool, 'Someone else private', { ownerUserId: owner.id });
+  // '0-…' sorts before every random UUID, so the private story always holds the lowest id
+  // and would take the reader's first slot if the cap ran before the visibility filter.
+  const personal = await hub(pool, 'Someone else private', { ownerUserId: owner.id, id: '0-private' });
   others.push(personal);
   for (const story of [here, ...others]) {
     await createStoryTag(pool, TEST_WRITER, { storyId: story.id, slug: 'israel', name: 'Israel' });
