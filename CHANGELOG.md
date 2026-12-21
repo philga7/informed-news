@@ -1,3 +1,9 @@
+## [0.130.2](https://github.com/philga7/informed-news/compare/v0.130.1...v0.130.2) (2026-12-21)
+
+### Bug Fixes
+
+* **NEWS-493:** clear the featured mark when a story goes private or is removed ([#509](https://github.com/philga7/informed-news/issues/509)) ([8eb8f63](https://github.com/philga7/informed-news/commit/8eb8f6340b0ae894136fe1dd2590dfd499d65f57))
+
 ## [0.130.1](https://github.com/philga7/informed-news/compare/v0.130.0...v0.130.1) (2026-12-21)
 
 ### Performance Improvements
