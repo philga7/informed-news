@@ -288,7 +288,7 @@ The rail read (`GET /api/stories/:id/rail`) also carries what the site works out
 
 - `branches`: for a hub, each branch's id, title, status and NOW line (`nowSummary`, `nowUpdatedAt`), in id order. A branch has none.
 - `breaking`: the Breaking items whose story is this one, in the dashboard's 24-hour window, newest first, with the same fields.
-- `alsoIn`: for each tag this story has that another story also has, the tag and those stories' ids and titles.
+- `alsoIn`: for each tag this story has that another story also has, the tag and those stories' ids and titles, at most five stories per tag, in id order (a hidden or removed story takes no slot).
 
 All three follow the Home rules: a private story is for its owner and the operator, a story you hid is left out, and a removed story or item is for the operator only, who sees it marked removed.
 
@@ -307,7 +307,7 @@ All three follow the Home rules: a private story is for its owner and the operat
 - **Figures.** Each row shows the figure, its value, its source and date, and a "stale" mark when the date is more than 30 days before today in New York.
 - **Actors.** Each group in bold, then its names. **Watch.** A numbered list.
 - **Breaking about this story.** A rail card listing `breaking`: the date, the label chip and the headline, linked to its entry when it has one.
-- **Also in.** A rail card listing each shared tag and the other stories that carry it, linked.
+- **Also in.** A rail card listing each shared tag and up to five of the other stories that carry it, linked.
 
 **Scenario:** Given a hub whose fronts panel is marked lead, with six rows, when you open it, then the fronts card sits between What changed and the timeline with five rows and "All 6 ›", and the fronts card is not in the rail.
 

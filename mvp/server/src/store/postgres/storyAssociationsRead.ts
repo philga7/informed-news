@@ -41,7 +41,7 @@ export type StoryAssociations = {
   breaking: BreakingItemRow[];
   /** CFP items whose `storyId` is this story, newest first (NEWS-442). A hub does not roll up its branches. */
   cfp: CfpStoryItem[];
-  /** One entry per tag of this story that another visible story also has, by slug. */
+  /** One entry per tag of this story that another visible story also has, by slug. Each lists at most `ALSO_IN_STORIES_PER_TAG` stories, in id order. */
   alsoIn: StoryAlsoIn[];
 };
 
@@ -107,6 +107,9 @@ async function listBranches(pool: Pool, hubId: string, viewer: DashboardViewer):
     });
 }
 
+/** Most stories listed under one shared tag. Applied after the visibility and hide filters (NEWS-484). */
+export const ALSO_IN_STORIES_PER_TAG = 5;
+
 type AlsoInRow = StoryRow & { slug: string; tag_name: string };
 
 async function listAlsoIn(pool: Pool, storyId: string, viewer: DashboardViewer): Promise<StoryAlsoIn[]> {
@@ -126,6 +129,7 @@ async function listAlsoIn(pool: Pool, storyId: string, viewer: DashboardViewer):
   for (const row of visible) {
     if (hidden.has(row.id)) continue;
     const group = bySlug.get(row.slug) ?? { tag: { slug: row.slug, name: row.tag_name }, stories: [] };
+    if (group.stories.length >= ALSO_IN_STORIES_PER_TAG) continue;
     const entry: StoryAlsoIn['stories'][number] = { id: row.id, title: row.title };
     const removed = removalNote(row.removed_at, row.removed_reason);
     if (removed !== undefined) entry.removed = removed;
