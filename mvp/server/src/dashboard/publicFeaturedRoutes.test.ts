@@ -298,6 +298,9 @@ test('a private, removed or closed-and-removed story is never returned; a closed
   await posted(w, [hub('s3', { ownerUserId: w.reader.id })]);
   assert.equal((await publicRead(w.base)).status, 204);
   await posted(w, [hub('s3')]);
+  // Shared again, it does not come back on its own (NEWS-493): the admin features it again.
+  assert.equal((await publicRead(w.base)).status, 204);
+  assert.equal((await feature(w, 's3')).status, 200);
 
   // Closed is still shown.
   assert.equal((await send(w.base, 'POST', '/api/admin/stories/s3/close', w.adminCookie, {})).status, 200);
@@ -554,4 +557,124 @@ test('reads that arrive while the cache is filling share one database read', asy
   const answers = await Promise.all(Array.from({ length: 10 }, (_, i) => publicRead(base, `203.0.113.${i + 1}`)));
   assert.deepEqual(new Set(answers.map((a) => a.status)), new Set([200]));
   assert.equal(storyReads, 1);
+});
+
+// NEWS-493: a story that goes private or is removed loses its featured mark in the same write,
+// so making it shared again, or restoring it in SQL, does not bring it back to the landing page.
+
+async function featuredIds(w: World): Promise<string[]> {
+  const rows = await w.pool.query<{ id: string }>(`SELECT id FROM stories WHERE featured_at IS NOT NULL ORDER BY id`);
+  return rows.rows.map((row) => row.id);
+}
+
+async function agentRemove(w: World, id: string): Promise<void> {
+  const res = await fetch(`${w.base}/api/ingest/story/${encodeURIComponent(id)}/remove`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${TEST_AGENT_TOKEN}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ reason: 'duplicate' }),
+  });
+  assert.equal(res.status, 200, await res.text());
+}
+
+test('NEWS-493: the admin making a featured story private clears its mark; making it shared again does not bring it back', async (t) => {
+  const w = await world(t);
+  await posted(w, [hub('s1')]);
+  assert.equal((await feature(w, 's1')).status, 200);
+  assert.equal((await publicRead(w.base)).status, 200);
+  const made = await send(w.base, 'POST', '/api/admin/stories/s1/visibility', w.adminCookie, {
+    visibility: 'private',
+    ownerUserId: w.reader.id,
+  });
+  assert.deepEqual([made.status, made.body.story.featured], [200, false], made.text);
+  assert.deepEqual(await featuredIds(w), []);
+  const shared = await send(w.base, 'POST', '/api/admin/stories/s1/visibility', w.adminCookie, { visibility: 'shared' });
+  assert.deepEqual([shared.status, shared.body.story.featured], [200, false], shared.text);
+  assert.equal((await publicRead(w.base)).status, 204);
+});
+
+test('NEWS-493: the admin remove clears the featured mark; restoring the story in SQL does not bring it back', async (t) => {
+  const w = await world(t);
+  await posted(w, [hub('s1')]);
+  assert.equal((await feature(w, 's1')).status, 200);
+  const removed = await send(w.base, 'POST', '/api/admin/stories/s1/remove', w.adminCookie, { reason: 'wrong' });
+  assert.equal(removed.status, 200, removed.text);
+  assert.deepEqual(await featuredIds(w), []);
+  await w.pool.query(
+    `UPDATE stories SET removed_at = NULL, removed_reason = NULL, removed_by_user_id = NULL, removed_by_agent_id = NULL WHERE id = 's1'`,
+  );
+  w.clock.at += 10 * 60 * 1000;
+  assert.equal((await publicRead(w.base)).status, 204);
+});
+
+test("NEWS-493: an agent's remove clears the featured mark; restoring the story in SQL does not bring it back", async (t) => {
+  const w = await world(t);
+  await posted(w, [hub('s1')]);
+  assert.equal((await feature(w, 's1')).status, 200);
+  assert.equal((await publicRead(w.base)).status, 200);
+  await agentRemove(w, 's1');
+  assert.deepEqual(await featuredIds(w), []);
+  assert.equal((await publicRead(w.base)).status, 204, 'the cache was cleared by the remove');
+  await w.pool.query(
+    `UPDATE stories SET removed_at = NULL, removed_reason = NULL, removed_by_user_id = NULL, removed_by_agent_id = NULL WHERE id = 's1'`,
+  );
+  w.clock.at += 10 * 60 * 1000;
+  assert.equal((await publicRead(w.base)).status, 204);
+});
+
+test("NEWS-493: an agent's re-post that makes a featured story private clears its mark; sharing it again does not bring it back", async (t) => {
+  const w = await world(t);
+  await posted(w, [hub('s1')]);
+  assert.equal((await feature(w, 's1')).status, 200);
+  assert.equal((await publicRead(w.base)).status, 200);
+  await posted(w, [hub('s1', { ownerUserId: w.reader.id })]);
+  assert.deepEqual(await featuredIds(w), []);
+  assert.equal((await publicRead(w.base)).status, 204);
+  await posted(w, [hub('s1')]);
+  assert.deepEqual(await featuredIds(w), []);
+  assert.equal((await publicRead(w.base)).status, 204);
+});
+
+test('NEWS-493: a shared, featured story keeps its mark through unrelated edits', async (t) => {
+  const w = await world(t);
+  await posted(w, [hub('s1'), hub('s2')]);
+  assert.equal((await feature(w, 's1')).status, 200);
+  // An agent's re-post that changes the title, an entry, and an unchanged re-post.
+  await posted(w, [hub('s1', { title: 'Retitled' }), entry('e1', 's1', 'official', '2026-12-10T09:00:00Z'), hub('s1', { title: 'Retitled' })]);
+  // The admin sets it shared (it already is), closes it, and changes and removes another story.
+  const shared = await send(w.base, 'POST', '/api/admin/stories/s1/visibility', w.adminCookie, { visibility: 'shared' });
+  assert.equal(shared.status, 200, shared.text);
+  assert.equal((await send(w.base, 'POST', '/api/admin/stories/s1/close', w.adminCookie, {})).status, 200);
+  const other = await send(w.base, 'POST', '/api/admin/stories/s2/visibility', w.adminCookie, {
+    visibility: 'private',
+    ownerUserId: w.reader.id,
+  });
+  assert.equal(other.status, 200, other.text);
+  assert.equal((await send(w.base, 'POST', '/api/admin/stories/s2/remove', w.adminCookie, { reason: 'x' })).status, 200);
+  // An agent's remove of an entry on the featured story.
+  const entryRemoved = await fetch(`${w.base}/api/ingest/entry/e1/remove`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${TEST_AGENT_TOKEN}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ reason: 'wrong' }),
+  });
+  assert.equal(entryRemoved.status, 200, await entryRemoved.text());
+  assert.deepEqual(await featuredIds(w), ['s1']);
+  const read = await publicRead(w.base);
+  assert.deepEqual([read.status, read.body.id, read.body.title], [200, 's1', 'Retitled']);
+});
+
+test("NEWS-493: a reader's own story (always private) loses a mark set by hand when the reader edits or removes it", async (t) => {
+  const w = await world(t);
+  const created = await send(w.base, 'POST', '/api/my-stories', w.readerCookie, { title: 'Mine', status: 'developing' });
+  assert.equal(created.status, 201, created.text);
+  const id = created.body.id as string;
+  // The feature route refuses a private story, so the mark can only come from SQL.
+  await w.pool.query(`UPDATE stories SET featured_at = now() WHERE id = $1`, [id]);
+  const edited = await send(w.base, 'PUT', `/api/my-stories/${id}`, w.readerCookie, { title: 'Mine, edited', status: 'developing' });
+  assert.equal(edited.status, 200, edited.text);
+  assert.deepEqual(await featuredIds(w), []);
+
+  await w.pool.query(`UPDATE stories SET featured_at = now() WHERE id = $1`, [id]);
+  const removed = await send(w.base, 'POST', `/api/my-stories/${id}/remove`, w.readerCookie, { reason: 'mine to drop' });
+  assert.equal(removed.status, 200, removed.text);
+  assert.deepEqual(await featuredIds(w), []);
 });
