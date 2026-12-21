@@ -26,6 +26,12 @@ export type FeaturedStory = {
 	firstEntryAt: string | null;
 	firstEntryPrecision: FeaturedPrecision | null;
 	nowSummary: string | null;
+	/**
+	 * The story's newest standing entry, whatever its label (NEWS-495), or null with none. Optional:
+	 * a server from before NEWS-495 leaves both out, and the card falls back to the shown entries.
+	 */
+	latestEntryAt?: string | null;
+	latestEntryPrecision?: FeaturedPrecision | null;
 	entries: FeaturedEntry[];
 };
 
@@ -76,6 +82,8 @@ export function isFeaturedStory(value: unknown): value is FeaturedStory {
 		(value.firstEntryAt === null || isTime(value.firstEntryAt)) &&
 		(value.firstEntryPrecision === null || isPrecision(value.firstEntryPrecision)) &&
 		isStringOrNull(value.nowSummary) &&
+		(value.latestEntryAt === undefined || value.latestEntryAt === null || isTime(value.latestEntryAt)) &&
+		(value.latestEntryPrecision === undefined || value.latestEntryPrecision === null || isPrecision(value.latestEntryPrecision)) &&
 		Array.isArray(value.entries) &&
 		value.entries.every(isEntry)
 	);
@@ -108,12 +116,27 @@ function utcDayNumber(ms: number): number {
 	return Math.floor(ms / DAY);
 }
 
+type UpdatedAt = Pick<FeaturedEntry, 'occurredAt' | 'precision'>;
+
+/**
+ * What the card's "updated" time counts from (NEWS-495): the story's newest standing entry when
+ * the server sends it, else the shown entries (an older server; liveUpdatedText takes the newer).
+ */
+export function updatedFrom(
+	story: Pick<FeaturedStory, 'entries' | 'latestEntryAt' | 'latestEntryPrecision'>,
+): readonly UpdatedAt[] {
+	if (typeof story.latestEntryAt === 'string') {
+		return [{ occurredAt: story.latestEntryAt, precision: story.latestEntryPrecision ?? 'time' }];
+	}
+	return story.entries;
+}
+
 /**
  * The card's right-hand header (grill, Phil Dec 19): "live · updated 2h ago", from the newest
  * entry's time. A day-only entry (stored as 00:00 UTC) counts whole UTC days: "today", "1d ago".
  */
-export function liveUpdatedText(entries: readonly Pick<FeaturedEntry, 'occurredAt' | 'precision'>[], nowMs: number): string {
-	let newest: Pick<FeaturedEntry, 'occurredAt' | 'precision'> | null = null;
+export function liveUpdatedText(entries: readonly UpdatedAt[], nowMs: number): string {
+	let newest: UpdatedAt | null = null;
 	for (const entry of entries) {
 		if (newest === null || Date.parse(entry.occurredAt) > Date.parse(newest.occurredAt)) newest = entry;
 	}
