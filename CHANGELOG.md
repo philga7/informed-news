@@ -1,3 +1,15 @@
+## [0.130.0](https://github.com/philga7/informed-news/compare/v0.129.0...v0.130.0) (2026-12-21)
+
+### Features
+
+* **NEWS-490:** CFP feeder links items to stories ([#505](https://github.com/philga7/informed-news/issues/505)) ([32011b9](https://github.com/philga7/informed-news/commit/32011b906ca837be64aff1103ee5960f6b551dbf))
+
+## [0.129.0](https://github.com/philga7/informed-news/compare/v0.128.1...v0.129.0) (2026-12-21)
+
+### Features
+
+* **NEWS-489:** CFP about this story panel ([#504](https://github.com/philga7/informed-news/issues/504)) ([62a6677](https://github.com/philga7/informed-news/commit/62a6677f2820a701099c5bc62ab19e5acc362977))
+
 ## [0.128.1](https://github.com/philga7/informed-news/compare/v0.128.0...v0.128.1) (2026-12-21)
 
 ### Bug Fixes
