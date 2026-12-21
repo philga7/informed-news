@@ -252,9 +252,9 @@ const STORY_TIMEOUT_MS = 15_000;
 /** A story qualifies with this many distinct tag hits. */
 export const MIN_TAG_HITS = 2;
 
-/** Lowercase, then every run of characters that are not letters or digits becomes one space; trimmed. */
+/** NFKC-normalize and lowercase, then every run of characters that are not letters, combining marks or digits becomes one space; trimmed. */
 function words(text) {
-	return String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+	return String(text).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 }
 
 /** A tag's words: its name without a leading `#`, as `words()`. Empty when the name has none. */
@@ -407,6 +407,13 @@ export const cfpSpec = Object.freeze({
 	tokenKey: 'CFP_FEEDER_TOKEN',
 	build,
 	validate: validateCfp,
+	// A story removed, made private or closed between the read and the post: post the item unlinked
+	// (NEWS-490: matching never blocks posting). Any other 422 still fails the run.
+	fix(item, error) {
+		if (item.storyId === undefined || !/\bstoryId\b/.test(String(error))) return null;
+		const { storyId, ...rest } = item;
+		return rest;
+	},
 	// 201 and 200 (unchanged) are seen; so is 409, which is left as is.
 	onPosted(results, ctx) {
 		remember(ctx.state.data, results.map((r) => r.id));

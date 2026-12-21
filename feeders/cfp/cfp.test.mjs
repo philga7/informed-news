@@ -744,3 +744,52 @@ test('validateCfp accepts an optional storyId that follows the id rules, and not
 	assert.match(validateCfp({ ...base, storyId: 'bad id!' }), /storyId/);
 	assert.match(validateCfp({ ...base, other: 1 }), /unexpected field other/);
 });
+
+test('a story removed between the read and the post: the item posts again without storyId, the run succeeds', async () => {
+	const s = setup();
+	const f = fakeFetch({
+		stories: [story('s:comey', ['#comey', '#charges dismissed'])],
+		answer: (item) => (item.storyId ? { status: 422, outcome: 'invalid', error: `storyId ${item.storyId} is removed` } : { status: 201, outcome: 'created' })
+	});
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.telegram.length, 0);
+	const posted = f.calls.ingest.flatMap((b) => b.items).filter((i) => i.id === 'cfp:825603');
+	assert.deepEqual(posted.map((i) => i.storyId), ['s:comey', undefined]);
+	assert.ok(r.state().seen.includes('cfp:825603'));
+});
+
+test('a 422 about storyId that does not exist also posts unlinked; a 422 about anything else still fails the run', async () => {
+	const s = setup();
+	const f = fakeFetch({
+		stories: [story('s:comey', ['#comey', '#charges dismissed'])],
+		answer: (item) => (item.storyId ? { status: 422, outcome: 'invalid', error: `storyId ${item.storyId} does not exist` } : { status: 201, outcome: 'created' })
+	});
+	assert.equal((await runCfp(s, f)).code, EXIT.OK);
+	const s2 = setup();
+	const g = fakeFetch({
+		stories: [story('s:comey', ['#comey', '#charges dismissed'])],
+		answer: () => ({ status: 422, outcome: 'invalid', error: 'title is required' })
+	});
+	assert.notEqual((await runCfp(s2, g)).code, EXIT.OK);
+});
+
+test('fix: drops storyId only when the item has one and the error is about storyId', () => {
+	const item = { id: 'cfp:1', title: 'x', storyId: 's:a' };
+	assert.deepEqual(cfpSpec.fix(item, 'storyId s:a is removed'), { id: 'cfp:1', title: 'x' });
+	assert.equal(cfpSpec.fix(item, 'title is required'), null);
+	assert.equal(cfpSpec.fix({ id: 'cfp:1', title: 'x' }, 'storyId s:a is removed'), null);
+});
+
+test('words are NFKC-normalized: a tag in NFD form matches an NFD headline, and the other forms match each other', () => {
+	const item = { title: 'Mayor visits Zu\u0308rich after vote', url: 'https://x.example/a' };
+	const tags = story('s:z', ['#z\u00fcrich', '#mayor']);
+	assert.equal(matchStory(item, [tags]), 's:z');
+	assert.equal(matchStory({ ...item, title: 'Mayor visits Z\u00fcrich after vote' }, [story('s:z', ['#zu\u0308rich', '#mayor'])]), 's:z');
+});
+
+test('a percent-encoded URL path gives words that match a tag', () => {
+	const item = { title: 'Ships halted', url: 'https://x.example/world/iran%E2%80%99s-strait-of-hormuz' };
+	assert.ok(` ${matchText(item)} `.includes(' strait of hormuz '));
+	assert.equal(matchStory(item, [story('s:h', ['#strait-of-hormuz', '#ships'])]), 's:h');
+});
