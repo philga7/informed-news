@@ -17,7 +17,7 @@
 		type StoryRail,
 	} from './storyRail';
 	import StoryModule from './StoryModule.svelte';
-	import { entryLabelChip } from './entryLabels';
+	import EntryLabelChip from './EntryLabelChip.svelte';
 	import type { ChipKey } from './storyFilters';
 	import SeatsChart from './SeatsChart.svelte';
 	import { CHAMBER_MIN_WIDTH_PX } from './seatsChamber';
@@ -122,10 +122,9 @@
 					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-breaking">BREAKING ABOUT THIS STORY</span></summary>
 				<ul class="breaking">
 					{#each breaking as item (item.id)}
-						{@const chip = entryLabelChip(item.label)}
 						<li>
 							<span class="when">{formatModuleDate(newYorkDay(new Date(item.occurredAt)), now)}</span>
-							<span class="label" data-tone={chip.tone}>{chip.text}</span>
+							<EntryLabelChip label={item.label} />
 							{#if item.entryId !== null && item.storyId !== null}
 								<a href="/shell/story/{encodeURIComponent(item.storyId)}?entry={encodeURIComponent(item.entryId)}">{item.headline}</a>
 							{:else}
@@ -416,26 +415,6 @@
 	.also-in a {
 		color: var(--tl-text);
 		overflow-wrap: anywhere;
-	}
-
-	.label {
-		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.04em;
-		border: 1px solid #3f3f46;
-		border-radius: 4px;
-		padding: 0 0.3rem;
-		color: #c4c4ca;
-	}
-
-	.label[data-tone='green'] {
-		color: #3fcf8e;
-		border-color: #2b6b50;
-	}
-
-	.label[data-tone='amber'] {
-		color: #e5a53d;
-		border-color: #6b5228;
 	}
 
 	.tag {
