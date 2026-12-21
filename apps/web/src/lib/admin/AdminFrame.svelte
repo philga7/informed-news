@@ -8,6 +8,7 @@
 		ADMIN_CHECKS_HREF,
 		ADMIN_HREF,
 		ADMIN_INTEGRATIONS_HREF,
+		ADMIN_STORIES_HREF,
 	} from '$lib/shell/shellNav';
 	import { readViewerAdmin } from '$lib/shell/viewerAdmin';
 
@@ -18,11 +19,11 @@
 	 * answer, the same as the server's 404 for the admin routes; nothing of the frame is drawn
 	 * while the answer is out, so it never flashes.
 	 *
-	 * Accounts, Checks (NEWS-401), Agents and Categories & topics have pages. Stories is drawn, and is
-	 * not a link until its own ticket gives it a page. Integrations is the drawing's slot, a
+	 * Accounts, Stories (NEWS-464), Checks (NEWS-401), Agents and Categories & topics have pages. A
+	 * tab with no href is drawn but not a link (none is left today). Integrations is the drawing's slot, a
 	 * box on the Agents page: wide screens only.
 	 */
-	let { current, children }: { current: 'accounts' | 'checks' | 'agents' | 'categories'; children: Snippet } = $props();
+	let { current, children }: { current: 'accounts' | 'stories' | 'checks' | 'agents' | 'categories'; children: Snippet } = $props();
 
 	let access = $state<'reading' | 'admin' | 'denied'>('reading');
 
@@ -35,7 +36,7 @@
 	type Tab = { id: string; label: string; phoneLabel?: string; href?: string; slot?: boolean };
 	const TABS: readonly Tab[] = [
 		{ id: 'accounts', label: 'Accounts', href: ADMIN_HREF },
-		{ id: 'stories', label: 'Stories' },
+		{ id: 'stories', label: 'Stories', href: ADMIN_STORIES_HREF },
 		{ id: 'checks', label: 'Checks', href: ADMIN_CHECKS_HREF },
 		{ id: 'agents', label: 'Agents', href: ADMIN_AGENTS_HREF },
 		{ id: 'categories', label: 'Categories & topics', phoneLabel: 'Categories', href: ADMIN_CATEGORIES_HREF },
