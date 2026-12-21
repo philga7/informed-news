@@ -651,17 +651,26 @@ test('closed, removed and private stories are never matched or read back as cand
 	// The list says closed/removed, so those are not read back at all.
 	assert.ok(!f.calls.storyRead.includes('s:closed') && !f.calls.storyRead.includes('s:removed'));
 	// A read-back that disagrees with the list (closed, removed or private by then) is skipped too.
-	const f2 = fakeFetch({ stories: [story('s:private', tags, { ownerUserId: 'user:1' }), story('s:late', tags, { removed: false, status: 'closed' })] });
+	const f2 = fakeFetch({
+		stories: [
+			story('s:private', tags, { ownerUserId: 'user:1' }),
+			story('s:late', tags, { status: 'closed' }),
+			story('s:gone', tags, { removed: true })
+		]
+	});
+	// The list still says open and unremoved; only the read-back knows better.
 	const f3 = async (url, init) => {
 		const res = await f2(url, init);
-		if (String(url).endsWith('/api/ingest/story')) {
+		if (new URL(String(url)).pathname === '/api/ingest/story') {
 			const body = await res.json();
-			return new Response(JSON.stringify({ ...body, items: body.items.map((i) => ({ ...i, status: 'active' })) }), { status: 200 });
+			return new Response(JSON.stringify({ ...body, items: body.items.map((i) => ({ ...i, status: 'active', removed: false })) }), { status: 200 });
 		}
 		return res;
 	};
 	f3.calls = f2.calls;
 	await runCfp(setup(), f3);
+	// All three were read back, so the skip happened at the read-back, not the list.
+	assert.deepEqual([...f2.calls.storyRead].sort(), ['s:gone', 's:late', 's:private']);
 	assert.equal(linked(f2)['cfp:825603'], undefined);
 });
 
