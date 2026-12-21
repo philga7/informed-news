@@ -4,7 +4,7 @@
 	 * claims, figures, actors or watch. At most five rows, then "All N ›". The card and its
 	 * heading belong to the caller: the rail folds it on a phone, the lead sits above the timeline.
 	 */
-	import { entryLabelChip } from './entryLabels';
+	import EntryLabelChip from './EntryLabelChip.svelte';
 	import type { ChipKey } from './storyFilters';
 	import {
 		MODULE_ROWS_SHOWN,
@@ -78,9 +78,8 @@
 	{:else if module.kind === 'claims'}
 		<ul class="rows">
 			{#each module.rows.slice(0, shown) as row, index (index)}
-				{@const chip = entryLabelChip(row.label)}
 				<li class="claim">
-					<span class="label" data-tone={chip.tone}>{chip.text}</span>
+					<EntryLabelChip label={row.label} />
 					<span class="claim-text">{row.claim}</span>
 					<span class="sub">
 						{row.who} · {formatModuleDate(row.date, now)}{#if row.entryId !== undefined}{' · '}<a href={entryHref(row.entryId)}>entry ›</a>{/if}
@@ -232,26 +231,6 @@
 		flex-direction: column;
 		gap: 0.2rem;
 		align-items: flex-start;
-	}
-
-	.label {
-		font-family: var(--font-mono);
-		font-size: 0.65rem;
-		letter-spacing: 0.04em;
-		border: 1px solid #3f3f46;
-		border-radius: 4px;
-		padding: 0 0.3rem;
-		color: #c4c4ca;
-	}
-
-	.label[data-tone='green'] {
-		color: #3fcf8e;
-		border-color: #2b6b50;
-	}
-
-	.label[data-tone='amber'] {
-		color: #e5a53d;
-		border-color: #6b5228;
 	}
 
 	.figures {
