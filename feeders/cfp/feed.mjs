@@ -141,7 +141,8 @@ export function validateCfp(item) {
 	if (!isZonedTime(item.roundupAt)) return 'roundupAt must be a time with its zone';
 	if (!isText(item.title)) return 'title is required';
 	if (typeof item.url !== 'string' || !/^https?:\/\//.test(item.url)) return 'url must be a link';
-	const extra = Object.keys(item).filter((k) => !['kind', 'id', 'roundupAt', 'title', 'url', 'sourceName'].includes(k));
+	if (item.storyId !== undefined && !isId(item.storyId)) return 'storyId breaks the id rules';
+	const extra = Object.keys(item).filter((k) => !['kind', 'id', 'roundupAt', 'title', 'url', 'sourceName', 'storyId'].includes(k));
 	if (extra.length) return `unexpected field ${extra[0]}`;
 	return null;
 }
@@ -242,12 +243,148 @@ async function linkSources(items, ctx) {
 	}
 }
 
+// ---- story link (NEWS-490) ----
+
+const STORY_PAGE_LIMIT = 200;
+/** At most this many list pages (200 stories each) per run, so a runaway cursor can't loop forever. */
+export const MAX_STORY_PAGES = 25;
+const STORY_TIMEOUT_MS = 15_000;
+/** A story qualifies with this many distinct tag hits. */
+export const MIN_TAG_HITS = 2;
+
+/** Lowercase, then every run of characters that are not letters or digits becomes one space; trimmed. */
+function words(text) {
+	return String(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+/** A tag's words: its name without a leading `#`, as `words()`. Empty when the name has none. */
+export function tagWords(name) {
+	return words(String(name ?? '').replace(/^\s*#+/, ''));
+}
+
+/** The text a tag is matched against: the headline plus the words of the URL's path (no host, no query). */
+export function matchText({ title, url }) {
+	let path = '';
+	try {
+		const raw = new URL(url).pathname;
+		try {
+			path = decodeURIComponent(raw);
+		} catch {
+			path = raw;
+		}
+	} catch {
+		path = '';
+	}
+	return words(`${title} ${path}`);
+}
+
+/**
+ * The id of the one story with the most distinct tag hits (at least MIN_TAG_HITS), or null. A tie for the
+ * most hits, or no story with enough, links nothing: a wrong link is worse than a missing one.
+ * `stories` is `[{ id, tags: [name, …] }]` (or `[{ slug, name }]` tags, as the read-back gives them).
+ */
+export function matchStory(item, stories) {
+	const text = ` ${matchText(item)} `;
+	let best = 0;
+	let winners = [];
+	for (const st of stories) {
+		const hits = new Set();
+		for (const t of st.tags ?? []) {
+			const w = tagWords(typeof t === 'string' ? t : t?.name);
+			if (w && text.includes(` ${w} `)) hits.add(w);
+		}
+		if (hits.size < MIN_TAG_HITS || hits.size < best) continue;
+		if (hits.size > best) {
+			best = hits.size;
+			winners = [];
+		}
+		winners.push(st.id);
+	}
+	return winners.length === 1 ? winners[0] : null;
+}
+
+class StoryReadError extends Error {}
+
+async function getStoryJson(path, ctx) {
+	const base = ctx.env.INGEST_BASE_URL.replace(/\/+$/, '');
+	let res;
+	try {
+		res = await ctx.fetch(`${base}${path}`, {
+			headers: { authorization: `Bearer ${ctx.env[cfpSpec.tokenKey]}` },
+			signal: AbortSignal.timeout(STORY_TIMEOUT_MS)
+		});
+	} catch {
+		throw new StoryReadError('a network error');
+	}
+	if (!res.ok) {
+		await res.body?.cancel().catch(() => {});
+		throw new StoryReadError(`HTTP ${res.status}`);
+	}
+	try {
+		return await res.json();
+	} catch {
+		throw new StoryReadError('an unreadable answer');
+	}
+}
+
+/**
+ * The open, shared, unremoved stories with their tag names, from `GET /api/ingest/story` (paged) and each
+ * one's read-back. Throws StoryReadError on any failure. The feeder's token sees only shared stories (it
+ * creates none); a story that reads back private, closed or removed is skipped all the same.
+ */
+async function readCandidates(ctx) {
+	const listed = [];
+	let cursor = null;
+	for (let page = 0; ; page += 1) {
+		if (page >= MAX_STORY_PAGES) throw new StoryReadError('too many pages');
+		const q = `?limit=${STORY_PAGE_LIMIT}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+		const body = await getStoryJson(`/api/ingest/story${q}`, ctx);
+		if (!Array.isArray(body?.items)) throw new StoryReadError('an unreadable answer');
+		for (const it of body.items) {
+			if (typeof it?.id === 'string' && it.removed !== true && it.status !== 'closed') listed.push(it.id);
+		}
+		cursor = typeof body.nextCursor === 'string' && body.nextCursor ? body.nextCursor : null;
+		if (!cursor) break;
+	}
+	const out = [];
+	for (const id of listed) {
+		const body = await getStoryJson(`/api/ingest/story/${encodeURIComponent(id)}`, ctx);
+		const st = body?.item;
+		if (!st || !Array.isArray(st.tags)) throw new StoryReadError('an unreadable answer');
+		if (st.removedAt || st.status === 'closed' || st.ownerUserId) continue;
+		out.push({ id, tags: st.tags.map((t) => t?.name) });
+	}
+	return out;
+}
+
+/**
+ * Set `storyId` on each item that matches one tracked story (NEWS-490). Never blocks posting: any read
+ * failure is one log line and the items post without `storyId` (no Telegram line).
+ */
+async function linkStories(items, ctx) {
+	if (ctx.dryRun || !ctx.env.INGEST_BASE_URL || !ctx.env[cfpSpec.tokenKey]) return;
+	let stories;
+	try {
+		stories = await readCandidates(ctx);
+	} catch (err) {
+		if (!(err instanceof StoryReadError)) throw err;
+		ctx.log(`the story list could not be read (${err.message}); items post without a story link`);
+		return;
+	}
+	for (const item of items) {
+		const id = matchStory(item, stories);
+		// An id the ingest rules would refuse must not make validateCfp skip the item: leave it unlinked.
+		if (id && isId(id)) item.storyId = id;
+	}
+}
+
 async function build(ctx) {
 	if (!ctx.dryRun && !ctx.env.FEEDERS_STATE_DIR) throw new ConfigError('FEEDERS_STATE_DIR is required for the CFP seen list');
 	const xml = await fetchSource('the CFP feed', FEED_URL, { fetch: ctx.fetch, sleep: ctx.sleep, as: 'text', headers: { 'user-agent': USER_AGENT } });
 	const items = toCfpItems(parseFeed(xml));
 	const { post, seenOnly, since } = newItems(items, ctx.state.data, ctx.now());
 	if (post.length) await linkSources(post, ctx);
+	if (post.length) await linkStories(post, ctx);
 	// An item that breaks the ingest rules is logged and marked seen, so it can't block the ones after it.
 	const good = [];
 	const skipped = [];

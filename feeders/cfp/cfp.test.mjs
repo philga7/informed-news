@@ -17,6 +17,9 @@ import {
 	parsePostLink,
 	titleKey,
 	sourceLabel,
+	tagWords,
+	matchText,
+	matchStory,
 	FEED_URL,
 	HOME_URL,
 	FIRST_RUN_HOURS,
@@ -119,9 +122,13 @@ function fakeFetch({
 	home = HOME,
 	homeStatus = 200,
 	posts = { [BUFFETT_POST]: POST },
+	stories = [],
+	pageSize = 200,
+	listStatus = 200,
+	readStatus = {},
 	answer = () => ({ status: 201, outcome: 'created' })
 } = {}) {
-	const calls = { feed: 0, home: 0, posts: [], ingest: [], telegram: [] };
+	const calls = { feed: 0, home: 0, posts: [], ingest: [], telegram: [], storyList: [], storyRead: [], auth: [] };
 	const fn = async (url, init = {}) => {
 		const u = String(url);
 		if (u === FEED_URL) {
@@ -138,6 +145,25 @@ function fakeFetch({
 			calls.posts.push(u);
 			const page = u in posts ? posts[u] : 404;
 			return typeof page === 'number' ? new Response('error', { status: page }) : new Response(page, { status: 200 });
+		}
+		if (u.startsWith('https://site.example/api/ingest/story')) {
+			calls.auth.push(init.headers?.authorization);
+			const url = new URL(u);
+			if (url.pathname === '/api/ingest/story') {
+				calls.storyList.push(u);
+				if (listStatus !== 200) return new Response('{}', { status: listStatus });
+				const start = Number(url.searchParams.get('cursor') ?? 0);
+				const page = stories.slice(start, start + pageSize);
+				const next = start + pageSize < stories.length ? String(start + pageSize) : null;
+				const items = page.map((st) => ({ id: st.id, status: st.status ?? 'active', removed: st.removed ?? false, title: st.id }));
+				return new Response(JSON.stringify({ items, nextCursor: next }), { status: 200 });
+			}
+			const id = decodeURIComponent(url.pathname.split('/').pop());
+			calls.storyRead.push(id);
+			if (readStatus[id]) return new Response('{}', { status: readStatus[id] });
+			const st = stories.find((x) => x.id === id);
+			const item = { id, status: st.status ?? 'active', ownerUserId: st.ownerUserId ?? null, removedAt: st.removed ? '2026-12-01T00:00:00Z' : null, tags: (st.tags ?? []).map((name) => ({ slug: name.replace(/\W+/g, '-'), name })) };
+			return new Response(JSON.stringify({ kind: 'story', item }), { status: 200 });
 		}
 		if (u === 'https://site.example/api/ingest') {
 			const body = JSON.parse(init.body);
@@ -535,4 +561,186 @@ test('homepage links are normalized: a padded or upper-case href still posts as 
 		assert.equal(validateCfp({ kind: 'cfp_item', id: 'cfp:1', roundupAt: '2026-12-14T10:00:00-05:00', title: 'x', url: href }), null);
 	}
 	assert.equal(parsePostLink('<a href=" HTTPS://z.example/c">Go To Article -- z.example</a>'), 'https://z.example/c');
+});
+
+// ---- story link (NEWS-490) ----
+
+const COMEY_URL = 'https://www.nbcnews.com/politics/justice-department/judge-tosses-another-trump-administration-effort-charge-james-comey-rcna614601';
+const comey = { title: 'Criminal charges dismissed against James Comey.', url: COMEY_URL };
+const story = (id, tags, extra = {}) => ({ id, tags, ...extra });
+const linked = (f) => Object.fromEntries(f.calls.ingest.flatMap((b) => b.items).map((i) => [i.id, i.storyId]));
+
+test('a tag\'s words: no leading #, lowercase, runs of non-letters and non-digits become one space', () => {
+	assert.equal(tagWords('#strait-of-hormuz'), 'strait of hormuz');
+	assert.equal(tagWords('Comey'), 'comey');
+	assert.equal(tagWords('##U.S.--Iran  talks!'), 'u s iran talks');
+	assert.equal(tagWords('#-- '), '');
+});
+
+test('the text to match: the headline plus the words of the URL path, with no host or query', () => {
+	assert.equal(matchText({ title: 'Criminal charges DISMISSED, again.', url: 'https://www.nbcnews.com/politics/Judge-Tosses_Case-rcna1?utm=comey&x=2#frag' }), 'criminal charges dismissed again politics judge tosses case rcna1');
+	// The host never counts: a tag named like the host does not hit.
+	assert.ok(!` ${matchText({ title: 'x', url: 'https://iran.example/a' })} `.includes(' iran '));
+	assert.equal(matchText({ title: 'A', url: 'not a url' }), 'a');
+});
+
+test('two tags in the headline link', () => {
+	assert.equal(matchStory(comey, [story('s:comey', ['#comey', '#charges dismissed'])]), 's:comey');
+});
+
+test('one tag in the headline plus one in the URL words link', () => {
+	assert.equal(matchStory(comey, [story('s:comey', ['#comey', '#trump administration'])]), 's:comey');
+});
+
+test('a single hit links nothing', () => {
+	assert.equal(matchStory(comey, [story('s:comey', ['#comey', '#iran', '#hormuz'])]), null);
+});
+
+test('a tie for the most hits links nothing; the higher count wins', () => {
+	const a = story('s:a', ['#comey', '#charges']);
+	const b = story('s:b', ['#james', '#dismissed']);
+	assert.equal(matchStory(comey, [a, b]), null);
+	const c = story('s:c', ['#james', '#dismissed', '#comey']);
+	assert.equal(matchStory(comey, [a, b, c]), 's:c');
+	assert.equal(matchStory(comey, [c, a, b]), 's:c');
+});
+
+test('whole words only: iran does not hit iranian', () => {
+	const item = { title: 'Iranian missiles hit Iranians near Tehran.', url: 'https://x.example/iranians-fire' };
+	assert.equal(matchStory(item, [story('s:iran', ['#iran', '#tehran'])]), null);
+	assert.equal(matchStory({ ...item, title: 'Iran fires on Tehran.' }, [story('s:iran', ['#iran', '#tehran'])]), 's:iran');
+});
+
+test('multi-word and #-prefixed tags work; a tag counts once; a repeated tag does not double', () => {
+	const item = { title: 'Ships halted in the Strait of Hormuz', url: 'https://x.example/world/oil-prices-surge' };
+	assert.equal(matchStory(item, [story('s:h', ['#strait-of-hormuz', 'oil prices'])]), 's:h');
+	assert.equal(matchStory(item, [story('s:h', ['#strait-of-hormuz', '#Strait of Hormuz', 'strait of hormuz'])]), null);
+	// A tag with no words never hits.
+	assert.equal(matchStory(item, [story('s:h', ['#strait-of-hormuz', '#', '--'])]), null);
+});
+
+test('a run links an item to the winning story, sends the story read with the feeder token, and leaves the others without storyId', async () => {
+	const s = setup();
+	const f = fakeFetch({ stories: [story('s:comey', ['#comey', '#charges dismissed']), story('s:other', ['#iran', '#hormuz'])] });
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	const byId = linked(f);
+	assert.equal(byId['cfp:825603'], 's:comey');
+	assert.equal(byId['cfp:825605'], undefined);
+	assert.equal(f.calls.ingest[0].items.filter((i) => 'storyId' in i).length, 1);
+	assert.ok(f.calls.auth.length > 0 && f.calls.auth.every((a) => a === 'Bearer tok-cfp1'));
+	// One list, then one read-back per candidate, once for the run.
+	assert.equal(f.calls.storyList.length, 1);
+	assert.deepEqual(f.calls.storyRead.sort(), ['s:comey', 's:other']);
+	assert.equal(f.calls.telegram.length, 0);
+});
+
+test('closed, removed and private stories are never matched or read back as candidates', async () => {
+	const s = setup();
+	const tags = ['#comey', '#charges dismissed'];
+	const f = fakeFetch({
+		stories: [
+			story('s:closed', tags, { status: 'closed' }),
+			story('s:removed', tags, { removed: true }),
+			story('s:private', tags, { ownerUserId: 'user:1' }),
+			story('s:open', ['#comey', '#charges'])
+		]
+	});
+	await runCfp(s, f);
+	assert.equal(linked(f)['cfp:825603'], 's:open');
+	// The list says closed/removed, so those are not read back at all.
+	assert.ok(!f.calls.storyRead.includes('s:closed') && !f.calls.storyRead.includes('s:removed'));
+	// A read-back that disagrees with the list (closed, removed or private by then) is skipped too.
+	const f2 = fakeFetch({ stories: [story('s:private', tags, { ownerUserId: 'user:1' }), story('s:late', tags, { removed: false, status: 'closed' })] });
+	const f3 = async (url, init) => {
+		const res = await f2(url, init);
+		if (String(url).endsWith('/api/ingest/story')) {
+			const body = await res.json();
+			return new Response(JSON.stringify({ ...body, items: body.items.map((i) => ({ ...i, status: 'active' })) }), { status: 200 });
+		}
+		return res;
+	};
+	f3.calls = f2.calls;
+	await runCfp(setup(), f3);
+	assert.equal(linked(f2)['cfp:825603'], undefined);
+});
+
+test('the story list is paged until nextCursor is null', async () => {
+	const s = setup();
+	const f = fakeFetch({ stories: [story('s:a', ['#x1', '#x2']), story('s:b', ['#x3', '#x4']), story('s:c', ['#comey', '#charges'])], pageSize: 1 });
+	await runCfp(s, f);
+	assert.equal(f.calls.storyList.length, 3);
+	assert.match(f.calls.storyList[0], /limit=200/);
+	assert.match(f.calls.storyList[1], /cursor=1/);
+	assert.equal(linked(f)['cfp:825603'], 's:c');
+});
+
+test('a failed story list posts every item without storyId, writes one log line and no Telegram line', async () => {
+	const s = setup();
+	const f = fakeFetch({ stories: [story('s:comey', ['#comey', '#charges'])], listStatus: 503 });
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.ingest[0].items.length, 6);
+	assert.ok(f.calls.ingest[0].items.every((i) => !('storyId' in i)));
+	assert.equal(r.out.filter((l) => /story/i.test(l) && /without a story link/.test(l)).length, 1);
+	assert.equal(f.calls.telegram.length, 0);
+});
+
+test('a failed read-back posts every item without storyId and logs one line', async () => {
+	const s = setup();
+	const f = fakeFetch({ stories: [story('s:a', ['#comey', '#charges']), story('s:b', ['#comey', '#charges dismissed'])], readStatus: { 's:b': 500 } });
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	assert.ok(f.calls.ingest[0].items.every((i) => !('storyId' in i)));
+	assert.equal(r.out.filter((l) => /without a story link/.test(l)).length, 1);
+	assert.equal(f.calls.telegram.length, 0);
+});
+
+test('a network error or an unreadable answer on the story read is a log line, never a failed run', async () => {
+	const s = setup();
+	const base = fakeFetch();
+	const f = async (url, init) => {
+		if (String(url).includes('/api/ingest/story')) throw new TypeError('fetch failed');
+		return base(url, init);
+	};
+	const r = await runCfp(s, f);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(base.calls.ingest[0].items.length, 6);
+	assert.equal(r.out.filter((l) => /without a story link/.test(l)).length, 1);
+	const g = async (url, init) => (String(url).includes('/api/ingest/story') ? new Response('<html>', { status: 200 }) : base(url, init));
+	const r2 = await runCfp(setup(), g);
+	assert.equal(r2.code, EXIT.OK);
+	assert.equal(r2.out.filter((l) => /without a story link/.test(l)).length, 1);
+});
+
+test('a run with nothing new reads no stories', async () => {
+	const s = setup();
+	await runCfp(s, fakeFetch());
+	const f = fakeFetch({ stories: [story('s:comey', ['#comey', '#charges'])] });
+	await runCfp(s, f);
+	assert.equal(f.calls.storyList.length, 0);
+	assert.equal(f.calls.storyRead.length, 0);
+});
+
+test('a dry run reads no stories and posts nothing', async () => {
+	const s = setup();
+	const f = fakeFetch({ stories: [story('s:comey', ['#comey', '#charges'])] });
+	const r = await runCfp(s, f, ['--dry-run']);
+	assert.equal(r.code, EXIT.OK);
+	assert.equal(f.calls.storyList.length, 0);
+});
+
+test('with no candidate stories, no read-back is made', async () => {
+	const s = setup();
+	const f = fakeFetch({ stories: [story('s:closed', ['#comey', '#charges'], { status: 'closed' })] });
+	await runCfp(s, f);
+	assert.equal(f.calls.storyRead.length, 0);
+	assert.ok(f.calls.ingest[0].items.every((i) => !('storyId' in i)));
+});
+
+test('validateCfp accepts an optional storyId that follows the id rules, and nothing else extra', () => {
+	const base = { kind: 'cfp_item', id: 'cfp:1', roundupAt: '2026-12-14T10:00:00-05:00', title: 'x', url: 'https://x.example/a' };
+	assert.equal(validateCfp({ ...base, storyId: 'grok:story:iran' }), null);
+	assert.match(validateCfp({ ...base, storyId: 'bad id!' }), /storyId/);
+	assert.match(validateCfp({ ...base, other: 1 }), /unexpected field other/);
 });
