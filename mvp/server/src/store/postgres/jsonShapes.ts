@@ -243,7 +243,7 @@ function checkParties(s: Shape, raw: JsonValue | undefined, path: string, segmen
     const party = s.object(entry, partyPath);
     s.only(party, partyPath, ['name', 'value']);
     const name = s.text(party.name, `${partyPath}.name`, PARTY_NAME_MAX);
-    const key = name.trim().toLowerCase();
+    const key = name.normalize('NFC').trim().toLowerCase();
     const first = seen.get(key);
     if (first !== undefined) {
       s.fail(`${partyPath}.name repeats ${path}[${first}] "${name.trim()}" in the same bloc`);

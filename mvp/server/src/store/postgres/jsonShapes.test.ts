@@ -250,6 +250,7 @@ test('two parties in one bloc may not share a name, ignoring case and outer spac
   assert.throws(() => checkPanelPayload('seats', bloc('Likud', 'Likud')), /parties\[1\]\.name repeats \S*parties\[0\] "Likud" in the same bloc/);
   assert.throws(() => checkPanelPayload('seats', bloc('Likud', 'LIKUD')), /parties\[1\]\.name repeats \S*parties\[0\]/);
   assert.throws(() => checkPanelPayload('seats', bloc('A', 'Likud', '  likud ')), /parties\[2\]\.name repeats \S*parties\[1\] "likud"/);
+  assert.throws(() => checkPanelPayload('seats', bloc('Z\u00fcrich', 'Zu\u0308rich')), /parties\[1\]\.name repeats/);
   assert.throws(() => checkPanelPayload('seats', bloc('Likud', 'Likud')), /payload\.segments\[0\]\.parties\[1\]/);
   checkPanelPayload('seats', bloc('Likud', 'Likud Beiteinu'));
   // The same name in two different blocs is allowed.
