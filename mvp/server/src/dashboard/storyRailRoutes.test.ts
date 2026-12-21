@@ -113,8 +113,13 @@ function user(pool: Pool, name: string): Promise<UserRecord> {
   });
 }
 
-function hub(pool: Pool, title: string, extras: { ownerUserId?: string | null } = {}): Promise<StoryRecord> {
+function hub(
+  pool: Pool,
+  title: string,
+  extras: { ownerUserId?: string | null; id?: string } = {},
+): Promise<StoryRecord> {
   return createStory(pool, TEST_WRITER, {
+    ...(extras.id === undefined ? {} : { id: extras.id }),
     role: 'hub',
     hubId: null,
     title,
@@ -488,6 +493,52 @@ test('also-in lists other visible stories that share a tag, and drops hidden, pr
   const adminIds = asAdmin.alsoIn[0]?.stories.map((s) => s.id).sort();
   assert.deepEqual(adminIds, [muted.id, personal.id, removed.id, shared.id].sort());
   assert.equal(typeof asAdmin.alsoIn[0]?.stories.find((s) => s.id === removed.id)?.removed?.text, 'string');
+});
+
+test('also-in caps each tag at 5 stories in id order, and hidden, removed or private ones take no slot (NEWS-484)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const owner = await user(pool, 'owner');
+  const admin = await user(pool, 'admin');
+  const here = await hub(pool, 'This story');
+  const others: StoryRecord[] = [];
+  for (let n = 0; n < 9; n += 1) others.push(await hub(pool, `Other ${n}`));
+  // '0-…' sorts before every random UUID, so the private story always holds the lowest id
+  // and would take the reader's first slot if the cap ran before the visibility filter.
+  const personal = await hub(pool, 'Someone else private', { ownerUserId: owner.id, id: '0-private' });
+  others.push(personal);
+  for (const story of [here, ...others]) {
+    await createStoryTag(pool, TEST_WRITER, { storyId: story.id, slug: 'israel', name: 'Israel' });
+  }
+  // Code-point order, which the read's COLLATE "C" matches.
+  const byId = [...others].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const shared = byId.filter((s) => s.id !== personal.id);
+  // The two lowest shared ids are hidden / removed, and another reader's private story
+  // sits somewhere in the list: none of them may use up the reader's slots.
+  const hidden = shared[0]!;
+  const gone = shared[1]!;
+  await setFollowState(pool, reader.id, { kind: 'story', storyId: hidden.id }, 'hide');
+  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'wrong');
+  const skipped = new Set([hidden.id, gone.id, personal.id]);
+  const base = await serve(t, {
+    ingest: ingest(pool),
+    accounts: createAccounts(pool, {}),
+    operatorEmail: admin.email,
+  });
+
+  const readerCookie = await login(base, { email: reader.email, password: 'secret' });
+  const asReader = await readAssociations(base, here.id, readerCookie);
+  assert.deepEqual(
+    asReader.alsoIn[0]?.stories.map((s) => s.id),
+    byId.filter((s) => !skipped.has(s.id)).slice(0, 5).map((s) => s.id),
+  );
+
+  const adminCookie = await login(base, { email: admin.email, password: 'secret' });
+  const asAdmin = await readAssociations(base, here.id, adminCookie);
+  assert.deepEqual(
+    asAdmin.alsoIn[0]?.stories.map((s) => s.id),
+    byId.slice(0, 5).map((s) => s.id),
+  );
 });
 
 test('a story with no tags, branches or Breaking items has empty associations (NEWS-455)', async (t) => {

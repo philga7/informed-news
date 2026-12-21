@@ -1,3 +1,9 @@
+## [0.130.1](https://github.com/philga7/informed-news/compare/v0.130.0...v0.130.1) (2026-12-21)
+
+### Performance Improvements
+
+* **NEWS-484:** cap the story rail's also-in list ([#508](https://github.com/philga7/informed-news/issues/508)) ([9e26865](https://github.com/philga7/informed-news/commit/9e268652386d07014a5e4d02d2391f5ccc34e542))
+
 ## [0.130.0](https://github.com/philga7/informed-news/compare/v0.129.0...v0.130.0) (2026-12-21)
 
 ### Features

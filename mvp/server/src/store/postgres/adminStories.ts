@@ -172,6 +172,8 @@ export type VisibilityOutcome =
  * reader, so the admin cannot publish a reader's own writing or hand it to
  * another account; an unknown account; and the private-story rules (no private
  * branch, no branch under a private hub, a hub with branches cannot be private).
+ *
+ * Making a story private clears its featured mark (NEWS-493).
  */
 export async function setStoryVisibility(
   pool: Pool,
@@ -208,11 +210,14 @@ export async function setStoryVisibility(
         throw error;
       }
     }
-    await client.query('UPDATE stories SET owner_user_id = $2, visibility_set_at = $3 WHERE id = $1', [
-      id,
-      ownerUserId,
-      now ?? new Date(),
-    ]);
+    // NEWS-493: a story made private loses its featured mark in the same write, so
+    // sharing it again later does not put it back on the landing page.
+    await client.query(
+      `UPDATE stories SET owner_user_id = $2, visibility_set_at = $3,
+              featured_at = CASE WHEN $2::text IS NULL THEN featured_at ELSE NULL END
+        WHERE id = $1`,
+      [id, ownerUserId, now ?? new Date()],
+    );
     return { result: 'set' };
   });
 }

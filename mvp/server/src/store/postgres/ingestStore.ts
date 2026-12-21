@@ -385,6 +385,11 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
       await checkPrivateStoryRules(client, record);
       const story = await client.query<{ inserted: boolean }>(STORY_UPSERT_SQL, storyParams(record, writer));
       let writes = story.rowCount ?? 0;
+      // NEWS-493: a private story carries no featured mark, so sharing it again later
+      // does not put it back on the landing page. Not counted as the writer's change.
+      if (record.ownerUserId !== null) {
+        await client.query('UPDATE stories SET featured_at = NULL WHERE id = $1 AND featured_at IS NOT NULL', [id]);
+      }
       const created = story.rows[0]?.inserted === true;
       if (!created) {
         // A first post that raced another first post of the same id finds the
