@@ -226,13 +226,42 @@ test('a Seats segment may carry parties that add up to it (NEWS-443)', () => {
     /parties\[0\].name must be text/,
   );
   assert.throws(
-    () => checkPanelPayload('seats', bloc([{ name: 'x'.repeat(501), value: 58 }])),
-    /parties\[0\].name is longer than 500/,
+    () => checkPanelPayload('seats', bloc([{ name: 'x'.repeat(81), value: 58 }])),
+    /parties\[0\].name is longer than 80 characters/,
   );
   assert.throws(
     () => checkPanelPayload('seats', bloc([{ name: 'A', value: 58, colour: 'red' }])),
     /parties\[0\] has an unknown field colour/,
   );
+});
+
+test('a party name is at most 80 characters, counted as the source label cap is (NEWS-494)', () => {
+  const one = (name: string): JsonObject => ({ segments: [{ name: 'Bloc', value: 5, parties: [{ name, value: 5 }] }] });
+  checkPanelPayload('seats', one('x'.repeat(80)));
+  assert.throws(() => checkPanelPayload('seats', one('x'.repeat(81))), /parties\[0\]\.name is longer than 80 characters/);
+  // A 500-character segment name is still fine.
+  checkPanelPayload('seats', { segments: [{ name: 'x'.repeat(500), value: 1 }] });
+});
+
+test('two parties in one bloc may not share a name, ignoring case and outer spaces (NEWS-494)', () => {
+  const bloc = (...names: string[]): JsonObject => ({
+    segments: [{ name: 'Bloc', value: names.length, parties: names.map((name) => ({ name, value: 1 })) }],
+  });
+  assert.throws(() => checkPanelPayload('seats', bloc('Likud', 'Likud')), /parties\[1\]\.name repeats \S*parties\[0\] "Likud" in the same bloc/);
+  assert.throws(() => checkPanelPayload('seats', bloc('Likud', 'LIKUD')), /parties\[1\]\.name repeats \S*parties\[0\]/);
+  assert.throws(() => checkPanelPayload('seats', bloc('A', 'Likud', '  likud ')), /parties\[2\]\.name repeats \S*parties\[1\] "likud"/);
+  assert.throws(() => checkPanelPayload('seats', bloc('Z\u00fcrich', 'Zu\u0308rich')), /parties\[1\]\.name repeats/);
+  assert.throws(() => checkPanelPayload('seats', bloc('Likud', 'Likud')), /payload\.segments\[0\]\.parties\[1\]/);
+  checkPanelPayload('seats', bloc('Likud', 'Likud Beiteinu'));
+  // The same name in two different blocs is allowed.
+  checkPanelPayload('seats', {
+    segments: [
+      { name: 'Coalition', value: 1, parties: [{ name: 'Independent', value: 1 }] },
+      { name: 'Opposition', value: 1, parties: [{ name: 'independent', value: 1 }] },
+    ],
+  });
+  // No parties: unchanged.
+  checkPanelPayload('seats', { segments: [{ name: 'Bloc', value: 3 }, { name: 'Bloc', value: 2, parties: null }] });
 });
 
 test('a bloc takes at most 20 parties (NEWS-443)', () => {
