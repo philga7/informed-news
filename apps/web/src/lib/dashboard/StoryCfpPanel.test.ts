@@ -29,8 +29,12 @@ describe('CFP about this story (NEWS-489)', () => {
 		const panel = screen.getByRole('region', { name: /cfp about this story/i });
 		expect(within(panel).getAllByRole('listitem')).toHaveLength(5);
 		expect(within(panel).getByText('5 of 12')).toBeVisible();
-		await fireEvent.click(within(panel).getByRole('button', { name: 'Show all 12' }));
+		const toggle = within(panel).getByRole('button', { name: 'Show all 12' });
+		expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		expect(toggle).toHaveAttribute('aria-controls', 'rail-cfp-rows');
+		await fireEvent.click(toggle);
 		expect(within(panel).getAllByRole('listitem')).toHaveLength(12);
+		expect(within(panel).getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
 		expect(within(panel).queryByText('5 of 12')).not.toBeInTheDocument();
 		await fireEvent.click(within(panel).getByRole('button', { name: 'Show fewer' }));
 		expect(within(panel).getAllByRole('listitem')).toHaveLength(5);

@@ -39,7 +39,7 @@
 				<span class="h3" role="heading" aria-level="3" id="rail-cfp">CFP ABOUT THIS STORY</span>
 				{#if overflow && !expanded}<span class="count">{FIRST_VIEW} of {items.length}</span>{/if}
 			</summary>
-			<ul class="cfp-rows">
+			<ul class="cfp-rows" id="rail-cfp-rows">
 				{#each shown as entry (entry.id)}
 					{#if 'removed' in entry}
 						<li class="removal">{stubText(entry)}</li>
@@ -63,7 +63,12 @@
 				{/each}
 			</ul>
 			{#if overflow}
-				<button type="button" class="toggle" onclick={() => (expanded = !expanded)}>
+				<button
+					type="button"
+					class="toggle"
+					aria-expanded={expanded}
+					aria-controls="rail-cfp-rows"
+					onclick={() => (expanded = !expanded)}>
 					{expanded ? 'Show fewer' : `Show all ${items.length}`}
 				</button>
 			{/if}
@@ -153,6 +158,7 @@
 		font-size: 0.7rem;
 		color: var(--tl-body);
 		text-decoration: none;
+		align-self: flex-start;
 	}
 
 	a.source:hover {
@@ -206,7 +212,7 @@
 			grid-template-columns: 3.4rem minmax(0, 1fr);
 		}
 
-		.source {
+		a.source {
 			display: inline-flex;
 			align-items: center;
 			min-height: 44px;
