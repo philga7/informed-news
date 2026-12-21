@@ -129,9 +129,12 @@ async function markRemoved(
 ): Promise<'removed' | 'unchanged'> {
   const { table, key } = TARGET[kind];
   const [agentId, userId] = writerParams(writer);
+  // NEWS-493: a removed story loses its featured mark in the same write, so a
+  // restore in SQL does not put it back on the landing page.
+  const unfeature = kind === 'story' ? ', featured_at = NULL' : '';
   const result = await client.query(
     `UPDATE ${table}
-        SET removed_at = $2, removed_by_agent_id = $3, removed_by_user_id = $4, removed_reason = $5
+        SET removed_at = $2, removed_by_agent_id = $3, removed_by_user_id = $4, removed_reason = $5${unfeature}
       WHERE ${key} = $1 AND removed_at IS NULL`,
     [id, at, agentId, userId, reason],
   );
