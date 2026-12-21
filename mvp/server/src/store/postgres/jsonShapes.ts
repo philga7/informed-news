@@ -224,20 +224,31 @@ export function checkMorningData(kind: MorningKind, data: JsonObject | null): vo
 
 /** A bloc takes at most this many parties (NEWS-443). */
 const PARTIES_MAX = 20;
+/** A party name fits a legend row: the same length as a source label (NEWS-494). */
+const PARTY_NAME_MAX = 80;
 
 /**
  * A segment's optional parties (NEWS-443): whole seat counts that add up exactly to
- * the segment's value. Names follow the segment's own rule.
+ * the segment's value. A name is text up to PARTY_NAME_MAX characters (UTF-16 length of
+ * the name as sent, like source labels), and no two parties in one bloc share a name
+ * once trimmed and lower-cased (NEWS-494). The same name in two blocs is fine.
  */
 function checkParties(s: Shape, raw: JsonValue | undefined, path: string, segmentValue: number): void {
   if (raw === undefined || raw === null) return;
   const parties = s.array(raw, path, 1, PARTIES_MAX);
   let sum = 0;
+  const seen = new Map<string, number>();
   parties.forEach((entry, i) => {
     const partyPath = `${path}[${i}]`;
     const party = s.object(entry, partyPath);
     s.only(party, partyPath, ['name', 'value']);
-    s.text(party.name, `${partyPath}.name`);
+    const name = s.text(party.name, `${partyPath}.name`, PARTY_NAME_MAX);
+    const key = name.trim().toLowerCase();
+    const first = seen.get(key);
+    if (first !== undefined) {
+      s.fail(`${partyPath}.name repeats ${path}[${first}] "${name.trim()}" in the same bloc`);
+    }
+    seen.set(key, i);
     const value = s.number(party.value, `${partyPath}.value`, 0);
     if (!Number.isInteger(value)) s.fail(`${partyPath}.value must be a whole number`);
     sum += value;
