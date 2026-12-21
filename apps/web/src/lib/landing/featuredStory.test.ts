@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FEATURED } from './featuredStory.fixture';
-import { isFeaturedStory, liveUpdatedText, loadFeaturedStory } from './featuredStory';
+import { isFeaturedStory, liveUpdatedText, loadFeaturedStory, updatedFrom } from './featuredStory';
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -20,6 +20,14 @@ describe('isFeaturedStory (the NEWS-486 answer)', () => {
 		expect(isFeaturedStory({ ...FEATURED, entries: [{ ...FEATURED.entries[0], label: 'nope' }] })).toBe(false);
 		expect(isFeaturedStory({ ...FEATURED, entries: [{ ...FEATURED.entries[0], precision: 'hour' }] })).toBe(false);
 		expect(isFeaturedStory({ ...FEATURED, entries: [{ ...FEATURED.entries[0], sources: [{ outlet: 1, url: null }] }] })).toBe(false);
+	});
+
+	it('accepts the newest-entry fields (NEWS-495), and an older server without them', () => {
+		const { latestEntryAt: _at, latestEntryPrecision: _precision, ...older } = FEATURED;
+		expect(isFeaturedStory(older)).toBe(true);
+		expect(isFeaturedStory({ ...FEATURED, latestEntryAt: null, latestEntryPrecision: null })).toBe(true);
+		expect(isFeaturedStory({ ...FEATURED, latestEntryAt: 'not a time' })).toBe(false);
+		expect(isFeaturedStory({ ...FEATURED, latestEntryPrecision: 'hour' })).toBe(false);
 	});
 });
 
@@ -71,5 +79,27 @@ describe('liveUpdatedText (grill: "live · updated 2h ago", from the newest entr
 
 	it('says only "live" with no entries', () => {
 		expect(liveUpdatedText([], now)).toBe('live');
+	});
+});
+
+describe('updatedFrom (NEWS-495: "updated" is the story\'s newest entry)', () => {
+	const now = Date.parse('2026-12-20T15:00:00.000Z');
+
+	it('uses latestEntryAt when the server sends it, though the shown entries are older', () => {
+		const story = { ...FEATURED, latestEntryAt: '2026-12-20T14:30:00.000Z', latestEntryPrecision: 'time' as const };
+		expect(liveUpdatedText(updatedFrom(story), now)).toBe('live \u00B7 updated 30m ago');
+	});
+
+	it('keeps the day precision of the newest entry', () => {
+		const story = { ...FEATURED, latestEntryAt: '2026-12-20T00:00:00.000Z', latestEntryPrecision: 'day' as const };
+		expect(liveUpdatedText(updatedFrom(story), now)).toBe('live \u00B7 updated today');
+	});
+
+	it('falls back to the newer of the shown entries when the field is missing or null', () => {
+		const { latestEntryAt: _at, latestEntryPrecision: _precision, ...older } = FEATURED;
+		expect(liveUpdatedText(updatedFrom(older), now)).toBe('live \u00B7 updated 2h ago');
+		expect(liveUpdatedText(updatedFrom({ ...FEATURED, latestEntryAt: null, latestEntryPrecision: null }), now)).toBe(
+			'live \u00B7 updated 2h ago',
+		);
 	});
 });
