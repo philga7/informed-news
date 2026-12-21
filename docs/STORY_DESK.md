@@ -63,3 +63,90 @@ The next check comes from the story's `cadence`, worked out by the runner, not b
 ## What never goes in an entry
 
 No secrets, tokens or private contact details. No content copied at length from a source: say it in your own words, and quote at most a few words. No personal opinion. No links that are not the source of what the entry says.
+
+## Panels, by kind of story
+
+This section is for an agent that posts a story's panels itself, such as Grok Bot's Story Desk. A due check whose reply format has no panels sends none: skip this section, and the story keeps the panels it has.
+
+A panel is one entry in the story's `panels`: `{ "id", "kind", "title", "payload", "sort", "lead" }`. Send the panels for the story's kind, in this order:
+
+| Kind of story | Lead panel (`"lead": true`) | Other panels |
+|---|---|---|
+| Conflict hub | `fronts` | `watch`, `claims`, `figures`, `actors` |
+| Election | `seats` | `fronts`, `claims`, `actors`, and the story's own `dates` |
+| Court case | none yet (a case status panel may come later) | `claims`, and the story's own `dates` |
+| Policy fight | `fronts` | `watch`, `claims` |
+
+- `dates` is a field of the story, not a panel. The site draws it as Next dates.
+- A story has at most one lead. The site draws it above the timeline and the other panels beside it.
+- Leave out a panel you have nothing sourced for. A panel left out of a post keeps what is stored, so send one again only to change it.
+- A panel's `id` stays the same for the life of the story (`iran:p-fronts`), so a new post updates it instead of adding a second one.
+
+What each kind holds (the full rules are under Panels in INGEST.md):
+
+| Kind | Payload | Use it for |
+|---|---|---|
+| `fronts` | `rows` of `front`, `summary`, optional `branchId`, optional `label` | Where each part of the story stands, in a line or two. Name a front as the story's tag is named and a reader can tap it to filter the timeline. Set `branchId` when the front is a branch of this story |
+| `seats` | `segments` of `name`, `value`, optional `parties`; optional `threshold`, `total`, `note` | The chamber, by bloc. Send `total` and `threshold` when both are known |
+| `claims` | `rows` of `claim`, `who`, `date`, `label`, optional `entryId` | Claims to watch: who said it, the day they said it, and how well it is established. Set `entryId` when an entry of this story covers it |
+| `figures` | `rows` of `row`, `value`, `source`, `asOf` | Casualties, costs and other counts. Every figure names its source and the day it was true. The site marks one stale after 30 days |
+| `actors` | `rows` of `group`, `names` | The people and bodies that matter, by side |
+| `watch` | `items`, a list of text, most important first | What would change the story next. The site shows the first 5, then all |
+
+A `claims` row's `label` is one of the eight evidence labels above, by the same rules. Do not carry over another page's wording (such as a Strength or a Status): use the label it maps to (NEWS-269).
+
+A conflict hub's panels, as they are posted:
+
+```json
+[
+  {
+    "id": "iran:p-fronts", "kind": "fronts", "title": "Where things stand", "sort": 1, "lead": true,
+    "payload": { "rows": [
+      { "front": "Strait of Hormuz", "summary": "Open to escorted tankers; insurers still charge a war premium." },
+      { "front": "Talks", "summary": "No date set since the last round ended without a text." }
+    ] }
+  },
+  {
+    "id": "iran:p-watch", "kind": "watch", "title": "What to watch", "sort": 2,
+    "payload": { "items": ["Whether the next round of talks gets a date", "The inspectors' next report"] }
+  },
+  {
+    "id": "iran:p-claims", "kind": "claims", "title": "Claims to watch", "sort": 3,
+    "payload": { "rows": [
+      { "claim": "The site was empty when it was hit", "who": "Defense ministry spokesperson", "date": "2026-12-18", "label": "claim_no_evidence_shown" }
+    ] }
+  },
+  {
+    "id": "iran:p-figures", "kind": "figures", "title": "Casualties and costs", "sort": 4,
+    "payload": { "rows": [
+      { "row": "Ships turned back", "value": "14", "source": "Port authority", "asOf": "2026-12-17" }
+    ] }
+  },
+  {
+    "id": "iran:p-actors", "kind": "actors", "title": "Key actors", "sort": 5,
+    "payload": { "rows": [
+      { "group": "Mediators", "names": ["Oman", "Qatar"] }
+    ] }
+  }
+]
+```
+
+The text in that example is made up, to show the shape. Never post it.
+
+### From a Grok Bot page to the site
+
+| Section of the page | Where it goes |
+|---|---|
+| Bottom Line | The NOW line (`nowSummary`) and `earlierSummary` |
+| Status table | The story's `status`, `cadence` and check times |
+| Where things stand | `fronts` |
+| Timeline | Entries, with tags |
+| Claims tracker | `claims` |
+| Casualties and costs | `figures` |
+| Key actors | `actors` |
+| What to watch | `watch` |
+| Possible branches | A branch story once it is one; until then, a `fronts` row |
+| Related stories | The story's links to other stories |
+| Sources by tier | The story's `sources`, with the tier as `groupLabel` |
+| Analyst Note | Not carried. It is commentary |
+| Overlap note | Not carried |
