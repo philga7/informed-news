@@ -1,5 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup } from '@testing-library/svelte';
+import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import { FIT_OPEN_MS } from './timelineClear';
 import StoryModule from './StoryModule.svelte';
 import StoryRail from './StoryRail.svelte';
 import StoryTimeline from './StoryTimeline.svelte';
@@ -405,6 +408,64 @@ describe('the lead above the timeline (NEWS-456)', () => {
 		expect(screen.getByRole('button', { name: /^Hormuz/, pressed: true })).toBeVisible();
 		expect(screen.getByText('Hormuz entry')).toBeVisible();
 		expect(screen.queryByText('Other entry')).not.toBeInTheDocument();
+	});
+
+	describe('a tap on a front does not mark the story read (NEWS-492)', () => {
+		afterEach(() => {
+			cleanup();
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+		});
+
+		/** A signed-in reader with both entries NEW, the read-place timer on a fake clock. */
+		async function openSignedIn() {
+			vi.useFakeTimers({
+				toFake: ['Date', 'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+				shouldAdvanceTime: true,
+			});
+			vi.setSystemTime(NOW);
+			const mock = installBriefFetchMock(() => jsonResponse(200, { ok: true, readUpTo: null, lastOpenedAt: null }));
+			render(StoryTimeline, {
+				props: {
+					timeline: { ...timeline, hasAccount: true, readUpTo: '2026-11-18T00:00:00.000Z' },
+					highlightId: null,
+					rail: { ...empty, modules: [{ ...fronts, lead: true }] },
+				},
+			});
+			// Let the open write (lastOpenedAt) settle, so only later writes are judged.
+			await vi.advanceTimersByTimeAsync(50);
+			return mock;
+		}
+
+		const readWrites = (mock: ReturnType<typeof installBriefFetchMock>) =>
+			mock.calls.filter((call) => 'readUpTo' in ((call.body as object | undefined) ?? {}));
+		const newMarks = () => document.querySelectorAll('article[data-new="true"]').length;
+
+		it('sends no readUpTo and leaves the NEW marks, after the read timer would have fired', async () => {
+			const mock = await openSignedIn();
+			expect(newMarks()).toBe(2);
+			const before = mock.calls.length;
+			await fireEvent.click(screen.getByRole('button', { name: /Hormuz: ADNOC ship hit/ }));
+			expect(screen.getByRole('button', { name: /^Hormuz/, pressed: true })).toBeVisible();
+			await vi.advanceTimersByTimeAsync(FIT_OPEN_MS + 2_000);
+			expect(mock.calls.slice(before)).toEqual([]);
+			expect(readWrites(mock)).toEqual([]);
+			expect(newMarks()).toBe(1);
+			await fireEvent.click(screen.getByRole('button', { name: /^All/ }));
+			expect(newMarks()).toBe(2);
+			expect(screen.getAllByText('NEW')).toHaveLength(2);
+		});
+
+		it('turns New only off without a readUpTo write or cleared marks', async () => {
+			const mock = await openSignedIn();
+			await fireEvent.click(screen.getByRole('switch', { name: 'New only' }));
+			expect(screen.getByRole('switch', { name: 'New only' })).toHaveAttribute('aria-checked', 'true');
+			await fireEvent.click(screen.getByRole('button', { name: /Hormuz: ADNOC ship hit/ }));
+			expect(screen.getByRole('switch', { name: 'New only' })).toHaveAttribute('aria-checked', 'false');
+			await vi.advanceTimersByTimeAsync(FIT_OPEN_MS + 2_000);
+			expect(readWrites(mock)).toEqual([]);
+			expect(newMarks()).toBe(1);
+		});
 	});
 
 	it('looks as today when no panel is marked lead', () => {
