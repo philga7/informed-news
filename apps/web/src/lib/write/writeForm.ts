@@ -173,17 +173,21 @@ export function entryPayload(form: EntryForm) {
 	};
 }
 
-/** What stops the form from sending, or null. */
-export function entryProblem(form: EntryForm, now: Date): string | null {
+/**
+ * What stops the form from sending, or null. A correction may keep the date and time it `starts` with,
+ * even when that date has not begun on this device (NEWS-361); the server still checks it.
+ */
+export function entryProblem(form: EntryForm, now: Date, starts?: Pick<EntryForm, 'date' | 'time'>): string | null {
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date)) return 'Enter a date.';
 	if (form.label === '') return 'Choose a label.';
 	if (form.headline.trim() === '') return 'Enter a headline.';
+	const kept = starts !== undefined && form.date === starts.date && form.time === starts.time;
 	if (form.time.trim() === '') {
-		if (form.date > localDate(now)) return 'That date is in the future.';
+		if (!kept && form.date > localDate(now)) return 'That date is in the future.';
 	} else {
 		const at = new Date(`${form.date}T${form.time}`).getTime();
 		if (!Number.isFinite(at)) return 'Enter a time, or leave it empty.';
-		if (at > now.getTime() + FUTURE_TOLERANCE_MS) return 'That time is in the future.';
+		if (!kept && at > now.getTime() + FUTURE_TOLERANCE_MS) return 'That time is in the future.';
 	}
 	for (const row of filledSources(form.sources)) {
 		if (!/^https?:\/\//i.test(row.url)) return 'A source link must start with http:// or https://.';

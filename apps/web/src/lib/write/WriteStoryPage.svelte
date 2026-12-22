@@ -109,11 +109,21 @@
 		);
 	}
 
+	/** Counts the loads: a slow answer never replaces a later one. */
+	let loads = 0;
+
 	async function load(id: string): Promise<void> {
+		const turn = ++loads;
+		const next = await read(id);
+		if (turn !== loads) return;
+		nowMs = Date.now();
+		view = next;
+	}
+
+	async function read(id: string): Promise<typeof view> {
 		const writer = await loadWriter();
 		if (writer.kind !== 'ready') {
-			view = writer.kind === 'loading' ? { kind: 'unavailable' } : writer;
-			return;
+			return writer.kind === 'loading' ? { kind: 'unavailable' } : writer;
 		}
 		try {
 			const [detailsRes, timelineRes] = await Promise.all([
@@ -121,23 +131,19 @@
 				fetch(apiUrl(`/api/stories/${encodeURIComponent(id)}/timeline?ahead=1`), { credentials: 'include', cache: 'no-store' }),
 			]);
 			if (detailsRes.status === 401) {
-				view = { kind: 'signed-out' };
-				return;
+				return { kind: 'signed-out' };
 			}
 			if (!detailsRes.ok) {
-				view = { kind: 'refused', text: await errorText(detailsRes) };
-				return;
+				return { kind: 'refused', text: await errorText(detailsRes) };
 			}
 			const details: unknown = await detailsRes.json().catch(() => null);
 			const timeline: unknown = await timelineRes.json().catch(() => null);
 			if (!isDetails(details) || !timelineRes.ok || !isTimeline(timeline)) {
-				view = { kind: 'unavailable' };
-				return;
+				return { kind: 'unavailable' };
 			}
-			nowMs = Date.now();
-			view = { kind: 'ready', details: details.story, timeline, categories: writer.categories };
+			return { kind: 'ready', details: details.story, timeline, categories: writer.categories };
 		} catch {
-			view = { kind: 'unavailable' };
+			return { kind: 'unavailable' };
 		}
 	}
 
@@ -150,7 +156,7 @@
 	}
 
 	async function addEntry(): Promise<void> {
-		const problem = entryProblem(entryForm, new Date());
+		const problem = entryProblem(entryForm, new Date(), correcting ? entryStart : undefined);
 		if (problem !== null) {
 			entryError = problem;
 			return;

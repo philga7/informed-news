@@ -80,6 +80,12 @@ describe('entryProblem: the required fields and the future-time rule (DECISIONS 
 		expect(entryProblem({ ...ok, time: '', date: '2026-12-09' }, NOW)).toBe('That date is in the future.');
 	});
 
+	it('lets a correction keep the date it starts with, but not move further ahead (NEWS-361)', () => {
+		const ahead = { ...ok, time: '', date: '2026-12-09' };
+		expect(entryProblem(ahead, NOW, ahead)).toBeNull();
+		expect(entryProblem({ ...ahead, date: '2026-12-10' }, NOW, ahead)).toBe('That date is in the future.');
+	});
+
 	it('refuses a source link that is not http or https', () => {
 		expect(entryProblem({ ...ok, sources: [{ url: 'ftp://x', label: '' }] }, NOW)).toBe(
 			'A source link must start with http:// or https://.',

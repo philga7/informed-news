@@ -288,6 +288,47 @@ describe('Entries dated ahead on the writing screen (NEWS-361)', () => {
 		expect(screen.queryByRole('status')).toBeNull();
 	});
 
+	it('Correct can keep the date of an entry dated ahead, also where that date has not begun', async () => {
+		const mock = await open(() => ({ ...TIMELINE, entries: [AHEAD, ...TIMELINE.entries] }));
+		await fireEvent.click(within(row('ahead')).getByRole('button', { name: 'Correct' }));
+		await screen.findByText('Correcting: Dated ahead');
+		await fireEvent.input(screen.getByLabelText('HEADLINE · REQUIRED'), { target: { value: 'Fixed' } });
+		await fireEvent.submit(screen.getByLabelText('HEADLINE · REQUIRED').closest('form')!);
+		await vi.waitFor(() => expect(mock.calls.some((c) => c.method === 'POST')).toBe(true));
+		expect(mock.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ occurredAt: '2026-12-09', corrects: 'ahead' });
+	});
+
+	it('a slow earlier reload does not drop the entry just saved', async () => {
+		let entries: unknown[] = TIMELINE.entries;
+		await open(() => ({ ...TIMELINE, entries }));
+		const quick = globalThis.fetch;
+		let release = () => {};
+		const held = new Promise<void>((resolve) => (release = resolve));
+		let reloads = 0;
+		let slowDone = false;
+		vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+			const response = await quick(...args);
+			if (String(args[0]).includes('/timeline') && ++reloads === 1) {
+				await held;
+				slowDone = true;
+			}
+			return response;
+		});
+		await fireEvent.click(within(row('e0')).getByRole('button', { name: 'Remove' }));
+		await fireEvent.input(within(row('e0')).getByLabelText('REASON · REQUIRED'), { target: { value: 'Wrong day' } });
+		await fireEvent.click(within(row('e0')).getByRole('button', { name: 'Remove entry' }));
+		await vi.waitFor(() => expect(reloads).toBe(1));
+
+		entries = [entry('new-id', { headline: 'Just saved' }), ...entries];
+		await fireEvent.input(screen.getByLabelText('HEADLINE · REQUIRED'), { target: { value: 'Just saved' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+		await vi.waitFor(() => expect(row('new-id')).not.toBeNull());
+		release();
+		await vi.waitFor(() => expect(slowDone).toBe(true));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(row('new-id')).not.toBeNull();
+	});
+
 	it('a day-only entry for today: 8:00 AM in Tokyo says 9:00 AM; a zone where it is still Dec 8 refuses it', async () => {
 		const mock = await open(() => ({ ...TIMELINE, entries: [AHEAD, ...TIMELINE.entries] }));
 		await fireEvent.input(screen.getByLabelText('HEADLINE · REQUIRED'), { target: { value: 'Dated ahead' } });
