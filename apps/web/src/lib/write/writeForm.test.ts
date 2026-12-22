@@ -8,7 +8,9 @@ import {
 	isStoryFormDirty,
 	localNow,
 	storyPayload,
-	entryDatedAhead,
+	isDatedAhead,
+	showsAt,
+	storedMoment,
 } from './writeForm';
 
 const NOW = new Date(2026, 11, 8, 10, 26, 30); // local Dec 8, 2026, 10:26:30
@@ -151,7 +153,7 @@ describe('storyPayload', () => {
 	});
 });
 
-describe('entryDatedAhead (NEWS-344)', () => {
+describe('isDatedAhead (NEWS-344)', () => {
 	const now = new Date('2026-12-08T23:00:00.000Z');
 	const form = (date: string, time: string) => ({ ...emptyEntryForm(now), date, time });
 
@@ -160,9 +162,27 @@ describe('entryDatedAhead (NEWS-344)', () => {
 		const pad = (n: number) => String(n).padStart(2, '0');
 		const localDate = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
 		const localTime = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
-		expect(entryDatedAhead(form(localDate, localTime), now)).toBe(true);
+		expect(isDatedAhead(storedMoment(form(localDate, localTime)), now.getTime())).toBe(true);
 		// A day-only entry is stored at 00:00 UTC of its date.
-		expect(entryDatedAhead(form('2026-12-09', ''), now)).toBe(true);
-		expect(entryDatedAhead(form('2026-12-08', ''), now)).toBe(false);
+		expect(isDatedAhead(storedMoment(form('2026-12-09', '')), now.getTime())).toBe(true);
+		expect(isDatedAhead(storedMoment(form('2026-12-08', '')), now.getTime())).toBe(false);
+	});
+});
+
+describe('entries dated ahead for the writer (NEWS-361)', () => {
+	// The ticket's case: 08:00 on Dec 9 in Tokyo, a day-only entry for that day.
+	const now = new Date('2026-12-08T23:00:00.000Z');
+	const at = '2026-12-09T00:00:00.000Z';
+	const shown = (iso: string, timeZone: string, from = now) => showsAt(iso, { now: from, timeZone, locale: 'en-US' });
+
+	it('stores a day-only entry at 00:00 UTC of its date, in every zone', () => {
+		expect(storedMoment({ ...emptyEntryForm(now), date: '2026-12-09', time: '' })).toBe(at);
+	});
+
+	it('says the time and zone, with the date when it is not today there', () => {
+		expect(shown(at, 'Asia/Tokyo')).toBe('9:00 AM GMT+9');
+		expect(shown(at, 'America/New_York')).toBe('7:00 PM ET');
+		expect(shown(at, 'UTC')).toBe('Wed Dec 9 12:00 AM UTC');
+		expect(shown(at, 'America/New_York', new Date('2026-12-08T04:30:00.000Z'))).toBe('Tue Dec 8 7:00 PM ET');
 	});
 });

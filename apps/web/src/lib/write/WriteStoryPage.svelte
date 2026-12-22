@@ -23,7 +23,9 @@
 		storyPayload,
 		type EntryForm as EntryFormState,
 		type StoryForm,
-		entryDatedAhead,
+		isDatedAhead,
+		showsAt,
+		storedMoment,
 	} from './writeForm';
 	import { loadWriter, storyHref } from './writeLoad';
 	import './write.css';
@@ -34,7 +36,10 @@
 	 * open above the timeline, and Correct and Remove on each entry. Entries are never
 	 * rewritten: Correct adds a correcting entry, Remove asks for a reason on that row.
 	 * Only the owner who wrote the story here reaches it; anyone else gets the server's answer.
+	 * This is the one screen that lists entries dated ahead (NEWS-361): it asks with `?ahead=1`,
+	 * and marks each with when it shows everywhere else. It writes no read place.
 	 */
+	const CLOCK_MS = 30_000;
 
 	type Details = { title: string; status: StoryForm['status']; nowSummary: string | null; categoryIds: string[] };
 
@@ -54,8 +59,10 @@
 	let correcting = $state<{ id: string; headline: string } | null>(null);
 	let entryBusy = $state(false);
 	let entryError = $state<string | null>(null);
-	/** NEWS-344: after saving an entry dated ahead, say why it is not in the list yet. */
-	let entryAheadNote = $state<string | null>(null);
+	/** NEWS-361: the time of the entry just saved, when it is dated ahead. The note shows until then. */
+	let savedAheadAt = $state<string | null>(null);
+	/** Moves with a clock, so the "shows at" marks go once their time comes. */
+	let nowMs = $state(Date.now());
 
 	let editing = $state(false);
 	let detailsForm = $state<StoryForm>({ title: '', status: 'developing', nowSummary: '', categoryIds: [] });
@@ -111,7 +118,7 @@
 		try {
 			const [detailsRes, timelineRes] = await Promise.all([
 				fetch(apiUrl(`/api/my-stories/${encodeURIComponent(id)}`), { credentials: 'include', cache: 'no-store' }),
-				fetch(apiUrl(`/api/stories/${encodeURIComponent(id)}/timeline`), { credentials: 'include', cache: 'no-store' }),
+				fetch(apiUrl(`/api/stories/${encodeURIComponent(id)}/timeline?ahead=1`), { credentials: 'include', cache: 'no-store' }),
 			]);
 			if (detailsRes.status === 401) {
 				view = { kind: 'signed-out' };
@@ -127,6 +134,7 @@
 				view = { kind: 'unavailable' };
 				return;
 			}
+			nowMs = Date.now();
 			view = { kind: 'ready', details: details.story, timeline, categories: writer.categories };
 		} catch {
 			view = { kind: 'unavailable' };
@@ -149,8 +157,8 @@
 		}
 		entryBusy = true;
 		entryError = null;
-		entryAheadNote = null;
-		const ahead = entryDatedAhead(entryForm, new Date());
+		savedAheadAt = null;
+		const at = storedMoment(entryForm);
 		try {
 			const response = await fetch(apiUrl(`/api/my-stories/${encodeURIComponent(storyId)}/entries`), {
 				method: 'POST',
@@ -163,8 +171,8 @@
 				return;
 			}
 			freshEntryForm();
-			if (ahead) entryAheadNote = 'Saved. It is dated ahead, so it shows in the timeline once its time comes.';
 			await load(storyId);
+			savedAheadAt = at;
 		} catch {
 			entryError = 'Saving failed. Try again.';
 		} finally {
@@ -255,6 +263,7 @@
 				await goto(STORIES_HREF);
 				return;
 			}
+			savedAheadAt = null;
 			await load(storyId);
 		} catch {
 			removeError = 'Saving failed. Try again.';
@@ -288,6 +297,15 @@
 
 	onMount(() => {
 		freshEntryForm();
+		const tickClock = (): void => {
+			nowMs = Date.now();
+		};
+		const clock = setInterval(tickClock, CLOCK_MS);
+		document.addEventListener('visibilitychange', tickClock);
+		return () => {
+			clearInterval(clock);
+			document.removeEventListener('visibilitychange', tickClock);
+		};
 	});
 </script>
 
@@ -357,8 +375,10 @@
 				onSubmit={() => void addEntry()}
 				onCancel={correcting !== null ? freshEntryForm : null}
 			/>
-			{#if entryAheadNote !== null}
-				<p class="note ahead-note" role="status">{entryAheadNote}</p>
+			{#if savedAheadAt !== null && isDatedAhead(savedAheadAt, nowMs)}
+				<p class="note ahead-note" role="status">
+					Saved. It is dated ahead: it is listed below and shows at {showsAt(savedAheadAt, { now: new Date(nowMs) })}.
+				</p>
 			{/if}
 
 			<div class="box timeline" data-write-timeline>
@@ -384,6 +404,9 @@
 								{#each correctionLines(item, entries) as line (line)}
 									<p class="corr">{line}</p>
 								{/each}
+								{#if isDatedAhead(item.occurredAt, nowMs)}
+									<p class="corr">shows at {showsAt(item.occurredAt, { now: new Date(nowMs) })}</p>
+								{/if}
 								{#if removing === item.id}
 									<div class="reason-row">
 										<label class="field write-field">

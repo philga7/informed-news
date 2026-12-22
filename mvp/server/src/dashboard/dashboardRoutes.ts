@@ -30,7 +30,9 @@ import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/s
  * most recently updated first, with the hidden titles and the category counts.
  * GET /api/sources?range=30d|all reads the Sources page (NEWS-342): cited outlets with
  * their counts and articles. A missing range is 30d; any other value is 400.
- * GET /api/stories/:id/timeline reads the story timeline.
+ * GET /api/stories/:id/timeline reads the story timeline. `?ahead=1` (NEWS-361) adds the
+ * entries dated after now for a session that may write the story; for anyone else, and any
+ * other value, it changes nothing about the answer.
  * GET /api/stories/:id/rail reads the story page's right rail (NEWS-281):
  * seat panels, next dates, source counts, and related stories. It writes nothing.
  * PUT and DELETE /api/stories/:id/follow-state set or clear follow and hide.
@@ -388,15 +390,18 @@ export function createDashboardRouter(deps: {
     }
     try {
       await config.ready();
-      const timeline = await readStoryTimeline(config.pool, storyIdOf(req), viewerFrom(req, res, deps.operatorEmail));
+      const writable = await mayWriteStory(config.pool, storyIdOf(req), req);
+      const includeAhead = writable && req.query.ahead === '1';
+      const viewer = viewerFrom(req, res, deps.operatorEmail);
+      const timeline = await readStoryTimeline(config.pool, storyIdOf(req), viewer, { includeAhead });
       if (timeline === null) {
         res.status(404).json(STORY_NOT_FOUND);
         return;
       }
       // A live story says whether this session may write it (NEWS-343); a removal stub does not.
-      const writable =
-        'removed' in timeline ? {} : { writable: await mayWriteStory(config.pool, storyIdOf(req), req) };
-      if (!res.headersSent) res.json({ ok: true, ...timeline, ...writable });
+      if (res.headersSent) return;
+      if (includeAhead) res.set('Cache-Control', 'private, no-store');
+      res.json({ ok: true, ...timeline, ...('removed' in timeline ? {} : { writable }) });
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
       console.error(`Story timeline read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
