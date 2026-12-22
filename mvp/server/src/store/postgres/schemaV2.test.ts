@@ -136,6 +136,7 @@ test('every time column is timestamptz and nothing stores a tone', async (t) => 
     times.map((row) => `${row.table_name}.${row.column_name}`).sort(),
     [
       'agents.created_at',
+      'agents.last_used_at',
       'breaking_items.occurred_at',
       'breaking_items.removed_at',
       'cfp_day_notes.removed_at',

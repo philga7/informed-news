@@ -601,3 +601,9 @@ ALTER TABLE cfp_roundup_items
 
 CREATE INDEX IF NOT EXISTS cfp_roundup_items_story_idx
   ON cfp_roundup_items (story_id, roundup_at DESC) WHERE story_id IS NOT NULL;
+
+-- Schema v15 (NEWS-277): when an agent's token was last accepted on an ingest
+-- request, for the operator's agents list. Null means never. Existing agents stay
+-- null (no back-fill). Everything below can be applied again safely.
+ALTER TABLE agents
+  ADD COLUMN IF NOT EXISTS last_used_at timestamptz;
