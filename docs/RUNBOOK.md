@@ -412,7 +412,7 @@ If step 2 or 3 shows buffering or a dropped stream, record what `tailscale serve
 
 ## Accounts (NEWS-254, NEWS-451)
 
-Accounts are invite-only. Manage them with `npm run users --prefix mvp/server -- <command>`, run like `npm run agents` (`docker exec -w /app informed-news-app-1` on live, `docker exec -w /app informed-news-qa-app-1` on QA; `users:dev` in a local checkout with no build):
+Accounts are invite-only. Manage them with `npm run users --prefix mvp/server -- <command>`, run like `npm run agents` (`docker exec -w /app informed-news-app-1` on live, `docker exec -w /app informed-news-qa-app-1` on QA; `users:dev` in a local checkout with no build; `--password-stdin` needs `docker exec -i -w /app …`, or the password never reaches it):
 
 - `add --email <email> --name <display name> [--password-stdin]` makes an account. Without `--password-stdin` a password is generated and printed once; send it yourself.
 - `list` prints each account: id, email, display name, status (`active` or `disabled <time>`) and created time.
