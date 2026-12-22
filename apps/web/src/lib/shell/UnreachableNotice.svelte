@@ -1,13 +1,29 @@
 <script lang="ts" module>
 	import type { FailureKind } from '$lib/api/reachability';
 
-	/** The words on the Unreachable and PhoneUnreachable drawings. "Offline" and "server" have a title only. */
+	/**
+	 * The words on the Unreachable and PhoneUnreachable drawings. "Offline" and "server" have a title only.
+	 * `plannedUntil`: a planned-maintenance notice was read before the service went away.
+	 */
 	export function noticeCopy(
 		kind: FailureKind,
 		place: 'home' | 'story',
+		plannedUntil: string | null = null,
 	): { title: string; body: string | null } {
 		if (kind === 'offline') return { title: "You're offline", body: null };
 		if (kind === 'server') return { title: 'Something went wrong on our side', body: null };
+		if (plannedUntil !== null) {
+			const planned = `Planned maintenance until ${plannedUntil}.`;
+			return place === 'home'
+				? {
+						title: "The news service can't be reached right now.",
+						body: `${planned} Your stories and read places are safe.`,
+					}
+				: {
+						title: "This story can't be loaded right now.",
+						body: `${planned} The link is fine: try again after that.`,
+					};
+		}
 		return place === 'home'
 			? {
 					title: "The news service can't be reached right now.",
@@ -23,6 +39,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { autoRetry, clockCountdown, retryDelayMs, triedLabel } from '$lib/api/reachability';
+	import { activeMaintenance, maintenance, restoreMaintenance, untilLabel } from './maintenance.svelte';
 
 	/**
 	 * NEWS-462: one clear message in place of broken panels, with a retry. Tries again by itself
@@ -37,9 +54,16 @@
 	}
 	let { kind, place, tries, onRetry }: Props = $props();
 
-	const copy = $derived(noticeCopy(kind, place));
 	let busy = false;
 	let remaining = $state(0);
+	const plannedUntil = $derived.by(() => {
+		// The countdown ticks each second, so the planned line drops once its end time passes.
+		void remaining;
+		const now = new Date();
+		const planned = activeMaintenance(maintenance.record, now.getTime());
+		return planned === null ? null : untilLabel(planned.until, now);
+	});
+	const copy = $derived(noticeCopy(kind, place, plannedUntil));
 
 	async function retry(): Promise<void> {
 		if (busy) return;
@@ -57,6 +81,7 @@
 	});
 
 	onMount(() => {
+		restoreMaintenance();
 		const stop = autoRetry(
 			() => tries,
 			() => void retry(),

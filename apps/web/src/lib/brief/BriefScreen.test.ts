@@ -232,6 +232,59 @@ describe('BriefScreen settings button', () => {
 	});
 });
 
+describe('BriefScreen settings signed out (NEWS-357)', () => {
+	it('has no Brief settings, Add story or #settings dialog, and keeps the stories', async () => {
+		const mock = install({
+			stories: [story({ informed_summary_status: 'ok' })],
+			brief: overview({ sections: GRID_SECTION, quiet: [], signedIn: false }),
+			admin: false,
+		});
+		location.hash = '#settings/filters';
+		try {
+			render(BriefScreen);
+			expect(await screen.findByText('Battery storage rises')).toBeVisible();
+			expect(screen.queryByRole('button', { name: 'Brief settings' })).not.toBeInTheDocument();
+			expect(screen.queryByRole('button', { name: 'Add story' })).not.toBeInTheDocument();
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+			// The hidden dialog must not swallow the reading keys.
+			await fireEvent.keyDown(window, { key: 'j' });
+			expect(document.querySelector('[aria-live]')?.textContent ?? '').toContain('Battery storage rises');
+		} finally {
+			location.hash = '';
+			mock.restore();
+		}
+	});
+
+	it('opens #settings/filters when signed in', async () => {
+		const mock = install({ brief: overview({ sections: [], quiet: [] }) });
+		location.hash = '#settings/filters';
+		try {
+			render(BriefScreen);
+			expect(await screen.findByRole('dialog', { name: 'Brief settings' })).toBeVisible();
+		} finally {
+			location.hash = '';
+			mock.restore();
+		}
+	});
+
+	it('hides every story with no Adjust filters link when signed out', async () => {
+		vi.mocked(localStorage.getItem).mockImplementation((key: string) =>
+			key === CONTENT_FILTER_STORAGE_KEY
+				? JSON.stringify({ keywords: ['battery'], filterMode: 'hide', filterScope: 'all', version: 1 })
+				: null,
+		);
+		const mock = install({
+			stories: [story({ informed_summary_status: 'ok' })],
+			brief: overview({ sections: GRID_SECTION, quiet: [], signedIn: false }),
+			admin: false,
+		});
+		render(BriefScreen);
+		expect(await screen.findByText(/Your keyword filters hide every story/)).toBeVisible();
+		expect(screen.queryByText('Adjust filters')).not.toBeInTheDocument();
+		mock.restore();
+	});
+});
+
 describe('BriefScreen filtered reload', () => {
 	it('fetches filtered stories once until Refresh, then once more while Filtered is showing', async () => {
 		const mock = install({

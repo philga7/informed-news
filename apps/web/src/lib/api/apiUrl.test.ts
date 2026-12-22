@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildApiBase, resolveApiBase, shellCsp } from '../../../apiBase.js';
-import { API_BASE, apiUrl } from './apiUrl';
+import { API_BASE, apiUrl, healthzUrl } from './apiUrl';
 
 describe('apiUrl (NEWS-423)', () => {
 	it('keeps the path on the shell origin when no base is set (tests, VPS build, Vite dev)', () => {
@@ -14,6 +14,11 @@ describe('apiUrl (NEWS-423)', () => {
 	it('puts the API origin in front when a base is set', () => {
 		expect(apiUrl('/api/me', 'https://news-api.example.com')).toBe('https://news-api.example.com/api/me');
 		expect(apiUrl('/api/stream', 'http://localhost:3101')).toBe('http://localhost:3101/api/stream');
+	});
+
+	it('sends the health read to the same API (NEWS-462)', () => {
+		expect(healthzUrl()).toBe('/healthz');
+		expect(healthzUrl('https://news-api.example.com')).toBe('https://news-api.example.com/healthz');
 	});
 
 	it('refuses anything that is not an /api path', () => {

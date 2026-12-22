@@ -184,7 +184,8 @@ Then recreate the container (the values are read once at startup, so editing `.e
 
 - **Both are required.** One without the other, an `until` that is not an ISO 8601 time with a zone (`Z` or `+hh:mm`), or a notice over 280 characters is ignored, and one `Maintenance notice ignored: …` warning is logged at startup (`docker logs`). The body then has no `notice`.
 - **It ends itself.** Once `until` has passed, `notice` and `until` leave the body without a restart. Remove the two lines and recreate the container at the next deploy to tidy up.
-- The shell banner that shows it is a later ticket; until then the notice is visible only in `curl -s https://news-api.informedcrew.com/healthz`.
+- **Readers see it** as a blue PLANNED banner above every shell page (NEWS-462), within 5 minutes on an open tab. Write the whole message in `MAINTENANCE_NOTICE`, start time included: the banner adds nothing to it. `MAINTENANCE_UNTIL` is the end of the work. If the API can't be reached before then, a browser that read the notice says "Planned maintenance until …", so set it close to the start, not days ahead.
+- Check it with `curl -s https://news-api.informedcrew.com/healthz`.
 
 ## Tailscale
 

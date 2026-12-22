@@ -12,6 +12,9 @@ export default defineConfig({
 		__INFORMED_API_BASE__: JSON.stringify(buildApiBase(process.env)),
 	},
 	server: {
-		proxy: { '/api': process.env.DEV_API_BASE ?? 'http://localhost:3001' },
+		proxy: {
+			'/api': process.env.DEV_API_BASE ?? 'http://localhost:3001',
+			'/healthz': process.env.DEV_API_BASE ?? 'http://localhost:3001',
+		},
 	},
 });
