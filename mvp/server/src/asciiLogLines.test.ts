@@ -63,26 +63,31 @@ function findBadLogLines(sources: Record<string, string>): string[] {
   const files = Object.entries(sources).map(([name, code]) =>
     ts.createSourceFile(name, code, ts.ScriptTarget.Latest, true),
   );
-  const consts = new Map<string, ts.Expression>();
-  const calls: ts.CallExpression[] = [];
+  const exported = new Map<string, ts.Expression>();
+  const calls: { call: ts.CallExpression; local: Map<string, ts.Expression> }[] = [];
   const found = new Set<string>();
   const report = (node: ts.Node) => {
     const file = node.getSourceFile();
     found.add(`${file.fileName}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`);
   };
-  const visit = (node: ts.Node): void => {
+  const visit = (node: ts.Node, local: Map<string, ts.Expression>): void => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-      consts.set(node.name.text, node.initializer);
+      const flags = ts.getCombinedModifierFlags(node);
+      if (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) {
+        local.set(node.name.text, node.initializer);
+        if (flags & ts.ModifierFlags.Export) exported.set(node.name.text, node.initializer);
+      }
     }
-    if (ts.isCallExpression(node) && isLogCall(node.expression)) calls.push(node);
+    if (ts.isCallExpression(node) && isLogCall(node.expression)) calls.push({ call: node, local });
     // An emoji at the start of any string is reported, however it later reaches a log.
     if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) && /^\s*\p{Extended_Pictographic}/u.test(node.text)) {
       report(node);
     }
-    ts.forEachChild(node, visit);
+    ts.forEachChild(node, (child) => visit(child, local));
   };
-  files.forEach(visit);
-  for (const call of calls) {
+  for (const file of files) visit(file, new Map());
+  for (const { call, local } of calls) {
+    const consts = new Map([...exported, ...local]);
     for (const arg of call.arguments) {
       const texts = starts(arg, consts);
       if (texts.some(badStart)) report(arg);
@@ -123,6 +128,12 @@ test('NEWS-253 the guard catches each way of writing a non-ASCII log line', () =
     "const label = names.join(' — ');",
   ].join('\n');
   assert.deepEqual(findBadLogLines({ fine }), []);
+
+  // A constant means the one in its own file, or else an exported one.
+  const call = 'console.warn(MSG);';
+  assert.deepEqual(findBadLogLines({ a: `const MSG = '— off'; ${call}`, b: "const MSG = 'ok';" }), ['a:1']);
+  assert.deepEqual(findBadLogLines({ a: `const MSG = 'ok'; ${call}`, b: "const MSG = '— off';" }), []);
+  assert.deepEqual(findBadLogLines({ a: call, b: "export const MSG = '— off';" }), ['a:1']);
 });
 
 test('NEWS-253 no server log line starts with an emoji or other non-ASCII character', () => {
