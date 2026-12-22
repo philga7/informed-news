@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool, PoolClient, QueryConfig } from 'pg';
 import { DashboardStoreError, inTransaction, pgErrorCode, requiredText } from './storeSupport.js';
 
 /**
@@ -43,11 +43,31 @@ export async function createAgent(
   }
 }
 
-export async function listAgents(pool: Pool): Promise<AgentRecord[]> {
-  const result = await pool.query<AgentRow>(
-    'SELECT id, name, enabled, created_at FROM agents ORDER BY created_at, name',
+/** Every agent with when its token last signed in an ingest request (NEWS-277), or null for never. */
+export async function listAgents(pool: Pool): Promise<Array<AgentRecord & { lastUsedAt: string | null }>> {
+  const result = await pool.query<AgentRow & { last_used_at: Date | null }>(
+    'SELECT id, name, enabled, created_at, last_used_at FROM agents ORDER BY created_at, name',
   );
-  return result.rows.map(fromRow);
+  return result.rows.map((row) => ({ ...fromRow(row), lastUsedAt: row.last_used_at?.toISOString() ?? null }));
+}
+
+/** A last-used write that takes longer than this is given up and its connection closed. */
+const RECORD_USE_TIMEOUT_MS = 5_000;
+
+/**
+ * Sets an agent's last-used time to now, by the database's clock like
+ * `created_at` (NEWS-277). The time never goes back. An agent disabled since
+ * its token was checked is left as it is. A row another session has locked is
+ * skipped rather than waited for: the next call records the time.
+ */
+export async function recordAgentUse(pool: Pool, id: string): Promise<void> {
+  const query: QueryConfig & { query_timeout: number } = {
+    text: `UPDATE agents SET last_used_at = greatest(last_used_at, now())
+           WHERE id = (SELECT id FROM agents WHERE id = $1 AND enabled FOR NO KEY UPDATE SKIP LOCKED)`,
+    values: [id],
+    query_timeout: RECORD_USE_TIMEOUT_MS,
+  };
+  await pool.query(query);
 }
 
 export async function findAgentByName(pool: Pool, name: string): Promise<AgentRecord | null> {

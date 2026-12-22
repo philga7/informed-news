@@ -20,11 +20,13 @@ An agent is added, listed, turned off, turned back on and given a new token with
 | Command | What it does |
 |---|---|
 | `add --name <name> [--claim-unattributed]` | Adds an agent and prints its token once. Names are unique, whatever their case. `--claim-unattributed` also gives the new agent every row written before agents existed (see below) and prints how many |
-| `list` | Prints each agent's id, name, whether it is enabled, and when it was added. Never the token or its hash |
+| `list` | Prints each agent's id, name, whether it is enabled, when it was added, and when its token was last used, or `last used never` ([NEWS-277](https://informedcrew.atlassian.net/browse/NEWS-277); see below). Times are UTC. Never the token or its hash |
 | `disable --name <name>` | Turns the agent off: its token answers **401** at once. Its rows keep naming it |
 | `enable --name <name>` | Turns a disabled agent back on: the same token works again, and no token is printed ([NEWS-453](https://informedcrew.atlassian.net/browse/NEWS-453)). Enabling an enabled agent changes nothing |
 | `rotate --name <name>` | Prints a new token once; the old one answers **401** at once. It does not turn a disabled agent back on |
 | `claim --name <name>` | Gives an existing agent every row written before agents existed, as `add --claim-unattributed` does, and prints how many |
+
+**Last used** is the last time the agent's token was accepted on an ingest request, a read or a post. A request that is accepted and then refused for its content (a **422**, say) counts. A **401** never does. The time is the database's clock, is written beside the request, and never goes back. If it can't be written, the request still goes through, the server log says so, and the next call records it. An agent added before this column existed says `never` until its next call. This is not the admin Agents page's "last wrote", which comes from the times of the rows the agent wrote.
 
 The feeders in `feeders/` ([RUNBOOK.md](RUNBOOK.md#feeders)) are agents too, one per feeder, such as "Weather feeder" ([NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)), "Market feeder" ([NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415)), "CFP feeder" ([NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416)), the "Claude runner" that checks due stories ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417), [STORY_DESK.md](STORY_DESK.md)), the "BLUF feeder" ([NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418)) and the "OSINT feeder" ([NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419)). Each posts with its own token, read from the VPS feeders env file.
 
