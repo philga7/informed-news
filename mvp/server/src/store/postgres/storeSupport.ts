@@ -80,7 +80,7 @@ export function storeErrorFrom(error: unknown): unknown {
   return error;
 }
 
-const CALLER_ID = /^[A-Za-z0-9._:-]{1,200}$/;
+export const CALLER_ID = /^[A-Za-z0-9._:-]{1,200}$/;
 
 /** An id the caller supplies: 1 to 200 letters, digits, `.`, `_`, `:` or `-`. */
 export function asId(value: string, label: string): string {
@@ -119,7 +119,7 @@ export function optionalText(value: string | null | undefined): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
-const ZONED_TIMESTAMP =
+export const ZONED_TIMESTAMP =
   /^(\d{4}-\d{2}-\d{2})[Tt ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|z|[+-]\d{2}:?\d{2})$/;
 
 /**
@@ -157,7 +157,7 @@ export function optionalInstant(value: string | null | undefined, label: string)
   return asInstant(value, label);
 }
 
-const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+export const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** True for a YYYY-MM-DD that exists on the calendar. */
 function isRealDate(date: string): boolean {

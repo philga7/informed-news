@@ -16,8 +16,10 @@ import { requireApiSession, createAuthRouter, type AuthRouterOptions } from './r
 import { createSignInLimiter } from './signInLimiter.js';
 import { createSessionMiddleware } from './session.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
-import { createUser, disableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
+import { createUser, disableUser, enableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
 import { testPool } from '../testing/dashboardTestDb.js';
+import { createApp } from '../app.js';
+import type { Article } from '../types/article.js';
 
 const saved = {
   SESSION_SECRET: process.env.SESSION_SECRET,
@@ -468,4 +470,184 @@ test('the MVP-password sign-in cannot change the operator account\'s password, e
   const resp = await changePassword(base, passwordOnly, { currentPassword: 'old password 1', newPassword: 'new password 22' });
   assert.equal(resp.status, 403);
   assert.equal((await post(base, { email, password: 'old password 1' })).status, 200, 'nothing changed');
+});
+
+// ---------- signed-in state on the public brief (NEWS-256) ----------
+
+/** The whole app, as index.ts builds it, with one story and one topic that has keywords. */
+async function serveApp(t: TestContext, accounts?: Accounts): Promise<string> {
+  const at = '2026-09-30T10:00:00.000Z';
+  const article: Article = {
+    id: 'a1',
+    title: 'Headline',
+    sourceKind: 'rss',
+    canonicalUrl: 'https://news.example/a1',
+    citations: [],
+    publisherUrl: 'https://news.example/a1',
+    publisherDomain: 'news.example',
+    handle: null,
+    publishedAt: at,
+    snippet: '',
+    bodyText: null,
+    bodyStatus: 'unavailable',
+    publisherTitle: null,
+    imageUrl: null,
+    imageCaption: null,
+    imageCredit: null,
+    clusterId: null,
+    fetchedAt: at,
+    classification: null,
+    classifiedAt: null,
+    classifyError: null,
+  };
+  const app = createApp({
+    accounts,
+    readArticles: async () => [article],
+    readTriage: async () => ({ records: {}, updatedAt: null }),
+    readTopics: async () => ({
+      topics: [
+        {
+          id: 'iran',
+          name: 'Iran',
+          kind: 'desired',
+          level: 'core',
+          description: '',
+          keywords: ['hormuz'],
+          searchQuery: 'iran',
+          sections: [],
+          notes: '',
+          createdAt: at,
+          updatedAt: at,
+        },
+      ],
+      updatedAt: null,
+    }),
+    readMuteRules: async () => ({ rules: [], updatedAt: null }),
+    readBriefSeen: async () => ({ seen: {}, updatedAt: null }),
+    readBriefSummaries: async () => ({ summaries: {}, updatedAt: null }),
+    readBriefFullStories: async () => ({ fullStories: {}, updatedAt: null }),
+    readMeta: async () => ({ lastFetchAt: null, lastError: null }),
+    readBriefMembership: async () => ({ acceptedClusterIds: [], updatedAt: null }),
+    now: () => new Date('2026-09-30T12:00:00.000Z'),
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+type Overview = { signedIn: boolean; topics: { topicId: string; keywords: string[] }[] };
+
+/** GET the public overview: always 200, and it never writes the session cookie. */
+async function overview(base: string, cookie = ''): Promise<Overview> {
+  const resp = await get(base, '/api/brief/overview', cookie);
+  assert.equal(resp.status, 200);
+  assert.deepEqual(resp.headers.getSetCookie(), [], 'a public read leaves the cookie alone');
+  assert.equal(resp.headers.get('cache-control'), 'private, no-store');
+  return (await resp.json()) as Overview;
+}
+
+async function assertSignedIn(base: string, cookie: string): Promise<void> {
+  const body = await overview(base, cookie);
+  assert.equal(body.signedIn, true);
+  assert.deepEqual(body.topics.map((topic) => topic.keywords), [['hormuz']]);
+}
+
+/** Reads exactly as a visitor with no cookie does, topics included. */
+async function assertSignedOut(base: string, cookie: string): Promise<void> {
+  const visitor = await overview(base);
+  assert.equal(visitor.signedIn, false);
+  assert.deepEqual(visitor.topics.map((topic) => topic.keywords), [[]]);
+  assert.deepEqual(await overview(base, cookie), visitor);
+}
+
+test('public brief: an active account is signed in; a visitor costs no account check (NEWS-256)', async (t) => {
+  const { accounts, state } = fakeAccounts();
+  const base = await serveApp(t, accounts);
+  const cookie = cookieOf(await post(base, { email: PHIL.email, password: 'secret' }));
+  await assertSignedIn(base, cookie);
+  assert.equal(state.activeUserCalls, 1);
+  assert.equal((await overview(base)).signedIn, false);
+  assert.equal(state.activeUserCalls, 1);
+});
+
+test('public brief: a disabled account gets the signed-out response (NEWS-256)', async (t) => {
+  const { accounts, state } = fakeAccounts();
+  const base = await serveApp(t, accounts);
+  const cookie = cookieOf(await post(base, { email: PHIL.email, password: 'secret' }));
+  state.active = false;
+  await assertSignedOut(base, cookie);
+  // The guard still ends the session on the next request that needs one.
+  const refused = await get(base, '/api/me', cookie);
+  assert.equal(refused.status, 401);
+  assert.match(refused.headers.getSetCookie().join(';'), /mvp_session=;/);
+});
+
+test('public brief: a session whose stamp is out of date is signed out (NEWS-256)', async (t) => {
+  const { accounts, state } = fakeAccounts();
+  const base = await serveApp(t, accounts);
+  const cookie = cookieOf(await post(base, { email: PHIL.email, password: 'secret' }));
+  state.stamp = 'stamp-2';
+  await assertSignedOut(base, cookie);
+});
+
+test('public brief, real accounts: a session from before a disable stays signed out after a re-enable (NEWS-256)', async (t) => {
+  const pool = store(t);
+  await ensureDashboardSchema(pool);
+  const email = `reader-${randomUUID()}@example.com`;
+  const { id } = await createUser(pool, { email, displayName: 'Reader', passwordHash: await hashPassword('old password 1') });
+  const base = await serveApp(t, createAccounts(pool, {}));
+  const signIn = async (password: string) => cookieOf(await post(base, { email, password }));
+
+  const before = await signIn('old password 1');
+  await assertSignedIn(base, before);
+  await disableUser(pool, id);
+  await assertSignedOut(base, before);
+  await enableUser(pool, id);
+  await assertSignedOut(base, before);
+
+  const fresh = await signIn('old password 1');
+  await assertSignedIn(base, fresh);
+  await setUserPasswordHash(pool, id, await hashPassword('new password 22'));
+  await assertSignedOut(base, fresh);
+});
+
+test('public brief: with accounts off, the session cookie decides (NEWS-256)', async (t) => {
+  const off = await serveApp(t);
+  await assertSignedIn(off, cookieOf(await post(off, { password: 'pw' })));
+  // A cookie from a time accounts were on is trusted too, as the guard trusts it.
+  const on = await serveApp(t, fakeAccounts().accounts);
+  await assertSignedIn(off, cookieOf(await post(on, { email: PHIL.email, password: 'secret' })));
+});
+
+test('public brief: with accounts on, a session that names no account is signed in, as the guard lets it through (NEWS-256)', async (t) => {
+  const { accounts, state } = fakeAccounts();
+  const base = await serveApp(t, accounts);
+  await assertSignedIn(base, cookieOf(await post(base, { password: 'pw' })));
+  assert.equal(state.activeUserCalls, 0);
+});
+
+test('public brief: with the database down, a signed session is trusted and later reads do not wait on it (NEWS-256)', async (t) => {
+  const healthy = await serveApp(t, fakeAccounts().accounts);
+  const cookie = cookieOf(await post(healthy, { email: PHIL.email, password: 'secret' }));
+  const { seen, createPool } = unreachablePool();
+  const down = await serveApp(t, createAccounts(createPool({}), {}));
+  await assertSignedIn(down, cookie);
+  await assertSignedIn(down, cookie);
+  assert.equal((await get(down, '/api/topics', cookie)).status, 200, 'the guard trusts it too');
+  assert.equal(seen.connects, 1, 'one attempt, then the breaker fails fast');
+});
+
+test('public brief: a session waiting on its operator account is looked up, and only the guard rewrites it (NEWS-256)', async (t) => {
+  const down = await serveApp(t, fakeAccounts({ operator: true, failing: true }).accounts);
+  const pending = cookieOf(await post(down, { password: 'pw' }));
+  await assertSignedIn(down, pending);
+
+  const healthy = await serveApp(t, fakeAccounts({ operator: true }).accounts);
+  await assertSignedIn(healthy, pending);
+  assert.notEqual(cookieOf(await get(healthy, '/api/me', pending)), '', 'the guard still upgrades the session');
+
+  const disabled = fakeAccounts({ operator: true });
+  disabled.state.active = false;
+  await assertSignedOut(await serveApp(t, disabled.accounts), pending);
 });

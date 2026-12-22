@@ -28,7 +28,7 @@ export function getTypeSafeClient(): TypeSafeClient | null {
   if (!apiKey) {
     if (!loggedInit) {
       console.warn(
-        '⚠️  TYPESAFE_API_KEY not configured — TypeSafe judgments disabled',
+        'WARNING: TYPESAFE_API_KEY not configured - TypeSafe judgments disabled',
       );
       loggedInit = true;
     }
@@ -43,13 +43,13 @@ export function getTypeSafeClient(): TypeSafeClient | null {
     });
 
     if (!loggedInit) {
-      console.log('✅ TypeSafe API configured (API key present)');
+      console.log('TypeSafe API configured (API key present)');
       console.log(`   Model: ${modelName}`);
       loggedInit = true;
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`❌ Failed to initialize TypeSafe client: ${message}`);
+    console.error(`Failed to initialize TypeSafe client: ${message}`);
     client = null;
   }
 
