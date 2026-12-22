@@ -1,3 +1,10 @@
+## [0.133.2](https://github.com/philga7/informed-news/compare/v0.133.1...v0.133.2) (2026-12-22)
+
+### Bug Fixes
+
+* **NEWS-328:** CLI usage strings show the docker exec form ([#518](https://github.com/philga7/informed-news/issues/518)) ([5042d51](https://github.com/philga7/informed-news/commit/5042d51da7f09b3631fd27ee8f91d4a15f6b45df))
+* **NEWS-413:** Home's category chips match what they filter ([#519](https://github.com/philga7/informed-news/issues/519)) ([73b0a41](https://github.com/philga7/informed-news/commit/73b0a418e36f1c93fd76acffda0928fa2e7d2b61))
+
 ## [0.133.1](https://github.com/philga7/informed-news/compare/v0.133.0...v0.133.1) (2026-12-22)
 
 ### Bug Fixes
