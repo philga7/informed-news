@@ -125,7 +125,9 @@ With a non-empty article store, `GET /api/batches/:batchId/categories` returns o
   filteredOut: number | null }
 ```
 
-The response sets `Cache-Control: private, no-store` because `signedIn` follows the cookie.
+The response sets `Cache-Control: private, no-store` because `signedIn` follows the session.
+
+`signedIn` is the session guard's own check ([NEWS-256](https://informedcrew.atlassian.net/browse/NEWS-256)). A disabled account, or a session from before a password change or a disable, gets the same response as a signed-out visitor. With accounts off, or while the database cannot be reached, the signed cookie decides. This route never changes the session: the next route that needs a session ends it.
 
 `last` / `lastSuccess` are `meta.json` → `refresh` runs (or `null`); `nextAt` = `lastSuccess.completedAt` + interval (`null` when auto-refresh is off or nothing has succeeded); `intervalHours` is `null` when off; `running` is true while a refresh runs in this process. `notices` are plain-language status lines (provider down/partial, TypeSafe or Ollama not configured, stories not scored for budget, last refresh failed, `brief-seen.json` / `brief-summaries.json` unreadable). An unreadable seen or summaries file is read as empty (stories and overview still return 200); other store read failures → 500. `fixture: true` (empty store) → empty `sections` / `quiet`. `filteredOut` ([NEWS-90](https://informedcrew.atlassian.net/browse/NEWS-90)) is `meta.json` → `triage.dropped` when a triage run exists and wasn't skipped, else `null`; Kite's refresh bar shows it as the **N filtered out** link to `/filtered`. Kite proxy: `apps/kite/src/routes/api/brief/overview/+server.ts`. Guide: [BRIEF.md](BRIEF.md).
 
