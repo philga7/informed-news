@@ -186,6 +186,20 @@ test('a locked agent row is skipped, not waited for', async (t) => {
   assert.notEqual(await lastUsed(pool, agent.id), null);
 });
 
+test('a write stuck behind a table lock is given up', async (t) => {
+  const pool = await scratch(t);
+  const agent = await newAgent(pool, 'Weather');
+  const holder = await pool.connect();
+  try {
+    await holder.query('BEGIN');
+    await holder.query('LOCK TABLE agents IN SHARE MODE');
+    await assert.rejects(recordAgentUse(pool, agent.id, 200), /timeout/i);
+  } finally {
+    await holder.query('ROLLBACK');
+    holder.release();
+  }
+});
+
 test('a failed write leaves the request as it was and logs only the error code', async (t) => {
   const pool = await scratch(t);
   const agent = await newAgent(pool, 'Grok Bot');

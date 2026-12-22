@@ -60,12 +60,12 @@ const RECORD_USE_TIMEOUT_MS = 5_000;
  * its token was checked is left as it is. A row another session has locked is
  * skipped rather than waited for: the next call records the time.
  */
-export async function recordAgentUse(pool: Pool, id: string): Promise<void> {
+export async function recordAgentUse(pool: Pool, id: string, timeoutMs = RECORD_USE_TIMEOUT_MS): Promise<void> {
   const query: QueryConfig & { query_timeout: number } = {
     text: `UPDATE agents SET last_used_at = greatest(last_used_at, now())
            WHERE id = (SELECT id FROM agents WHERE id = $1 AND enabled FOR NO KEY UPDATE SKIP LOCKED)`,
     values: [id],
-    query_timeout: RECORD_USE_TIMEOUT_MS,
+    query_timeout: timeoutMs,
   };
   await pool.query(query);
 }
