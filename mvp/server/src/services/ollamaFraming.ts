@@ -76,7 +76,7 @@ export function getOllamaClient(): Ollama | null {
   if (!apiKey) {
     if (!loggedInit) {
       console.warn(
-        '⚠️  OLLAMA_API_KEY not configured — framing analysis disabled',
+        'WARNING: OLLAMA_API_KEY not configured - framing analysis disabled',
       );
       loggedInit = true;
     }
@@ -92,13 +92,13 @@ export function getOllamaClient(): Ollama | null {
       },
     });
     if (!loggedInit) {
-      console.log('✅ Ollama Cloud API configured (API key present)');
+      console.log('Ollama Cloud API configured (API key present)');
       console.log(`   Host: ${OLLAMA_HOST}`);
       console.log(`   Model: ${modelName}`);
       loggedInit = true;
     }
   } catch (err) {
-    console.error('❌ Failed to initialize Ollama client:', err);
+    console.error('Failed to initialize Ollama client:', err);
     client = null;
   }
 

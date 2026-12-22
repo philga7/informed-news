@@ -36,6 +36,8 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 **Scenario:** Given the operator disables your account, or sets a new password for it, while you are signed in, when you next do something that needs a sign-in, then you are signed out.
 
+**Scenario:** Given the operator disables your account, or your password is changed on another device, when you open or reload All topics or a topic page, then it reads as it does signed out: you can read the topics and stories, but it does not show you as signed in.
+
 **Scenario:** Given the operator re-enables your disabled account, when you sign in with the password you had, then you are signed in again. Your follows and read places are as you left them. A device that was signed in before the account was disabled stays signed out and must sign in again.
 
 You can change your own password (`POST /api/me/password` with your current and new password, signed in with an account). The new one needs at least 12 characters (the same rule as the users script). A wrong current password is refused and counts as a failed sign-in, like a wrong password on the sign-in page: after 10 failed tries from your network, or 20 for your account, in 15 minutes (sign-in page tries included), it is refused with "Too many failed sign-ins" until the window passes. When it works, the device you used stays signed in and every other device signed in to your account is signed out. It needs a sign-in with your email: the Topics password (MVP password) cannot change a password, even the operator's.

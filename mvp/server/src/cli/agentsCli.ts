@@ -96,7 +96,8 @@ export async function runAgentsCli(argv: string[], pool: Pool, io: AgentsCliIo):
         const agents = await listAgents(pool);
         if (agents.length === 0) io.out('No agents.');
         for (const agent of agents) {
-          io.out(`${agent.id}\t${agent.name}\t${agent.enabled ? 'enabled' : 'disabled'}\tcreated ${agent.createdAt}`);
+          const state = agent.enabled ? 'enabled' : 'disabled';
+          io.out(`${agent.id}\t${agent.name}\t${state}\tcreated ${agent.createdAt}\tlast used ${agent.lastUsedAt ?? 'never'}`);
         }
         return 0;
       }

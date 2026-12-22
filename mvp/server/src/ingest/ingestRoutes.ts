@@ -6,6 +6,7 @@ import { ENTRIES_LIMIT, LIST_LIMIT, listIngestedStories, listStoryEntries, readI
 import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.js';
 import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
 import type { Writer } from '../store/postgres/writer.js';
+import { createAgentUseRecorder } from './agentLastUsed.js';
 import { hashAgentToken, looksLikeAgentToken, sameTokenHash } from './agentToken.js';
 import { changeKindOf, notifyChange, type ChangeKind } from '../stream/changeFeed.js';
 import type { IngestConfig } from './openIngest.js';
@@ -161,6 +162,7 @@ export function createIngestRouter(
   const log = options.log ?? ((message) => console.log(message));
   const now = options.now ?? (() => new Date());
   const router = Router();
+  const recordUse = config?.pool ? createAgentUseRecorder(config.pool, warn) : () => undefined;
   const refuse: (res: express.Response) => void = (res) => {
     res.status(401).set('WWW-Authenticate', 'Bearer').json({ error: 'a valid ingest token is required' });
   };
@@ -192,6 +194,7 @@ export function createIngestRouter(
           return;
         }
         res.locals.ingestAgentId = found.id;
+        recordUse(found.id);
         next();
       },
       (error: unknown) => {
