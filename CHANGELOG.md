@@ -1,3 +1,9 @@
+## [0.133.1](https://github.com/philga7/informed-news/compare/v0.133.0...v0.133.1) (2026-12-22)
+
+### Bug Fixes
+
+* **NEWS-361:** the writing page lists entries dated ahead ([#517](https://github.com/philga7/informed-news/issues/517)) ([0d1bad9](https://github.com/philga7/informed-news/commit/0d1bad96f98225cc85a3198eb5872591b57d3a51))
+
 ## [0.133.0](https://github.com/philga7/informed-news/compare/v0.132.0...v0.133.0) (2026-12-22)
 
 ### Features
