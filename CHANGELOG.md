@@ -1,3 +1,9 @@
+## [0.132.0](https://github.com/philga7/informed-news/compare/v0.131.1...v0.132.0) (2026-12-22)
+
+### Features
+
+* **NEWS-266:** publish a JSON Schema of the ingest contract ([#515](https://github.com/philga7/informed-news/issues/515)) ([6574a95](https://github.com/philga7/informed-news/commit/6574a958ea77f03c86db2cbd368ad472b6bb14e6))
+
 ## [0.131.1](https://github.com/philga7/informed-news/compare/v0.131.0...v0.131.1) (2026-12-22)
 
 ### Bug Fixes
