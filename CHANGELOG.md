@@ -1,3 +1,10 @@
+## [0.131.1](https://github.com/philga7/informed-news/compare/v0.131.0...v0.131.1) (2026-12-22)
+
+### Bug Fixes
+
+* **NEWS-253:** stop onDemandOllama.test.ts from failing the test runner in CI ([#513](https://github.com/philga7/informed-news/issues/513)) ([0b6f25a](https://github.com/philga7/informed-news/commit/0b6f25a92da4b5294aabc2e45b3d724cc370c1d5))
+* **NEWS-256:** check the account for signed-in state on the public brief ([#514](https://github.com/philga7/informed-news/issues/514)) ([3ee88ae](https://github.com/philga7/informed-news/commit/3ee88ae4dc3664e5a470ab0638be15eb8fe08804))
+
 ## [0.131.0](https://github.com/philga7/informed-news/compare/v0.130.3...v0.131.0) (2026-12-22)
 
 ### Features
