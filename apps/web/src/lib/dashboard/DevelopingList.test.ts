@@ -271,8 +271,8 @@ describe('DevelopingList', () => {
 		});
 
 		const all = screen.getByRole('button', { name: 'All' });
-		const elections = screen.getByRole('button', { name: 'Elections 2' });
-		const economy = screen.getByRole('button', { name: 'Economy 2' });
+		const elections = screen.getByRole('button', { name: 'Elections 1' });
+		const economy = screen.getByRole('button', { name: 'Economy 1' });
 		expect(all).toHaveAttribute('aria-pressed', 'true');
 		expect(elections).toHaveAttribute('aria-pressed', 'false');
 		expect(economy).toHaveAttribute('aria-pressed', 'false');
@@ -291,8 +291,8 @@ describe('DevelopingList', () => {
 		) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 		expect(economy).toHaveAttribute('aria-pressed', 'true');
 		expect(all).toHaveAttribute('aria-pressed', 'false');
-		expect(screen.getByRole('button', { name: 'Elections 2' })).toBeVisible();
-		expect(screen.getByRole('button', { name: 'Economy 2' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Elections 1' })).toBeVisible();
+		expect(screen.getByRole('button', { name: 'Economy 1' })).toBeVisible();
 
 		await fireEvent.click(screen.getByRole('button', { name: 'All' }));
 
@@ -855,49 +855,63 @@ describe('Hidden. Undo after a slow hide (NEWS-310)', () => {
 	});
 });
 
-describe("Home's category chips (NEWS-407)", () => {
+describe("Home's category chips (NEWS-407, NEWS-413)", () => {
 	const IRAN = { id: 'iran', name: 'Iran' };
-	const rows = [story({ id: 's1', title: 'Talks', categories: [IRAN] }), story({ id: 's2', title: 'Other' })];
+	const GAZA = { id: 'gaza', name: 'Gaza' };
+	const UKRAINE = { id: 'ukraine', name: 'Ukraine' };
+	const talks = story({ id: 's1', title: 'Talks', categories: [IRAN, UKRAINE] });
+	const front = story({ id: 's3', title: 'Front', role: 'branch', categories: [UKRAINE], newCount: 1 });
+	const other = story({ id: 's2', title: 'Other' });
+	const rows = [talks, other, front];
+	const calm = story({ id: 'q1', title: 'Calm', categories: [GAZA, IRAN] });
+	// The server's counts also count Quiet stories (they feed the Stories pills); Home does not use them.
 	const categories = [
 		{ id: 'world', name: 'World', count: 0 },
-		{ id: 'iran', name: 'Iran', count: 1 },
-		{ id: 'gaza', name: 'Gaza', count: 0 },
-		{ id: 'ukraine', name: 'Ukraine', count: 2 },
+		{ id: 'iran', name: 'Iran', count: 2 },
+		{ id: 'gaza', name: 'Gaza', count: 1 },
+		{ id: 'ukraine', name: 'Ukraine', count: 7 },
 	];
+	const props = { part: 'developing' as const, developing: rows, quiet: [calm], categories, hidden: [], hasAccount: false, onReload: () => {} };
 	const chipNames = () =>
 		within(screen.getByRole('group', { name: 'Categories' }))
 			.getAllByRole('button')
 			.map((button) => button.textContent?.trim().replace(/\s+/g, ' '));
+	const titles = () => screen.queryAllByRole('article').map((row) => row.querySelector('a')?.textContent);
 
-	it('shows All and only the categories with stories, in stored order', () => {
-		renderList({ part: 'developing', developing: rows, categories });
+	it('counts the developing rows in each category, in stored order, with no chip for a Quiet-only one', () => {
+		renderList(props);
 		expect(chipNames()).toEqual(['All', 'Iran 1', 'Ukraine 2']);
 	});
 
-	it('shows only All when every category is at zero', () => {
-		renderList({
-			part: 'developing',
-			developing: [story({ id: 's2', title: 'Other' })],
-			categories: categories.map((c) => ({ ...c, count: 0 })),
-		});
+	it('shows exactly the rows a chip counts, in the same order', async () => {
+		renderList(props);
+		await fireEvent.click(screen.getByRole('button', { name: 'Ukraine 2' }));
+		expect(titles()).toEqual(['Talks', 'Front']);
+		await fireEvent.click(screen.getByRole('button', { name: 'Iran 1' }));
+		expect(titles()).toEqual(['Talks']);
+	});
+
+	it('keeps the same numbers when "Only trackers with news" is on', async () => {
+		renderList({ ...props, onlyWithNews: true });
+		expect(chipNames()).toEqual(['All', 'Iran 1', 'Ukraine 2']);
+		await fireEvent.click(screen.getByRole('button', { name: 'Iran 1' }));
+		expect(screen.getByText('No developing stories have news')).toBeVisible();
+	});
+
+	it('shows only All when no developing row has a category', () => {
+		renderList({ ...props, developing: [other] });
 		expect(chipNames()).toEqual(['All']);
 	});
 
-	it('keeps the chosen chip when a reload brings its count to zero, so the choice can be undone', async () => {
-		const view = renderList({ part: 'developing', developing: rows, categories });
+	it('follows the rows on a reload, and keeps the chosen chip at zero until it is unchosen', async () => {
+		const view = renderList(props);
 		await fireEvent.click(screen.getByRole('button', { name: 'Iran 1' }));
-		await view.rerender({
-			developing: [story({ id: 's2', title: 'Other' })],
-			quiet: [],
-			categories: categories.map((c) => (c.id === 'iran' ? { ...c, count: 0 } : c)),
-			hidden: [],
-			hasAccount: false,
-			onReload: () => {},
-			part: 'developing',
-		});
-		expect(chipNames()).toEqual(['All', 'Iran 0', 'Ukraine 2']);
+		await view.rerender({ ...props, developing: [other, front] });
+		expect(chipNames()).toEqual(['All', 'Iran 0', 'Ukraine 1']);
 		expect(screen.getByRole('button', { name: 'Iran 0' })).toHaveAttribute('aria-pressed', 'true');
+		expect(titles()).toEqual([]);
 		await fireEvent.click(screen.getByRole('button', { name: 'All' }));
-		expect(chipNames()).toEqual(['All', 'Ukraine 2']);
+		expect(chipNames()).toEqual(['All', 'Ukraine 1']);
+		expect(titles()).toEqual(['Other', 'Front']);
 	});
 });

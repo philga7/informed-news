@@ -383,8 +383,8 @@ function weatherTracker(
 /**
  * The stories this viewer may see, as the dashboard and the Stories page (NEWS-341) both
  * draw them: developing and quiet rows, newest entry first, the hidden titles, and every
- * category with how many shown stories it holds. One read, so the dashboard's chips and
- * the Stories page's category pills always agree. A row's time and order come from its
+ * category with how many shown stories it holds, for the Stories page's pills. Home's chips
+ * count its Developing rows in the browser instead (NEWS-413). A row's time and order come from its
  * newest unremoved entry at or before `now`, and its "+N new" counts only those; a later
  * entry is left out, not clamped (NEWS-352, the NEWS-346 rule).
  */
