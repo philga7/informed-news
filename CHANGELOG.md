@@ -1,3 +1,9 @@
+## [0.131.0](https://github.com/philga7/informed-news/compare/v0.130.3...v0.131.0) (2026-12-22)
+
+### Features
+
+* **NEWS-462, NEWS-357, NEWS-441, NEWS-483, NEWS-496:** planned-maintenance banner, Story Desk panels brief and small fixes ([#511](https://github.com/philga7/informed-news/issues/511)) ([d1f62a5](https://github.com/philga7/informed-news/commit/d1f62a5105fbf2c11a1fa65a4c2597133fcdc10a))
+
 ## [0.130.3](https://github.com/philga7/informed-news/compare/v0.130.2...v0.130.3) (2026-12-21)
 
 ### Bug Fixes
