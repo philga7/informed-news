@@ -305,3 +305,13 @@ test('reassign usage errors exit 2: no id, two ids, no --to, a blank --to or --r
     assert.match(out.errors.at(-1) ?? '', /^Usage: npm run checks/);
   }
 });
+
+test('the usage shows the local checkout and the docker exec forms (NEWS-328)', async () => {
+  const out = io();
+  assert.equal(await runChecksCli([], {} as Pool, out), 2);
+  const printed = out.errors.join('\n').split('\n');
+  assert.ok(printed.includes('Usage: npm run checks --prefix mvp/server -- <command>'));
+  assert.ok(
+    printed.includes('In the container: docker exec -w /app <container> npm run checks --prefix mvp/server -- <command>'),
+  );
+});

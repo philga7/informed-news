@@ -12,6 +12,7 @@ import {
   listAgents,
   setAgentTokenHash,
 } from '../store/postgres/agentStore.js';
+import { usageHeader } from './usage.js';
 
 /**
  * Operator commands for agents (NEWS-263), the programs that post through
@@ -35,7 +36,7 @@ export type AgentsCliIo = {
 };
 
 export const AGENTS_USAGE = [
-  'Usage: npm run agents --prefix mvp/server -- <command>',
+  ...usageHeader('agents'),
   '  add --name <name> [--claim-unattributed]',
   '  list',
   '  disable --name <name>',

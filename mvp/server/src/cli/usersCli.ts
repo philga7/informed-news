@@ -10,6 +10,7 @@ import {
   listUsers,
   setUserPasswordHash,
 } from '../store/postgres/userStore.js';
+import { usageHeader } from './usage.js';
 
 /**
  * Operator commands for invite-only accounts (NEWS-254):
@@ -36,7 +37,7 @@ export type UsersCliIo = {
 };
 
 export const USERS_USAGE = [
-  'Usage: npm run users --prefix mvp/server -- <command>',
+  ...usageHeader('users'),
   '  add --email <email> --name <display name> [--password-stdin]',
   '  list    (id, email, display name, status, created; the id is the ownerUserId for a private story)',
   '  disable --email <email>',
@@ -44,6 +45,7 @@ export const USERS_USAGE = [
   '  set-password --email <email> [--password-stdin]',
   '  seed-follow-places [--email <email>]   (once: followed stories with no read place start with their latest 3 entries new)',
   'Without --password-stdin a password is generated and printed once.',
+  'In the container, --password-stdin also needs docker exec -i.',
   'set-password signs out every session made with the old password.',
   'enable lets a disabled account sign in again with the password it had.',
 ].join('\n');

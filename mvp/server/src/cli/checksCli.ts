@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import type { Pool } from 'pg';
 import { closeStory, listScheduledChecks, reassignStory, setNextCheck } from '../store/postgres/dueChecks.js';
+import { usageHeader } from './usage.js';
 
 /**
  * Operator commands for story checks (NEWS-400; docs/INGEST.md, Due checks):
@@ -23,7 +24,7 @@ export type ChecksCliIo = {
 };
 
 export const CHECKS_USAGE = [
-  'Usage: npm run checks --prefix mvp/server -- <command>',
+  ...usageHeader('checks'),
   '  list',
   '  now <story id>',
   '  skip <story id>',

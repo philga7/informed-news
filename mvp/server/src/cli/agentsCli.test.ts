@@ -146,3 +146,13 @@ test('enable turns a disabled agent back on with its same token and prints no to
   const noName = io();
   assert.equal(await runAgentsCli(['enable'], pool, noName), 2);
 });
+
+test('the usage shows the local checkout and the docker exec forms (NEWS-328)', async () => {
+  const out = io();
+  assert.equal(await runAgentsCli([], {} as Pool, out), 2);
+  const printed = out.errors.join('\n').split('\n');
+  assert.ok(printed.includes('Usage: npm run agents --prefix mvp/server -- <command>'));
+  assert.ok(
+    printed.includes('In the container: docker exec -w /app <container> npm run agents --prefix mvp/server -- <command>'),
+  );
+});
