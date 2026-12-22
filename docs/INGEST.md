@@ -124,9 +124,9 @@ Values are sent in the lowercase form the database stores. The definitions are i
 
 - **What is already stored.** Every id a post names must exist, and belong where it is used: `hubId`, `storyId`, `ownerUserId`, `categoryIds`, `links[].toStoryId`, `sourceId`, `corrects`, `entryId`, and a module row's `branchId` and `entryId`. So must the rules on the same id sent again, a nested id of another story, a changed role or hub, a private or removed story, corrections, and a hub with branches that is made private.
 - **No repeats in a post:** a source, date or panel `id`, a tag `slug` (once trimmed), a link's `toStoryId`, or a category id that differs only by spaces around it. A story cannot link to itself.
-- **Real dates and times.** The day must exist, the hour and minute must be in range, and the zone offset at most 18 hours. `occurredUntil` is not before `occurredAt`, `endsOn` is not before `startsOn`, and `occurredAt` is not in the future (see [Times](#times)).
+- **Real dates and times.** The day must exist; the hour, minute and second, and the offset's minutes, must be in range; the zone offset is at most 18 hours; and the year, once in UTC, is 0001 to 9999. `occurredUntil` is not before `occurredAt`, `endsOn` is not before `startsOn`, and `occurredAt` is not in the future (see [Times](#times)).
 - **Lengths in UTF-16 code units.** The schema counts characters (code points), so text with emoji or other characters outside the Basic Multilingual Plane can pass it and still be too long.
-- **Sizes:** a body of 1 MB, a panel `payload` or Morning `data` of 32 KB, and 2,000 rows a request.
+- **Sizes:** a body of 1 MB, a panel `payload` (with its `lead` flag, when that is `true`) or Morning `data` of 32 KB, and 2,000 rows a request. A tag `slug` of thousands of characters, or a `payload` nested thousands of levels deep, answers 500.
 - **Seats:** a segment's parties add up to its `value`, no party name repeats in a bloc, and `total` is at least the segments' sum and the `threshold`.
 - **Weather:** a day's `low` is not above its `high`.
 - **Characters the database refuses:** a NUL (`\u0000`) in stored text, and an unpaired surrogate inside a `payload` or `data`.
