@@ -20,11 +20,13 @@ An agent is added, listed, turned off, turned back on and given a new token with
 | Command | What it does |
 |---|---|
 | `add --name <name> [--claim-unattributed]` | Adds an agent and prints its token once. Names are unique, whatever their case. `--claim-unattributed` also gives the new agent every row written before agents existed (see below) and prints how many |
-| `list` | Prints each agent's id, name, whether it is enabled, and when it was added. Never the token or its hash |
+| `list` | Prints each agent's id, name, whether it is enabled, when it was added, and when its token was last used, or `last used never` ([NEWS-277](https://informedcrew.atlassian.net/browse/NEWS-277); see below). Times are UTC. Never the token or its hash |
 | `disable --name <name>` | Turns the agent off: its token answers **401** at once. Its rows keep naming it |
 | `enable --name <name>` | Turns a disabled agent back on: the same token works again, and no token is printed ([NEWS-453](https://informedcrew.atlassian.net/browse/NEWS-453)). Enabling an enabled agent changes nothing |
 | `rotate --name <name>` | Prints a new token once; the old one answers **401** at once. It does not turn a disabled agent back on |
 | `claim --name <name>` | Gives an existing agent every row written before agents existed, as `add --claim-unattributed` does, and prints how many |
+
+**Last used** is the last time the agent's token was accepted on an ingest request, a read or a post. A request that is accepted and then refused for its content (a **422**, say) counts. A **401** never does. The time is the database's clock, is written beside the request, and never goes back. If it can't be written, the request still goes through, the server log says so, and the next call records it. An agent added before this column existed says `never` until its next call. This is not the admin Agents page's "last wrote", which comes from the times of the rows the agent wrote.
 
 The feeders in `feeders/` ([RUNBOOK.md](RUNBOOK.md#feeders)) are agents too, one per feeder, such as "Weather feeder" ([NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)), "Market feeder" ([NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415)), "CFP feeder" ([NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416)), the "Claude runner" that checks due stories ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417), [STORY_DESK.md](STORY_DESK.md)), the "BLUF feeder" ([NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418)) and the "OSINT feeder" ([NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419)). Each posts with its own token, read from the VPS feeders env file.
 
@@ -115,6 +117,21 @@ Values are sent in the lowercase form the database stores. The definitions are i
 | CFP `status` | `working`, `unconfirmed`, `confirmed` |
 | Morning `card` | `bluf`, `weather`, `market`, `osint` |
 | Entry `precision` | `time`, `day` |
+
+## JSON Schema
+
+[ingest.schema.json](ingest.schema.json) is this contract as a JSON Schema (2020-12), so an agent can check a post before sending it ([NEWS-266](https://informedcrew.atlassian.net/browse/NEWS-266)). Validate the whole body of `POST /api/ingest`, one item or `{ "items": [ … ] }`. It refuses nothing that the server accepts. Its patterns assume JavaScript regular expressions; a validator with another dialect (Python's, for example) can differ on rare control characters. The server does not read it. It is written from the server's own field lists, limits, fixed values and patterns by `npm run ingest:schema --prefix mvp/server`, and a test fails when the file is out of date.
+
+**Passing the schema is no guarantee.** Only the server checks these:
+
+- **What is already stored.** Every id a post names must exist, and belong where it is used: `hubId`, `storyId`, `ownerUserId`, `categoryIds`, `links[].toStoryId`, `sourceId`, `corrects`, `entryId`, and a module row's `branchId` and `entryId`. So must the rules on the same id sent again, a nested id of another story, a changed role or hub, a private or removed story, corrections, and a hub with branches that is made private.
+- **No repeats in a post:** a source, date or panel `id`, a tag `slug` (once trimmed), a link's `toStoryId`, or a category id that differs only by spaces around it. A story cannot link to itself.
+- **Real dates and times.** The day must exist; the hour, minute and second, and the offset's minutes, must be in range; the zone offset is at most 18 hours; and the year, once in UTC, is 0001 to 9999. `occurredUntil` is not before `occurredAt`, `endsOn` is not before `startsOn`, and `occurredAt` is not in the future (see [Times](#times)).
+- **Lengths in UTF-16 code units.** The schema counts characters (code points), so text with emoji or other characters outside the Basic Multilingual Plane can pass it and still be too long.
+- **Sizes:** a body of 1 MB, a panel `payload` (with its `lead` flag, when that is `true`) or Morning `data` of 32 KB, and 2,000 rows a request. A tag `slug` of thousands of characters, or a `payload` nested thousands of levels deep, answers 500.
+- **Seats:** a segment's parties add up to its `value`, no party name repeats in a bloc, and `total` is at least the segments' sum and the `threshold`.
+- **Weather:** a day's `low` is not above its `high`.
+- **Characters the database refuses:** a NUL (`\u0000`) in stored text, and an unpaired surrogate inside a `payload` or `data`.
 
 ## Kinds
 
@@ -464,7 +481,6 @@ Signed-in readers' pages listen through `GET /api/stream` (server-sent events, s
 
 Decided in [DECISIONS.md](DECISIONS.md#2026-11-24--agent-contract-user-api-deletes-moving-stories-and-hosting-news-262). Corrections and soft removes are built ([NEWS-265](https://informedcrew.atlassian.net/browse/NEWS-265); see [Corrections and soft removes](#corrections-and-soft-removes)). One token per agent, row 5a, is built (NEWS-263; see [Agents](#agents)), and so is the list read, row 5b (NEWS-264; see the table above). Still not built:
 - **Hard deletes** are made only by the admin, for the reasons listed in the 2026-11-24 decision, and never through this contract. That work is [NEWS-331](https://informedcrew.atlassian.net/browse/NEWS-331).
-- **A published JSON Schema** of this contract, generated from `parse.ts` ([NEWS-266](https://informedcrew.atlassian.net/browse/NEWS-266)).
 
 ## Examples
 

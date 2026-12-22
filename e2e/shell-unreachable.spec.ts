@@ -39,6 +39,13 @@ const DASHBOARD = {
 	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
+// NEWS-458: a reader who follows nothing gets the "Your stories" Home, which has no Hide. This one
+// follows a second story, so the normal Home is drawn and "Iran talks" is still there to follow.
+const FOLLOWING_DASHBOARD = {
+	...DASHBOARD,
+	developing: [...DASHBOARD.developing, { ...DASHBOARD.developing[0], id: 's2', title: 'Grid outage', followState: 'follow' }],
+};
+
 async function failEverything(page: Page, status: number | 'abort', after: () => boolean = () => true) {
 	await page.route('**/api/**', async (route) => {
 		if (!after()) return route.fulfill({ status: 404, json: { ok: false } });
@@ -98,7 +105,7 @@ for (const width of WIDTHS) {
 				const url = route.request().url();
 				if (!up) return route.fulfill({ status: 503, json: { ok: false } });
 				if (url.endsWith('/api/me')) return route.fulfill({ json: { ok: true, user: { id: 'r', email: 'r@example.com' } } });
-				if (url.endsWith('/api/dashboard')) return route.fulfill({ json: DASHBOARD });
+				if (url.endsWith('/api/dashboard')) return route.fulfill({ json: FOLLOWING_DASHBOARD });
 				return route.fulfill({ status: 404, json: { ok: false } });
 			});
 			await page.goto('/shell');
@@ -115,7 +122,7 @@ for (const width of WIDTHS) {
 				const url = route.request().url();
 				if (url.endsWith('/api/me')) return route.fulfill({ json: { ok: true, user: { id: 'r', email: 'r@example.com' } } });
 				if (url.endsWith('/api/dashboard')) {
-					return up ? route.fulfill({ json: DASHBOARD }) : route.fulfill({ status: 503, json: { ok: false } });
+					return up ? route.fulfill({ json: FOLLOWING_DASHBOARD }) : route.fulfill({ status: 503, json: { ok: false } });
 				}
 				if (url.includes('/follow-state')) {
 					up = false;
@@ -131,11 +138,16 @@ for (const width of WIDTHS) {
 			await expect(page.getByRole('link', { name: 'Iran talks' })).toBeVisible();
 			await expect(page.getByRole('button', { name: 'Follow Iran talks' })).toBeDisabled();
 			await expect(page.getByRole('button', { name: 'Hide Iran talks' })).toBeDisabled();
+			await expect(page.getByRole('button', { name: 'Following Grid outage' })).toBeDisabled();
+			await expect(page.getByRole('button', { name: 'Hide Grid outage' })).toBeDisabled();
 			await expectFits(page, width);
 			up = true;
 			await banner.getByRole('button', { name: 'Try again' }).click();
 			await expect(banner).toHaveCount(0);
 			await expect(page.getByRole('button', { name: 'Follow Iran talks' })).toBeEnabled();
+			await expect(page.getByRole('button', { name: 'Hide Iran talks' })).toBeEnabled();
+			await expect(page.getByRole('button', { name: 'Following Grid outage' })).toBeEnabled();
+			await expect(page.getByRole('button', { name: 'Hide Grid outage' })).toBeEnabled();
 		});
 
 		test('Story page, 503 and offline', async ({ page, context }) => {
