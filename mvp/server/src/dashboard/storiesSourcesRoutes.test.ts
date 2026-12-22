@@ -168,7 +168,7 @@ test('GET /api/stories: every visible story in one list, newest entry first, qui
   assert.deepEqual(body.hidden, []);
   assert.equal(empty.id.length > 0, true);
 
-  // The dashboard's chips count the same stories.
+  // The dashboard read gives the same category counts.
   const dash = await readDashboard(pool, { userId: reader.id, admin: false }, { morning: true });
   assert.deepEqual(dash.categories, body.categories);
 });
