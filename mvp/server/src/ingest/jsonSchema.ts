@@ -52,12 +52,17 @@ type Schema = Record<string, unknown>;
 const INTEGER_MIN = -2_147_483_648;
 const INTEGER_MAX = 2_147_483_647;
 
+/** A server pattern as JSON Schema takes it: a flag would be lost, so there is none. */
+function source(pattern: RegExp): string {
+  if (pattern.flags !== '') throw new Error(`a pattern with flags: ${String(pattern)}`);
+  return pattern.source;
+}
+
 /** The inside of an anchored pattern. */
 function body(pattern: RegExp): string {
-  if (pattern.flags !== '' || !pattern.source.startsWith('^') || !pattern.source.endsWith('$')) {
-    throw new Error(`not an anchored pattern without flags: ${String(pattern)}`);
-  }
-  return pattern.source.slice(1, -1);
+  const anchored = source(pattern);
+  if (!anchored.startsWith('^') || !anchored.endsWith('$')) throw new Error(`not anchored: ${String(pattern)}`);
+  return anchored.slice(1, -1);
 }
 
 /** A pattern the server tests on trimmed text. `\s` is exactly what `trim` removes. */
@@ -87,7 +92,7 @@ const text = (max: number = TEXT_MAX): Schema => ({ type: 'string', pattern: NOT
 const oneOf = (values: readonly string[]): Schema => ({ type: 'string', enum: [...values] });
 const instant: Schema = { type: 'string', pattern: trimmed(ZONED_TIMESTAMP) };
 const calendarDate: Schema = { type: 'string', pattern: trimmed(CALENDAR_DATE) };
-const id: Schema = { type: 'string', pattern: CALLER_ID.source };
+const id: Schema = { type: 'string', pattern: source(CALLER_ID) };
 const headline: Schema = {
   type: 'string',
   // At most LIMITS.headline characters once trimmed.
@@ -318,7 +323,7 @@ const morning = object(
 
 const sectionSource = object(
   DATA_FIELDS.sectionSource,
-  { label: text(SOURCE_LABEL_MAX), url: { type: 'string', pattern: HTTP_URL.source, maxLength: SOURCE_URL_MAX } },
+  { label: text(SOURCE_LABEL_MAX), url: { type: 'string', pattern: source(HTTP_URL), maxLength: SOURCE_URL_MAX } },
   ['label'],
 );
 
