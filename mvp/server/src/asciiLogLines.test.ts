@@ -15,7 +15,8 @@ import ts from 'typescript';
 const WHY =
   'A server log line must start with plain ASCII (no emoji, dash or other non-ASCII character in the ' +
   "first three characters): otherwise it can break `node --test`'s reading of a test file's output " +
-  '("Unable to deserialize cloned data", NEWS-253).';
+  '("Unable to deserialize cloned data", NEWS-253). A string that starts with an emoji is reported ' +
+  'even where it is not logged, in case it reaches a log another way.';
 
 const LOG_NAMES = new Set(['log', 'info', 'warn', 'error', 'debug', 'trace', 'out', 'err']);
 const NON_ASCII = /[^\x00-\x7f]/;
@@ -41,7 +42,8 @@ function starts(node: ts.Expression, consts: Map<string, ts.Expression>): string
     const head = node.head.text;
     if (head.trim()) return [head];
     const span = node.templateSpans[0]!;
-    return [...next(span.expression), span.literal.text].map((text) => head + text);
+    // A value only known at run time says nothing about how the line starts.
+    return next(span.expression).map((text) => head + text + span.literal.text);
   }
   if (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) return next(node.expression);
   if (ts.isConditionalExpression(node)) return [...next(node.whenTrue), ...next(node.whenFalse)];
@@ -80,7 +82,8 @@ function findBadLogLines(sources: Record<string, string>): string[] {
     }
     if (ts.isCallExpression(node) && isLogCall(node.expression)) calls.push({ call: node, local });
     // An emoji at the start of any string is reported, however it later reaches a log.
-    if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) && /^\s*\p{Extended_Pictographic}/u.test(node.text)) {
+    // The copyright and trademark signs count as pictographs too, but they are ordinary text.
+    if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) && /^\s*(?![©®™])\p{Extended_Pictographic}/u.test(node.text)) {
       report(node);
     }
     ts.forEachChild(node, (child) => visit(child, local));
@@ -126,6 +129,9 @@ test('NEWS-253 the guard catches each way of writing a non-ASCII log line', () =
     'console.log(`Story ${id}: ${title} — ${note}`);',
     "console.error('Read failed:', '— none');",
     "const label = names.join(' — ');",
+    'console.log(`${agent} — 3 due`);',
+    "const P = 'Ingest'; console.log(`${P} — off`);",
+    "const credit = '© OpenStreetMap contributors';",
   ].join('\n');
   assert.deepEqual(findBadLogLines({ fine }), []);
 
