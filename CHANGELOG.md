@@ -1,3 +1,9 @@
+## [0.133.0](https://github.com/philga7/informed-news/compare/v0.132.0...v0.133.0) (2026-12-22)
+
+### Features
+
+* **NEWS-277:** show each agent's last-used time in agents list ([#516](https://github.com/philga7/informed-news/issues/516)) ([f9f6af6](https://github.com/philga7/informed-news/commit/f9f6af60ce2d4b04cce9793820e09502e3bd2e1c))
+
 ## [0.132.0](https://github.com/philga7/informed-news/compare/v0.131.1...v0.132.0) (2026-12-22)
 
 ### Features
