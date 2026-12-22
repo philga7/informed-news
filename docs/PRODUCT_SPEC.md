@@ -234,6 +234,8 @@ Anyone signed in with an account and an email can write a private story. Only it
 
 The writing screen shows the title, a PRIVATE mark, **Edit details** (the same form, filled in) and **Remove story**, the NOW summary, **Add an entry** above the timeline, and the timeline, newest first. An entry needs a date, a label and a headline. The date and time start at now in your zone; leave the time empty for a day-only entry. Details, "what changed" (one bullet per line), tags (comma separated) and source links (**Add another source**; an empty outlet name uses the link's site) are optional. A time more than 2 minutes ahead, or a date after today, is refused.
 
+A day-only entry counts from 00:00 UTC of its date, so one for today saved from a zone ahead of UTC (Tokyo, for example) can be dated ahead for some hours. The writing screen lists such an entry with the others, in the same newest-first order, marked "shows at <time>" in your local time and zone, with the date when that is not today. Correct and Remove work on it as on any entry. After you save one, a note says it is listed below and when it shows. The mark goes on its own once the time comes. Only the story's writer sees it before then, and only here: the story page, Home, Stories, the +N and the rail leave it out until its time for everyone, the writer included.
+
 Entries are never rewritten. **Correct** fills the form from that entry and says "Correcting: <headline>"; saving adds a new entry, and both show the link between them ("Corrects: …", "Corrected by a later entry"), here and on the story page. An entry is corrected once, and a correction is not itself corrected. **Remove** asks for a reason on that row; the entry becomes "Removed on <date>: <reason>". **Remove story** also asks for a reason. The story then leaves every list, and its page shows that line to everyone but the admin. Permanent deletion is not in the site.
 
 Reading a private story uses the normal story page, which has **Write** next to Follow and Hide for its writer. Leaving with unsaved typing asks first. Nothing is kept as a draft. A private story a bot wrote for you is read-only here. The admin sees other people's private stories everywhere but cannot change them.
@@ -241,6 +243,8 @@ Reading a private story uses the normal story page, which has **Write** next to 
 **Scenario:** Given you are signed in with your email, when you choose New private story, type a title and choose Create story, then the writing screen opens, and the story is in Stories under Mine, marked Private.
 
 **Scenario:** Given an entry on your private story, when you choose Correct, change the headline and add it, then the timeline shows the new entry with "Corrects: <old headline>" and the old one with "Corrected by a later entry".
+
+**Scenario:** Given it is 8:00 AM on Dec 9 in Tokyo, when you add an entry for Dec 9 with no time to your private story, then the writing screen lists it at the top marked "shows at 9:00 AM GMT+9", you can correct or remove it, and the story page does not show it until 9:00 AM.
 
 **Scenario:** Given another user's private story, when you open its address, then it is not found; the admin sees it but its writing screen says only the owner can change it.
 

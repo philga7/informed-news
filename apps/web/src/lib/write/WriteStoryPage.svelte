@@ -23,7 +23,9 @@
 		storyPayload,
 		type EntryForm as EntryFormState,
 		type StoryForm,
-		entryDatedAhead,
+		isDatedAhead,
+		showsAt,
+		storedMoment,
 	} from './writeForm';
 	import { loadWriter, storyHref } from './writeLoad';
 	import './write.css';
@@ -34,7 +36,10 @@
 	 * open above the timeline, and Correct and Remove on each entry. Entries are never
 	 * rewritten: Correct adds a correcting entry, Remove asks for a reason on that row.
 	 * Only the owner who wrote the story here reaches it; anyone else gets the server's answer.
+	 * This is the one screen that lists entries dated ahead (NEWS-361): it asks with `?ahead=1`,
+	 * and marks each with when it shows everywhere else. It writes no read place.
 	 */
+	const CLOCK_MS = 30_000;
 
 	type Details = { title: string; status: StoryForm['status']; nowSummary: string | null; categoryIds: string[] };
 
@@ -54,8 +59,10 @@
 	let correcting = $state<{ id: string; headline: string } | null>(null);
 	let entryBusy = $state(false);
 	let entryError = $state<string | null>(null);
-	/** NEWS-344: after saving an entry dated ahead, say why it is not in the list yet. */
-	let entryAheadNote = $state<string | null>(null);
+	/** NEWS-361: the entry just saved. While it is dated ahead and not removed, a note says when it shows. */
+	let saved = $state<{ id: unknown; at: string } | null>(null);
+	/** Moves with a clock, so the "shows at" marks go once their time comes. */
+	let nowMs = $state(Date.now());
 
 	let editing = $state(false);
 	let detailsForm = $state<StoryForm>({ title: '', status: 'developing', nowSummary: '', categoryIds: [] });
@@ -102,34 +109,41 @@
 		);
 	}
 
+	/** Counts the loads: a slow answer never replaces a later one. */
+	let loads = 0;
+
 	async function load(id: string): Promise<void> {
+		const turn = ++loads;
+		const next = await read(id);
+		if (turn !== loads) return;
+		nowMs = Date.now();
+		view = next;
+	}
+
+	async function read(id: string): Promise<typeof view> {
 		const writer = await loadWriter();
 		if (writer.kind !== 'ready') {
-			view = writer.kind === 'loading' ? { kind: 'unavailable' } : writer;
-			return;
+			return writer.kind === 'loading' ? { kind: 'unavailable' } : writer;
 		}
 		try {
 			const [detailsRes, timelineRes] = await Promise.all([
 				fetch(apiUrl(`/api/my-stories/${encodeURIComponent(id)}`), { credentials: 'include', cache: 'no-store' }),
-				fetch(apiUrl(`/api/stories/${encodeURIComponent(id)}/timeline`), { credentials: 'include', cache: 'no-store' }),
+				fetch(apiUrl(`/api/stories/${encodeURIComponent(id)}/timeline?ahead=1`), { credentials: 'include', cache: 'no-store' }),
 			]);
 			if (detailsRes.status === 401) {
-				view = { kind: 'signed-out' };
-				return;
+				return { kind: 'signed-out' };
 			}
 			if (!detailsRes.ok) {
-				view = { kind: 'refused', text: await errorText(detailsRes) };
-				return;
+				return { kind: 'refused', text: await errorText(detailsRes) };
 			}
 			const details: unknown = await detailsRes.json().catch(() => null);
 			const timeline: unknown = await timelineRes.json().catch(() => null);
 			if (!isDetails(details) || !timelineRes.ok || !isTimeline(timeline)) {
-				view = { kind: 'unavailable' };
-				return;
+				return { kind: 'unavailable' };
 			}
-			view = { kind: 'ready', details: details.story, timeline, categories: writer.categories };
+			return { kind: 'ready', details: details.story, timeline, categories: writer.categories };
 		} catch {
-			view = { kind: 'unavailable' };
+			return { kind: 'unavailable' };
 		}
 	}
 
@@ -142,15 +156,15 @@
 	}
 
 	async function addEntry(): Promise<void> {
-		const problem = entryProblem(entryForm, new Date());
+		const problem = entryProblem(entryForm, new Date(), correcting ? entryStart : undefined);
 		if (problem !== null) {
 			entryError = problem;
 			return;
 		}
 		entryBusy = true;
 		entryError = null;
-		entryAheadNote = null;
-		const ahead = entryDatedAhead(entryForm, new Date());
+		saved = null;
+		const at = storedMoment(entryForm);
 		try {
 			const response = await fetch(apiUrl(`/api/my-stories/${encodeURIComponent(storyId)}/entries`), {
 				method: 'POST',
@@ -162,9 +176,10 @@
 				entryError = await errorText(response);
 				return;
 			}
+			const answer: unknown = await response.json().catch(() => null);
 			freshEntryForm();
-			if (ahead) entryAheadNote = 'Saved. It is dated ahead, so it shows in the timeline once its time comes.';
 			await load(storyId);
+			saved = { id: (answer as { id?: unknown } | null)?.id, at };
 		} catch {
 			entryError = 'Saving failed. Try again.';
 		} finally {
@@ -255,6 +270,7 @@
 				await goto(STORIES_HREF);
 				return;
 			}
+			if (saved?.id === target) saved = null;
 			await load(storyId);
 		} catch {
 			removeError = 'Saving failed. Try again.';
@@ -288,6 +304,15 @@
 
 	onMount(() => {
 		freshEntryForm();
+		const tickClock = (): void => {
+			nowMs = Date.now();
+		};
+		const clock = setInterval(tickClock, CLOCK_MS);
+		document.addEventListener('visibilitychange', tickClock);
+		return () => {
+			clearInterval(clock);
+			document.removeEventListener('visibilitychange', tickClock);
+		};
 	});
 </script>
 
@@ -357,8 +382,10 @@
 				onSubmit={() => void addEntry()}
 				onCancel={correcting !== null ? freshEntryForm : null}
 			/>
-			{#if entryAheadNote !== null}
-				<p class="note ahead-note" role="status">{entryAheadNote}</p>
+			{#if saved !== null && isDatedAhead(saved.at, nowMs)}
+				<p class="note ahead-note" role="status">
+					Saved. It is dated ahead: it is listed below and shows at {showsAt(saved.at, { now: new Date(nowMs) })}.
+				</p>
 			{/if}
 
 			<div class="box timeline" data-write-timeline>
@@ -384,6 +411,9 @@
 								{#each correctionLines(item, entries) as line (line)}
 									<p class="corr">{line}</p>
 								{/each}
+								{#if isDatedAhead(item.occurredAt, nowMs)}
+									<p class="corr">shows at {showsAt(item.occurredAt, { now: new Date(nowMs) })}</p>
+								{/if}
 								{#if removing === item.id}
 									<div class="reason-row">
 										<label class="field write-field">

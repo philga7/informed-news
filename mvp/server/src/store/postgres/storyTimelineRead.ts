@@ -97,15 +97,17 @@ export async function listStoryTimelineEntries(
   storyId: string,
   admin: boolean,
   now: Date = new Date(),
+  includeAhead = false,
 ): Promise<StoryTimelineSlot[]> {
   // An entry dated after now stays out until its time comes, as it does from the rows,
-  // the header, Breaking and Sources (NEWS-344; DECISIONS 2026-12-08).
+  // the header, Breaking and Sources (NEWS-344; DECISIONS 2026-12-08). Only the story's
+  // writer may have them included (NEWS-361); the route checks that.
   const rows = await db.query<TimelineEntryRow>(
     `SELECT id, occurred_at, occurred_until, occurred_precision, headline, label, body, changes,
             corrects, removed_at, removed_reason
-     FROM story_entries WHERE story_id = $1 AND occurred_at <= $2
+     FROM story_entries WHERE story_id = $1 AND ($3::boolean OR occurred_at <= $2)
      ORDER BY occurred_at DESC, id DESC`,
-    [storyId, now.toISOString()],
+    [storyId, now.toISOString(), includeAhead],
   );
   if (rows.rows.length === 0) return [];
   const ids = rows.rows.map((row) => row.id);
@@ -179,7 +181,7 @@ export async function readStoryTimeline(
   pool: Pool,
   storyId: string,
   viewer: DashboardViewer,
-  options: { now?: Date } = {},
+  options: { now?: Date; includeAhead?: boolean } = {},
 ): Promise<StoryTimeline | RemovedStoryStub | null> {
   // One story query for the row, its close date and its removal (NEWS-409).
   const read = await readStoryWithState(pool, storyId);
@@ -215,7 +217,7 @@ export async function readStoryTimeline(
     }
   }
 
-  const entries = await listStoryTimelineEntries(pool, storyId, viewer.admin, options.now ?? new Date());
+  const entries = await listStoryTimelineEntries(pool, storyId, viewer.admin, options.now ?? new Date(), options.includeAhead === true);
 
   const closedAt = story.status === 'closed' && read.closedAt instanceof Date ? read.closedAt.toISOString() : undefined;
 
