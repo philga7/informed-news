@@ -118,7 +118,7 @@ Values are sent in the lowercase form the database stores. The definitions are i
 
 ## JSON Schema
 
-[ingest.schema.json](ingest.schema.json) is this contract as a JSON Schema (2020-12), so an agent can check a post before sending it ([NEWS-266](https://informedcrew.atlassian.net/browse/NEWS-266)). Validate the whole body of `POST /api/ingest`, one item or `{ "items": [ … ] }`. It refuses nothing that the server accepts. The server does not read it. It is written from the server's own field lists, limits, fixed values and patterns by `npm run ingest:schema --prefix mvp/server`, and a test fails when the file is out of date.
+[ingest.schema.json](ingest.schema.json) is this contract as a JSON Schema (2020-12), so an agent can check a post before sending it ([NEWS-266](https://informedcrew.atlassian.net/browse/NEWS-266)). Validate the whole body of `POST /api/ingest`, one item or `{ "items": [ … ] }`. It refuses nothing that the server accepts. Its patterns assume JavaScript regular expressions; a validator with another dialect (Python's, for example) can differ on rare control characters. The server does not read it. It is written from the server's own field lists, limits, fixed values and patterns by `npm run ingest:schema --prefix mvp/server`, and a test fails when the file is out of date.
 
 **Passing the schema is no guarantee.** Only the server checks these:
 
