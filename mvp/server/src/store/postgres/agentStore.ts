@@ -51,7 +51,11 @@ export async function listAgents(pool: Pool): Promise<Array<AgentRecord & { last
   return result.rows.map((row) => ({ ...fromRow(row), lastUsedAt: row.last_used_at?.toISOString() ?? null }));
 }
 
-/** A last-used write that takes longer than this is given up and its connection closed. */
+/**
+ * A last-used write that takes longer than this is given up and its connection closed.
+ * The limit is this side's only: Postgres may still finish a write it was stuck on, which
+ * does no harm, since the time never goes back.
+ */
 const RECORD_USE_TIMEOUT_MS = 5_000;
 
 /**
