@@ -8,6 +8,7 @@ import { createApp, type CreateAppDeps } from '../app.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import {
   createStory,
+  createStoryEntry,
   ensureDashboardSchema,
 } from '../store/postgres/dashboardStore.js';
 import { putEntry, putStory, readIngested } from '../store/postgres/ingestStore.js';
@@ -344,6 +345,125 @@ test('entries: the future-time rule (DECISIONS 2026-12-08) applies to typed date
   const today = new Date().toISOString().slice(0, 10);
   const day = await send(w.base, 'POST', `/api/my-stories/${id}/entries`, w.ownerCookie, anEntry({ occurredAt: today, precision: 'day' }));
   assert.equal(day.status, 201, JSON.stringify(day.body));
+});
+
+/** A day-only entry for tomorrow's UTC date: a writer's "today" in a zone ahead of UTC, still after the server's now. */
+function dayAhead(over: Record<string, unknown> = {}) {
+  const at = new Date();
+  at.setUTCDate(at.getUTCDate() + 1);
+  return anEntry({ occurredAt: at.toISOString().slice(0, 10), precision: 'day', headline: 'Dated ahead', ...over });
+}
+
+test('timeline ?ahead=1: only the writer gets entries dated ahead; anyone else gets the normal answer (NEWS-361)', async (t) => {
+  const w = await world(t);
+  const id = (await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, NEW_STORY)).body.id as string;
+  const past = (await send(w.base, 'POST', `/api/my-stories/${id}/entries`, w.ownerCookie, anEntry())).body.id as string;
+  // Whole answers are compared, headers that depend on the body included.
+  const raw = async (path: string, cookie: string) => {
+    const res = await fetch(`${w.base}${path}`, { headers: cookie ? { cookie } : {} });
+    return { status: res.status, cache: res.headers.get('cache-control'), etag: res.headers.get('etag'), text: await res.text() };
+  };
+  const url = `/api/stories/${id}/timeline`;
+  const before = await raw(url, w.ownerCookie);
+  const saved = await send(w.base, 'POST', `/api/my-stories/${id}/entries`, w.ownerCookie, dayAhead());
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  const ahead = saved.body.id as string;
+
+  // The writer asks: newest first, so the entry dated ahead leads.
+  const asked = await send(w.base, 'GET', `${url}?ahead=1`, w.ownerCookie);
+  assert.deepEqual(asked.body.entries.map((e: { id: string }) => e.id), [ahead, past]);
+  assert.equal((await raw(`${url}?ahead=1`, w.ownerCookie)).cache, 'private, no-store');
+
+  // The writer does not ask, or asks some other way: exactly what it was before the entry.
+  for (const query of ['', '?ahead=0', '?ahead=', '?ahead=true', '?ahead=1&ahead=1', '?ahead[]=1']) {
+    assert.deepEqual(await raw(`${url}${query}`, w.ownerCookie), before, query);
+  }
+
+  // The admin, the password-only sign-in, another user and signed out: no difference at all.
+  for (const cookie of [w.adminCookie, w.passwordCookie, w.otherCookie, '']) {
+    const normal = await raw(url, cookie);
+    assert.deepEqual(await raw(`${url}?ahead=1`, cookie), normal);
+    assert.equal(normal.text.includes(ahead), false);
+    assert.equal(normal.text.includes('Dated ahead'), false);
+  }
+
+  // A shared story: a reader who asks gets no entry dated ahead, and nor does the admin.
+  const shared = await createStory(w.pool, TEST_WRITER, {
+    role: 'hub', hubId: null, title: 'Shared', status: 'developing', ownerUserId: null,
+  });
+  // A private story an agent wrote for the owner: they can read it, not write it.
+  const byAgent = await createStory(w.pool, TEST_WRITER, {
+    role: 'hub', hubId: null, title: 'By an agent', status: 'developing', ownerUserId: w.owner.id,
+  });
+  for (const storyId of [shared.id, byAgent.id]) {
+    await createStoryEntry(w.pool, TEST_WRITER, {
+      storyId, occurredAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(), precision: 'time',
+      headline: 'Dated ahead', label: 'reported', sources: [],
+    });
+    for (const cookie of [w.ownerCookie, w.otherCookie, w.adminCookie]) {
+      const normal = await raw(`/api/stories/${storyId}/timeline`, cookie);
+      assert.deepEqual(await raw(`/api/stories/${storyId}/timeline?ahead=1`, cookie), normal);
+      assert.equal(normal.text.includes('Dated ahead'), false);
+    }
+  }
+
+  // The admin's own story: the password-only sign-in is the same account, and still may not write it.
+  const own = (await send(w.base, 'POST', '/api/my-stories', w.adminCookie, NEW_STORY)).body.id as string;
+  assert.equal((await send(w.base, 'POST', `/api/my-stories/${own}/entries`, w.adminCookie, dayAhead())).status, 201);
+  const ownUrl = `/api/stories/${own}/timeline`;
+  assert.equal((await send(w.base, 'GET', `${ownUrl}?ahead=1`, w.adminCookie)).body.entries.length, 1);
+  const byPassword = await raw(`${ownUrl}?ahead=1`, w.passwordCookie);
+  assert.equal(byPassword.status, 200);
+  assert.deepEqual(JSON.parse(byPassword.text).entries, []);
+  assert.deepEqual(byPassword, await raw(ownUrl, w.passwordCookie));
+});
+
+test('an entry dated ahead can be corrected and removed; the other reads never count it (NEWS-361)', async (t) => {
+  const w = await world(t);
+  const id = (await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, NEW_STORY)).body.id as string;
+  const entries = `/api/my-stories/${id}/entries`;
+  const past = (await send(w.base, 'POST', entries, w.ownerCookie, anEntry())).body.id as string;
+  const follow = await send(w.base, 'PUT', `/api/stories/${id}/follow-state`, w.ownerCookie, { state: 'follow' });
+  assert.equal(follow.status, 200);
+  const others = async () => {
+    const dash = await send(w.base, 'GET', '/api/dashboard', w.ownerCookie);
+    const stories = await send(w.base, 'GET', '/api/stories', w.ownerCookie);
+    const row = (body: { developing?: { id: string }[]; stories?: { id: string }[] }) =>
+      [...(body.developing ?? []), ...(body.stories ?? [])].find((s) => s.id === id);
+    assert.ok(row(dash.body) && row(stories.body));
+    return {
+      home: row(dash.body),
+      stories: row(stories.body),
+      rail: (await send(w.base, 'GET', `/api/stories/${id}/rail`, w.ownerCookie)).body,
+      updates: (await send(w.base, 'GET', '/api/dashboard/updates', w.ownerCookie)).body,
+      timeline: (await send(w.base, 'GET', `/api/stories/${id}/timeline`, w.ownerCookie)).body,
+      markers: (await w.pool.query('SELECT * FROM read_markers ORDER BY 1')).rows,
+    };
+  };
+  const before = await others();
+  const asked = async () => (await send(w.base, 'GET', `/api/stories/${id}/timeline?ahead=1`, w.ownerCookie)).body.entries;
+
+  const ahead = (await send(w.base, 'POST', entries, w.ownerCookie, dayAhead())).body.id as string;
+  // A correction of an entry dated ahead, itself dated ahead.
+  const fix = (await send(w.base, 'POST', entries, w.ownerCookie, dayAhead({ headline: 'Fixed ahead', corrects: ahead }))).body.id as string;
+  // A correction dated ahead of an entry that shows now.
+  const fixPast = (await send(w.base, 'POST', entries, w.ownerCookie, dayAhead({ headline: 'Fixed past', corrects: past }))).body.id as string;
+  const rows = await asked();
+  const byId = (key: string) => rows.find((e: { id: string }) => e.id === key);
+  assert.equal(rows.length, 4);
+  assert.equal(rows[3].id, past);
+  assert.equal(byId(ahead).correctedBy, fix);
+  assert.equal(byId(fix).corrects, ahead);
+  assert.equal(byId(past).correctedBy, fixPast);
+  // Every other read, the normal timeline's `correctedBy` included, is as it was.
+  assert.deepEqual(await others(), before);
+
+  const removed = await send(w.base, 'POST', `${entries}/${ahead}/remove`, w.ownerCookie, { reason: 'Wrong day' });
+  assert.deepEqual(removed.body, { ok: true, id: ahead, outcome: 'removed' });
+  const stub = (await asked()).find((e: { id: string }) => e.id === ahead);
+  assert.deepEqual(Object.keys(stub).sort(), ['id', 'removed', 'text']);
+  assert.match(stub.text, /Wrong day/);
+  assert.deepEqual(await others(), before);
 });
 
 test('edit details: title, status, summary and categories, with a category taken off; other fields kept', async (t) => {

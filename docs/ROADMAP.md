@@ -56,7 +56,7 @@ Row 8 was split on 2026-11-29 ([DECISIONS.md](DECISIONS.md#2026-11-29--story-pag
 
 Row 16 is numbered last only because it was added later. It is placed by what it waits on: it can start once steps 3, 5c, and 6 are **Done** (its draft was approved on 2026-12-03), on Phil's go, without waiting for the rows numbered between 6 and 15.
 
-Rows 5a, 5b, and 5c are placed the same way: by what they wait on, on Phil's go. They do not block step 6 or the rows after it, except that row 16 waits on 5c. Two follow-ups sit outside the sequence, like [NEWS-241](https://informedcrew.atlassian.net/browse/NEWS-241) (database checks for the dashboard store's same-story rules), because no UI step waits on them: a published JSON Schema of the contract, generated from `parse.ts` ([NEWS-266](https://informedcrew.atlassian.net/browse/NEWS-266)), and narrowing CORS in `mvp/server/src/app.ts` to the site's own origin ([NEWS-267](https://informedcrew.atlassian.net/browse/NEWS-267)).
+Rows 5a, 5b, and 5c are placed the same way: by what they wait on, on Phil's go. They do not block step 6 or the rows after it, except that row 16 waits on 5c. Two follow-ups sit outside the sequence, like [NEWS-241](https://informedcrew.atlassian.net/browse/NEWS-241) (database checks for the dashboard store's same-story rules), because no UI step waits on them: a published JSON Schema of the contract, built from the server's own constants ([NEWS-266](https://informedcrew.atlassian.net/browse/NEWS-266), built: [INGEST.md](INGEST.md#json-schema)), and narrowing CORS in `mvp/server/src/app.ts` to the site's own origin ([NEWS-267](https://informedcrew.atlassian.net/browse/NEWS-267)).
 
 ### UI-first order (2026-12-03)
 

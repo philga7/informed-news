@@ -25,6 +25,7 @@ import type { BriefSeenStore, BriefSummariesStore } from '../types/brief.js';
 import type { BriefFullStoriesStore } from '../types/briefFullStory.js';
 import type { CitationCheckLogStore } from '../types/citationGuard.js';
 import { readAppVersion } from '../appVersion.js';
+import { isSignedInSession, type Accounts } from '../auth/index.js';
 import {
   OWNED_BATCH_ID,
   type BriefDegradedStore,
@@ -65,6 +66,8 @@ export type CreateKiteBriefRouterDeps = {
   refreshRunningSince?: () => string | null;
   /** Read for `REFRESH_INTERVAL_HOURS`; default `process.env` */
   env?: NodeJS.ProcessEnv;
+  /** User accounts, for the overview's `signedIn` (NEWS-256). Absent: the session cookie decides. */
+  accounts?: Accounts;
 };
 
 /**
@@ -353,7 +356,10 @@ export function createKiteBriefRouter(
   router.get('/brief/overview', async (req, res) => {
     try {
       const env = deps.env ?? process.env;
-      const owned = await loadOwnedBrief(now());
+      const [owned, signedIn] = await Promise.all([
+        loadOwnedBrief(now()),
+        isSignedInSession(req.session, deps.accounts),
+      ]);
       const meta = owned.fixture ? await readServerMeta() : owned.meta;
       const overview = buildBriefOverview({
         brief: owned.fixture ? null : owned.brief,
@@ -364,7 +370,6 @@ export function createKiteBriefRouter(
         degraded: owned.fixture ? [] : owned.degraded,
         providers: currentProviderConfig(env),
       });
-      const signedIn = req.session?.authenticated === true;
       const topics = owned.fixture
         ? []
         : buildTopicSummaries({

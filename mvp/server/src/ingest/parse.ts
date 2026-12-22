@@ -39,6 +39,32 @@ export const LIMITS = {
   requestRows: 2000,
 } as const;
 
+/**
+ * The fields each item and nested row may carry. Anything else is refused. The published
+ * JSON Schema (jsonSchema.ts, NEWS-266) is built from these lists.
+ */
+export const FIELDS = {
+  story: [
+    'kind', 'id', 'role', 'hubId', 'title', 'status', 'nowSummary', 'nowUpdatedAt', 'cadence',
+    'lastCheckedAt', 'nextCheckAt', 'unchangedNote', 'earlierSummary', 'sourcesNote', 'threadUrl',
+    'ownerUserId', 'sources', 'tags', 'categoryIds', 'dates', 'panels', 'links',
+  ],
+  storySource: ['id', 'outlet', 'title', 'url', 'publishedOn', 'via', 'groupLabel', 'note'],
+  tag: ['slug', 'name'],
+  date: ['id', 'startsOn', 'endsOn', 'label'],
+  panel: ['id', 'kind', 'title', 'payload', 'sort', 'lead'],
+  link: ['toStoryId', 'note'],
+  entry: [
+    'kind', 'id', 'storyId', 'occurredAt', 'occurredUntil', 'precision', 'headline', 'label', 'body',
+    'changes', 'sources', 'tags', 'corrects',
+  ],
+  entrySource: ['sourceId', 'url', 'label'],
+  breaking: ['kind', 'id', 'occurredAt', 'headline', 'label', 'sourceName', 'via', 'url', 'storyId', 'entryId'],
+  cfp_item: ['kind', 'id', 'roundupAt', 'title', 'url', 'topic', 'sourceName', 'status', 'storyId'],
+  cfp_day_note: ['kind', 'day', 'stillWorking', 'dropped'],
+  morning: ['kind', 'id', 'card', 'body', 'link', 'postedAt', 'data'],
+} as const;
+
 export class IngestInputError extends Error {
   constructor(message: string) {
     super(message);
@@ -145,25 +171,20 @@ class Reader {
 }
 
 /** Nested lists on a story have no limit of their own beyond this sanity cap. */
-const NESTED_MAX = 200;
+export const NESTED_MAX = 200;
 /** A story's own sources may run longer: long-running stories gather hundreds (NEWS-427). */
-const STORY_SOURCES_MAX = 500;
+export const STORY_SOURCES_MAX = 500;
 
-const STORY_FIELDS = [
-  'kind', 'id', 'role', 'hubId', 'title', 'status', 'nowSummary', 'nowUpdatedAt', 'cadence',
-  'lastCheckedAt', 'nextCheckAt', 'unchangedNote', 'earlierSummary', 'sourcesNote', 'threadUrl',
-  'ownerUserId', 'sources', 'tags', 'categoryIds', 'dates', 'panels', 'links',
-] as const;
 
 function tagsOf(r: Reader, max: number): Array<{ slug: string; name: string }> {
   return r.records('tags', max).map((tag) => {
-    tag.only(['slug', 'name']);
+    tag.only(FIELDS.tag);
     return { slug: tag.text('slug'), name: tag.text('name') };
   });
 }
 
 function parseStory(r: Reader): ParsedItem {
-  r.only(STORY_FIELDS);
+  r.only(FIELDS.story);
   const id = r.text('id');
   const post = {
     id,
@@ -182,7 +203,7 @@ function parseStory(r: Reader): ParsedItem {
     threadUrl: r.optionalText('threadUrl'),
     ownerUserId: r.optionalText('ownerUserId'),
     sources: r.records('sources', STORY_SOURCES_MAX).map((s) => {
-      s.only(['id', 'outlet', 'title', 'url', 'publishedOn', 'via', 'groupLabel', 'note']);
+      s.only(FIELDS.storySource);
       return {
         id: s.text('id'),
         outlet: s.text('outlet'),
@@ -197,17 +218,17 @@ function parseStory(r: Reader): ParsedItem {
     tags: tagsOf(r, NESTED_MAX),
     categoryIds: r.texts('categoryIds', NESTED_MAX),
     dates: r.records('dates', NESTED_MAX).map((d) => {
-      d.only(['id', 'startsOn', 'endsOn', 'label']);
+      d.only(FIELDS.date);
       return { id: d.text('id'), startsOn: d.text('startsOn'), endsOn: d.optionalText('endsOn'), label: d.text('label') };
     }),
     panels: r.records('panels', NESTED_MAX).map((p) => {
-      p.only(['id', 'kind', 'title', 'payload', 'sort', 'lead']);
+      p.only(FIELDS.panel);
       const payload = p.object('payload');
       if (payload === null) throw new IngestInputError(`story panels: payload must be an object`);
       return { id: p.text('id'), kind: p.text('kind'), title: p.text('title'), payload, sort: p.number('sort'), lead: p.optionalBoolean('lead') };
     }),
     links: r.records('links', NESTED_MAX).map((l) => {
-      l.only(['toStoryId', 'note']);
+      l.only(FIELDS.link);
       return { toStoryId: l.text('toStoryId'), note: l.text('note') };
     }),
   };
@@ -218,10 +239,7 @@ function parseStory(r: Reader): ParsedItem {
 }
 
 function parseEntry(r: Reader): ParsedItem {
-  r.only([
-    'kind', 'id', 'storyId', 'occurredAt', 'occurredUntil', 'precision', 'headline', 'label', 'body',
-    'changes', 'sources', 'tags', 'corrects',
-  ]);
+  r.only(FIELDS.entry);
   const id = r.text('id');
   const post = {
     id,
@@ -235,7 +253,7 @@ function parseEntry(r: Reader): ParsedItem {
     changes: r.texts('changes', LIMITS.changes, LIMITS.change),
     corrects: r.optionalText('corrects'),
     sources: r.records('sources', NESTED_MAX).map((s) => {
-      s.only(['sourceId', 'url', 'label']);
+      s.only(FIELDS.entrySource);
       return { sourceId: s.optionalText('sourceId'), url: s.optionalText('url'), label: s.optionalText('label') };
     }),
     tags: tagsOf(r, LIMITS.entryTags),
@@ -245,7 +263,7 @@ function parseEntry(r: Reader): ParsedItem {
 }
 
 function parseBreaking(r: Reader): ParsedItem {
-  r.only(['kind', 'id', 'occurredAt', 'headline', 'label', 'sourceName', 'via', 'url', 'storyId', 'entryId']);
+  r.only(FIELDS.breaking);
   const id = r.text('id');
   const post = {
     id,
@@ -262,7 +280,7 @@ function parseBreaking(r: Reader): ParsedItem {
 }
 
 function parseCfpItem(r: Reader): ParsedItem {
-  r.only(['kind', 'id', 'roundupAt', 'title', 'url', 'topic', 'sourceName', 'status', 'storyId']);
+  r.only(FIELDS.cfp_item);
   const id = r.text('id');
   const post = {
     id,
@@ -278,13 +296,13 @@ function parseCfpItem(r: Reader): ParsedItem {
 }
 
 function parseCfpDayNote(r: Reader): ParsedItem {
-  r.only(['kind', 'day', 'stillWorking', 'dropped']);
+  r.only(FIELDS.cfp_day_note);
   const post = { day: r.text('day'), stillWorking: r.optionalText('stillWorking'), dropped: r.optionalText('dropped') };
   return { kind: 'cfp_day_note', id: post.day, rows: 1, put: (pool, writer) => putCfpDayNote(pool, writer, post) };
 }
 
 function parseMorning(r: Reader): ParsedItem {
-  r.only(['kind', 'id', 'card', 'body', 'link', 'postedAt', 'data']);
+  r.only(FIELDS.morning);
   const id = r.text('id');
   const post = {
     id,

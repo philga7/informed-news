@@ -11,8 +11,8 @@ import { ENTRY_LABELS, type MorningKind } from './vocabulary.js';
 /** Any panel kind without a shape of its own: an object up to this size. */
 export const PANEL_PAYLOAD_MAX_BYTES = 32 * 1024;
 /** Weather and Market data are small cards; anything larger is a mistake. */
-const MORNING_DATA_MAX_BYTES = 32 * 1024;
-const TEXT_MAX = 500;
+export const MORNING_DATA_MAX_BYTES = 32 * 1024;
+export const TEXT_MAX = 500;
 
 class Shape {
   constructor(private readonly where: string) {}
@@ -80,18 +80,54 @@ class Shape {
  * http(s), so anything else is refused here.
  */
 export const SECTIONS_MAX = 8;
-const SECTION_HEADING_MAX = 60;
-const SECTION_BODY_MAX = 1500;
-const SECTION_SOURCES_MAX = 5;
-const SOURCE_LABEL_MAX = 80;
-const SOURCE_URL_MAX = 500;
+export const SECTION_HEADING_MAX = 60;
+export const SECTION_BODY_MAX = 1500;
+export const SECTION_SOURCES_MAX = 5;
+export const SOURCE_LABEL_MAX = 80;
+export const SOURCE_URL_MAX = 500;
+/** A source links only to a web page. */
+export const HTTP_URL = /^https?:\/\//;
+
+export const SEGMENTS_MAX = 20;
+export const WEATHER_DAYS_MAX = 10;
+export const WEATHER_LOCATIONS_MAX = 12;
+export const RAIN_CHANCE_MAX = 100;
+export const QUOTES_MAX = 20;
+export const MARKET_NOTES_MAX = 6;
+export const WEATHER_UNITS = ['F', 'C'] as const;
+
+/**
+ * The fields each part of a Morning card's data or a panel's payload may carry. Anything else
+ * is refused. The published JSON Schema (ingest/jsonSchema.ts, NEWS-266) is built from these lists.
+ */
+export const DATA_FIELDS = {
+  section: ['heading', 'body', 'sources'],
+  sectionSource: ['label', 'url'],
+  weather: ['unit', 'issuedAt', 'alertsAt', 'days', 'locations', 'sections'],
+  location: ['name', 'now', 'days', 'note', 'alert'],
+  now: ['temp', 'conditions', 'rainChancePct'],
+  highLow: ['high', 'low'],
+  market: ['quotes', 'notes', 'sections'],
+  quote: ['label', 'value', 'changePct'],
+  osint: ['watch', 'sections'],
+  bluf: ['sections'],
+  seats: ['segments', 'threshold', 'total', 'note'],
+  segment: ['name', 'value', 'parties'],
+  party: ['name', 'value'],
+  rows: ['rows'],
+  fronts: ['front', 'summary', 'branchId', 'label'],
+  claims: ['claim', 'who', 'date', 'label', 'entryId'],
+  figures: ['row', 'value', 'source', 'asOf'],
+  actors: ['group', 'names'],
+  watch: ['items'],
+} as const;
 
 function checkSections(s: Shape, value: JsonValue | undefined): void {
   const list = s.array(value, 'data.sections', 1, SECTIONS_MAX);
   list.forEach((raw, i) => {
     const path = `data.sections[${i}]`;
     const section = s.object(raw, path);
-    s.only(section, path, ['heading', 'body', 'sources']);
+    s.only(section, path, DATA_FIELDS.section);
     s.text(section.heading, `${path}.heading`, SECTION_HEADING_MAX);
     s.text(section.body, `${path}.body`, SECTION_BODY_MAX);
     if (section.sources === undefined) return;
@@ -99,10 +135,10 @@ function checkSections(s: Shape, value: JsonValue | undefined): void {
     sources.forEach((rawSource, j) => {
       const sourcePath = `${path}.sources[${j}]`;
       const source = s.object(rawSource, sourcePath);
-      s.only(source, sourcePath, ['label', 'url']);
+      s.only(source, sourcePath, DATA_FIELDS.sectionSource);
       s.text(source.label, `${sourcePath}.label`, SOURCE_LABEL_MAX);
       if (source.url === undefined) return;
-      if (typeof source.url !== 'string' || !/^https?:\/\//.test(source.url)) {
+      if (typeof source.url !== 'string' || !HTTP_URL.test(source.url)) {
         s.fail(`${sourcePath}.url must start with http:// or https://`);
       }
       if (source.url.length > SOURCE_URL_MAX) s.fail(`${sourcePath}.url is longer than ${SOURCE_URL_MAX} characters`);
@@ -126,34 +162,34 @@ function sizeOf(value: JsonObject): number {
  */
 function checkWeather(data: JsonObject): void {
   const s = new Shape('weather data');
-  s.only(data, 'data', ['unit', 'issuedAt', 'alertsAt', 'days', 'locations', 'sections']);
-  if (data.unit !== 'F' && data.unit !== 'C') s.fail('data.unit must be F or C');
+  s.only(data, 'data', DATA_FIELDS.weather);
+  if (!(WEATHER_UNITS as readonly unknown[]).includes(data.unit)) s.fail('data.unit must be F or C');
   s.run('data.issuedAt', () => asInstant(s.text(data.issuedAt, 'data.issuedAt'), 'issuedAt'));
   if (data.alertsAt !== undefined && data.alertsAt !== null) {
     s.run('data.alertsAt', () => asInstant(s.text(data.alertsAt, 'data.alertsAt'), 'alertsAt'));
   }
-  const days = s.array(data.days, 'data.days', 1, 10);
+  const days = s.array(data.days, 'data.days', 1, WEATHER_DAYS_MAX);
   days.forEach((day, i) =>
     s.run(`data.days[${i}]`, () => asCalendarDate(s.text(day, `data.days[${i}]`), 'day')),
   );
-  const locations = s.array(data.locations, 'data.locations', 1, 12);
+  const locations = s.array(data.locations, 'data.locations', 1, WEATHER_LOCATIONS_MAX);
   locations.forEach((raw, i) => {
     const path = `data.locations[${i}]`;
     const location = s.object(raw, path);
-    s.only(location, path, ['name', 'now', 'days', 'note', 'alert']);
+    s.only(location, path, DATA_FIELDS.location);
     s.text(location.name, `${path}.name`);
     if (location.now !== undefined && location.now !== null) {
       const now = s.object(location.now, `${path}.now`);
-      s.only(now, `${path}.now`, ['temp', 'conditions', 'rainChancePct']);
+      s.only(now, `${path}.now`, DATA_FIELDS.now);
       s.number(now.temp, `${path}.now.temp`);
       s.optionalText(now.conditions, `${path}.now.conditions`);
-      s.optionalNumber(now.rainChancePct, `${path}.now.rainChancePct`, 0, 100);
+      s.optionalNumber(now.rainChancePct, `${path}.now.rainChancePct`, 0, RAIN_CHANCE_MAX);
     }
     const perDay = s.array(location.days, `${path}.days`, days.length, days.length);
     perDay.forEach((cell, d) => {
       const cellPath = `${path}.days[${d}]`;
       const values = s.object(cell, cellPath);
-      s.only(values, cellPath, ['high', 'low']);
+      s.only(values, cellPath, DATA_FIELDS.highLow);
       const high = s.number(values.high, `${cellPath}.high`);
       const low = s.number(values.low, `${cellPath}.low`);
       if (low > high) s.fail(`${cellPath}.low is above its high`);
@@ -167,18 +203,18 @@ function checkWeather(data: JsonObject): void {
 /** Market: the figures on the mockup's Market brief card, and its short notes. */
 function checkMarket(data: JsonObject): void {
   const s = new Shape('market data');
-  s.only(data, 'data', ['quotes', 'notes', 'sections']);
-  const quotes = s.array(data.quotes, 'data.quotes', 1, 20);
+  s.only(data, 'data', DATA_FIELDS.market);
+  const quotes = s.array(data.quotes, 'data.quotes', 1, QUOTES_MAX);
   quotes.forEach((raw, i) => {
     const path = `data.quotes[${i}]`;
     const quote = s.object(raw, path);
-    s.only(quote, path, ['label', 'value', 'changePct']);
+    s.only(quote, path, DATA_FIELDS.quote);
     s.text(quote.label, `${path}.label`);
     s.number(quote.value, `${path}.value`);
     s.optionalNumber(quote.changePct, `${path}.changePct`);
   });
   if (data.notes !== undefined && data.notes !== null) {
-    s.array(data.notes, 'data.notes', 0, 6).forEach((note, i) => s.text(note, `data.notes[${i}]`));
+    s.array(data.notes, 'data.notes', 0, MARKET_NOTES_MAX).forEach((note, i) => s.text(note, `data.notes[${i}]`));
   }
   checkOptionalSections(s, data);
 }
@@ -186,7 +222,7 @@ function checkMarket(data: JsonObject): void {
 /** OSINT: the card's "Watch:" line. */
 function checkOsint(data: JsonObject): void {
   const s = new Shape('osint data');
-  s.only(data, 'data', ['watch', 'sections']);
+  s.only(data, 'data', DATA_FIELDS.osint);
   s.optionalText(data.watch, 'data.watch');
   checkOptionalSections(s, data);
 }
@@ -194,7 +230,7 @@ function checkOsint(data: JsonObject): void {
 /** BLUF: no data of its own. When data is sent it is exactly `{ sections }` (NEWS-367). */
 function checkBluf(data: JsonObject): void {
   const keys = Object.keys(data);
-  if (keys.length !== 1 || keys[0] !== 'sections') {
+  if (keys.length !== 1 || keys[0] !== DATA_FIELDS.bluf[0]) {
     throw new DashboardStoreError('bluf data: a BLUF item carries no data but sections');
   }
   checkSections(new Shape('bluf data'), data.sections);
@@ -223,9 +259,9 @@ export function checkMorningData(kind: MorningKind, data: JsonObject | null): vo
 }
 
 /** A bloc takes at most this many parties (NEWS-443). */
-const PARTIES_MAX = 20;
+export const PARTIES_MAX = 20;
 /** A party name fits a legend row: the same length as a source label (NEWS-494). */
-const PARTY_NAME_MAX = 80;
+export const PARTY_NAME_MAX = 80;
 
 /**
  * A segment's optional parties (NEWS-443): whole seat counts that add up exactly to
@@ -241,7 +277,7 @@ function checkParties(s: Shape, raw: JsonValue | undefined, path: string, segmen
   parties.forEach((entry, i) => {
     const partyPath = `${path}[${i}]`;
     const party = s.object(entry, partyPath);
-    s.only(party, partyPath, ['name', 'value']);
+    s.only(party, partyPath, DATA_FIELDS.party);
     const name = s.text(party.name, `${partyPath}.name`, PARTY_NAME_MAX);
     const key = name.normalize('NFC').trim().toLowerCase();
     const first = seen.get(key);
@@ -265,13 +301,13 @@ function checkParties(s: Shape, raw: JsonValue | undefined, path: string, segmen
  */
 function checkSeats(payload: JsonObject): void {
   const s = new Shape('seats payload');
-  s.only(payload, 'payload', ['segments', 'threshold', 'total', 'note']);
-  const segments = s.array(payload.segments, 'payload.segments', 1, 20);
+  s.only(payload, 'payload', DATA_FIELDS.seats);
+  const segments = s.array(payload.segments, 'payload.segments', 1, SEGMENTS_MAX);
   let sum = 0;
   segments.forEach((raw, i) => {
     const path = `payload.segments[${i}]`;
     const segment = s.object(raw, path);
-    s.only(segment, path, ['name', 'value', 'parties']);
+    s.only(segment, path, DATA_FIELDS.segment);
     s.text(segment.name, `${path}.name`);
     const value = s.number(segment.value, `${path}.value`, 0);
     checkParties(s, segment.parties, `${path}.parties`, value);
@@ -306,10 +342,10 @@ export function checkPanelPayload(kind: string, payload: JsonObject): void {
  */
 export const MODULE_ROWS_MAX = 30;
 export const WATCH_ITEMS_MAX = 20;
-const ACTOR_NAMES_MAX = 30;
+export const ACTOR_NAMES_MAX = 30;
 
 function moduleRows(s: Shape, payload: JsonObject, fields: readonly string[]): JsonObject[] {
-  s.only(payload, 'payload', ['rows']);
+  s.only(payload, 'payload', DATA_FIELDS.rows);
   const rows = s.array(payload.rows, 'payload.rows', 1, MODULE_ROWS_MAX);
   return rows.map((raw, i) => {
     const path = `payload.rows[${i}]`;
@@ -325,7 +361,7 @@ function checkDate(s: Shape, value: JsonValue | undefined, path: string): void {
 
 function checkFronts(payload: JsonObject): void {
   const s = new Shape('fronts payload');
-  moduleRows(s, payload, ['front', 'summary', 'branchId', 'label']).forEach((row, i) => {
+  moduleRows(s, payload, DATA_FIELDS.fronts).forEach((row, i) => {
     const path = `payload.rows[${i}]`;
     s.text(row.front, `${path}.front`);
     s.text(row.summary, `${path}.summary`);
@@ -343,7 +379,7 @@ function checkLabel(s: Shape, value: JsonValue, path: string): void {
 
 function checkClaims(payload: JsonObject): void {
   const s = new Shape('claims payload');
-  moduleRows(s, payload, ['claim', 'who', 'date', 'label', 'entryId']).forEach((row, i) => {
+  moduleRows(s, payload, DATA_FIELDS.claims).forEach((row, i) => {
     const path = `payload.rows[${i}]`;
     s.text(row.claim, `${path}.claim`);
     s.text(row.who, `${path}.who`);
@@ -355,7 +391,7 @@ function checkClaims(payload: JsonObject): void {
 
 function checkFigures(payload: JsonObject): void {
   const s = new Shape('figures payload');
-  moduleRows(s, payload, ['row', 'value', 'source', 'asOf']).forEach((row, i) => {
+  moduleRows(s, payload, DATA_FIELDS.figures).forEach((row, i) => {
     const path = `payload.rows[${i}]`;
     s.text(row.row, `${path}.row`);
     s.text(row.value, `${path}.value`);
@@ -366,7 +402,7 @@ function checkFigures(payload: JsonObject): void {
 
 function checkActors(payload: JsonObject): void {
   const s = new Shape('actors payload');
-  moduleRows(s, payload, ['group', 'names']).forEach((row, i) => {
+  moduleRows(s, payload, DATA_FIELDS.actors).forEach((row, i) => {
     const path = `payload.rows[${i}]`;
     s.text(row.group, `${path}.group`);
     s.array(row.names, `${path}.names`, 1, ACTOR_NAMES_MAX).forEach((name, j) =>
@@ -377,7 +413,7 @@ function checkActors(payload: JsonObject): void {
 
 function checkWatch(payload: JsonObject): void {
   const s = new Shape('watch payload');
-  s.only(payload, 'payload', ['items']);
+  s.only(payload, 'payload', DATA_FIELDS.watch);
   s.array(payload.items, 'payload.items', 1, WATCH_ITEMS_MAX).forEach((item, i) =>
     s.text(item, `payload.items[${i}]`),
   );
@@ -404,3 +440,6 @@ export function panelModuleRefs(kind: string, payload: JsonObject): { branchIds:
     entryIds: kind === 'claims' ? pick('entryId') : [],
   };
 }
+
+/** The panel kinds whose payload has a shape of its own. */
+export const SHAPED_PANEL_KINDS: readonly string[] = ['seats', ...Object.keys(MODULE_CHECKS)];

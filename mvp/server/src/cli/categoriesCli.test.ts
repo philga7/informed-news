@@ -89,3 +89,13 @@ test('bad input is a usage error (exit 2) and writes nothing', async (t) => {
   }
   assert.deepEqual(await listCategories(pool), []);
 });
+
+test('the usage shows the local checkout and the docker exec forms (NEWS-328)', async () => {
+  const out = io();
+  assert.equal(await runCategoriesCli([], {} as Pool, out), 2);
+  const printed = out.errors.join('\n').split('\n');
+  assert.ok(printed.includes('Usage: npm run categories --prefix mvp/server -- <command>'));
+  assert.ok(
+    printed.includes('In the container: docker exec -w /app <container> npm run categories --prefix mvp/server -- <command>'),
+  );
+});
