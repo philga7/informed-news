@@ -59,8 +59,8 @@
 	let correcting = $state<{ id: string; headline: string } | null>(null);
 	let entryBusy = $state(false);
 	let entryError = $state<string | null>(null);
-	/** NEWS-361: the time of the entry just saved, when it is dated ahead. The note shows until then. */
-	let savedAheadAt = $state<string | null>(null);
+	/** NEWS-361: the entry just saved. While it is dated ahead and not removed, a note says when it shows. */
+	let saved = $state<{ id: unknown; at: string } | null>(null);
 	/** Moves with a clock, so the "shows at" marks go once their time comes. */
 	let nowMs = $state(Date.now());
 
@@ -157,7 +157,7 @@
 		}
 		entryBusy = true;
 		entryError = null;
-		savedAheadAt = null;
+		saved = null;
 		const at = storedMoment(entryForm);
 		try {
 			const response = await fetch(apiUrl(`/api/my-stories/${encodeURIComponent(storyId)}/entries`), {
@@ -170,9 +170,10 @@
 				entryError = await errorText(response);
 				return;
 			}
+			const answer: unknown = await response.json().catch(() => null);
 			freshEntryForm();
 			await load(storyId);
-			savedAheadAt = at;
+			saved = { id: (answer as { id?: unknown } | null)?.id, at };
 		} catch {
 			entryError = 'Saving failed. Try again.';
 		} finally {
@@ -263,7 +264,7 @@
 				await goto(STORIES_HREF);
 				return;
 			}
-			savedAheadAt = null;
+			if (saved?.id === target) saved = null;
 			await load(storyId);
 		} catch {
 			removeError = 'Saving failed. Try again.';
@@ -375,9 +376,9 @@
 				onSubmit={() => void addEntry()}
 				onCancel={correcting !== null ? freshEntryForm : null}
 			/>
-			{#if savedAheadAt !== null && isDatedAhead(savedAheadAt, nowMs)}
+			{#if saved !== null && isDatedAhead(saved.at, nowMs)}
 				<p class="note ahead-note" role="status">
-					Saved. It is dated ahead: it is listed below and shows at {showsAt(savedAheadAt, { now: new Date(nowMs) })}.
+					Saved. It is dated ahead: it is listed below and shows at {showsAt(saved.at, { now: new Date(nowMs) })}.
 				</p>
 			{/if}
 

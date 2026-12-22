@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import NewStoryPage from './NewStoryPage.svelte';
 import WriteStoryPage from './WriteStoryPage.svelte';
-import { showsAt } from './writeForm';
+import { localNow, showsAt } from './writeForm';
 
 vi.mock('$app/navigation', async (importOriginal) => ({
 	...(await importOriginal<typeof import('$app/navigation')>()),
@@ -257,30 +257,48 @@ describe('Entries dated ahead on the writing screen (NEWS-361)', () => {
 		expect(reads()).toBe(1);
 	});
 
-	it('says after Save that it is listed below and when it shows, until it is removed', async () => {
-		let entries: unknown[] = TIMELINE.entries;
+	it('says after Save that it is listed below and when it shows, until that entry is removed', async () => {
+		// A minute ahead is allowed in every zone, so this runs whatever the test zone is.
+		const soon = new Date(NOW.getTime() + 60_000);
+		const { time } = localNow(soon);
+		const saved = entry('new-id', { occurredAt: soon.toISOString(), headline: 'Dated ahead' });
+		let entries: unknown[] = [saved, ...TIMELINE.entries];
 		const mock = await open(() => ({ ...TIMELINE, entries }));
+		await fireEvent.input(screen.getByLabelText('HEADLINE · REQUIRED'), { target: { value: 'Dated ahead' } });
+		await fireEvent.input(screen.getByLabelText(/^TIME/), { target: { value: time } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
+		const at = showsAt(soon.toISOString(), { now: NOW });
+		const note = `Saved. It is dated ahead: it is listed below and shows at ${at}.`;
+		expect(await screen.findByRole('status')).toHaveTextContent(note);
+		expect(within(row('new-id')).getByText(`shows at ${at}`)).toBeVisible();
+		expect(mock.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ occurredAt: soon.toISOString(), precision: 'time' });
+
+		async function remove(id: string): Promise<void> {
+			await fireEvent.click(within(row(id)).getByRole('button', { name: 'Remove' }));
+			await fireEvent.input(within(row(id)).getByLabelText('REASON · REQUIRED'), { target: { value: 'Wrong day' } });
+			entries = entries.map((item) =>
+				(item as { id: string }).id === id ? { id, removed: true, text: `Removed ${id}` } : item,
+			);
+			await fireEvent.click(within(row(id)).getByRole('button', { name: 'Remove entry' }));
+			expect(await screen.findByText(`Removed ${id}`)).toBeVisible();
+		}
+		await remove('e0');
+		expect(screen.getByRole('status')).toHaveTextContent(note);
+		await remove('new-id');
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('a day-only entry for today: 8:00 AM in Tokyo says 9:00 AM; a zone where it is still Dec 8 refuses it', async () => {
+		const mock = await open(() => ({ ...TIMELINE, entries: [AHEAD, ...TIMELINE.entries] }));
 		await fireEvent.input(screen.getByLabelText('HEADLINE · REQUIRED'), { target: { value: 'Dated ahead' } });
 		await fireEvent.input(screen.getByLabelText('DATE · REQUIRED'), { target: { value: '2026-12-09' } });
 		await fireEvent.input(screen.getByLabelText(/^TIME/), { target: { value: '' } });
-		const tokyo = NOW.getDate() === 9;
-		if (tokyo) entries = [AHEAD, ...TIMELINE.entries];
 		await fireEvent.click(screen.getByRole('button', { name: 'Add entry' }));
-		if (!tokyo) {
-			// Dec 9 is not today here yet, so the form refuses it.
+		if (NOW.getDate() !== 9) {
 			expect(await screen.findByText('That date is in the future.')).toBeVisible();
 			return;
 		}
-		expect(await screen.findByRole('status')).toHaveTextContent(
-			'Saved. It is dated ahead: it is listed below and shows at 9:00 AM GMT+9.',
-		);
-		await vi.waitFor(() => expect(within(row('ahead')).getByText('shows at 9:00 AM GMT+9')).toBeVisible());
+		expect(await screen.findByRole('status')).toHaveTextContent(`shows at ${showsAt(AT, { now: NOW })}.`);
 		expect(mock.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ occurredAt: '2026-12-09', precision: 'day' });
-		await fireEvent.click(within(row('ahead')).getByRole('button', { name: 'Remove' }));
-		await fireEvent.input(within(row('ahead')).getByLabelText('REASON · REQUIRED'), { target: { value: 'Wrong day' } });
-		entries = [{ id: 'ahead', removed: true, text: 'Removed on 2026-12-08: Wrong day' }, ...TIMELINE.entries];
-		await fireEvent.click(within(row('ahead')).getByRole('button', { name: 'Remove entry' }));
-		expect(await screen.findByText('Removed on 2026-12-08: Wrong day')).toBeVisible();
-		expect(screen.queryByRole('status')).toBeNull();
 	});
 });
