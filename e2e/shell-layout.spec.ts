@@ -25,7 +25,8 @@ function row(id: string, over: Record<string, unknown> = {}) {
 		latestEntryPrecision: 'time',
 		newCount: 2,
 		readUpTo: ago(600),
-		categories: [{ id: 'el', name: 'Elections' }],
+		// NEWS-413: Home's chips come from the Developing rows' categories.
+		categories: CATEGORIES.map(({ id, name }) => ({ id, name })),
 		followState: null,
 		hubTitle: null,
 		hubId: null,

@@ -227,12 +227,19 @@
 	const uid = $props.id();
 
 	let selectedCategoryId = $state<string | null>(null);
+	function inCategory(row: DashboardStory, categoryId: string | null): boolean {
+		return categoryId === null || row.categories.some((category) => category.id === categoryId);
+	}
 	/**
-	 * Home's chips (NEWS-407): only categories with stories, in stored order. The chosen chip stays while
-	 * it is chosen, even at 0 after a reload, so the choice can be seen and undone. Stories keeps every pill.
+	 * Home's chips (NEWS-407, NEWS-413): each counts the Developing rows it would show, whether or not
+	 * "Only trackers with news" is on. The server's `count` also counts Quiet stories; it is for the
+	 * Stories pills. Only categories with rows, in stored order. The chosen chip stays while it is chosen,
+	 * even at 0 after a reload, so the choice can be seen and undone.
 	 */
-	const chipCategories = $derived(
-		categories.filter((category) => category.count > 0 || category.id === selectedCategoryId),
+	const chips = $derived(
+		categories
+			.map(({ id, name }) => ({ id, name, count: developing.filter((row) => inCategory(row, id)).length }))
+			.filter((chip) => chip.count > 0 || chip.id === selectedCategoryId),
 	);
 	let hiddenOpen = $state(false);
 	/**
@@ -251,18 +258,14 @@
 	const developingShown = $derived(
 		!drawsDeveloping
 			? []
-			: developing.filter(
-					(row) =>
-						(selectedCategoryId === null || row.categories.some((category) => category.id === selectedCategoryId)) &&
-						(!onlyWithNews || row.newCount > 0),
-				),
+			: developing.filter((row) => inCategory(row, selectedCategoryId) && (!onlyWithNews || row.newCount > 0)),
 	);
 	/** The quiet box has no chips, so the category filter applies only when one list draws both. */
 	const quietShown = $derived(
 		!drawsQuiet
 			? []
 			: part === 'all' && selectedCategoryId !== null
-				? quiet.filter((row) => row.categories.some((category) => category.id === selectedCategoryId))
+				? quiet.filter((row) => inCategory(row, selectedCategoryId))
 				: quiet,
 	);
 	const empty = $derived(
@@ -273,9 +276,7 @@
 		variant === 'home' &&
 		drawsDeveloping &&
 			onlyWithNews &&
-			developing.some(
-				(row) => selectedCategoryId === null || row.categories.some((category) => category.id === selectedCategoryId),
-			) &&
+			developing.some((row) => inCategory(row, selectedCategoryId)) &&
 			developingShown.length === 0 &&
 			justHidden === null,
 	);
@@ -573,13 +574,13 @@
 		>
 			All
 		</button>
-		{#each chipCategories as category (category.id)}
+		{#each chips as chip (chip.id)}
 			<button
 				type="button"
-				aria-pressed={selectedCategoryId === category.id ? 'true' : 'false'}
-				onclick={() => pickCategory(category.id)}
+				aria-pressed={selectedCategoryId === chip.id ? 'true' : 'false'}
+				onclick={() => pickCategory(chip.id)}
 			>
-				{category.name} {category.count}
+				{chip.name} {chip.count}
 			</button>
 		{/each}
 	</div>
