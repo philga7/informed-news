@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import type { Pool } from 'pg';
 import { CATEGORY_ID, addCategory, listCategories, normalizeCategoryName } from '../store/postgres/categoryStore.js';
+import { usageHeader } from './usage.js';
 
 /**
  * Operator commands for story categories (NEWS-406; docs/RUNBOOK.md):
@@ -18,7 +19,7 @@ export type CategoriesCliIo = {
 };
 
 export const CATEGORIES_USAGE = [
-  'Usage: npm run categories --prefix mvp/server -- <command>',
+  ...usageHeader('categories'),
   '  list',
   '  add <id> <name> [--sort N]',
   'list prints each category: id, name, sort.',

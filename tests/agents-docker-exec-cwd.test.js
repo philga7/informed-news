@@ -112,3 +112,16 @@ test('documented agents command names a working directory docker exec can run', 
     rmSync(scratch, { recursive: true, force: true });
   }
 });
+
+test('the accounts command in operator docs and .env.example names the docker exec directory', () => {
+  const command = 'npm run users --prefix mvp/server';
+  const hits = [];
+  for (const rel of operatorDocs()) {
+    for (const para of paragraphs(readFileSync(join(root, rel), 'utf8'))) {
+      if (!para.includes(command)) continue;
+      hits.push(rel);
+      assert.match(para, /docker exec -w \/app(?![\w/])/, `${rel} shows \`${command}\` with no \`docker exec -w /app\``);
+    }
+  }
+  assert.ok(hits.includes('mvp/.env.example'), 'mvp/.env.example shows the command');
+});

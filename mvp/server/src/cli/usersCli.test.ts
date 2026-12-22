@@ -237,3 +237,15 @@ test('the usage lists seed-follow-places', async (t) => {
   assert.equal(await runUsersCli([], pool, out), 2);
   assert.match(out.errors.join('\n'), /^ {2}seed-follow-places \[--email <email>\]/m);
 });
+
+test('the usage shows the local checkout and the docker exec forms (NEWS-328)', async () => {
+  const out = io();
+  assert.equal(await runUsersCli([], {} as Pool, out), 2);
+  const printed = out.errors.join('\n').split('\n');
+  assert.ok(printed.includes('Usage: npm run users --prefix mvp/server -- <command>'));
+  assert.ok(
+    printed.includes('In the container: docker exec -w /app <container> npm run users --prefix mvp/server -- <command>'),
+  );
+  // Without -i, docker exec passes no standard input to the command.
+  assert.ok(printed.includes('In the container, --password-stdin also needs docker exec -i.'));
+});
