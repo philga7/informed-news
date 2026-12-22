@@ -511,6 +511,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
       now,
       isRefreshRunning: () => refreshRunner.isRunning(),
       refreshRunningSince: () => refreshRunner.runningSince(),
+      accounts: deps.accounts,
     }),
   );
 

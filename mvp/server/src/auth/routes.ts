@@ -307,6 +307,52 @@ export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions
   return router;
 }
 
+/** What the account check says about a request's session. */
+type SessionCheck =
+  /** No signed-in session. */
+  | { state: 'none' }
+  /** The account is disabled, deleted or missing, or its stamp changed since this sign-in. */
+  | { state: 'refused' }
+  /** Signed in with no account checked: accounts off, no account named, or the database is down. */
+  | { state: 'trusted' }
+  | { state: 'active'; user: SessionUser }
+  /** A session made while the operator lookup failed, now resolved to the operator's account. */
+  | { state: 'operator'; signedIn: SignedIn };
+
+/**
+ * The one decision on whether a session is signed in. It only reads: what to do
+ * with the session is up to the caller. A promise only when it asks the database.
+ */
+function checkSession(session: Request['session'], accounts?: Accounts): SessionCheck | Promise<SessionCheck> {
+  if (session?.authenticated !== true) return { state: 'none' };
+  const trust = (err: unknown): SessionCheck => {
+    console.error('Account check failed; trusting the session:', errorMessage(err));
+    return { state: 'trusted' };
+  };
+  const userId = text(session.userId);
+  if (accounts && session.operatorPending === true && !userId) {
+    // Made while the operator lookup failed: look again now.
+    return accounts
+      .operator()
+      .then((signedIn): SessionCheck => (signedIn ? { state: 'operator', signedIn } : { state: 'refused' }), trust);
+  }
+  if (!userId || !accounts) return { state: 'trusted' };
+  return accounts
+    .activeUser(userId, text(session.stamp))
+    .then((user): SessionCheck => (user ? { state: 'active', user } : { state: 'refused' }), trust);
+}
+
+/**
+ * Whether requireApiSession would let this session through, for a public route
+ * that answers either way (NEWS-256). It never changes the session: a refused
+ * one is ended, and an operator one completed, by the guard on the next request
+ * that needs a sign-in.
+ */
+export async function isSignedInSession(session: Request['session'], accounts?: Accounts): Promise<boolean> {
+  const { state } = await checkSession(session, accounts);
+  return state !== 'none' && state !== 'refused';
+}
+
 /**
  * Protect every /api/* path except login and logout. A session that names a
  * user is checked against the database on each request: a disabled or deleted
@@ -322,46 +368,22 @@ export function requireApiSession(accounts?: Accounts): RequestHandler {
       next();
       return;
     }
-    const session = req.session;
-    if (session?.authenticated !== true) {
-      res.status(401).json({ ok: false, error: 'Unauthorized' });
-      return;
-    }
-    const signOut = () => {
-      req.session = null;
-      res.status(401).json({ ok: false, error: 'Unauthorized' });
-    };
-    const trust = (err: unknown) => {
-      console.error('Account check failed; trusting the session:', errorMessage(err));
-      next();
-    };
-
-    if (accounts && session.operatorPending === true && !text(session.userId)) {
-      // Made while the operator lookup failed: look again now.
-      accounts.operator().then((signedIn) => {
-        if (!signedIn) {
-          signOut();
-          return;
-        }
-        startSession(req, signedIn);
-        res.locals.checkedUser = { user: signedIn.user } satisfies CheckedUser;
-        next();
-      }, trust);
-      return;
-    }
-
-    const userId = text(session.userId);
-    if (!userId || !accounts) {
-      next();
-      return;
-    }
-    accounts.activeUser(userId, text(session.stamp)).then((user) => {
-      if (!user) {
-        signOut();
+    const decide = (check: SessionCheck) => {
+      if (check.state === 'none' || check.state === 'refused') {
+        if (check.state === 'refused') req.session = null;
+        res.status(401).json({ ok: false, error: 'Unauthorized' });
         return;
       }
-      res.locals.checkedUser = { user } satisfies CheckedUser;
+      if (check.state === 'operator') {
+        startSession(req, check.signedIn);
+        res.locals.checkedUser = { user: check.signedIn.user } satisfies CheckedUser;
+      } else if (check.state === 'active') {
+        res.locals.checkedUser = { user: check.user } satisfies CheckedUser;
+      }
       next();
-    }, trust);
+    };
+    const check = checkSession(req.session, accounts);
+    if (check instanceof Promise) void check.then(decide);
+    else decide(check);
   };
 }
