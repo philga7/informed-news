@@ -1,3 +1,9 @@
+## [0.134.4](https://github.com/philga7/informed-news/compare/v0.134.3...v0.134.4) (2026-12-23)
+
+### Bug Fixes
+
+* **NEWS-501:** the last operator commands work when copied ([#524](https://github.com/philga7/informed-news/issues/524)) ([4ccf2cd](https://github.com/philga7/informed-news/commit/4ccf2cd64cf0dab0c997ca0bd2ee791d895e7e59))
+
 ## [0.134.3](https://github.com/philga7/informed-news/compare/v0.134.2...v0.134.3) (2026-12-23)
 
 ### Bug Fixes
