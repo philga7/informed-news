@@ -1,3 +1,9 @@
+## [0.134.5](https://github.com/philga7/informed-news/compare/v0.134.4...v0.134.5) (2026-12-23)
+
+### Bug Fixes
+
+* **NEWS-502:** Home says when a chosen category has no developing stories ([#525](https://github.com/philga7/informed-news/issues/525)) ([88e3d8a](https://github.com/philga7/informed-news/commit/88e3d8a4839f3ea499d7c31a5fc64ce896c26980))
+
 ## [0.134.4](https://github.com/philga7/informed-news/compare/v0.134.3...v0.134.4) (2026-12-23)
 
 ### Bug Fixes
