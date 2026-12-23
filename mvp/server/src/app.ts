@@ -13,6 +13,7 @@ import { requireAdmin, type AdminRule } from './auth/admin.js';
 import {
   classifyArticleById,
   classifyUnclassifiedArticles,
+  createBriefOverviewRouter,
   createKiteBriefRouter,
   createTopicSummaryReader,
   createManualSeed,
@@ -495,20 +496,24 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     });
   }
 
-  // Public brief adapter (NEWS-44) — must stay before the API session guard.
+  const briefDeps = {
+    readArticles: readAllArticles,
+    readTriage: readTriageStore,
+    readTopics: readTopicList,
+    readMuteRules: readMutes,
+    readBriefSeen: readSeen,
+    readBriefSummaries: readSummaries,
+    readBriefFullStories: readFullStories,
+    readMeta: readServerMeta,
+    readBriefMembership: readMembership,
+    now,
+  };
+  // The Brief overview answers signed out too, with the version only (NEWS-365), so it is ahead of
+  // the session guard. Every other Brief route is behind it.
   app.use(
     '/api',
-    createKiteBriefRouter({
-      readArticles: readAllArticles,
-      readTriage: readTriageStore,
-      readTopics: readTopicList,
-      readMuteRules: readMutes,
-      readBriefSeen: readSeen,
-      readBriefSummaries: readSummaries,
-      readBriefFullStories: readFullStories,
-      readMeta: readServerMeta,
-      readBriefMembership: readMembership,
-      now,
+    createBriefOverviewRouter({
+      ...briefDeps,
       isRefreshRunning: () => refreshRunner.isRunning(),
       refreshRunningSince: () => refreshRunner.runningSince(),
       accounts: deps.accounts,
@@ -516,6 +521,8 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   );
 
   app.use('/api', requireApiSession(deps.accounts));
+  // The Brief adapter (NEWS-44): topics, counts, stories and claims, signed in only (NEWS-365).
+  app.use('/api', createKiteBriefRouter(briefDeps));
   // Live push (NEWS-384): after the session guard, so the stream is signed-in only.
   app.use('/api', createStreamRouter(deps.ingest, adminRule, deps.stream));
   app.use(
@@ -542,18 +549,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
       operatorEmail: deps.operatorEmail,
       readTopicSummaries:
         deps.readTopicSummaries ??
-        createTopicSummaryReader({
-          readArticles: readAllArticles,
-          readTriage: readTriageStore,
-          readTopics: readTopicList,
-          readMuteRules: readMutes,
-          readBriefSeen: readSeen,
-          readBriefSummaries: readSummaries,
-          readBriefFullStories: readFullStories,
-          readMeta: readServerMeta,
-          readBriefMembership: readMembership,
-          now,
-        }),
+        createTopicSummaryReader(briefDeps),
     }),
   );
   app.use(

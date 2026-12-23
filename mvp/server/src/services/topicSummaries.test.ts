@@ -65,7 +65,6 @@ test('buildTopicSummaries: Brief order, shown from the section, filtered out in 
       record('k1', { status: 'kept', reason: null, topicIds: ['fed'], triagedAt: '2026-11-10T09:06:00.000Z' }),
       record('k2', { status: 'kept', reason: null, topicIds: ['fed'], triagedAt: '2026-11-09T09:06:00.000Z' }),
     ]),
-    signedIn: true,
     now: NOW,
   });
   assert.deepEqual(summaries, [
@@ -99,25 +98,12 @@ test('buildTopicSummaries: Brief order, shown from the section, filtered out in 
   ]);
 });
 
-test('buildTopicSummaries: signed out gets no keywords', () => {
-  const summaries = buildTopicSummaries({
-    topics: [topic('iran', { keywords: ['Iran'] })],
-    sections: [],
-    quiet: [],
-    triage: store([]),
-    signedIn: false,
-    now: NOW,
-  });
-  assert.deepEqual(summaries.map((s) => s.keywords), [[]]);
-});
-
 test('buildTopicSummaries: a desired topic with no level reads as core, as the Brief does, and a drop counts once per topic', () => {
   const summaries = buildTopicSummaries({
     topics: [topic('x', { level: null })],
     sections: [],
     quiet: [],
     triage: store([record('d1', { topicIds: ['x', 'x'] }), record('bad', { topicIds: ['x'], triagedAt: 'nope' })]),
-    signedIn: true,
     now: NOW,
   });
   assert.equal(summaries[0]?.level, 'core');

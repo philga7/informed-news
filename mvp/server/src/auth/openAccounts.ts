@@ -1,6 +1,6 @@
 import { Pool as PgPool, type Pool, type PoolConfig } from 'pg';
 import { openDashboardPool } from '../store/postgres/instanceGuard.js';
-import { createAccounts, type Accounts } from './accounts.js';
+import { ACCOUNT_POOL_SIZE, createAccounts, type Accounts } from './accounts.js';
 
 type Log = (message: string) => void;
 
@@ -29,7 +29,7 @@ export function openAccounts(
     // A host that never answers must not hold a request open: give up on a
     // connection after a few seconds and treat the database as unreachable.
     pool = openDashboardPool(env, (config) =>
-      createPool({ ...config, connectionTimeoutMillis: CONNECT_TIMEOUT_MS }),
+      createPool({ ...config, max: ACCOUNT_POOL_SIZE, connectionTimeoutMillis: CONNECT_TIMEOUT_MS }),
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

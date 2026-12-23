@@ -164,14 +164,19 @@ export async function listStoryTimelineEntries(
   });
 }
 
-/** The newest entry's occurred_at for a story, or null when it has no entries. */
+/**
+ * The newest occurred_at at or before `now` for a story, or null when it has no such entry.
+ * An entry dated after now is left out for every viewer, as from the timeline, so the
+ * read-marker route's answer does not show that one exists (NEWS-498).
+ */
 export async function readNewestEntryTime(
   db: Pick<Pool, 'query'>,
   storyId: string,
+  now: Date = new Date(),
 ): Promise<string | null> {
   const result = await db.query<{ newest: Date | null }>(
-    'SELECT MAX(occurred_at) AS newest FROM story_entries WHERE story_id = $1',
-    [storyId],
+    'SELECT MAX(occurred_at) AS newest FROM story_entries WHERE story_id = $1 AND occurred_at <= $2',
+    [storyId, now.toISOString()],
   );
   const newest = result.rows[0]?.newest;
   return newest ? newest.toISOString() : null;
