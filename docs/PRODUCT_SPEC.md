@@ -46,6 +46,8 @@ You can change your own password (`POST /api/me/password` with your current and 
 
 **Scenario:** Given you give the wrong current password, or a new one under 12 characters, then nothing changes and you stay signed in.
 
+**Scenario:** Given you are signed in and the accounts database stops answering, when you open All topics or a topic page, then the account check gives up after 3 seconds and the page loads as signed in. For the next 10 seconds pages do not wait on that check at all. Once the database answers again, a disabled account or a session from before a password change is refused as before. Home, Stories and story pages read their stories from that database, so they can still wait for it.
+
 **Scenario:** Given the server has no database, when you sign in with an email, then it says accounts are not set up; when you leave the email blank and enter the site password, then you are signed in as the admin.
 
 ## Dashboard

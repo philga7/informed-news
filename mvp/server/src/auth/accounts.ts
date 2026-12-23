@@ -46,7 +46,10 @@ export interface Accounts {
   operator(): Promise<SignedIn | null>;
   /**
    * The user if it exists, is not disabled, and its password has not changed
-   * since the session's stamp was issued; else null.
+   * since the session's stamp was issued; else null. Throws when the whole
+   * check, waiting for the schema included, takes longer than
+   * ACCOUNT_CHECK_TIMEOUT_MS (NEWS-499): that is a database failure like any
+   * other. The schema step itself carries on.
    */
   activeUser(id: string, stamp: string): Promise<SessionUser | null>;
   /**
@@ -65,6 +68,16 @@ export const MIN_PASSWORD_LENGTH = 12;
 
 const BCRYPT_ROUNDS = 12;
 export const PREPARE_RETRY_MS = 10_000;
+
+/** How long one account check may take, the same as the pool's connect limit (NEWS-499). */
+export const ACCOUNT_CHECK_TIMEOUT_MS = 3_000;
+
+/**
+ * How many account checks may use the pool at once. pg's default pool has 10
+ * connections, so a crowd of stalled checks leaves 2 for sign-in and a
+ * password change.
+ */
+const MAX_CHECKS_AT_ONCE = 8;
 
 export function hashPassword(password: string): Promise<string> {
   if (password.length === 0) throw new Error('password is required');
@@ -99,10 +112,35 @@ function signedIn(user: UserWithPasswordHash): SignedIn | null {
   };
 }
 
+/** One time limit shared by several steps. Call `done` when they are over. */
+type TimeLimit = {
+  /** `work`, or a rejection once the time is up. `work` itself is not stopped, and may still fail unheard. */
+  within<T>(work: Promise<T>): Promise<T>;
+  /** Never below 1: pg reads 0 as "no limit". */
+  leftMs(): number;
+  done(): void;
+};
+
+function startTimeLimit(ms: number): TimeLimit {
+  const endsAt = performance.now() + ms;
+  let timer: NodeJS.Timeout | undefined;
+  const timeUp = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`the account check got no answer in ${ms} ms`)), ms);
+  });
+  // The time can run out between two steps, when nothing is waiting on it.
+  timeUp.catch(() => undefined);
+  return {
+    within: (work) => Promise.race([work, timeUp]),
+    leftMs: () => Math.max(1, Math.ceil(endsAt - performance.now())),
+    done: () => clearTimeout(timer),
+  };
+}
+
 export function createAccounts(
   pool: Pool,
   env: NodeJS.ProcessEnv = process.env,
   now: () => number = Date.now,
+  checkTimeoutMs: number = ACCOUNT_CHECK_TIMEOUT_MS,
 ): Accounts {
   const operatorEmail = env.OPERATOR_EMAIL?.trim() ?? '';
 
@@ -132,14 +170,67 @@ export function createAccounts(
   }
 
   let ready: Promise<void> | undefined;
-  function prepare(): Promise<void> {
-    return guarded(() => {
-      ready ??= ensureDashboardSchema(pool).catch((error: unknown) => {
-        ready = undefined;
-        throw error;
-      });
-      return ready;
+  function applySchema(): Promise<void> {
+    ready ??= ensureDashboardSchema(pool).catch((error: unknown) => {
+      ready = undefined;
+      throw error;
     });
+    return ready;
+  }
+  const prepare = (): Promise<void> => guarded(applySchema);
+
+  // Account checks take turns on the pool, MAX_CHECKS_AT_ONCE at a time.
+  let checking = 0;
+  const waiting: (() => void)[] = [];
+  async function takeTurn(limit: TimeLimit): Promise<void> {
+    if (checking < MAX_CHECKS_AT_ONCE) {
+      checking += 1;
+      return;
+    }
+    let start = (): void => undefined;
+    const turn = new Promise<void>((resolve) => {
+      start = resolve;
+    });
+    waiting.push(start);
+    try {
+      await limit.within(turn);
+    } catch (error) {
+      const place = waiting.indexOf(start);
+      if (place === -1) endTurn(); // The turn came just as the time ran out: pass it on.
+      else waiting.splice(place, 1);
+      throw error;
+    }
+  }
+  function endTurn(): void {
+    const next = waiting.shift();
+    if (next) next();
+    else checking -= 1;
+  }
+
+  /**
+   * The user by id, for the check on every signed-in request. One limit covers
+   * the schema wait, the connection and the query. Each step is guarded around
+   * the limit, so giving up opens the breaker once, and work that fails later
+   * does not open it again.
+   */
+  async function readUserToCheck(id: string): Promise<UserWithPasswordHash | null> {
+    const limit = startTimeLimit(checkTimeoutMs);
+    try {
+      await guarded(() => limit.within(applySchema()));
+      await guarded(() => takeTurn(limit));
+      let read: Promise<UserWithPasswordHash | null> = Promise.resolve(null);
+      try {
+        return await guarded(() => {
+          read = readUserWithPasswordHash(pool, id, limit.leftMs);
+          return limit.within(read);
+        });
+      } finally {
+        // The turn lasts until the pool is done with the query, which can be after the check gave up.
+        void read.then(endTurn, endTurn);
+      }
+    } finally {
+      limit.done();
+    }
   }
 
   return {
@@ -163,8 +254,7 @@ export function createAccounts(
       return user ? signedIn(user) : null;
     },
     async activeUser(id, stamp) {
-      await prepare();
-      const user = await guarded(() => readUserWithPasswordHash(pool, id));
+      const user = await readUserToCheck(id);
       const current = user ? signedIn(user) : null;
       return current && current.stamp === stamp ? current.user : null;
     },
