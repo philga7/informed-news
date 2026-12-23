@@ -80,7 +80,7 @@ async function putReadMarker(
   storyId: string,
   cookie = '',
   body?: unknown,
-): Promise<{ status: number; body: unknown; text: string }> {
+): Promise<{ status: number; body: unknown; text: string; headers: Record<string, string> }> {
   const headers: Record<string, string> = {};
   if (cookie) headers.cookie = cookie;
   if (body !== undefined) headers['content-type'] = 'application/json';
@@ -98,7 +98,8 @@ async function putReadMarker(
       parsed = text;
     }
   }
-  return { status: resp.status, body: parsed, text };
+  const { date: _date, ...answered } = Object.fromEntries(resp.headers);
+  return { status: resp.status, body: parsed, text, headers: answered };
 }
 
 async function getTimeline(
@@ -373,6 +374,96 @@ test('earlier readUpTo returns 200 and stored later time stays', async (t) => {
   const second = await putReadMarker(base, story.id, cookie, { readUpTo: earlier });
   assert.equal(second.status, 200);
   assert.equal((second.body as Record<string, unknown>).readUpTo, newest);
+});
+
+/** An entry dated ahead. The store refuses a time this far ahead, so it is moved there in the database. */
+async function entryAhead(pool: Pool, storyId: string, occurredAt: string): Promise<void> {
+  const made = await entry(pool, storyId, '2026-11-01T12:00:00.000Z', 'Dated ahead');
+  await pool.query('UPDATE story_entries SET occurred_at = $2 WHERE id = $1', [made.id, occurredAt]);
+}
+
+test('an entry dated ahead changes no answer, for a reader, the owner or the admin (NEWS-498)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const owner = await user(pool, 'owner');
+  const admin = await user(pool, 'admin');
+  const past = '2026-11-20T12:00:00.000Z';
+  const hour = 60 * 60 * 1000;
+  const start = Date.now();
+  const at = (hours: number) => new Date(start + hours * hour).toISOString();
+  const pair = async (ownerUserId: string | null, entries: string[]) => {
+    const plain = await hub(pool, 'Plain', { ownerUserId });
+    const ahead = await hub(pool, 'Ahead', { ownerUserId });
+    for (const story of [plain, ahead]) {
+      for (const occurredAt of entries) await entry(pool, story.id, occurredAt);
+    }
+    await entryAhead(pool, ahead.id, at(48));
+    return { plain, ahead };
+  };
+  const shared = await pair(null, [past]);
+  const sharedBare = await pair(null, []);
+  const personal = await pair(owner.id, [past]);
+  const personalBare = await pair(owner.id, []);
+  const base = await serve(t, {
+    ingest: ingest(pool),
+    accounts: createAccounts(pool, {}),
+    operatorEmail: admin.email,
+  });
+
+  const cases = [
+    { who: reader, pairs: [shared, sharedBare] },
+    { who: owner, pairs: [shared, sharedBare, personal, personalBare] },
+    { who: admin, pairs: [shared, sharedBare, personal, personalBare] },
+  ];
+  // Between now and the entry, at it, and after it; with an openedAt; then the newest shown entry.
+  const refused = [
+    { readUpTo: at(24) },
+    { readUpTo: at(48) },
+    { readUpTo: at(72) },
+    { readUpTo: at(24), openedAt: past },
+    { readUpTo: at(24), openedAt: at(24) },
+  ];
+  for (const { who, pairs } of cases) {
+    const cookie = await login(base, { email: who.email, password: 'secret' });
+    for (const { plain, ahead } of pairs) {
+      for (const body of refused) {
+        const answer = await putReadMarker(base, ahead.id, cookie, body);
+        assert.equal(answer.status, 400, JSON.stringify(body));
+        assert.deepEqual(answer.body, AFTER_NEWEST);
+        assert.deepEqual(answer, await putReadMarker(base, plain.id, cookie, body));
+      }
+      assert.equal(await readMarker(pool, who.id, { kind: 'story', storyId: ahead.id }), null);
+      for (const body of [{ readUpTo: past }, { openedAt: past }, { openedAt: at(24) }]) {
+        const answer = await putReadMarker(base, ahead.id, cookie, body);
+        assert.deepEqual(answer, await putReadMarker(base, plain.id, cookie, body), JSON.stringify(body));
+      }
+    }
+  }
+});
+
+test('an entry can be marked read from the moment the timeline shows it (NEWS-498)', async (t) => {
+  const pool = await scratch(t);
+  const reader = await user(pool, 'reader');
+  const story = await hub(pool, 'Its time comes');
+  const past = '2026-11-20T12:00:00.000Z';
+  const comes = Date.now() + 60 * 60 * 1000;
+  const ahead = new Date(comes).toISOString();
+  await entry(pool, story.id, past);
+  await entryAhead(pool, story.id, ahead);
+  const base = await serve(t, { ingest: ingest(pool), accounts: createAccounts(pool, {}) });
+  const cookie = await login(base, { email: reader.email, password: 'secret' });
+  const shown = async () => ((await getTimeline(base, story.id, cookie)).body as { entries: unknown[] }).entries.length;
+
+  t.mock.timers.enable({ apis: ['Date'], now: comes - 1 });
+  assert.equal(await shown(), 1);
+  assert.equal((await putReadMarker(base, story.id, cookie, { readUpTo: past })).status, 200);
+  assert.equal((await putReadMarker(base, story.id, cookie, { readUpTo: ahead })).status, 400);
+
+  t.mock.timers.setTime(comes);
+  assert.equal(await shown(), 2);
+  const put = await putReadMarker(base, story.id, cookie, { readUpTo: ahead });
+  assert.equal(put.status, 200, put.text);
+  assert.equal((put.body as Record<string, unknown>).readUpTo, ahead);
 });
 
 test('openedAt six minutes ahead with readUpTo: 400 and neither field written', async (t) => {

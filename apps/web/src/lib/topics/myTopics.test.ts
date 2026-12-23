@@ -140,12 +140,12 @@ describe('loadMyTopics and writeTopicState', () => {
 		return calls;
 	}
 
-	it('signed out: counts only, no states read', async () => {
+	it('signed out: no topics, and no states read (NEWS-365)', async () => {
 		const calls = stubFetch({ '/api/brief/overview': { status: 200, body: { signedIn: false, topics: [{ topicId: 'a', name: 'A' }] } } });
 		const data = await loadMyTopics();
 		expect(data?.signedIn).toBe(false);
 		expect(data?.canFollow).toBe(false);
-		expect(data?.summaries.map((s) => s.topicId)).toEqual(['a']);
+		expect(data?.summaries).toEqual([]);
 		expect(calls.map((c) => c.url)).toEqual(['/api/brief/overview']);
 	});
 

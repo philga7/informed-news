@@ -14,6 +14,7 @@
 		LEVEL_NAME,
 		loadMyTopics,
 		orderMyTopics,
+		SIGNED_OUT_TOPICS,
 		topicHref,
 		TOPIC_STATE_ERROR,
 		TOPICS_HREF,
@@ -27,7 +28,8 @@
 	 * All topics (`topicId` null) and a topic page (NEWS-312), as the approved
 	 * draft draws them: the topic Brief with its tools, a row of topic pills, and
 	 * My topics as a side column. Follow and Hide topic sit on the topic page
-	 * header and beside each heading on All topics.
+	 * header and beside each heading on All topics. Signed out, both are only a
+	 * sign-in link that comes back here (NEWS-365).
 	 */
 	let { topicId = null }: { topicId?: string | null } = $props();
 
@@ -50,9 +52,11 @@
 	const shownTotal = $derived(ordered.visible.reduce((sum, t) => sum + t.shown, 0));
 	const openStoryId = $derived(page.url.searchParams.get('story'));
 	const returnHref = $derived(signInHref(page.url.pathname + page.url.search));
-	const notFound = $derived(topicId !== null && loaded && data !== null && current === null);
+	/** The server said so. An overview that cannot be read leaves `data` null: that is not signed out. */
+	const signedOut = $derived(data !== null && !data.signedIn);
+	const notFound = $derived(topicId !== null && loaded && data !== null && !signedOut && current === null);
 	/** One "Loading…" line from the first paint until the Brief's cards land (NEWS-363). */
-	const waiting = $derived(!loaded || (!notFound && !briefReady));
+	const waiting = $derived(!loaded || (!signedOut && !notFound && !briefReady));
 
 	async function setState(id: string, state: TopicState | null): Promise<void> {
 		if (!data) return;
@@ -166,6 +170,14 @@
 					<div class="sk-tools"><span class="sk-tool"></span><span class="sk-tool"></span></div>
 					{@render cardsSkeleton()}
 				</div>
+			{:else if signedOut}
+				<!-- NEWS-365: the same words for any topic address, so it does not say which topics exist. -->
+				<header class="page-head">
+					<h2 class="title">{topicId === null ? 'All topics' : 'Topic'}</h2>
+				</header>
+				<p class="note">
+					<a href={returnHref}>{topicId === null ? 'Sign in to see your topics' : 'Sign in to see this topic'}</a>
+				</p>
 			{:else}
 			<header class="page-head">
 				{#if topicId === null}
@@ -218,18 +230,19 @@
 						sectionActions={topicId === null && data?.canFollow ? sectionActions : undefined}
 						placeholder={cardsSkeleton}
 						onLoaded={() => (briefReadyFor = { topicId })}
+						onSignedOut={() => (data = SIGNED_OUT_TOPICS)}
 					/>
 				{/key}
 			{/if}
 			{/if}
 		</div>
 
+		{#if !signedOut}
 		<aside class="side" aria-label="My topics">
 			{#if data}
 				<MyTopics
 					{data}
 					currentTopicId={topicId}
-					signInHref={data.signedIn ? null : returnHref}
 					{admin}
 					onState={(id, state) => void setState(id, state)}
 				/>
@@ -246,6 +259,7 @@
 				</div>
 			{/if}
 		</aside>
+		{/if}
 	</div>
 </ShellFrame>
 

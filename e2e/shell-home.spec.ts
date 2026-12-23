@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { E2E_MVP_PASSWORD } from './stack/config.mjs';
 
 /**
  * `/` is the shell dashboard. The older Brief is at `/brief`.
@@ -52,6 +53,8 @@ test('opening / shows the landing page signed out, Home signed in, and the addre
 });
 
 test('the older Brief address goes to All topics, which keeps the Brief tools (NEWS-312)', async ({ page }) => {
+	// NEWS-365: the Brief is there signed in only.
+	expect((await page.request.post('/api/login', { data: { password: E2E_MVP_PASSWORD } })).ok()).toBeTruthy();
 	// NEWS-445: Add story is the admin's.
 	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: null, admin: true } }));
 	await page.goto('/brief');

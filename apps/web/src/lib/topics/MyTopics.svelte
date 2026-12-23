@@ -19,15 +19,12 @@
 	let {
 		data,
 		currentTopicId = null,
-		signInHref = null,
 		now = new Date(),
 		onState,
 		admin = false,
 	}: {
 		data: MyTopicsData;
 		currentTopicId?: string | null;
-		/** Signed out: a sign-in link that returns to this page. */
-		signInHref?: string | null;
 		now?: Date;
 		onState?: (topicId: string, state: TopicState | null) => void;
 		/** NEWS-445: the topics are shared, so only the admin gets Edit topics. */
@@ -102,9 +99,6 @@
 
 	{#if data.signedIn}
 		<p class="foot"><a href={FILTERED_HREF}>Filtered-out stories</a></p>
-	{/if}
-	{#if !data.signedIn && signInHref}
-		<p class="foot"><a href={signInHref}>Sign in</a> to follow or hide topics.</p>
 	{/if}
 </section>
 

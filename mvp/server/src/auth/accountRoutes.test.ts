@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import type { AddressInfo } from 'node:net';
+import { connect as connectTcp, createServer, type AddressInfo, type Socket } from 'node:net';
 import { after, before, test, type TestContext } from 'node:test';
 import express from 'express';
-import type { Pool, PoolConfig } from 'pg';
+import { Pool, type PoolConfig, type QueryConfig } from 'pg';
 import {
   PREPARE_RETRY_MS,
   createAccounts,
@@ -19,6 +19,8 @@ import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
 import { createUser, disableUser, enableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
 import { testPool } from '../testing/dashboardTestDb.js';
 import { createApp } from '../app.js';
+import { readAppVersion } from '../appVersion.js';
+import { createKiteBriefRouter } from '../services/briefRoutes.js';
 import type { Article } from '../types/article.js';
 
 const saved = {
@@ -329,6 +331,266 @@ test('after a failed prepare, calls fail fast until the retry wait has passed', 
   assert.equal(seen.connects, 2);
 });
 
+// ---------- a database that stops answering (NEWS-499) ----------
+
+/** The slack on top of a check's limit before a test calls it a hang. */
+const MARGIN_MS = 700;
+
+async function elapsed<T>(work: Promise<T>): Promise<{ result: T; ms: number }> {
+  const start = performance.now();
+  const result = await work;
+  return { result, ms: performance.now() - start };
+}
+
+/**
+ * A pool on the test database through a TCP relay. While `stalled` is true the
+ * relay still accepts connections, but passes on none of what Postgres answers.
+ */
+async function stallablePool(t: TestContext) {
+  const url = new URL(process.env.INFORMED_NEWS_TEST_DATABASE_URL ?? '');
+  const target = { host: url.hostname, port: Number(url.port || 5432) };
+  const relay = { stalled: false };
+  const sockets = new Set<Socket>();
+  const server = createServer((client) => {
+    const upstream = connectTcp(target);
+    for (const socket of [client, upstream]) {
+      sockets.add(socket);
+      socket.on('error', () => undefined);
+      socket.on('close', () => {
+        sockets.delete(socket);
+        client.destroy();
+        upstream.destroy();
+      });
+    }
+    client.on('data', (chunk) => upstream.write(chunk));
+    upstream.on('data', (chunk) => {
+      if (!relay.stalled) client.write(chunk);
+    });
+  });
+  server.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  url.hostname = '127.0.0.1';
+  url.port = String((server.address() as AddressInfo).port);
+  const pool = new Pool({ connectionString: url.href, connectionTimeoutMillis: 3_000 });
+  pool.on('error', () => undefined);
+  t.after(async () => {
+    for (const socket of sockets) socket.destroy();
+    server.close();
+    await pool.end();
+  });
+  return { pool, relay };
+}
+
+/** The real pool, but the account check's own query (by id) sleeps in Postgres instead of answering. */
+function sleepingCheckPool(pool: Pool, connect: () => Promise<unknown> = () => pool.connect()): Pool {
+  return {
+    query: (query: string | (QueryConfig & { query_timeout?: number }), values?: unknown[]) => {
+      const text = typeof query === 'string' ? query : query.text;
+      if (!/^SELECT .* FROM users WHERE id = \$1$/s.test(text)) return pool.query(query, values);
+      const limit = typeof query === 'string' ? undefined : query.query_timeout;
+      return pool.query({ text: 'SELECT pg_sleep(5)', query_timeout: limit } as QueryConfig);
+    },
+    connect,
+  } as unknown as Pool;
+}
+
+async function newReader(pool: Pool, password: string): Promise<{ id: string; email: string }> {
+  await ensureDashboardSchema(pool);
+  const email = `reader-${randomUUID()}@example.com`;
+  return createUser(pool, { email, displayName: 'Reader', passwordHash: await hashPassword(password) });
+}
+
+test('a database that stops answering holds a signed-in request no longer than the limit (NEWS-499)', async (t) => {
+  const limit = 1_000;
+  const { pool, relay } = await stallablePool(t);
+  const { id, email } = await newReader(pool, 'old password 1');
+  let clock = 3_000_000;
+  const base = await serveApp(t, createAccounts(pool, {}, () => clock, limit));
+  const signIn = async (password: string) => cookieOf(await post(base, { email, password }));
+  const cookie = await signIn('old password 1');
+  const within = (path: string, ms: number) =>
+    fetch(`${base}${path}`, { headers: { cookie }, signal: AbortSignal.timeout(ms) });
+
+  relay.stalled = true;
+  // The account could not be checked: the same 503 as when the database is down.
+  assert.equal((await within('/api/me', limit + MARGIN_MS)).status, 503);
+  // The breaker is open, so the next one does not wait at all.
+  const next = await elapsed(within('/api/me', limit + MARGIN_MS));
+  assert.equal(next.result.status, 503);
+  assert.ok(next.ms < limit, `answered in ${next.ms} ms`);
+
+  clock += PREPARE_RETRY_MS;
+  const overviewResp = await within('/api/brief/overview', limit + MARGIN_MS);
+  assert.equal(((await overviewResp.json()) as Overview).signedIn, true, 'the signed session is trusted');
+
+  // Postgres answers again. No connection that was cut off mid-query is used again.
+  relay.stalled = false;
+  clock += PREPARE_RETRY_MS;
+  await assertSignedIn(base, cookie);
+  await setUserPasswordHash(pool, id, await hashPassword('new password 22'));
+  assert.equal((await get(base, '/api/me', cookie)).status, 401, 'a session from before a password change');
+  const fresh = await signIn('new password 22');
+  assert.equal((await get(base, '/api/me', fresh)).status, 200);
+  await disableUser(pool, id);
+  assert.equal((await get(base, '/api/me', fresh)).status, 401, 'a disabled account');
+});
+
+test('a crowd of stalled checks leaves connections for sign-in, and gives its own back (NEWS-499)', async (t) => {
+  const limit = 1_500;
+  const pool = store(t);
+  const { id, email } = await newReader(pool, 'correct horse');
+  const accounts = createAccounts(sleepingCheckPool(pool), { OPERATOR_EMAIL: email }, Date.now, limit);
+  await accounts.prepare();
+  const crowd = Array.from({ length: 40 }, () => elapsed(accounts.activeUser(id, 's').catch((err: unknown) => err)));
+  let settled = 0;
+  for (const check of crowd) void check.then(() => (settled += 1));
+
+  // The same lookup as an email sign-in, without the time bcrypt takes.
+  assert.equal((await accounts.operator())?.user.id, id);
+  assert.equal(settled, 0, 'sign-in did not have to wait for the stalled checks');
+
+  for (const { result, ms } of await Promise.all(crowd)) {
+    assert.ok(result instanceof Error, 'a check that gives up throws');
+    assert.ok(ms < limit + MARGIN_MS, `gave up in ${ms} ms`);
+  }
+  // Every connection that was busy with a stalled check is gone, and the pool works in full.
+  // Well before the 5 seconds a stalled query sleeps, so none of them ended by itself.
+  const held = () => pool.totalCount - pool.idleCount;
+  const deadline = performance.now() + 2_000;
+  while (held() > 0 && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(held(), 0, 'no connection is still held');
+  const answers = await Promise.all(Array.from({ length: 10 }, () => pool.query('SELECT 1 AS one')));
+  for (const { rows } of answers) assert.deepEqual(rows, [{ one: 1 }]);
+  assert.equal(pool.waitingCount, 0);
+});
+
+test('the turns of checks that gave up are free again after the wait (NEWS-499)', async (t) => {
+  const pool = store(t);
+  const { id, email } = await newReader(pool, 'correct horse');
+  let clock = 4_000_000;
+  let stalled = true;
+  const sleeping = sleepingCheckPool(pool);
+  const switching = {
+    query: (...args: unknown[]) =>
+      ((stalled ? sleeping : pool).query as (...a: unknown[]) => unknown).apply(stalled ? sleeping : pool, args),
+    connect: () => pool.connect(),
+  } as unknown as Pool;
+  const accounts = createAccounts(switching, {}, () => clock, 1_000);
+  const signed = await accounts.signIn(email, 'correct horse');
+  assert.ok(signed);
+  for (let round = 0; round < 2; round += 1) {
+    await Promise.all(Array.from({ length: 30 }, () => assert.rejects(accounts.activeUser(id, signed.stamp))));
+    clock += PREPARE_RETRY_MS;
+  }
+  stalled = false;
+  const users = await Promise.all(Array.from({ length: 30 }, () => accounts.activeUser(id, signed.stamp)));
+  assert.ok(users.every((user) => user?.id === id));
+});
+
+test('a pause in this process is not a database that stopped answering: a disabled account stays out (NEWS-499)', async (t) => {
+  const limit = 300;
+  const pool = store(t);
+  const { id, email } = await newReader(pool, 'correct horse');
+  let pauses = 0;
+  // Postgres answers 50 ms into the check, while this process is paused past the limit.
+  const pausing = {
+    query: (query: QueryConfig, values?: unknown[]) => {
+      if (!/ FROM users WHERE id = \$1$/.test(query.text)) return pool.query(query, values);
+      const text = `WITH pause AS (SELECT pg_sleep(0.05)) SELECT found.* FROM (${query.text}) AS found, pause`;
+      setImmediate(() => {
+        pauses += 1;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, limit * 2);
+      });
+      return pool.query({ ...query, text }, values);
+    },
+    connect: () => pool.connect(),
+  } as unknown as Pool;
+  const accounts = createAccounts(pausing, {}, Date.now, limit);
+  const signed = await accounts.signIn(email, 'correct horse');
+  assert.ok(signed);
+  await disableUser(pool, id);
+  assert.equal(await accounts.activeUser(id, signed.stamp), null, 'refused, not "the database cannot be reached"');
+  assert.equal(await accounts.activeUser(id, signed.stamp), null, 'and the breaker is still closed');
+  assert.equal(pauses, 2);
+});
+
+test('the limit is for the whole check: waiting for the schema counts too (NEWS-499)', async (t) => {
+  const limit = 1_000;
+  const pool = store(t);
+  const slow = sleepingCheckPool(pool, async () => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    return pool.connect();
+  });
+  const accounts = createAccounts(slow, {}, Date.now, limit);
+  const { ms } = await elapsed(assert.rejects(accounts.activeUser(randomUUID(), 's')));
+  assert.ok(ms > limit - 50 && ms < 1_500, `gave up in ${ms} ms`);
+});
+
+test('a slow schema step completes, and a check that gave up on it opens the breaker only for the usual wait (NEWS-499)', async (t) => {
+  const limit = 200;
+  const pool = store(t);
+  const { id, email } = await newReader(pool, 'correct horse');
+  let clock = 5_000_000;
+  let connects = 0;
+  let letThrough = () => {};
+  const gate = new Promise<void>((resolve) => (letThrough = resolve));
+  const slow = {
+    query: pool.query.bind(pool),
+    connect: async () => {
+      connects += 1;
+      await gate;
+      return pool.connect();
+    },
+  } as unknown as Pool;
+  const accounts = createAccounts(slow, {}, () => clock, limit);
+  const startup = accounts.prepare();
+  const waitingSignIn = accounts.signIn(email, 'correct horse');
+
+  const gaveUp = await elapsed(assert.rejects(accounts.activeUser(id, 's'), /account check/));
+  assert.ok(gaveUp.ms < limit + MARGIN_MS, `gave up in ${gaveUp.ms} ms`);
+  await assert.rejects(accounts.activeUser(id, 's'), /account check/);
+
+  // Part of the wait passes, then the schema step ends. That does not start the wait again.
+  clock += PREPARE_RETRY_MS - 1;
+  letThrough();
+  await startup;
+  await assert.rejects(waitingSignIn, /account check/, 'the breaker is still open');
+  clock += 1;
+  assert.equal((await accounts.signIn(email, 'correct horse'))?.user.id, id);
+  assert.equal(connects, 1, 'one schema step, never cut short or started again');
+});
+
+test('a failure that comes after a check gave up is neither unhandled nor a second wait (NEWS-499)', async () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (err: unknown) => unhandled.push(err);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    let clock = 6_000_000;
+    let failLate = (_err: Error) => {};
+    let queries = 0;
+    const pool = {
+      connect: async () => ({ query: async () => ({ rows: [{ version: 1_000 }] }), release: () => undefined }),
+      query: () => {
+        queries += 1;
+        return new Promise((_resolve, reject) => (failLate = reject));
+      },
+    } as unknown as Pool;
+    const accounts = createAccounts(pool, {}, () => clock, 100);
+    await assert.rejects(accounts.activeUser('u', 's'), /account check/);
+    clock += PREPARE_RETRY_MS - 1;
+    failLate(new Error('late'));
+    await new Promise((resolve) => setImmediate(resolve));
+    clock += 1;
+    await assert.rejects(accounts.activeUser('u', 's'), /account check/);
+    assert.equal(queries, 2, 'the late failure did not start the wait again');
+    failLate(new Error('late'));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(unhandled, []);
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
 // Against the real store
 
 function store(t: TestContext): Pool {
@@ -472,10 +734,10 @@ test('the MVP-password sign-in cannot change the operator account\'s password, e
   assert.equal((await post(base, { email, password: 'old password 1' })).status, 200, 'nothing changed');
 });
 
-// ---------- signed-in state on the public brief (NEWS-256) ----------
+// ---------- signed-in state on the public overview (NEWS-256), and the Brief signed out (NEWS-365) ----------
 
-/** The whole app, as index.ts builds it, with one story and one topic that has keywords. */
-async function serveApp(t: TestContext, accounts?: Accounts): Promise<string> {
+/** The whole app, as index.ts builds it, with one story and one topic that has keywords. `empty`: no stories, so the fixture Brief. */
+async function serveApp(t: TestContext, accounts?: Accounts, empty = false): Promise<string> {
   const at = '2026-09-30T10:00:00.000Z';
   const article: Article = {
     id: 'a1',
@@ -502,7 +764,7 @@ async function serveApp(t: TestContext, accounts?: Accounts): Promise<string> {
   };
   const app = createApp({
     accounts,
-    readArticles: async () => [article],
+    readArticles: async () => (empty ? [] : [article]),
     readTriage: async () => ({ records: {}, updatedAt: null }),
     readTopics: async () => ({
       topics: [
@@ -536,7 +798,7 @@ async function serveApp(t: TestContext, accounts?: Accounts): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-type Overview = { signedIn: boolean; topics: { topicId: string; keywords: string[] }[] };
+type Overview = { signedIn: boolean; topics?: { topicId: string; keywords: string[] }[] };
 
 /** GET the public overview: always 200, and it never writes the session cookie. */
 async function overview(base: string, cookie = ''): Promise<Overview> {
@@ -550,16 +812,76 @@ async function overview(base: string, cookie = ''): Promise<Overview> {
 async function assertSignedIn(base: string, cookie: string): Promise<void> {
   const body = await overview(base, cookie);
   assert.equal(body.signedIn, true);
-  assert.deepEqual(body.topics.map((topic) => topic.keywords), [['hormuz']]);
+  assert.deepEqual(body.topics?.map((topic) => topic.keywords), [['hormuz']]);
 }
 
-/** Reads exactly as a visitor with no cookie does, topics included. */
+/** The whole signed-out overview: the version and nothing about topics, counts, stories or runs (NEWS-365). */
+const SIGNED_OUT_OVERVIEW = { ok: true, version: readAppVersion(), signedIn: false };
+
+/** One address per Brief route that needs a session. A test below checks that none is missing. */
+const SESSION_BRIEF_ROUTES: Record<string, string[]> = {
+  '/batches/latest': ['/api/batches/latest'],
+  '/batches/:batchId/categories/:categoryId/stories': [
+    '/api/batches/latest/categories/world/stories?limit=12',
+    '/api/batches/owned-latest/categories/world/stories',
+    '/api/batches/latest/categories/nope/stories',
+  ],
+  '/batches/:batchId/categories': ['/api/batches/latest/categories', '/api/batches/owned-latest/categories'],
+  '/batches/:batchId/claims': ['/api/batches/latest/claims', '/api/batches/owned-latest/claims'],
+  '/categories/metadata': ['/api/categories/metadata'],
+  '/chaos/history': ['/api/chaos/history?days=7'],
+  '/batches/:batchId/chaos': ['/api/batches/latest/chaos'],
+  // `login` and `logout` are the names the guard lets through under /api: not as batch ids.
+  '/batches/:batchId': ['/api/batches/owned-latest', '/api/batches/nope', '/api/batches/login', '/api/batches/logout'],
+};
+
+/** Reads as a visitor with no cookie does: the bare overview, and every other Brief route refused by the guard. */
 async function assertSignedOut(base: string, cookie: string): Promise<void> {
-  const visitor = await overview(base);
-  assert.equal(visitor.signedIn, false);
-  assert.deepEqual(visitor.topics.map((topic) => topic.keywords), [[]]);
-  assert.deepEqual(await overview(base, cookie), visitor);
+  assert.deepEqual(await overview(base, cookie), SIGNED_OUT_OVERVIEW);
+  await assertBriefRefused(base, cookie);
 }
+
+async function assertBriefRefused(base: string, cookie: string): Promise<void> {
+  for (const path of Object.values(SESSION_BRIEF_ROUTES).flat()) {
+    const resp = await get(base, path, cookie);
+    assert.equal(resp.status, 401, path);
+    assert.deepEqual(await resp.json(), { ok: false, error: 'Unauthorized' }, path);
+  }
+}
+
+test('signed out, the Brief routes answer 401 and the overview says only the version (NEWS-365)', async (t) => {
+  for (const accounts of [undefined, fakeAccounts().accounts]) {
+    await assertSignedOut(await serveApp(t, accounts), '');
+    // An empty store answers the fixture story when signed in; signed out it is refused the same way.
+    await assertSignedOut(await serveApp(t, accounts, true), '');
+  }
+});
+
+test('a cookie that only claims to be signed in, with no valid signature, is signed out (NEWS-365)', async (t) => {
+  const flag = Buffer.from(JSON.stringify({ authenticated: true })).toString('base64');
+  const base = await serveApp(t, fakeAccounts().accounts);
+  await assertSignedOut(base, `mvp_session=${flag}`);
+  // A wrong signature is dropped by the session middleware, so this one is read here, not by `overview`.
+  const badSignature = `mvp_session=${flag}; mvp_session.sig=nope`;
+  assert.deepEqual(await (await get(base, '/api/brief/overview', badSignature)).json(), SIGNED_OUT_OVERVIEW);
+  await assertBriefRefused(base, badSignature);
+});
+
+test('signed in, the Brief routes answer as before (NEWS-365)', async (t) => {
+  for (const empty of [false, true]) {
+    const base = await serveApp(t, fakeAccounts().accounts, empty);
+    const cookie = cookieOf(await post(base, { email: PHIL.email, password: 'secret' }));
+    for (const path of Object.values(SESSION_BRIEF_ROUTES).flat()) {
+      const missing = /nope|log(in|out)|\/chaos$/.test(path);
+      assert.equal((await get(base, path, cookie)).status, missing ? 404 : 200, path);
+    }
+  }
+});
+
+test('every route of the session Brief router is in the signed-out checks (NEWS-365)', () => {
+  const paths = createKiteBriefRouter().stack.map((layer) => layer.route?.path);
+  assert.deepEqual([...paths].sort(), Object.keys(SESSION_BRIEF_ROUTES).sort());
+});
 
 test('public brief: an active account is signed in; a visitor costs no account check (NEWS-256)', async (t) => {
   const { accounts, state } = fakeAccounts();

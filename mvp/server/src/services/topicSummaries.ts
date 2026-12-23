@@ -17,7 +17,7 @@ export type TopicSummary = {
   filteredOut: number;
   /** Newest triagedAt of a kept record for the topic, any age; null if none. */
   lastNewAt: string | null;
-  /** The topic's keywords, only for a signed-in reader; [] otherwise. */
+  /** The topic's keywords. */
   keywords: string[];
 };
 
@@ -26,7 +26,6 @@ export function buildTopicSummaries(input: {
   sections: readonly { topicId: string; storyIds: readonly string[]; moreIds: readonly string[] }[];
   quiet: readonly { id: string }[];
   triage: TriageStore;
-  signedIn: boolean;
   now: Date;
 }): TopicSummary[] {
   const desired = input.topics.filter((t) => t.kind === 'desired');
@@ -70,7 +69,7 @@ export function buildTopicSummaries(input: {
       shown: shown.get(id) ?? 0,
       filteredOut: filteredOut.get(id) ?? 0,
       lastNewAt: last === undefined ? null : new Date(last).toISOString(),
-      keywords: input.signedIn ? [...t.keywords] : [],
+      keywords: [...t.keywords],
     };
   });
 }

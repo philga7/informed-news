@@ -10,7 +10,7 @@ The Brief is the **topic-driven Brief** ([Epic L](https://informedcrew.atlassian
 
 1. `npm run dev` starts `mvp/server` (:3001) and the shell (:5173).
 2. The shell's Vite dev server proxies `/api` to `http://localhost:3001` (override with `DEV_API_BASE`).
-3. Public routes on the server (no login):
+3. Routes on the server. All need a session ([NEWS-365](https://informedcrew.atlassian.net/browse/NEWS-365)): signed out each answers `401`, except `GET /api/brief/overview`, which then answers only `{ ok, version, signedIn: false }`:
 
 | Method | Path | Role |
 |--------|------|------|
@@ -32,7 +32,7 @@ Batch id is always `owned-latest`. Category slug `world` (named **Brief**) / UUI
 - Cluster-level enrichments are stored separately in `mvp/data/cluster-enrichments.json` (generated via `POST /api/enrich`).
 - If the store is **empty**, the adapter returns a single **fixture** story so Brief still loads (first-run / smoke).
 - If the store has articles, the Brief is the **topic Brief**: triage kept stories (`mvp/data/triage.json`) composed by `mvp/server/src/services/topicBrief.ts` and mapped by `topicBriefToKiteStories` in `briefAdapter.ts`, with AI summaries from `mvp/data/brief-summaries.json` ([BRIEF.md](BRIEF.md)). No kept stories → no stories, not the fixture.
-- Topic Brief full stories are separately cached by kept article id in `mvp/data/brief-full-stories.json`. A hydrated `ok` record adds rich fields to the public story response; missing, unavailable, and failed records remain explicit glue state for Kite's on-demand control. The cache does not share the legacy cluster-enrichment key space.
+- Topic Brief full stories are separately cached by kept article id in `mvp/data/brief-full-stories.json`. A hydrated `ok` record adds rich fields to the story response; missing, unavailable, and failed records remain explicit glue state for Kite's on-demand control. The cache does not share the legacy cluster-enrichment key space.
 - The fixture path in `briefAdapter.ts` still groups by `clusterId` and maps the framing summary → `short_summary`.
 
 ### Global mute (NEWS-60)
