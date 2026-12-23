@@ -114,6 +114,12 @@ function signedIn(user: UserWithPasswordHash): SignedIn | null {
   };
 }
 
+/**
+ * How long after the check's own limit pg drops the connection. pg's timer has
+ * no such extra turn, so it must not fire first.
+ */
+const QUERY_CUTOFF_EXTRA_MS = 500;
+
 /** One time limit shared by several steps. Call `done` when they are over. */
 type TimeLimit = {
   /** `work`, or a rejection once the time is up. `work` itself is not stopped, and may still fail unheard. */
@@ -127,7 +133,10 @@ function startTimeLimit(ms: number): TimeLimit {
   const endsAt = performance.now() + ms;
   let timer: NodeJS.Timeout | undefined;
   const timeUp = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error(`the account check got no answer in ${ms} ms`)), ms);
+    // After a pause in this process, a timer runs before answers that already arrived are read.
+    // One more turn of the event loop lets such an answer win: a late clock is no reason to trust a session.
+    const giveUp = () => reject(new Error(`the account check got no answer in ${ms} ms`));
+    timer = setTimeout(() => setImmediate(giveUp), ms);
   });
   // The time can run out between two steps, when nothing is waiting on it.
   timeUp.catch(() => undefined);
@@ -223,7 +232,7 @@ export function createAccounts(
       let read: Promise<UserWithPasswordHash | null> = Promise.resolve(null);
       try {
         return await guarded(() => {
-          read = readUserWithPasswordHash(pool, id, limit.leftMs);
+          read = readUserWithPasswordHash(pool, id, () => limit.leftMs() + QUERY_CUTOFF_EXTRA_MS);
           return limit.within(read);
         });
       } finally {

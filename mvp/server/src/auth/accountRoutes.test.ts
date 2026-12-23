@@ -485,6 +485,33 @@ test('the turns of checks that gave up are free again after the wait (NEWS-499)'
   assert.ok(users.every((user) => user?.id === id));
 });
 
+test('a pause in this process is not a database that stopped answering: a disabled account stays out (NEWS-499)', async (t) => {
+  const limit = 300;
+  const pool = store(t);
+  const { id, email } = await newReader(pool, 'correct horse');
+  let pauses = 0;
+  // Postgres answers 50 ms into the check, while this process is paused past the limit.
+  const pausing = {
+    query: (query: QueryConfig, values?: unknown[]) => {
+      if (!/ FROM users WHERE id = \$1$/.test(query.text)) return pool.query(query, values);
+      const text = `WITH pause AS (SELECT pg_sleep(0.05)) SELECT found.* FROM (${query.text}) AS found, pause`;
+      setImmediate(() => {
+        pauses += 1;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, limit * 2);
+      });
+      return pool.query({ ...query, text }, values);
+    },
+    connect: () => pool.connect(),
+  } as unknown as Pool;
+  const accounts = createAccounts(pausing, {}, Date.now, limit);
+  const signed = await accounts.signIn(email, 'correct horse');
+  assert.ok(signed);
+  await disableUser(pool, id);
+  assert.equal(await accounts.activeUser(id, signed.stamp), null, 'refused, not "the database cannot be reached"');
+  assert.equal(await accounts.activeUser(id, signed.stamp), null, 'and the breaker is still closed');
+  assert.equal(pauses, 2);
+});
+
 test('the limit is for the whole check: waiting for the schema counts too (NEWS-499)', async (t) => {
   const limit = 1_000;
   const pool = store(t);
