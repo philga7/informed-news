@@ -494,7 +494,7 @@ test('the limit is for the whole check: waiting for the schema counts too (NEWS-
   });
   const accounts = createAccounts(slow, {}, Date.now, limit);
   const { ms } = await elapsed(assert.rejects(accounts.activeUser(randomUUID(), 's')));
-  assert.ok(ms < 1_500, `gave up in ${ms} ms`);
+  assert.ok(ms > limit - 50 && ms < 1_500, `gave up in ${ms} ms`);
 });
 
 test('a slow schema step completes, and a check that gave up on it opens the breaker only for the usual wait (NEWS-499)', async (t) => {

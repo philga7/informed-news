@@ -72,12 +72,14 @@ export const PREPARE_RETRY_MS = 10_000;
 /** How long one account check may take, the same as the pool's connect limit (NEWS-499). */
 export const ACCOUNT_CHECK_TIMEOUT_MS = 3_000;
 
+/** Connections in the accounts pool (pg's default). */
+export const ACCOUNT_POOL_SIZE = 10;
+
 /**
- * How many account checks may use the pool at once. pg's default pool has 10
- * connections, so a crowd of stalled checks leaves 2 for sign-in and a
- * password change.
+ * How many account checks may use the pool at once, so a crowd of stalled
+ * checks leaves 2 connections for sign-in and a password change.
  */
-const MAX_CHECKS_AT_ONCE = 8;
+const MAX_CHECKS_AT_ONCE = ACCOUNT_POOL_SIZE - 2;
 
 export function hashPassword(password: string): Promise<string> {
   if (password.length === 0) throw new Error('password is required');
