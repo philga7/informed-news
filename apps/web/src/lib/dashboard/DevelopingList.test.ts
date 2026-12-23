@@ -914,4 +914,54 @@ describe("Home's category chips (NEWS-407, NEWS-413)", () => {
 		expect(chipNames()).toEqual(['All', 'Ukraine 1']);
 		expect(titles()).toEqual(['Other', 'Front']);
 	});
+
+	it('says which category has no developing stories when a reload brings the chosen chip to zero (NEWS-502)', async () => {
+		const view = renderList(props);
+		await fireEvent.click(screen.getByRole('button', { name: 'Iran 1' }));
+		expect(screen.queryByText(/No developing stories in/)).toBeNull();
+		// Calm is in Iran but Quiet, so it does not count.
+		await view.rerender({ ...props, developing: [other, front] });
+		expect(screen.getByText('No developing stories in Iran')).toBeVisible();
+		await view.rerender(props);
+		expect(screen.queryByText(/No developing stories in/)).toBeNull();
+		await view.rerender({ ...props, developing: [other, front] });
+		await fireEvent.click(screen.getByRole('button', { name: 'All' }));
+		expect(screen.queryByText(/No developing stories in/)).toBeNull();
+	});
+
+	it('shows only the category line when the switch is on and the category has no stories', async () => {
+		const view = renderList({ ...props, onlyWithNews: true });
+		await fireEvent.click(screen.getByRole('button', { name: 'Iran 1' }));
+		expect(screen.getByText('No developing stories have news')).toBeVisible();
+		expect(screen.queryByText(/No developing stories in/)).toBeNull();
+		await view.rerender({ ...props, onlyWithNews: true, developing: [other, front] });
+		expect(screen.getByText('No developing stories in Iran')).toBeVisible();
+		expect(screen.queryByText('No developing stories have news')).toBeNull();
+	});
+
+	it('keeps the chosen chip and its line when a reload leaves no developing story at all', async () => {
+		const view = renderList(props);
+		await fireEvent.click(screen.getByRole('button', { name: 'Iran 1' }));
+		await view.rerender({ ...props, developing: [] });
+		expect(chipNames()).toEqual(['All', 'Iran 0']);
+		expect(screen.getByText('No developing stories in Iran')).toBeVisible();
+		expect(screen.queryByText('nothing yet')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'All' }));
+		expect(screen.getByText('nothing yet')).toBeVisible();
+		expect(screen.queryByText(/No developing stories in/)).toBeNull();
+	});
+
+	it('leaves the line out while "Hidden. Undo" stands where the last row in the category was', async () => {
+		active = installBriefFetchMock(() => jsonResponse(200, { ok: true, state: 'hide', updatedAt: NOW.toISOString() }));
+		const onReload = vi.fn();
+		const view = renderList({ ...props, hasAccount: true, onReload });
+		await fireEvent.click(screen.getByRole('button', { name: 'Iran 1' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide Talks' }));
+		await vi.waitFor(() => expect(onReload).toHaveBeenCalled());
+		await view.rerender({ ...props, hasAccount: true, onReload, developing: [other, front] });
+		expect(screen.getByText('Hidden.')).toBeVisible();
+		expect(screen.queryByText(/No developing stories in/)).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Iran 0' }));
+		expect(screen.getByText('No developing stories in Iran')).toBeVisible();
+	});
 });
