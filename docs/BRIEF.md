@@ -102,7 +102,7 @@ A refresh runs the whole pipeline: CFP → curated RSS → topic search → clus
 - A link to the [Filtered out view](TRIAGE.md#filtered-out-view) (`/filtered`, session): **N filtered out** when the last triage run dropped N > 0 stories (overview `filteredOut`), else **Filtered out**. `filteredOut` is the last run's `dropped` count, or `null` before the first run or when that run was skipped. Beside that link, **Feedback** opens `/feedback` (session), the list of saved Like / Not relevant entries.
 - A `feedback:<id>` criteria ref in the advisory expander is a link to that entry on `/feedback`. After the entry is deleted, the reason text stays and the citation reads “feedback removed”.
 - **Approved / Filtered / All** toggle ([NEWS-167](https://informedcrew.atlassian.net/browse/NEWS-167)), on the refresh bar beside the Filtered out link. Default **Approved** on every load; the choice is ephemeral (not persisted across reloads). **Approved** is today's topic Brief (kept stories only). **Filtered** lists stories the last triage run dropped (same set as `/filtered?scope=last`) with machine reason and an advisory reason expander when `reasonText` is present — separate from the `/filtered` spot-check page, which stays. **All** shows Approved sections plus the Filtered list below (Filtered cards are not mixed into topic ranks).
-- **Refresh** button → runs a refresh and reloads the Brief. It shows "Refreshing…" and is disabled while a refresh is running. Signed out, there is no Refresh control; the status line shows the app version only. Signed in with the provider keys off, Refresh is disabled and the page says "Provider keys off", and it does not start a fetch. A page that loads while a fetch is already running shows "Refreshing…", checks until that fetch finishes, and does not start another fetch. A refresh can take minutes. A click whose request dropped while the server may still be running also checks until that run finishes. A timer refresh that starts after the page loaded shows up the next time you reload.
+- **Refresh** button → runs a refresh and reloads the Brief. It shows "Refreshing…" and is disabled while a refresh is running. Signed out, there is no Brief to show: the page is a sign-in link ([NEWS-365](https://informedcrew.atlassian.net/browse/NEWS-365)). Signed in with the provider keys off, Refresh is disabled and the page says "Provider keys off", and it does not start a fetch. A page that loads while a fetch is already running shows "Refreshing…", checks until that fetch finishes, and does not start another fetch. A refresh can take minutes. A click whose request dropped while the server may still be running also checks until that run finishes. A timer refresh that starts after the page loaded shows up the next time you reload.
 - Notices, in plain language:
 
 | Notice | When |
@@ -169,8 +169,8 @@ Tickets: [NEWS-99](https://informedcrew.atlassian.net/browse/NEWS-99) (summaries
 
 | Method | Path | Auth | Role |
 |--------|------|------|------|
-| GET | `/api/batches/…/categories/…/stories` | Public | All visible Brief stories in Brief order (`limit` ignored) |
-| GET | `/api/brief/overview` | Public | Section order, top / More ids, quiet topics, refresh status, notices, `filteredOut` |
+| GET | `/api/batches/…/categories/…/stories` | Session | All visible Brief stories in Brief order (`limit` ignored) |
+| GET | `/api/brief/overview` | Session; signed out it answers `{ ok, version, signedIn: false }` only ([NEWS-365](https://informedcrew.atlassian.net/browse/NEWS-365)) | Section order, top / More ids, quiet topics, refresh status, notices, `filteredOut` |
 | POST | `/api/brief/seen` | Session | Record seen stories |
 | POST | `/api/brief/stories/:articleId/summary` | Session | On-demand summary for one visible story |
 | POST | `/api/brief/stories/:articleId/full` | Session | Generate or return the visible story's cached full story |

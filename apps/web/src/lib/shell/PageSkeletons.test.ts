@@ -275,7 +275,8 @@ function serveTopics(
 ) {
 	return serve((url) => {
 		if (url === '/api/brief/overview') {
-			return options.overview ?? jsonResponse(200, { ...OVERVIEW, signedIn: options.signedIn ?? true });
+			const body = options.signedIn === false ? { ok: true, version: '0.79.0', signedIn: false } : OVERVIEW;
+			return options.overview ?? jsonResponse(200, body);
 		}
 		if (url === '/api/topic-states') {
 			return (

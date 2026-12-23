@@ -311,19 +311,12 @@ function categoryNameFrom(body: unknown): { id: string; name: string } | null {
 	return { id: first.id, name };
 }
 
-/** Latest batch, its Brief category, stories (`limit=12`), and overview. */
+/**
+ * The overview, then the latest batch, its Brief category and stories (`limit=12`). Signed out the
+ * overview says so and the rest is refused, so it is not asked for (NEWS-365). An overview that
+ * cannot be read does not stop the stories.
+ */
 export async function loadBrief(): Promise<LoadedBrief> {
-	const latest = await getJson(apiUrl('/api/batches/latest'));
-	const batchId = isRecord(latest) && typeof latest.id === 'string' ? latest.id : '';
-	const categories = batchId
-		? await getJson(apiUrl(`/api/batches/${encodeURIComponent(batchId)}/categories`))
-		: null;
-	const category = categoryNameFrom(categories);
-	const storiesBody = category
-		? await getJson(
-				apiUrl(`/api/batches/${encodeURIComponent(batchId)}/categories/${encodeURIComponent(category.id)}/stories?limit=12`),
-			)
-		: null;
 	let overview: TopicOverview | null = null;
 	let status: BriefStatus | null = null;
 	try {
@@ -342,6 +335,18 @@ export async function loadBrief(): Promise<LoadedBrief> {
 		overview = null;
 		status = null;
 	}
+	if (status !== null && !status.signedIn) return { categoryName: 'Brief', stories: [], overview: null, status };
+	const latest = await getJson(apiUrl('/api/batches/latest'));
+	const batchId = isRecord(latest) && typeof latest.id === 'string' ? latest.id : '';
+	const categories = batchId
+		? await getJson(apiUrl(`/api/batches/${encodeURIComponent(batchId)}/categories`))
+		: null;
+	const category = categoryNameFrom(categories);
+	const storiesBody = category
+		? await getJson(
+				apiUrl(`/api/batches/${encodeURIComponent(batchId)}/categories/${encodeURIComponent(category.id)}/stories?limit=12`),
+			)
+		: null;
 	return {
 		categoryName: category?.name ?? 'Brief',
 		stories: parseStories(storiesBody),

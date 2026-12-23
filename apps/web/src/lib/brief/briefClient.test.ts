@@ -97,6 +97,24 @@ describe('loadBrief status', () => {
 		vi.unstubAllGlobals();
 	});
 
+	it('signed out, reads the overview only: no request the server refuses (NEWS-365)', async () => {
+		const urls: string[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (input: RequestInfo | URL) => {
+				urls.push(String(input));
+				return String(input) === '/api/brief/overview'
+					? jsonResponse(200, { ok: true, version: '0.41.0', signedIn: false })
+					: jsonResponse(401, { ok: false });
+			}),
+		);
+		const loaded = await loadBrief();
+		expect(urls).toEqual(['/api/brief/overview']);
+		expect(loaded.stories).toEqual([]);
+		expect(loaded.overview).toBeNull();
+		expect(loaded.status).toMatchObject({ version: '0.41.0', signedIn: false });
+	});
+
 	it('returns status when the overview is a fixture and drops the topic overview', async () => {
 		vi.stubGlobal(
 			'fetch',
