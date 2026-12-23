@@ -128,10 +128,13 @@ const when = (field: string, is: Schema, then: Schema): Schema => ({
   then: { type: 'object', ...then },
 });
 
-/** At most TAG_SLUG_MAX once trimmed. `maxLength` would count the spaces around it. */
+/**
+ * At most TAG_SLUG_MAX once trimmed: `maxLength` would count the spaces around it. Two patterns,
+ * since a lookahead does not compile in RE2 validators (Go, Rust).
+ */
 const tagSlug: Schema = {
   type: 'string',
-  pattern: `^\\s*(?=[a-z0-9-]{1,${TAG_SLUG_MAX}}\\s*$)${body(TAG_SLUG)}\\s*$`,
+  allOf: [{ pattern: trimmed(TAG_SLUG) }, { pattern: `^\\s*[a-z0-9-]{1,${TAG_SLUG_MAX}}\\s*$` }],
 };
 
 const tag = object(
