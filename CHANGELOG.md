@@ -1,3 +1,9 @@
+## [0.134.2](https://github.com/philga7/informed-news/compare/v0.134.1...v0.134.2) (2026-12-23)
+
+### Bug Fixes
+
+* **NEWS-499:** the account check gives up when Postgres stops answering ([#522](https://github.com/philga7/informed-news/issues/522)) ([5326800](https://github.com/philga7/informed-news/commit/53268003466d856845272c99d4d30b656154cbe0))
+
 ## [0.134.1](https://github.com/philga7/informed-news/compare/v0.134.0...v0.134.1) (2026-12-23)
 
 ### Bug Fixes
