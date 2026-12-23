@@ -47,12 +47,27 @@ const OVERVIEW = {
 	version: '0.71.0',
 };
 
+/** What the server says signed out (NEWS-365): the version only, and every other Brief route is a 401. */
+const SIGNED_OUT = { ok: true, version: '0.71.0', signedIn: false };
+
+/** The page's text and links name no topic, count or story, and offer no control over them. */
+function expectNoTopics(container: HTMLElement): void {
+	expect(container.innerHTML).not.toMatch(/Israel politics|Iran war|Fed & rates|Fed &amp; rates|Committee grants|Strike near/);
+	expect(container.textContent).not.toMatch(/\d+ (shown|stories|story|filtered out)/);
+	expect(screen.queryByRole('navigation', { name: 'Topics' })).toBeNull();
+	expect(screen.queryByRole('complementary', { name: 'My topics' })).toBeNull();
+	for (const name of [/^Follow/, /^Hide/, 'Brief settings', 'Add story', 'Approved', 'Filtered', 'All']) {
+		expect(screen.queryByRole('button', { name })).toBeNull();
+	}
+}
+
 function serve(
 	options: { signedIn?: boolean; states?: { topicId: string; state: string }[]; writeStatus?: number; hold?: Promise<void> } = {},
 ) {
 	const signedIn = options.signedIn ?? true;
 	const writes: { url: string; method: string; body: unknown }[] = [];
 	const mock = installBriefFetchMock(async ({ url, method, body }) => {
+		if (!signedIn) return url === '/api/brief/overview' ? jsonResponse(200, SIGNED_OUT) : jsonResponse(401, { ok: false });
 		if (url === '/api/batches/latest') return jsonResponse(200, { id: 'batch-1' });
 		if (url === '/api/batches/batch-1/categories') {
 			return jsonResponse(200, { categories: [{ id: 'world', categoryName: 'Brief' }] });
@@ -62,7 +77,7 @@ function serve(
 				stories: [story('s1', 'Committee grants a request'), story('s2', 'Speaker vote set'), story('s3', 'Strike near Hormuz')],
 			});
 		}
-		if (url === '/api/brief/overview') return jsonResponse(200, { ...OVERVIEW, signedIn });
+		if (url === '/api/brief/overview') return jsonResponse(200, OVERVIEW);
 		if (url === '/api/topic-states') return jsonResponse(200, { ok: true, states: options.states ?? [] });
 		if (url.includes('/follow-state')) {
 			writes.push({ url, method, body });
@@ -123,13 +138,55 @@ describe('All topics', () => {
 		expect(screen.getByRole('button', { name: 'Follow Iran war' })).toBeTruthy();
 	});
 
-	it('signed out: the Brief stays readable, with no follow controls and a sign-in link back here', async () => {
+	it('signed out: a sign-in prompt back to here, no topics, and no read the server refuses (NEWS-365)', async () => {
 		setPath('/shell/topics');
-		serve({ signedIn: false });
-		render(TopicsPage, { props: {} });
-		await screen.findByText('Committee grants a request');
-		expect(screen.queryByRole('button', { name: /^Follow / })).toBeNull();
-		expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/shell/sign-in?next=%2Fshell%2Ftopics');
+		const { calls } = serve({ signedIn: false });
+		const { container } = render(TopicsPage, { props: {} });
+		const link = await screen.findByRole('link', { name: 'Sign in to see your topics' });
+		expect(link.getAttribute('href')).toBe('/shell/sign-in?next=%2Fshell%2Ftopics');
+		expect(screen.getByRole('heading', { name: 'All topics' })).toBeTruthy();
+		expectNoTopics(container);
+		const urls = calls.map((call) => call.url);
+		expect(urls.filter((url) => url.startsWith('/api/batches') || url === '/api/topic-states')).toEqual([]);
+	});
+
+	it('names no topic an older server still sends signed out (NEWS-365)', async () => {
+		setPath('/shell/topics');
+		installBriefFetchMock(({ url }) =>
+			url === '/api/brief/overview' ? jsonResponse(200, { ...OVERVIEW, signedIn: false }) : jsonResponse(401, { ok: false }),
+		);
+		const { container } = render(TopicsPage, { props: {} });
+		await screen.findByRole('link', { name: 'Sign in to see your topics' });
+		expectNoTopics(container);
+	});
+
+	it('an API that does not answer is not a sign-in prompt (NEWS-365)', async () => {
+		for (const answer of [() => jsonResponse(503, { ok: false }), () => Promise.reject(new TypeError('down'))]) {
+			setPath('/shell/topics');
+			installBriefFetchMock(answer);
+			render(TopicsPage, { props: {} });
+			expect(await screen.findByText('My topics could not be loaded.')).toBeTruthy();
+			expect(screen.queryByRole('link', { name: /Sign in/ })).toBeNull();
+			cleanup();
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it('a session that ends before the Brief is read gives way to the sign-in prompt (NEWS-365)', async () => {
+		setPath('/shell/topics');
+		let ended = false;
+		installBriefFetchMock(({ url }) => {
+			if (ended) return url === '/api/brief/overview' ? jsonResponse(200, SIGNED_OUT) : jsonResponse(401, { ok: false });
+			if (url === '/api/brief/overview') return jsonResponse(200, OVERVIEW);
+			if (url === '/api/topic-states') {
+				ended = true;
+				return jsonResponse(200, { ok: true, states: [] });
+			}
+			return jsonResponse(404, { ok: false });
+		});
+		const { container } = render(TopicsPage, { props: {} });
+		await screen.findByRole('link', { name: 'Sign in to see your topics' });
+		expectNoTopics(container);
 	});
 });
 
@@ -198,14 +255,19 @@ describe('a topic page', () => {
 		expect(screen.getByRole('link', { name: 'See all topics' }).getAttribute('href')).toBe('/shell/topics');
 	});
 
-	it('signed out: the sign-in link returns to this topic page with its query', async () => {
-		setPath('/shell/topics/israel?story=s1');
-		serve({ signedIn: false });
-		render(TopicsPage, { props: { topicId: 'israel' } });
-		await screen.findByText('Committee grants a request');
-		expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(
-			'/shell/sign-in?next=%2Fshell%2Ftopics%2Fisrael%3Fstory%3Ds1',
-		);
+	it('signed out: the prompt returns to this address with its query, the same for a topic that does not exist (NEWS-365)', async () => {
+		for (const id of ['israel', 'nope']) {
+			setPath(`/shell/topics/${id}?story=s1`);
+			serve({ signedIn: false });
+			const { container } = render(TopicsPage, { props: { topicId: id } });
+			const link = await screen.findByRole('link', { name: 'Sign in to see this topic' });
+			expect(link.getAttribute('href')).toBe(`/shell/sign-in?next=%2Fshell%2Ftopics%2F${id}%3Fstory%3Ds1`);
+			expect(screen.queryByText('Topic not found')).toBeNull();
+			expect(document.title).toBe('Topics · Informed News');
+			expectNoTopics(container);
+			cleanup();
+			vi.unstubAllGlobals();
+		}
 	});
 });
 

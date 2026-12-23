@@ -22,7 +22,7 @@ export type TopicState = 'follow' | 'hide';
 
 export type MyTopicsData = {
 	summaries: TopicSummary[];
-	/** Empty when signed out or the states could not be read. */
+	/** Empty when signed out (as `summaries` is) or the states could not be read. */
 	states: Map<string, TopicState>;
 	signedIn: boolean;
 	/** False when the reader has no account (password-only session): no follow or hide. */
@@ -33,6 +33,9 @@ export type MyTopicsData = {
 	 */
 	statesUnknown?: boolean;
 };
+
+/** Signed out: no topics, counts or states (NEWS-365). */
+export const SIGNED_OUT_TOPICS: MyTopicsData = { summaries: [], states: new Map(), signedIn: false, canFollow: false };
 
 /** The Brief's window: shown and filtered-out counts cover the last two days. */
 export const TOPIC_WINDOW_MS = 48 * 60 * 60 * 1000;
@@ -139,7 +142,7 @@ async function readJson(url: string): Promise<{ status: number; body: unknown } 
 	}
 }
 
-/** Counts for everyone; states only for a signed-in reader with an account. */
+/** Null when the overview cannot be read. Signed out there are no topics (NEWS-365); states need an account. */
 export async function loadMyTopics(): Promise<MyTopicsData | null> {
 	const overview = await readJson(apiUrl('/api/brief/overview'));
 	if (!overview || overview.status !== 200) return null;
@@ -149,8 +152,8 @@ export async function loadMyTopics(): Promise<MyTopicsData | null> {
 /** The same, from an overview body already read (the dashboard reads it for its header). */
 export async function myTopicsFromOverview(body: unknown): Promise<MyTopicsData> {
 	const signedIn = isRecord(body) && body.signedIn === true;
+	if (!signedIn) return SIGNED_OUT_TOPICS;
 	const summaries = parseTopicSummaries(body);
-	if (!signedIn) return { summaries, states: new Map(), signedIn, canFollow: false };
 	const states = await readJson(apiUrl('/api/topic-states'));
 	if (!states || states.status !== 200) {
 		// Without the reader's states, hidden topics would reappear and writes would fail: no controls.

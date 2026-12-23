@@ -65,7 +65,7 @@ import {
 } from './store/topicsStore.js';
 import { loadBriefClaims } from './services/briefClaims.js';
 import { enrichAcceptedClaims } from './services/enrichClaims.js';
-import { createKiteBriefRouter, type CreateKiteBriefRouterDeps } from './services/briefRoutes.js';
+import { createBriefOverviewRouter, createKiteBriefRouter, type CreateKiteBriefRouterDeps } from './services/briefRoutes.js';
 import { createManualSeed, removeManualSeed } from './services/manualBriefSeed.js';
 import { composeTopicBrief } from './services/topicBrief.js';
 import { articleIdFromCanonicalUrl } from './store/articleId.js';
@@ -3198,26 +3198,30 @@ async function startBriefRouter(
   extra: CreateKiteBriefRouterDeps = {},
 ): Promise<{ baseUrl: string; close: () => Promise<void> }> {
   const app = express();
-  app.use(
-    '/api',
-    createKiteBriefRouter({
-      ...briefReads(f),
-      readClusterEnrichments: async () => [],
-      isRefreshRunning: () => false,
-      env: {},
-      ...extra,
-    }),
-  );
+  // Both Brief routers as a signed-in reader reaches them (NEWS-365); accountRoutes.test.ts covers signed out.
+  app.use((req, _res, next) => {
+    req.session = { authenticated: true } as typeof req.session;
+    next();
+  });
+  const deps: CreateKiteBriefRouterDeps = {
+    ...briefReads(f),
+    readClusterEnrichments: async () => [],
+    isRefreshRunning: () => false,
+    env: {},
+    ...extra,
+  };
+  app.use('/api', createBriefOverviewRouter(deps));
+  app.use('/api', createKiteBriefRouter(deps));
   return await startServer(app);
 }
 
-async function getJson<T>(url: string): Promise<T> {
-  const resp = await fetch(url);
+async function getJson<T>(url: string, cookie = ''): Promise<T> {
+  const resp = await fetch(url, { headers: { cookie } });
   assert.equal(resp.status, 200, url);
   return (await resp.json()) as T;
 }
 
-test('GET /api/categories/metadata and /api/chaos/history: owned Brief category, no chaos history (public)', async () => {
+test('GET /api/categories/metadata and /api/chaos/history: owned Brief category, no chaos history', async () => {
   const { baseUrl, close } = await startBriefRouter({ articles: [] });
   try {
     const metadata = await getJson<unknown>(`${baseUrl}/api/categories/metadata`);
@@ -3318,8 +3322,10 @@ test('Kite brief via createApp: kept stories only (accepted-but-not-kept gone), 
   );
   const { baseUrl, close } = await startServer(app);
   try {
+    const cookie = await login(baseUrl);
     const body = await getJson<KiteBatchStoriesResponse>(
       `${baseUrl}/api/batches/latest/categories/world/stories?limit=1`,
+      cookie,
     );
     assert.deepEqual(
       body.stories.map((s) => s.id),
@@ -3333,11 +3339,13 @@ test('Kite brief via createApp: kept stories only (accepted-but-not-kept gone), 
 
     const categories = await getJson<KiteBatchCategoriesResponse>(
       `${baseUrl}/api/batches/latest/categories`,
+      cookie,
     );
     assert.equal(categories.categories[0]!.clusterCount, 2);
 
     const batch = await getJson<{ id: string; totalReadCount: number }>(
       `${baseUrl}/api/batches/latest`,
+      cookie,
     );
     assert.equal(batch.id, 'owned-latest');
     assert.equal(batch.totalReadCount, 2);
@@ -3387,7 +3395,7 @@ test('Kite Brief stories hydrate cached full-story fields from the full-story st
   }
 });
 
-test('GET /api/brief/overview: sections with More split, quiet, notices, nextAt, running (public)', async () => {
+test('GET /api/brief/overview: sections with More split, quiet, notices, nextAt, running', async () => {
   const lastSuccess = {
     trigger: 'manual' as const,
     startedAt: '2026-09-30T09:00:00.000Z',
@@ -3453,7 +3461,7 @@ test('GET /api/brief/overview: sections with More split, quiet, notices, nextAt,
       ],
       quiet: [{ id: 'quiet', name: 'Palantir', level: 'core' }],
       filteredOut: null,
-      // NEWS-312: one row per desired topic; no keywords signed out.
+      // NEWS-312: one row per desired topic.
       topics: [
         { topicId: 'core', name: 'Iran', level: 'core', shown: 4, filteredOut: 0, lastNewAt: BRIEF_RECENT, keywords: [] },
         { topicId: 'watch', name: 'Gas prices', level: 'watch', shown: 1, filteredOut: 0, lastNewAt: BRIEF_RECENT, keywords: [] },
@@ -3461,7 +3469,7 @@ test('GET /api/brief/overview: sections with More split, quiet, notices, nextAt,
       ],
       version: readAppVersion(),
       keysOn: true,
-      signedIn: false,
+      signedIn: true,
     });
   } finally {
     await close();
@@ -3844,6 +3852,7 @@ test('NEWS-206 DELETE /api/brief/seen/:id clears the record and is idempotent', 
 
     const body = await getJson<KiteBatchStoriesResponse>(
       `${baseUrl}/api/batches/latest/categories/world/stories`,
+      cookie,
     );
     const byId = Object.fromEntries(body.stories.map((s) => [s.id, s]));
     assert.equal(byId.k1!.informed_seen, undefined);
@@ -3857,9 +3866,10 @@ test('NEWS-206 DELETE /api/brief/seen/:id clears the record and is idempotent', 
 function conditionalGet(
   url: string,
   ifNoneMatch: string,
+  cookie: string,
 ): Promise<{ status: number; etag: string | null; body: string }> {
   return new Promise((resolve, reject) => {
-    httpGet(url, { headers: { 'if-none-match': ifNoneMatch } }, (res) => {
+    httpGet(url, { headers: { 'if-none-match': ifNoneMatch, cookie } }, (res) => {
       let body = '';
       res.setEncoding('utf8');
       res.on('data', (chunk: string) => (body += chunk));
@@ -3879,17 +3889,17 @@ test('NEWS-206 stories list carries seen state and its ETag changes on seen / un
   const url = `${baseUrl}/api/batches/latest/categories/world/stories`;
   try {
     const cookie = await login(baseUrl);
-    const unread = await fetch(url);
+    const unread = await fetch(url, { headers: { cookie } });
     const unreadTag = unread.headers.get('etag');
     assert.ok(unreadTag);
     const unreadBody = (await unread.json()) as KiteBatchStoriesResponse;
     assert.equal(unreadBody.stories[0]!.informed_seen, undefined);
     assert.equal(unreadBody.stories[0]!.informed_seen_at, undefined);
-    assert.equal((await conditionalGet(url, unreadTag)).status, 304);
+    assert.equal((await conditionalGet(url, unreadTag, cookie)).status, 304);
 
     const mark = await postJson(baseUrl, '/api/brief/seen', { articleIds: ['k1'] }, cookie);
     assert.equal(mark.status, 200);
-    const read = await conditionalGet(url, unreadTag);
+    const read = await conditionalGet(url, unreadTag, cookie);
     assert.equal(read.status, 200);
     assert.notEqual(read.etag, unreadTag);
     const readBody = JSON.parse(read.body) as KiteBatchStoriesResponse;
@@ -3897,7 +3907,7 @@ test('NEWS-206 stories list carries seen state and its ETag changes on seen / un
     assert.equal(readBody.stories[0]!.informed_seen_at, BRIEF_NOW.toISOString());
 
     await fetch(`${baseUrl}/api/brief/seen/k1`, { method: 'DELETE', headers: { cookie } });
-    const back = await conditionalGet(url, read.etag!);
+    const back = await conditionalGet(url, read.etag!, cookie);
     assert.equal(back.status, 200);
     assert.equal(back.etag, unreadTag);
   } finally {

@@ -71,20 +71,6 @@ describe('MyTopics', () => {
 		expect(screen.getByRole('link', { name: 'Iran war' }).getAttribute('aria-current')).toBe('page');
 	});
 
-	it('signed out: no edit, hidden line or filtered link, and a sign-in link back to this page', () => {
-		render(MyTopics, {
-			props: {
-				data: data({ signedIn: false, canFollow: false }),
-				signInHref: '/shell/sign-in?next=%2Fshell%2Ftopics%2Firan',
-			},
-		});
-		expect(screen.queryByRole('link', { name: 'Edit topics' })).toBeNull();
-		expect(screen.queryByRole('link', { name: 'Filtered-out stories' })).toBeNull();
-		expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe(
-			'/shell/sign-in?next=%2Fshell%2Ftopics%2Firan',
-		);
-	});
-
 	it('no topics: says so', () => {
 		render(MyTopics, { props: { data: data({ summaries: [] }) } });
 		expect(screen.getByText('No topics yet.')).toBeTruthy();

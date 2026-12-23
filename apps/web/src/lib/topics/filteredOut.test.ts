@@ -103,7 +103,7 @@ describe('filtered out copy', () => {
 		);
 		expect(FILTERED_DISCLAIMER).toContain('AI-assisted judgments, not ground truth');
 		expect(FILTERED_SCOPE_LABEL).toEqual({ last: 'Last refresh', window: 'Last 48 hours' });
-		expect(FILTERED_LOGIN_HINT).toBe('Log in on Topics to see filtered stories');
+		expect(FILTERED_LOGIN_HINT).toBe('Sign in to see filtered stories');
 	});
 
 	it('formats headings and toggles', () => {

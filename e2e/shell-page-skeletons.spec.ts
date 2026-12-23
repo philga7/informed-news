@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { E2E_MVP_PASSWORD } from './stack/config.mjs';
 
 /**
  * NEWS-363: the loading skeletons on Stories, Sources, All topics and topic pages, in a real
@@ -77,15 +78,15 @@ async function serveSources(page: Page, options: { signedOut?: boolean } = {}) {
 
 /**
  * Hold the topic pages' own reads on the seeded stack: the reader's topic states, then the Brief's
- * read. The overview is marked signed in so Follow and Hide are drawn as for a reader with an
- * account, and it is not held: the site header reads it too, and its status row is not the page's.
+ * read. Signed in, since the Brief needs it (NEWS-365), as a reader with an account who is not the
+ * admin, so Follow and Hide are drawn and Add story is not. The overview is not held: the site
+ * header reads it too, and its status row is not the page's.
  */
 async function holdTopics(page: Page) {
-	await page.route('**/api/brief/overview', async (route) => {
-		const response = await route.fetch();
-		const body = (await response.json()) as Record<string, unknown>;
-		await route.fulfill({ response, json: { ...body, signedIn: true } });
-	});
+	expect((await page.request.post('/api/login', { data: { password: E2E_MVP_PASSWORD } })).ok()).toBeTruthy();
+	await page.route('**/api/me', (route) =>
+		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: false } }),
+	);
 	await page.route('**/api/topic-states', async (route) => {
 		await delay(HOLD_MS);
 		await route.fulfill({ json: { ok: true, states: [] } });
