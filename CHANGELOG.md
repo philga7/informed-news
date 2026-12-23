@@ -1,3 +1,9 @@
+## [0.134.1](https://github.com/philga7/informed-news/compare/v0.134.0...v0.134.1) (2026-12-23)
+
+### Bug Fixes
+
+* **NEWS-498:** a story's read marker ignores entries dated ahead ([#521](https://github.com/philga7/informed-news/issues/521)) ([a0d3c90](https://github.com/philga7/informed-news/commit/a0d3c9013e018377a2263e1ab3f424030139e8b2))
+
 ## [0.134.0](https://github.com/philga7/informed-news/compare/v0.133.2...v0.134.0) (2026-12-23)
 
 ### Features
