@@ -19,6 +19,8 @@ import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
 import { createUser, disableUser, enableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
 import { testPool } from '../testing/dashboardTestDb.js';
 import { createApp } from '../app.js';
+import { readAppVersion } from '../appVersion.js';
+import { createKiteBriefRouter } from '../services/briefRoutes.js';
 import type { Article } from '../types/article.js';
 
 const saved = {
@@ -472,10 +474,10 @@ test('the MVP-password sign-in cannot change the operator account\'s password, e
   assert.equal((await post(base, { email, password: 'old password 1' })).status, 200, 'nothing changed');
 });
 
-// ---------- signed-in state on the public brief (NEWS-256) ----------
+// ---------- signed-in state on the public overview (NEWS-256), and the Brief signed out (NEWS-365) ----------
 
-/** The whole app, as index.ts builds it, with one story and one topic that has keywords. */
-async function serveApp(t: TestContext, accounts?: Accounts): Promise<string> {
+/** The whole app, as index.ts builds it, with one story and one topic that has keywords. `empty`: no stories, so the fixture Brief. */
+async function serveApp(t: TestContext, accounts?: Accounts, empty = false): Promise<string> {
   const at = '2026-09-30T10:00:00.000Z';
   const article: Article = {
     id: 'a1',
@@ -502,7 +504,7 @@ async function serveApp(t: TestContext, accounts?: Accounts): Promise<string> {
   };
   const app = createApp({
     accounts,
-    readArticles: async () => [article],
+    readArticles: async () => (empty ? [] : [article]),
     readTriage: async () => ({ records: {}, updatedAt: null }),
     readTopics: async () => ({
       topics: [
@@ -536,7 +538,7 @@ async function serveApp(t: TestContext, accounts?: Accounts): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-type Overview = { signedIn: boolean; topics: { topicId: string; keywords: string[] }[] };
+type Overview = { signedIn: boolean; topics?: { topicId: string; keywords: string[] }[] };
 
 /** GET the public overview: always 200, and it never writes the session cookie. */
 async function overview(base: string, cookie = ''): Promise<Overview> {
@@ -550,16 +552,76 @@ async function overview(base: string, cookie = ''): Promise<Overview> {
 async function assertSignedIn(base: string, cookie: string): Promise<void> {
   const body = await overview(base, cookie);
   assert.equal(body.signedIn, true);
-  assert.deepEqual(body.topics.map((topic) => topic.keywords), [['hormuz']]);
+  assert.deepEqual(body.topics?.map((topic) => topic.keywords), [['hormuz']]);
 }
 
-/** Reads exactly as a visitor with no cookie does, topics included. */
+/** The whole signed-out overview: the version and nothing about topics, counts, stories or runs (NEWS-365). */
+const SIGNED_OUT_OVERVIEW = { ok: true, version: readAppVersion(), signedIn: false };
+
+/** One address per Brief route that needs a session. A test below checks that none is missing. */
+const SESSION_BRIEF_ROUTES: Record<string, string[]> = {
+  '/batches/latest': ['/api/batches/latest'],
+  '/batches/:batchId/categories/:categoryId/stories': [
+    '/api/batches/latest/categories/world/stories?limit=12',
+    '/api/batches/owned-latest/categories/world/stories',
+    '/api/batches/latest/categories/nope/stories',
+  ],
+  '/batches/:batchId/categories': ['/api/batches/latest/categories', '/api/batches/owned-latest/categories'],
+  '/batches/:batchId/claims': ['/api/batches/latest/claims', '/api/batches/owned-latest/claims'],
+  '/categories/metadata': ['/api/categories/metadata'],
+  '/chaos/history': ['/api/chaos/history?days=7'],
+  '/batches/:batchId/chaos': ['/api/batches/latest/chaos'],
+  // `login` and `logout` are the names the guard lets through under /api: not as batch ids.
+  '/batches/:batchId': ['/api/batches/owned-latest', '/api/batches/nope', '/api/batches/login', '/api/batches/logout'],
+};
+
+/** Reads as a visitor with no cookie does: the bare overview, and every other Brief route refused by the guard. */
 async function assertSignedOut(base: string, cookie: string): Promise<void> {
-  const visitor = await overview(base);
-  assert.equal(visitor.signedIn, false);
-  assert.deepEqual(visitor.topics.map((topic) => topic.keywords), [[]]);
-  assert.deepEqual(await overview(base, cookie), visitor);
+  assert.deepEqual(await overview(base, cookie), SIGNED_OUT_OVERVIEW);
+  await assertBriefRefused(base, cookie);
 }
+
+async function assertBriefRefused(base: string, cookie: string): Promise<void> {
+  for (const path of Object.values(SESSION_BRIEF_ROUTES).flat()) {
+    const resp = await get(base, path, cookie);
+    assert.equal(resp.status, 401, path);
+    assert.deepEqual(await resp.json(), { ok: false, error: 'Unauthorized' }, path);
+  }
+}
+
+test('signed out, the Brief routes answer 401 and the overview says only the version (NEWS-365)', async (t) => {
+  for (const accounts of [undefined, fakeAccounts().accounts]) {
+    await assertSignedOut(await serveApp(t, accounts), '');
+    // An empty store answers the fixture story when signed in; signed out it is refused the same way.
+    await assertSignedOut(await serveApp(t, accounts, true), '');
+  }
+});
+
+test('a cookie that only claims to be signed in, with no valid signature, is signed out (NEWS-365)', async (t) => {
+  const flag = Buffer.from(JSON.stringify({ authenticated: true })).toString('base64');
+  const base = await serveApp(t, fakeAccounts().accounts);
+  await assertSignedOut(base, `mvp_session=${flag}`);
+  // A wrong signature is dropped by the session middleware, so this one is read here, not by `overview`.
+  const badSignature = `mvp_session=${flag}; mvp_session.sig=nope`;
+  assert.deepEqual(await (await get(base, '/api/brief/overview', badSignature)).json(), SIGNED_OUT_OVERVIEW);
+  await assertBriefRefused(base, badSignature);
+});
+
+test('signed in, the Brief routes answer as before (NEWS-365)', async (t) => {
+  for (const empty of [false, true]) {
+    const base = await serveApp(t, fakeAccounts().accounts, empty);
+    const cookie = cookieOf(await post(base, { email: PHIL.email, password: 'secret' }));
+    for (const path of Object.values(SESSION_BRIEF_ROUTES).flat()) {
+      const missing = /nope|log(in|out)|\/chaos$/.test(path);
+      assert.equal((await get(base, path, cookie)).status, missing ? 404 : 200, path);
+    }
+  }
+});
+
+test('every route of the session Brief router is in the signed-out checks (NEWS-365)', () => {
+  const paths = createKiteBriefRouter().stack.map((layer) => layer.route?.path);
+  assert.deepEqual([...paths].sort(), Object.keys(SESSION_BRIEF_ROUTES).sort());
+});
 
 test('public brief: an active account is signed in; a visitor costs no account check (NEWS-256)', async (t) => {
   const { accounts, state } = fakeAccounts();

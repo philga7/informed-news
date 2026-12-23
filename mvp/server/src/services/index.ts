@@ -233,7 +233,7 @@ export type {
   BriefOverview,
   TopicBriefResponseOptions,
 } from './briefAdapter.js';
-export { createKiteBriefRouter, createOwnedBriefLoader, createTopicSummaryReader } from './briefRoutes.js';
+export { createBriefOverviewRouter, createKiteBriefRouter, createOwnedBriefLoader, createTopicSummaryReader } from './briefRoutes.js';
 export type { CreateKiteBriefRouterDeps } from './briefRoutes.js';
 export { buildBriefClaimsFeed, loadBriefClaims } from './briefClaims.js';
 export type { BuildBriefClaimsFeedInput, LoadBriefClaimsDeps } from './briefClaims.js';

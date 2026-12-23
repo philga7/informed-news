@@ -2,7 +2,7 @@
 
 While the product UI is the shell (`apps/web`), **`mvp/server` remains the CFP / curated RSS / topic-search / framing backend**. This document freezes the compat surface so the UI pivot does not silently drop ingest or classify. Optional xcancel ingest was retired ([NEWS-123](https://informedcrew.atlassian.net/browse/NEWS-123)); X/Twitter history, when needed, is via [birdclaw](BIRDCLAW.md) locally — not an in-pipeline scrape.
 
-Owned brief (public, no login) is documented separately in [OWNED_BRIEF.md](OWNED_BRIEF.md).
+The owned brief (session, [NEWS-365](https://informedcrew.atlassian.net/browse/NEWS-365)) is documented separately in [OWNED_BRIEF.md](OWNED_BRIEF.md).
 
 ## Demo (always)
 
@@ -86,7 +86,7 @@ The shell calls these routes directly (Vite proxies `/api` in dev). Hit the API 
 
 Keyword/outlet mute rules (`/api/brief/mutes`) are unchanged by topics, and **mute always wins** over desired topics (enforced by triage, [NEWS-87](https://informedcrew.atlassian.net/browse/NEWS-87)).
 
-Public Kite brief routes under `/api/batches…` are **in addition** to this surface (NEWS-44); they are not a replacement for `/api/articles`. **Topic Brief ([NEWS-88](https://informedcrew.atlassian.net/browse/NEWS-88)):** when the article store is non-empty, Brief **story** content is triage's kept stories grouped by desired topic, minus **global mute** ([NEWS-60](https://informedcrew.atlassian.net/browse/NEWS-60)) and seen stories ([BRIEF.md](BRIEF.md)). There is no review step: Accept / Track / claims no longer decide anything on the default path ([NEWS-91](https://informedcrew.atlassian.net/browse/NEWS-91)). The parked story Accept / Unaccept routes still write `brief-membership.json`, which the topic Brief doesn't read. Manual seeds (**Add story**) are saved as kept triage records under a desired topic and pinned first in that section, with no Accept / Track writes ([NEWS-98](https://informedcrew.atlassian.net/browse/NEWS-98)); seeds saved before NEWS-98 have no topic and stay out of the topic Brief. **Mute is shared:** one `mute-rules.json` store and `/api/brief/mutes` CRUD filter the topic Brief via triage and, for the parked desk, story headline clusters and the claim feeds (`claimMatchesMute`); no per-claimId mute API in v1.
+The Kite-shaped brief routes under `/api/batches…` (session, [NEWS-365](https://informedcrew.atlassian.net/browse/NEWS-365)) are **in addition** to this surface (NEWS-44); they are not a replacement for `/api/articles`. **Topic Brief ([NEWS-88](https://informedcrew.atlassian.net/browse/NEWS-88)):** when the article store is non-empty, Brief **story** content is triage's kept stories grouped by desired topic, minus **global mute** ([NEWS-60](https://informedcrew.atlassian.net/browse/NEWS-60)) and seen stories ([BRIEF.md](BRIEF.md)). There is no review step: Accept / Track / claims no longer decide anything on the default path ([NEWS-91](https://informedcrew.atlassian.net/browse/NEWS-91)). The parked story Accept / Unaccept routes still write `brief-membership.json`, which the topic Brief doesn't read. Manual seeds (**Add story**) are saved as kept triage records under a desired topic and pinned first in that section, with no Accept / Track writes ([NEWS-98](https://informedcrew.atlassian.net/browse/NEWS-98)); seeds saved before NEWS-98 have no topic and stay out of the topic Brief. **Mute is shared:** one `mute-rules.json` store and `/api/brief/mutes` CRUD filter the topic Brief via triage and, for the parked desk, story headline clusters and the claim feeds (`claimMatchesMute`); no per-claimId mute API in v1.
 
 **Parked desk behavior.** The parked Track routes still work and keep their stores (`tracked-stories.json`, `tracked-claims.json`). A refresh no longer syncs tracked stories, so tracked story entries no longer get `pendingUpdate: true` when member count grows ([NEWS-61](https://informedcrew.atlassian.net/browse/NEWS-61)) — they keep whatever state they had. Tracked claim entries still get `pendingUpdate: true` when a manual `POST /api/claims/extract` links new evidence or changes a stance. Kite no longer shows an update badge.
 
@@ -97,37 +97,45 @@ Public Kite brief routes under `/api/batches…` are **in addition** to this sur
 - Framing/classify stays on this API; the shell Brief consumes adapted JSON via the owned-brief adapter, not by deleting these endpoints.
 - Retiring the React feed (`_legacy/mvp-web`, NEWS-46) must not remove these routes.
 
-## Public owned-brief routes (NEWS-44 / NEWS-76)
+## Owned-brief routes (NEWS-44 / NEWS-76)
 
-Mounted on `createKiteBriefRouter` — **no session** (same as story batch reads). Batch id `owned-latest` or `latest` only; other ids → `404`.
+**Signed in only since [NEWS-365](https://informedcrew.atlassian.net/browse/NEWS-365)** (they were public before). Everything but the overview is on `createKiteBriefRouter`, mounted behind the session guard, so signed out each one answers the guard's `401 { ok: false, error: "Unauthorized" }`, whatever the batch id or the state of the store. The overview is on `createBriefOverviewRouter`, ahead of the guard. "Signed in" is the guard's own account check, not the cookie alone: a disabled account, or a session from before a password change, is signed out. Batch id `owned-latest` or `latest` only; other ids → `404`.
 
-| Method | Path | Role |
-|--------|------|------|
-| GET | `/api/batches/latest/claims` | **Parked (no UI, NEWS-91).** Accepted claims for the retired Brief claims lead ([NEWS-76](https://informedcrew.atlassian.net/browse/NEWS-76)); server-only, no Kite proxy |
-| GET | `/api/batches/:batchId/claims` | **Parked (no UI, NEWS-91).** Same; `:batchId` must be `owned-latest` or `latest` |
-| GET | `/api/brief/overview` | Topic Brief layout and refresh status ([NEWS-88](https://informedcrew.atlassian.net/browse/NEWS-88)) |
+| Method | Path | Signed out | Role |
+|--------|------|------------|------|
+| GET | `/api/batches/latest`, `/api/batches/:batchId` | `401` | Batch metadata, with the story count |
+| GET | `/api/batches/:batchId/categories` | `401` | The single **Brief** category and its count |
+| GET | `/api/batches/:batchId/categories/:categoryId/stories` | `401` | Topic Brief stories |
+| GET | `/api/categories/metadata` | `401` | Category metadata |
+| GET | `/api/chaos/history`, `/api/batches/:batchId/chaos` | `401` | No chaos index: `[]` and `404` signed in |
+| GET | `/api/batches/latest/claims` | `401` | **Parked (no UI, NEWS-91).** Accepted claims for the retired Brief claims lead ([NEWS-76](https://informedcrew.atlassian.net/browse/NEWS-76)); server-only, no Kite proxy |
+| GET | `/api/batches/:batchId/claims` | `401` | **Parked (no UI, NEWS-91).** Same; `:batchId` must be `owned-latest` or `latest` |
+| GET | `/api/brief/overview` | `200 { ok: true, version, signedIn: false }` | Topic Brief layout and refresh status ([NEWS-88](https://informedcrew.atlassian.net/browse/NEWS-88)) |
 
 ### Topic Brief (NEWS-88 / NEWS-89)
 
 With a non-empty article store, `GET /api/batches/:batchId/categories` returns one category (`categoryId: 'world'`, `categoryName: 'Brief'`, `clusterCount` = visible stories) and `…/categories/:categoryId/stories` returns **every** visible story in Brief order (`limit` is ignored). The response `timestamp` is the last successful refresh's `completedAt` (unix seconds), else now. Each story has `id` = `membership_key` = the kept article id, `category` = the topic display name (`informed_topic_name` — never the slug `world` / label "WORLD"; [NEWS-97](https://informedcrew.atlassian.net/browse/NEWS-97)), `short_summary` = the AI summary when ready (else `''`), `articles[]` from up to 8 links (distinct domains), and Informed News fields: `informed_article_id`, `informed_topic_id`, `informed_topic_name`, `informed_more` (beyond the top 3), `informed_outlet_count`, `informed_labels` (`'official'[]`), `informed_summary_status` (`'ok' \| 'missing' \| 'unavailable'`), `informed_full_story_status` (`'missing' \| 'ok' \| 'unavailable' \| 'error'`), and `informed_publisher_domain` (the kept article's `publisherDomain`, lowercased with a leading `www.` stripped; absent when the article has none or it isn't a hostname such as `bbc.co.uk` — Less like this offers the outlet block only when present, [NEWS-90](https://informedcrew.atlassian.net/browse/NEWS-90)). A cached `ok` full story additionally supplies its supported rich fields plus `informed_full_story_updated` when it has a living-update note; unsupported / empty sections and map data are omitted. An empty store still returns the fixture story (category also named `Brief`).
 
-`GET /api/brief/overview` (public) →
+`GET /api/brief/overview`, signed in →
 
 ```
 { ok: true, fixture: boolean,
   version: string,
   keysOn: boolean,
-  signedIn: boolean,
+  signedIn: true,
   refresh: { last, lastSuccess, nextAt, intervalHours, running },
   notices: string[],
   sections: [{ topicId, name, level: 'core' | 'watch', storyIds, moreIds }],
   quiet: [{ id, name, level }],
-  filteredOut: number | null }
+  filteredOut: number | null,
+  topics: [{ topicId, name, level, shown, filteredOut, lastNewAt, keywords }] }
 ```
+
+Signed out, the whole answer is `{ ok: true, version: string, signedIn: false }`: no topics, counts, stories, notices or refresh times, and no store is read ([NEWS-365](https://informedcrew.atlassian.net/browse/NEWS-365)).
 
 The response sets `Cache-Control: private, no-store` because `signedIn` follows the session.
 
-`signedIn` is the session guard's own check ([NEWS-256](https://informedcrew.atlassian.net/browse/NEWS-256)). A disabled account, or a session from before a password change or a disable, gets the same response as a signed-out visitor. With accounts off, or while the database cannot be reached, the signed cookie decides. This route never changes the session: the next route that needs a session ends it.
+`signedIn` is the session guard's own check ([NEWS-256](https://informedcrew.atlassian.net/browse/NEWS-256)). A disabled account, or a session from before a password change or a disable, gets the signed-out answer. With accounts off, or while the database cannot be reached, the signed cookie decides. This route never changes the session: the next route that needs a session ends it.
 
 `last` / `lastSuccess` are `meta.json` → `refresh` runs (or `null`); `nextAt` = `lastSuccess.completedAt` + interval (`null` when auto-refresh is off or nothing has succeeded); `intervalHours` is `null` when off; `running` is true while a refresh runs in this process. `notices` are plain-language status lines (provider down/partial, TypeSafe or Ollama not configured, stories not scored for budget, last refresh failed, `brief-seen.json` / `brief-summaries.json` unreadable). An unreadable seen or summaries file is read as empty (stories and overview still return 200); other store read failures → 500. `fixture: true` (empty store) → empty `sections` / `quiet`. `filteredOut` ([NEWS-90](https://informedcrew.atlassian.net/browse/NEWS-90)) is `meta.json` → `triage.dropped` when a triage run exists and wasn't skipped, else `null`; Kite's refresh bar shows it as the **N filtered out** link to `/filtered`. Kite proxy: `apps/kite/src/routes/api/brief/overview/+server.ts`. Guide: [BRIEF.md](BRIEF.md).
 
