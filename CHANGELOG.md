@@ -1,3 +1,9 @@
+## [0.134.3](https://github.com/philga7/informed-news/compare/v0.134.2...v0.134.3) (2026-12-23)
+
+### Bug Fixes
+
+* **NEWS-500:** refuse an over-long tag slug or a very deep payload with 422 ([#523](https://github.com/philga7/informed-news/issues/523)) ([cb11e1e](https://github.com/philga7/informed-news/commit/cb11e1e9f2c7e4450f46473f917da09cb16fd7af))
+
 ## [0.134.2](https://github.com/philga7/informed-news/compare/v0.134.1...v0.134.2) (2026-12-23)
 
 ### Bug Fixes
