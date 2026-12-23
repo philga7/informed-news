@@ -8,7 +8,7 @@ The home page is the dashboard, on the shell at `/` and at `/shell`. The topic B
 
 ## Sign in
 
-You sign in on the sign-in page at `/shell/sign-in` (email and password). Leave the email blank there to sign in with the site password alone; the line under the email field says so. The password-only field labeled “MVP password,” which used to be on Topics, now shows only inside Edit topics (the admin's Categories & topics tab), when the session ends while you are editing. Signing in is what unlocks filtered-out stories, Feedback, on-demand summaries, on-demand full stories, and remembering what you have read; for the admin, it also unlocks refresh, adding or removing a story, and “Less like this” (below). You can read a Brief that is already loaded without signing in. **Log out** is at the foot of Edit topics, and **Sign out** is on Settings.
+You sign in on the sign-in page at `/shell/sign-in` (email and password). Leave the email blank there to sign in with the site password alone; the line under the email field says so. The password-only field labeled “MVP password,” which used to be on Topics, now shows only inside Edit topics (the admin's Categories & topics tab), when the session ends while you are editing. Signing in is what unlocks topics and the Brief, filtered-out stories, Feedback, on-demand summaries, on-demand full stories, and remembering what you have read; for the admin, it also unlocks refresh, adding or removing a story, and “Less like this” (below). **Log out** is at the foot of Edit topics, and **Sign out** is on Settings.
 
 The topics, the mute rules and the Brief are shared by every reader, and a refresh spends the operator's budget. So **Refresh**, **Add story**, **Remove**, **Less like this**, **Edit topics** and its topic and mute forms are for the admin only: the account named by `OPERATOR_EMAIL`, or, on a server without user accounts, the site password's sign-in. Anyone else signed in does not see them, and the server answers those writes with “not found,” as it does for someone else's private story. Reading the topics, the mutes and the Brief, Follow and Hide on a topic, Feedback, and marking stories read stay open to every signed-in reader.
 
@@ -488,7 +488,7 @@ Stories are from about the last two days. Older ones drop off.
 
 **Scenario:** Given no stories have been saved yet, when you open All topics, then you see the owned-brief fixture: a single sample story (“Owned brief fixture — CFP sample…”) and no topic sections.
 
-**Scenario:** Given you open an old shared article link (`/latest/<category>/<n>`), when the page loads, then you land on the topic page of the topic that holds that story, with the story open. If it is in no topic, or cannot be found, you land on All topics. `/brief`, `/latest` and `/latest/<category>` go to All topics.
+**Scenario:** Given you are signed in and open an old shared article link (`/latest/<category>/<n>`), when the page loads, then you land on the topic page of the topic that holds that story, with the story open. If it is in no topic, or cannot be found, you land on All topics. `/brief`, `/latest` and `/latest/<category>` go to All topics.
 
 **Scenario:** Given single-page mode, when you open All topics, then you see the shell’s plain list.
 
@@ -738,7 +738,7 @@ On the Brief, `j` and `k` move through the stories on screen. `G` jumps to the l
 
 The selection stays on the same story when the list changes (for example after Add story, Remove, or a reload) and clears if that story is gone. Nothing is announced for a selection you did not make.
 
-**Scenario:** Given you open an old shared link (`/latest/…`), when it opens, then it goes to the topic page with that story open (see The Brief), and `j` and `k` work as on any topic page.
+**Scenario:** Given you are signed in and open an old shared link (`/latest/…`), when it opens, then it goes to the topic page with that story open (see The Brief), and `j` and `k` work as on any topic page.
 
 ## About and Transparency
 
