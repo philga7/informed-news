@@ -82,13 +82,21 @@ describe('/shell/filtered', () => {
 		expect(active.calls.map((c) => c.url)).toContain('/api/triage/filtered?scope=window');
 	});
 
-	it('signed out, links to the shell Topics page to sign in', async () => {
-		active = installBriefFetchMock(() => jsonResponse(401, { ok: false }));
-		render(FilteredPage);
-		expect(await screen.findByRole('link', { name: 'Log in on Topics to see filtered stories' })).toHaveAttribute(
-			'href',
-			'/shell/sign-in',
-		);
+	it('signed out, asks to sign in and come back here, with no counts or scopes (NEWS-365)', async () => {
+		window.history.replaceState(null, '', '/shell/filtered');
+		try {
+			active = installBriefFetchMock(() => jsonResponse(401, { ok: false }));
+			render(FilteredPage);
+			expect(await screen.findByRole('link', { name: 'Sign in to see filtered stories' })).toHaveAttribute(
+				'href',
+				'/shell/sign-in?next=%2Fshell%2Ffiltered',
+			);
+			expect(screen.queryByTestId('filtered-run')).not.toBeInTheDocument();
+			expect(screen.queryByTestId('filtered-reasons')).not.toBeInTheDocument();
+			expect(screen.queryByRole('group', { name: 'Scope' })).not.toBeInTheDocument();
+		} finally {
+			window.history.replaceState(null, '', '/');
+		}
 	});
 
 	it('shows the load error when the server fails', async () => {

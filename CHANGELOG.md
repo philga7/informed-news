@@ -1,3 +1,9 @@
+## [0.134.0](https://github.com/philga7/informed-news/compare/v0.133.2...v0.134.0) (2026-12-23)
+
+### Features
+
+* **NEWS-365:** signed-out visitors see a sign-in prompt instead of topics ([#520](https://github.com/philga7/informed-news/issues/520)) ([743eac0](https://github.com/philga7/informed-news/commit/743eac089b590ffc1fa6999940aa8983475a73bd))
+
 ## [0.133.2](https://github.com/philga7/informed-news/compare/v0.133.1...v0.133.2) (2026-12-22)
 
 ### Bug Fixes

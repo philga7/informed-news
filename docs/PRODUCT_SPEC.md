@@ -8,7 +8,7 @@ The home page is the dashboard, on the shell at `/` and at `/shell`. The topic B
 
 ## Sign in
 
-You sign in on the sign-in page at `/shell/sign-in` (email and password). Leave the email blank there to sign in with the site password alone; the line under the email field says so. The password-only field labeled “MVP password,” which used to be on Topics, now shows only inside Edit topics (the admin's Categories & topics tab), when the session ends while you are editing. Signing in is what unlocks filtered-out stories, Feedback, on-demand summaries, on-demand full stories, and remembering what you have read; for the admin, it also unlocks refresh, adding or removing a story, and “Less like this” (below). You can read a Brief that is already loaded without signing in. **Log out** is at the foot of Edit topics, and **Sign out** is on Settings.
+You sign in on the sign-in page at `/shell/sign-in` (email and password). Leave the email blank there to sign in with the site password alone; the line under the email field says so. The password-only field labeled “MVP password,” which used to be on Topics, now shows only inside Edit topics (the admin's Categories & topics tab), when the session ends while you are editing. Signing in is what unlocks topics and the Brief, filtered-out stories, Feedback, on-demand summaries, on-demand full stories, and remembering what you have read; for the admin, it also unlocks refresh, adding or removing a story, and “Less like this” (below). **Log out** is at the foot of Edit topics, and **Sign out** is on Settings.
 
 The topics, the mute rules and the Brief are shared by every reader, and a refresh spends the operator's budget. So **Refresh**, **Add story**, **Remove**, **Less like this**, **Edit topics** and its topic and mute forms are for the admin only: the account named by `OPERATOR_EMAIL`, or, on a server without user accounts, the site password's sign-in. Anyone else signed in does not see them, and the server answers those writes with “not found,” as it does for someone else's private story. Reading the topics, the mutes and the Brief, Follow and Hide on a topic, Feedback, and marking stories read stay open to every signed-in reader.
 
@@ -22,7 +22,7 @@ The topics, the mute rules and the Brief are shared by every reader, and a refre
 
 **Scenario:** Given you are the admin, when you choose Log out in Edit topics, then the topic list is cleared and the password form returns.
 
-Other pages that need a sign-in say **Log in on Topics** and link to the sign-in page at `/shell/sign-in`, which brings you back to the page you were on.
+Pages that need a sign-in show a **Sign in** link in their place, such as “Sign in to see your topics”. If your session ends while a page is open, its controls say **Log in on Topics** instead. Both go to the sign-in page at `/shell/sign-in`, which brings you back to the page you were on.
 
 Accounts are invite-only, one email and password each. The operator makes them with the `npm run users` script; there is no sign-up page. The sign-in page at `/shell/sign-in` takes an email and a password (or the password alone when the email is blank) and sends them to `POST /api/login`; the password field in Edit topics still sends only the password. When the operator's account is named in the server settings, that password signs in as that account. Each account's place on the dashboard (how far it has read each story, CFP, and Weather, and what it follows or hides) is kept on the account. The dashboard at `/shell` shows the stories and what you follow or hide. How far you have read shows there when a place is already stored. Opening a story on its timeline page and scrolling past every new entry moves that place forward for the story. On the dashboard, scrolling past the CFP read-up-to line moves your CFP place forward. If the dashboard fits on screen without scrolling, waiting five seconds moves that place forward.
 
@@ -36,7 +36,7 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 **Scenario:** Given the operator disables your account, or sets a new password for it, while you are signed in, when you next do something that needs a sign-in, then you are signed out.
 
-**Scenario:** Given the operator disables your account, or your password is changed on another device, when you open or reload All topics or a topic page, then it reads as it does signed out: you can read the topics and stories, but it does not show you as signed in.
+**Scenario:** Given the operator disables your account, or your password is changed on another device, when you open or reload All topics or a topic page, then it reads as it does signed out: a sign-in link, and no topics or stories.
 
 **Scenario:** Given the operator re-enables your disabled account, when you sign in with the password you had, then you are signed in again. Your follows and read places are as you left them. A device that was signed in before the account was disabled stays signed out and must sign in again.
 
@@ -416,7 +416,7 @@ The header's **Topics** link opens All topics (`/shell/topics`). Editing the top
 
 ### My topics, All topics and topic pages
 
-**My topics** is the side column on All topics and every topic page, and the counts behind the dashboard's Topics heatmap. It lists each desired topic with a link to its page, how many stories are shown and how many were filtered out, and a **why shown** line that is closed until you open it. Both counts cover the last two days, as the Brief does. Filtered out counts stories that were considered for that topic and dropped; a story dropped before any topic matched counts for no topic. **Why shown** names only the topic's real rules: its level (Core or Watch), up to four of its keywords when you are signed in, and "nothing new since <day>" when nothing is shown and the last story kept for it is older than two days. Signed in, the side column has **Edit topics** and links to **Filtered-out stories**.
+**My topics** is the side column on All topics and every topic page, and the counts behind the dashboard's Topics heatmap. It lists each desired topic with a link to its page, how many stories are shown and how many were filtered out, and a **why shown** line that is closed until you open it. Both counts cover the last two days, as the Brief does. Filtered out counts stories that were considered for that topic and dropped; a story dropped before any topic matched counts for no topic. **Why shown** names only the topic's real rules: its level (Core or Watch), up to four of its keywords, and "nothing new since <day>" when nothing is shown and the last story kept for it is older than two days. The side column links to **Filtered-out stories** and, for the admin, has **Edit topics**.
 
 On the dashboard, the **Topics heatmap** (headed "Topics · last 2 days", "Topics · 2 days" on a phone) has one tile for each topic you have not hidden: the ones you follow first, then the rest in the Brief's order, with no limit. Each tile shows the topic name, wrapping only between words (a word too long for the tile ends in "…"), and "N shown · M out", and is shaded blue by how many stories it showed in the last two days: no tint at 0, then a step deeper blue for 1–2, 3–4, 5–6, 7–8 and 9 or more. The text on every shade meets the AA contrast level. Tapping or clicking a tile opens one line under the grid: the topic name, "N shown · M filtered out · why shown", and its why-shown rules (the same wording as above); tapping it again, or another tile, closes it or swaps it. Each tile also has a › link to its topic page, and **All topics ›** in the heading opens All topics. The grid is 3 tiles across on a wide screen and 2 on a phone. Every tile and its › link are 44px targets, and on a phone so is All topics ›. Tabbing to a tile or its › draws a blue ring; an open tile has a blue border and edge. When no topic you can see showed a story in two days it says "Nothing new: no topic shown an item in 2 days." If the counts, or your topic choices, cannot be read it says "My topics could not be loaded." rather than risk showing a topic you hid. While it waits for your topic choices it shows plain tiles with no names, so a hidden topic never shows. Following, hiding and Unhide are on All topics and topic pages, not in the heatmap.
 
@@ -426,7 +426,7 @@ While All topics or a topic page loads, grey placeholder shapes (still, with no 
 
 All topics shows the topic Brief: a row of pills (All, then each topic you have not hidden, with its shown count) and one section per topic with stories. A topic page shows only that topic: its name, level and counts, Follow and Hide topic, the pills with that topic marked, and its stories under "Stories · last two days, pinned first, then by significance". Both pages keep the Brief's tools: Add story, Brief settings (the button is named “Brief settings” so it is not confused with the header’s Settings link) with keyword filters, Approved / Filtered / All, three stories then **More**, full stories, Like, **Less like this**, Remove on your own stories, and Mark as read. A topic page opened with `?story=<id>` opens that story (under More too) and scrolls to it.
 
-Signed out, All topics and topic pages stay readable. There is no Follow or Hide, no Brief settings (and no “Adjust filters” link to them), no Add story and no Mark as read, and their My topics column has a **Sign in** link that comes back to the same page, query included. The dashboard signed out shows only its sign-in link. On a topic page the Filtered view (Approved / Filtered / All) still lists every filtered story, not only that topic's.
+Signed out, All topics says “Sign in to see your topics” and a topic page says “Sign in to see this topic”. Each is a link that comes back to the same address, query included. They show no topic names, counts or stories, and no My topics column, Brief settings, Add story, Follow or Hide. A topic address says the same whether or not the topic exists. The server refuses the topics, counts, stories and claims signed out too, so hiding them is not only on the page. If the news service can't be reached, the page does not ask you to sign in. The dashboard signed out shows only its sign-in link. On a topic page the Filtered view (Approved / Filtered / All) still lists every filtered story, not only that topic's.
 
 **Scenario:** Given you open All topics, when the page loads, then you see a section per topic with stories, the topic pills, and My topics beside them (below them on a narrow screen), each topic with "N shown · M filtered out" and a closed "why shown".
 
@@ -442,7 +442,11 @@ Signed out, All topics and topic pages stay readable. There is no Follow or Hide
 
 **Scenario:** Given you open a topic page for a topic that does not exist, when the page loads, then it says "Topic not found" and links to All topics.
 
-**Scenario:** Given you are signed out, when you open All topics or a topic page, then you can read the topics and stories, and there is no Brief settings, Add story, Mark as read, Follow or Hide; an address ending in `#settings/filters` opens no dialog.
+**Scenario:** Given you are signed out, when you open All topics, a topic page or Filtered out, then you see a sign-in link and no topic names, counts, stories, Brief settings or Add story, not even while the page loads; an address ending in `#settings/filters` opens no dialog.
+
+**Scenario:** Given you are signed out, when something asks the server for the Brief's topics, counts, stories or claims, then it is refused (401). `GET /api/brief/overview` answers with only the app version and that you are signed out.
+
+**Scenario:** Given you are signed in, when All topics or a topic page loads, then no sign-in link shows on the way.
 
 **Scenario:** Given you are signed out, when you open a topic page and choose Sign in, then after signing in you are back on that topic page.
 
@@ -486,7 +490,7 @@ Stories are from about the last two days. Older ones drop off.
 
 **Scenario:** Given no stories have been saved yet, when you open All topics, then you see the owned-brief fixture: a single sample story (“Owned brief fixture — CFP sample…”) and no topic sections.
 
-**Scenario:** Given you open an old shared article link (`/latest/<category>/<n>`), when the page loads, then you land on the topic page of the topic that holds that story, with the story open. If it is in no topic, or cannot be found, you land on All topics. `/brief`, `/latest` and `/latest/<category>` go to All topics.
+**Scenario:** Given you are signed in and open an old shared article link (`/latest/<category>/<n>`), when the page loads, then you land on the topic page of the topic that holds that story, with the story open. If it is in no topic, or cannot be found, you land on All topics. `/brief`, `/latest` and `/latest/<category>` go to All topics.
 
 **Scenario:** Given single-page mode, when you open All topics, then you see the shell’s plain list.
 
@@ -502,7 +506,7 @@ The summary is one or two neutral sentences written from the story’s own text.
 
 **Scenario:** Given the story has no readable text, when you view the card, then it shows the headline and “Full text unavailable,” and no summary is invented.
 
-**Scenario:** Given you are not signed in and the summary was not already saved, when you view the card, then it links to Topics to load summaries.
+**Scenario:** Given your session ended while the page was open and the summary was not already saved, when you open the card, then it links to Topics to load summaries.
 
 **Scenario:** Given too many on-demand summaries have been requested this hour, when you open another story, then the card says the summary limit for this hour has been reached.
 
@@ -566,7 +570,7 @@ The saved story is pinned at the top of that topic, with an **Added by you** bad
 
 **Scenario:** Given you are signed in and the story is one you added, when you choose Remove, then the card disappears.
 
-**Scenario:** Given you are not signed in, when you try to remove a story, then the card says “Log in on Topics to remove stories.”
+**Scenario:** Given your session ended while the page was open, when you try to remove a story, then the card says “Log in on Topics to remove stories.”
 
 **Scenario:** Given the server fails, when you add a story, then you see a short “try again” message. A specific refusal (duplicate, mute, bad input) still shows its own message.
 
@@ -579,7 +583,7 @@ An expanded topic Brief card, other than a story you added, has **Less like this
 
 On success the card says the topic was added, that matching stories hide the next time the Brief loads, and that they are filtered out from the next refresh. A **View Topics** link is included. Escape cancels and returns focus to Less like this.
 
-**Scenario:** Given you are signed out, or signed in as anyone but the admin, when you expand a topic Brief card, then there is no Less like this and no Remove.
+**Scenario:** Given you are signed in as anyone but the admin, when you expand a topic Brief card, then there is no Less like this and no Remove.
 
 **Scenario:** Given a topic with that name already exists, when you save, then nothing is saved and the panel says a topic with that name already exists.
 
@@ -609,13 +613,11 @@ There is no Feedback page. The old Feedback list (`/feedback`) went away with Ki
 
 ## Read and seen
 
-You can mark a story read, or use **Mark all as read**. Signed out, neither button shows (nor does the `m` key mark a story), as Refresh does not. Opening a story counts as seeing it.
+You can mark a story read, or use **Mark all as read**. Opening a story counts as seeing it.
 
 **Scenario:** Given you are signed in, when you open a story or mark it read, then it stays on the page until the next successful refresh. After that refresh it is hidden.
 
 **Scenario:** Given a hidden story later gains clearly more coverage (more outlets, or it is judged more significant) since you saw it, when the Brief reloads, then it can show again.
-
-**Scenario:** Given you are not signed in, when you mark stories read, then that is not remembered for the next refresh.
 
 **Scenario:** Given you mark a story read, when you look at its card, then it shows a **Read** label and a muted style, and the change is announced politely.
 
@@ -625,7 +627,7 @@ You can mark a story read, or use **Mark all as read**. Signed out, neither butt
 
 **Scenario:** Given a read story, when you choose **Mark as unread**, then the card stops showing as read and the Brief clears the read record on the server once.
 
-**Scenario:** Given a read mark or an unread request could not be saved (a failed request, or you are signed out), when you try it, then the Brief shows a short error and puts the card back as it was. It is not shown as saved.
+**Scenario:** Given a read mark or an unread request could not be saved (a failed request, or your session ended), when you try it, then the Brief shows a short error and puts the card back as it was. It is not shown as saved.
 
 **Scenario:** Given you are signed in and a story is marked read, when you ask the server to mark it unread (`DELETE /api/brief/seen/:articleId`), then the read record is cleared and the next refresh keeps the story. Asking again, or for an id that was never read, changes nothing and still succeeds. When you are not signed in, the request is refused (401).
 
@@ -639,7 +641,7 @@ Before the first successful refresh, nothing is hidden as already seen.
 
 While the server is running, the Brief refreshes on a timer. The bar above the sections shows when it last updated and when the next refresh is due. A status line shows the app version.
 
-Signed out, there is no **Refresh** control. The status line shows the app version only. Signed in as anyone but the admin, the status shows but there is no Refresh.
+Signed out, there is no **Refresh** control and no status, on any page. Signed in as anyone but the admin, the status shows but there is no Refresh.
 
 Signed in and the provider keys are off: **Refresh** is disabled and the page says `Provider keys off`. It does not start a fetch.
 
@@ -653,7 +655,7 @@ Beside that link, an **Approved / Filtered / All** toggle chooses what the Brief
 
 The bar also says, in plain language, when a search source failed, when stories could not be scored, when summaries could not be written, or when the last refresh failed.
 
-**Scenario:** Given you are signed out, when you open the Brief, then there is no Refresh control and the status line shows the app version only.
+**Scenario:** Given you are signed out, when you open All topics, then there is no Refresh control and no status, only the sign-in link.
 
 **Scenario:** Given you are signed in and the provider keys are off, when you look at Refresh, then it is disabled, the page says `Provider keys off`, and it does not start a fetch.
 
@@ -677,13 +679,13 @@ Refresh collects stories from the configured news feeds and from search for your
 
 ## Always-on copy
 
-The Brief can keep running while this computer is off. Stories already saved are still there after a restart. If the extra search service is not set up, new stories still come from Google News. The always-on copy is running on the private machine, and it is not on the public internet. A laptop or phone can open it when Tailscale is installed on that device. Reading the Brief does not ask you to sign in. Refresh, Topics, Filtered out, and other changes still do. The steps are in [the runbook](RUNBOOK.md).
+The Brief can keep running while this computer is off. Stories already saved are still there after a restart. If the extra search service is not set up, new stories still come from Google News. The always-on copy is running on the private machine, and it is not on the public internet. A laptop or phone can open it when Tailscale is installed on that device. Reading the Brief asks you to sign in, as everything else there does. The steps are in [the runbook](RUNBOOK.md).
 
 **Scenario:** Given stories were saved on the always-on copy, when it restarts, then those stories are still there.
 
 **Scenario:** Given the extra search service is not set up, when refresh runs, then new stories still come from Google News.
 
-**Scenario:** Given Tailscale is installed on your laptop or phone and you are on Phil's private network, when you open the always-on copy, then the dashboard shows at `/` without a password, All topics is at `/shell/topics`, and refresh, Topics, Filtered out, and other changes ask you to sign in.
+**Scenario:** Given Tailscale is installed on your laptop or phone and you are on Phil's private network, when you open the always-on copy, then the landing page shows at `/` without a password, and the dashboard, All topics and Filtered out ask you to sign in.
 
 **Scenario:** Given you are on the public internet, when you try to open the always-on copy, then it does not open.
 
@@ -699,7 +701,7 @@ The site also has a public address, `https://news.informedcrew.com`. The pages t
 
 ## Filtered out
 
-Filtered out (`/shell/filtered`) lists stories the last refresh dropped, and why. It uses the dashboard's dark look and header. It is for spot checks. There is no action to put a story back. You must be signed in; otherwise the page says “Log in on Topics to see filtered stories.”
+Filtered out (`/shell/filtered`) lists stories the last refresh dropped, and why. It uses the dashboard's dark look and header. It is for spot checks. There is no action to put a story back. You must be signed in; otherwise the page says “Sign in to see filtered stories”, a link that comes back here.
 
 You can switch between **Last refresh** and **Last 48 hours**. Stories are grouped by reason, including Muted, **Blocklist**, Off-topic, Clickbait, Opinion, Rewrite / roundup, Sponsored, Not significant, Duplicate, Undated, Too old, and Not scored. A configured junk term drops the story before scoring (before Jev). Filtered out shows that drop under **Blocklist** with the exact machine reason `blocklist:<term>` (the matched config term, not an AI judgment). The committed blocklist is empty (`"blocklist": []` in server config), so this group stays empty until terms are added in config. When a curated RSS source has a scoring note (`criteria`), Jev-driven keeps and drops on that outlet can show advisory `criteriaRef` as `source:<id>`; no source note is set in the shipped config. Items can show the outlet, when they were published, the topics, “Muted by: …”, “Duplicate of: …”, and “Retried next refresh” when the drop is not final. The page says these scoring reasons are AI-assisted judgments, not ground truth (blocklist drops are config, not AI).
 
@@ -717,7 +719,7 @@ You can reach this page from the Brief refresh bar and from Topics. It is not in
 
 ## Keyword filters
 
-Brief settings → Filters can blur or hide stories on the topic Brief by keyword. This is saved in the browser. Opening Brief settings needs a sign-in; filters already saved in the browser still apply signed out. The server still has the story.
+Brief settings → Filters can blur or hide stories on the topic Brief by keyword. This is saved in the browser. Opening Brief settings needs a sign-in, as the Brief does. The server still has the story.
 
 - **Blur** obscures a matching card until you click it or press Enter on it.
 - **Hide** removes matching cards. Stories from More move up to keep three on screen. A topic left with nothing disappears (it is not listed as quiet). If every story is hidden, the Brief says “Your keyword filters hide every story in your Brief” and links to **Adjust filters**, which opens Brief settings on the Filters tab.
@@ -738,7 +740,7 @@ On the Brief, `j` and `k` move through the stories on screen. `G` jumps to the l
 
 The selection stays on the same story when the list changes (for example after Add story, Remove, or a reload) and clears if that story is gone. Nothing is announced for a selection you did not make.
 
-**Scenario:** Given you open an old shared link (`/latest/…`), when it opens, then it goes to the topic page with that story open (see The Brief), and `j` and `k` work as on any topic page.
+**Scenario:** Given you are signed in and open an old shared link (`/latest/…`), when it opens, then it goes to the topic page with that story open (see The Brief), and `j` and `k` work as on any topic page.
 
 ## About and Transparency
 
