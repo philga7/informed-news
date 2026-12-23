@@ -234,7 +234,7 @@ Anyone signed in with an account and an email can write a private story. Only it
 
 **New private story** sits in the Stories heading line. It opens `/shell/stories/new`: title and status are required, a current summary and categories are optional. **Create story** opens the story's writing screen, `/shell/story/<id>/write`. **Mine** on Stories, next to "Only with news", lists only your own private stories (the admin sees other people's private stories in the list, but they are not Mine).
 
-The writing screen shows the title, a PRIVATE mark, **Edit details** (the same form, filled in) and **Remove story**, the NOW summary, **Add an entry** above the timeline, and the timeline, newest first. An entry needs a date, a label and a headline. The date and time start at now in your zone; leave the time empty for a day-only entry. Details, "what changed" (one bullet per line), tags (comma separated) and source links (**Add another source**; an empty outlet name uses the link's site) are optional. A time more than 2 minutes ahead, or a date after today, is refused.
+The writing screen shows the title, a PRIVATE mark, **Edit details** (the same form, filled in) and **Remove story**, the NOW summary, **Add an entry** above the timeline, and the timeline, newest first. An entry needs a date, a label and a headline. The date and time start at now in your zone; leave the time empty for a day-only entry. Details, "what changed" (one bullet per line), tags (comma separated) and source links (**Add another source**; an empty outlet name uses the link's site) are optional. A very long tag (over about 200 characters) is refused. A time more than 2 minutes ahead, or a date after today, is refused.
 
 A day-only entry counts from 00:00 UTC of its date, so one for today saved from a zone ahead of UTC (Tokyo, for example) can be dated ahead for some hours. The writing screen lists such an entry with the others, in the same newest-first order, marked "shows at <time>" in your local time and zone, with the date when that is not today. Correct and Remove work on it as on any entry. After you save one, a note says it is listed below and when it shows. The mark goes on its own once the time comes. Only the story's writer sees it before then, and only here: the story page, Home, Stories, the +N and the rail leave it out until its time for everyone, the writer included.
 
@@ -379,6 +379,8 @@ When a story was removed, anyone who is not the operator sees one line, "Removed
 **Scenario:** Given a seats panel with parties and a total of 651, or a phone narrower than 360px, when you open the story page, then the card draws the bar with the blocs only and the legend still lists the parties under each bloc.
 
 **Scenario:** Given an agent posts a seats panel whose Coalition parties add up to 51 while Coalition is 58, then the post is refused (422) naming the sum.
+
+**Scenario:** Given an agent posts a tag slug of more than 200 characters, or a panel payload or Morning data more than 100 levels deep, then the post is refused (422) naming the field, and nothing from that item is stored.
 
 **Scenario:** Given a story whose entries run from January 1, 2025 to January 2, 2026, when you open its story page, then the chart is titled "Entries per month", has one bar for each month from Jan 2025 to Jan 2026, and its axis reads "Jan 2025" and "Jan 2026". A story whose entries span 61 to 365 days gets "Entries per week" instead.
 
