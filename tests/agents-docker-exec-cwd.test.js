@@ -138,11 +138,10 @@ test('the last copyable operator commands name the package and the docker exec d
     const para = paragraphs(readFileSync(join(root, rel), 'utf8')).find((p) => p.includes(start));
     assert.ok(para, `${rel} has the paragraph with "${start}"`);
     const command = `npm run ${script} --prefix ${PREFIX} ${args}`;
-    assert.ok(para.includes(command), `${rel} shows \`${command}\``);
-    assert.ok(
-      para.includes(`docker exec -w ${EXEC_WORKDIR} <container> ${command}`),
-      `${rel} shows the docker exec form of \`${command}\``,
-    );
-    assert.doesNotMatch(para, new RegExp(`npm run ${script} -- (claim|add)`), `${rel} still shows the command with no --prefix`);
+    const inContainer = `docker exec -w ${EXEC_WORKDIR} <container> ${command}`;
+    assert.ok(para.includes(inContainer), `${rel} shows the docker exec form of \`${command}\``);
+    // The docker exec form contains the plain one, so look for the plain one without it.
+    assert.ok(para.replaceAll(inContainer, '').includes(command), `${rel} shows \`${command}\``);
+    assert.doesNotMatch(para, new RegExp(`npm run ${script} -- (claim|add|list)`), `${rel} still shows the command with no --prefix`);
   }
 });
