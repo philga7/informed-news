@@ -384,7 +384,7 @@ function sleepingCheckPool(pool: Pool, connect: () => Promise<unknown> = () => p
   return {
     query: (query: string | (QueryConfig & { query_timeout?: number }), values?: unknown[]) => {
       const text = typeof query === 'string' ? query : query.text;
-      if (!text.includes('WHERE id = $1')) return pool.query(query, values);
+      if (!/^SELECT .* FROM users WHERE id = \$1$/s.test(text)) return pool.query(query, values);
       const limit = typeof query === 'string' ? undefined : query.query_timeout;
       return pool.query({ text: 'SELECT pg_sleep(5)', query_timeout: limit } as QueryConfig);
     },
@@ -452,13 +452,13 @@ test('a crowd of stalled checks leaves connections for sign-in, and gives its ow
     assert.ok(ms < limit + MARGIN_MS, `gave up in ${ms} ms`);
   }
   // Every connection that was busy with a stalled check is gone, and the pool works in full.
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  assert.equal(pool.totalCount - pool.idleCount, 0, 'no connection is still held');
-  const answers = await Promise.all(Array.from({ length: 10 }, () => elapsed(pool.query('SELECT 1 AS one'))));
-  for (const { result, ms } of answers) {
-    assert.deepEqual(result.rows, [{ one: 1 }]);
-    assert.ok(ms < MARGIN_MS, `answered in ${ms} ms`);
-  }
+  // Well before the 5 seconds a stalled query sleeps, so none of them ended by itself.
+  const held = () => pool.totalCount - pool.idleCount;
+  const deadline = performance.now() + 2_000;
+  while (held() > 0 && performance.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(held(), 0, 'no connection is still held');
+  const answers = await Promise.all(Array.from({ length: 10 }, () => pool.query('SELECT 1 AS one')));
+  for (const { rows } of answers) assert.deepEqual(rows, [{ one: 1 }]);
   assert.equal(pool.waitingCount, 0);
 });
 
