@@ -256,7 +256,7 @@ test('reassign refuses with exit 1 and no change; the current creator prints alr
     [['reassign', 'gone', '--to', 'Claude Desk'], 'Story gone was removed'],
     [['reassign', 'hub', '--to', 'Nobody'], 'No agent named Nobody'],
     [['reassign', 'hub', '--to', 'Third agent'], 'Agent Third agent is disabled'],
-    [['reassign', 'orphan', '--to', 'Claude Desk'], 'Story orphan has no creator; claim it for an agent first (npm run agents -- claim)'],
+    [['reassign', 'orphan', '--to', 'Claude Desk'], 'Story orphan has no creator; claim it for an agent first (npm run agents --prefix mvp/server -- claim --name <name>; in the container: docker exec -w /app <container> npm run agents --prefix mvp/server -- claim --name <name>)'],
   ];
   for (const [argv, error] of cases) {
     const out = io();
