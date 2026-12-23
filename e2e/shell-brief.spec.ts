@@ -33,6 +33,7 @@ async function noSidewaysScroll(page: Page): Promise<void> {
 }
 
 test('All topics: topic sections render under Your topics, and a card opens its full story', async ({ page }) => {
+	await logIn(page);
 	await page.goto('/shell/topics');
 	await expect(page.getByRole('heading', { name: 'Your topics' })).toBeVisible({ timeout: 60_000 });
 	await expect(section(page, GRID!.name)).toBeVisible();
@@ -46,12 +47,11 @@ test('All topics: topic sections render under Your topics, and a card opens its 
 	await expect(full.getByRole('button', { name: 'Not relevant' })).toBeVisible();
 });
 
-test('a topic page shows only its section, and signed out it has no read controls (NEWS-221)', async ({ page }) => {
+test('a topic page shows only its section', async ({ page }) => {
+	await logIn(page);
 	await page.goto(`/shell/topics/${GRID!.id}`);
 	await expect(section(page, GRID!.name)).toBeVisible({ timeout: 60_000 });
 	await expect(section(page, PORTS!.name)).toHaveCount(0);
-	await expect(page.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
-	await expect(page.getByRole('button', { name: /^Mark as (un)?read$/ })).toHaveCount(0);
 });
 
 test('signed in: Mark as read, then Mark all as read', async ({ page }) => {
@@ -108,12 +108,14 @@ test('Add story pins a seed first in its topic; Remove takes it off', async ({ p
 });
 
 test('a shared /latest/… link opens the story on its topic page', async ({ page }) => {
+	await logIn(page);
 	await page.goto('/latest/world/0');
 	await expect(page).toHaveURL(/\/shell\/topics\/[^?]+\?story=/, { timeout: 60_000 });
 	await expect(page.locator('article[id^="story-"]').first()).toBeVisible();
 });
 
 test('j / k select stories and announce them without moving focus', async ({ page }) => {
+	await logIn(page);
 	await page.goto(`/shell/topics/${GRID!.id}`);
 	const cards = section(page, GRID!.name).locator('article[id^="story-"]');
 	await expect(cards.first()).toBeVisible({ timeout: 60_000 });
@@ -134,6 +136,7 @@ test('j / k select stories and announce them without moving focus', async ({ pag
 for (const path of ['/shell/topics', `/shell/topics/${GRID!.id}`]) {
 	test(`${path} does not scroll sideways at 375px with a card open`, async ({ page }) => {
 		await page.setViewportSize({ width: 375, height: 800 });
+		await logIn(page);
 		await page.goto(path);
 		const full = card(page, FULL);
 		await expect(full).toBeVisible({ timeout: 60_000 });

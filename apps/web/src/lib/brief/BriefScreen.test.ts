@@ -233,22 +233,22 @@ describe('BriefScreen settings button', () => {
 });
 
 describe('BriefScreen settings signed out (NEWS-357)', () => {
-	it('has no Brief settings, Add story or #settings dialog, and keeps the stories', async () => {
+	it('has no Brief settings, Add story, #settings dialog or stories, and tells the page (NEWS-365)', async () => {
 		const mock = install({
 			stories: [story({ informed_summary_status: 'ok' })],
 			brief: overview({ sections: GRID_SECTION, quiet: [], signedIn: false }),
 			admin: false,
 		});
 		location.hash = '#settings/filters';
+		const onSignedOut = vi.fn();
 		try {
-			render(BriefScreen);
-			expect(await screen.findByText('Battery storage rises')).toBeVisible();
+			render(BriefScreen, { props: { onSignedOut } });
+			await waitFor(() => expect(onSignedOut).toHaveBeenCalledTimes(1));
+			expect(screen.queryByText('Battery storage rises')).not.toBeInTheDocument();
+			expect(screen.queryByText('Grid')).not.toBeInTheDocument();
 			expect(screen.queryByRole('button', { name: 'Brief settings' })).not.toBeInTheDocument();
 			expect(screen.queryByRole('button', { name: 'Add story' })).not.toBeInTheDocument();
 			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-			// The hidden dialog must not swallow the reading keys.
-			await fireEvent.keyDown(window, { key: 'j' });
-			expect(document.querySelector('[aria-live]')?.textContent ?? '').toContain('Battery storage rises');
 		} finally {
 			location.hash = '';
 			mock.restore();
@@ -265,23 +265,6 @@ describe('BriefScreen settings signed out (NEWS-357)', () => {
 			location.hash = '';
 			mock.restore();
 		}
-	});
-
-	it('hides every story with no Adjust filters link when signed out', async () => {
-		vi.mocked(localStorage.getItem).mockImplementation((key: string) =>
-			key === CONTENT_FILTER_STORAGE_KEY
-				? JSON.stringify({ keywords: ['battery'], filterMode: 'hide', filterScope: 'all', version: 1 })
-				: null,
-		);
-		const mock = install({
-			stories: [story({ informed_summary_status: 'ok' })],
-			brief: overview({ sections: GRID_SECTION, quiet: [], signedIn: false }),
-			admin: false,
-		});
-		render(BriefScreen);
-		expect(await screen.findByText(/Your keyword filters hide every story/)).toBeVisible();
-		expect(screen.queryByText('Adjust filters')).not.toBeInTheDocument();
-		mock.restore();
 	});
 });
 
@@ -1315,25 +1298,6 @@ describe('BriefScreen status banner and Refresh control', () => {
 		expect(screen.queryByText('No fetch yet')).not.toBeInTheDocument();
 		expect(screen.queryByText(/Last fetch/)).not.toBeInTheDocument();
 		expect(screen.queryByText('Provider keys off')).not.toBeInTheDocument();
-		mock.restore();
-	});
-
-	it('has no Mark as read, Mark all as read or m key when signed out (NEWS-221)', async () => {
-		const mock = install({
-			stories: [story({ informed_summary_status: 'ok' })],
-			brief: overview({ sections: GRID_SECTION, quiet: [], signedIn: false }),
-		});
-		render(BriefScreen);
-		await screen.findByTestId('brief-status');
-		await tick();
-		expect(screen.queryByRole('button', { name: 'Mark all as read' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: /^Mark as (un)?read$/ })).not.toBeInTheDocument();
-		// j selects the story; m must not mark it read or write a seen mark.
-		await fireEvent.keyDown(window, { key: 'j' });
-		await fireEvent.keyDown(window, { key: 'm' });
-		await tick();
-		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect(mock.seenBodies).toEqual([]);
 		mock.restore();
 	});
 
