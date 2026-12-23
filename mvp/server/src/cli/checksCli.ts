@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import type { Pool } from 'pg';
 import { closeStory, listScheduledChecks, reassignStory, setNextCheck } from '../store/postgres/dueChecks.js';
-import { usageHeader } from './usage.js';
+import { operatorCommand, usageHeader } from './usage.js';
 
 /**
  * Operator commands for story checks (NEWS-400; docs/INGEST.md, Due checks):
@@ -35,6 +35,9 @@ export const CHECKS_USAGE = [
   'close closes the story (NEWS-404): its final summary is --summary, or its NOW line.',
   "reassign hands the story, and the branches its creator made, to another agent (NEWS-411).",
 ].join('\n');
+
+/** How to give a story its first agent (NEWS-501). */
+const CLAIM = operatorCommand('agents', 'claim --name <name>');
 
 class UsageError extends Error {}
 
@@ -156,7 +159,7 @@ export async function runChecksCli(argv: string[], pool: Pool, io: ChecksCliIo):
             io.err(`Story ${id} was created by a user; only an agent's story can be reassigned`);
             return 1;
           case 'no-creator':
-            io.err(`Story ${id} has no creator; claim it for an agent first (npm run agents -- claim)`);
+            io.err(`Story ${id} has no creator; claim it for an agent first (${CLAIM.repo}; in the container: ${CLAIM.container})`);
             return 1;
           case 'already-owned':
             io.out(`${outcome.id} is already owned by ${outcome.owner.name}`);

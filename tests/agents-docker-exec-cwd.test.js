@@ -125,3 +125,23 @@ test('the accounts command in operator docs and .env.example names the docker ex
   }
   assert.ok(hits.includes('mvp/.env.example'), 'mvp/.env.example shows the command');
 });
+
+// NEWS-501: places the checks above miss. Another paragraph in the same file, or the bare
+// `npm run <script> --` form, would not be seen by them.
+test('the last copyable operator commands name the package and the docker exec directory (NEWS-501)', () => {
+  const places = [
+    ['docs/INGEST.md', "Agents can't create categories", 'categories', '-- list'],
+    ['docs/INGEST.md', '- **Refused** (exit 1, nothing changed)', 'agents', '-- claim --name <name>'],
+    ['feeders/feeders.env.example', '# One ingest agent token per feeder', 'agents', '-- add --name "<Feeder name>"'],
+  ];
+  for (const [rel, start, script, args] of places) {
+    const para = paragraphs(readFileSync(join(root, rel), 'utf8')).find((p) => p.includes(start));
+    assert.ok(para, `${rel} has the paragraph with "${start}"`);
+    const command = `npm run ${script} --prefix ${PREFIX} ${args}`;
+    const inContainer = `docker exec -w ${EXEC_WORKDIR} <container> ${command}`;
+    assert.ok(para.includes(inContainer), `${rel} shows the docker exec form of \`${command}\``);
+    // The docker exec form contains the plain one, so look for the plain one without it.
+    assert.ok(para.replaceAll(inContainer, '').includes(command), `${rel} shows \`${command}\``);
+    assert.doesNotMatch(para, new RegExp(`npm run ${script} -- (claim|add|list)`), `${rel} still shows the command with no --prefix`);
+  }
+});
