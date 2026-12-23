@@ -342,7 +342,7 @@
             "properties": {
               "slug": {
                 "type": "string",
-                "pattern": "^\\s*[a-z0-9]+(-[a-z0-9]+)*\\s*$"
+                "pattern": "^\\s*(?=[a-z0-9-]{1,200}\\s*$)[a-z0-9]+(-[a-z0-9]+)*\\s*$"
               },
               "name": {
                 "type": "string",
@@ -865,7 +865,7 @@
             "properties": {
               "slug": {
                 "type": "string",
-                "pattern": "^\\s*[a-z0-9]+(-[a-z0-9]+)*\\s*$"
+                "pattern": "^\\s*(?=[a-z0-9-]{1,200}\\s*$)[a-z0-9]+(-[a-z0-9]+)*\\s*$"
               },
               "name": {
                 "type": "string",

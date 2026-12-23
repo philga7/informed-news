@@ -6,6 +6,7 @@ import type { IngestConfig } from '../ingest/openIngest.js';
 import { isStoryRemoved, readStory, readStoryEntry, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { putStory } from '../store/postgres/ingestStore.js';
 import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.js';
+import { TAG_SLUG_MAX } from '../store/postgres/storyDetailStore.js';
 import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
 import type { Writer } from '../store/postgres/writer.js';
 
@@ -355,6 +356,10 @@ export function createPrivateStoryRouter(deps: { ingest?: IngestConfig; operator
         .filter((tag): tag is { slug: string; name: string } => tag !== null);
       const seen = new Set<string>();
       const uniqueTags = tags.filter((tag) => (seen.has(tag.slug) ? false : (seen.add(tag.slug), true)));
+      // Said in the form's words: a reader types a tag, not a slug (NEWS-500).
+      if (uniqueTags.some((tag) => tag.slug.length > TAG_SLUG_MAX)) {
+        throw new HttpRefusal(422, { ok: false, error: `a tag is longer than ${TAG_SLUG_MAX} characters` });
+      }
       const id = randomUUID();
       const item = parseItem({
         kind: 'entry',

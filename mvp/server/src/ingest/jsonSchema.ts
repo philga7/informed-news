@@ -24,7 +24,7 @@ import {
   WEATHER_UNITS,
 } from '../store/postgres/jsonShapes.js';
 import { CALENDAR_DATE, CALLER_ID, ZONED_TIMESTAMP } from '../store/postgres/storeSupport.js';
-import { TAG_SLUG } from '../store/postgres/storyDetailStore.js';
+import { TAG_SLUG, TAG_SLUG_MAX } from '../store/postgres/storyDetailStore.js';
 import {
   CFP_STATUSES,
   ENTRY_LABELS,
@@ -128,9 +128,15 @@ const when = (field: string, is: Schema, then: Schema): Schema => ({
   then: { type: 'object', ...then },
 });
 
+/** At most TAG_SLUG_MAX once trimmed. `maxLength` would count the spaces around it. */
+const tagSlug: Schema = {
+  type: 'string',
+  pattern: `^\\s*(?=[a-z0-9-]{1,${TAG_SLUG_MAX}}\\s*$)${body(TAG_SLUG)}\\s*$`,
+};
+
 const tag = object(
   FIELDS.tag,
-  { slug: { type: 'string', pattern: trimmed(TAG_SLUG) }, name: required },
+  { slug: tagSlug, name: required },
   ['slug', 'name'],
 );
 

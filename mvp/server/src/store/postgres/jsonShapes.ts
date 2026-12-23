@@ -8,11 +8,16 @@ import { ENTRY_LABELS, type MorningKind } from './vocabulary.js';
  * checks are what stops a post the UI could not draw.
  */
 
-/** Any panel kind without a shape of its own: an object up to this size. */
+/** Any panel kind without a shape of its own: an object up to this size and JSON_MAX_DEPTH. */
 export const PANEL_PAYLOAD_MAX_BYTES = 32 * 1024;
 /** Weather and Market data are small cards; anything larger is a mistake. */
 export const MORNING_DATA_MAX_BYTES = 32 * 1024;
 export const TEXT_MAX = 500;
+/**
+ * How deep a payload or Morning data may nest (NEWS-500). Each object or list is one level,
+ * and the payload or data object itself is level 1.
+ */
+export const JSON_MAX_DEPTH = 100;
 
 class Shape {
   constructor(private readonly where: string) {}
@@ -150,6 +155,22 @@ function checkOptionalSections(s: Shape, data: JsonObject): void {
   if (data.sections !== undefined) checkSections(s, data.sections);
 }
 
+/**
+ * Refuses a value nested past JSON_MAX_DEPTH. It runs before anything that recurses into the
+ * value, `sizeOf` first, so it keeps its own stack instead of recursing.
+ */
+function refuseTooDeep(value: JsonObject, label: string): void {
+  const open: Array<[JsonValue, number]> = [[value, 1]];
+  for (let next = open.pop(); next !== undefined; next = open.pop()) {
+    const [item, level] = next;
+    if (item === null || typeof item !== 'object') continue;
+    if (level > JSON_MAX_DEPTH) {
+      throw new DashboardStoreError(`${label} is nested more than ${JSON_MAX_DEPTH} levels deep`);
+    }
+    for (const child of Object.values(item)) open.push([child, level + 1]);
+  }
+}
+
 function sizeOf(value: JsonObject): number {
   return Buffer.byteLength(JSON.stringify(value), 'utf8');
 }
@@ -239,6 +260,7 @@ function checkBluf(data: JsonObject): void {
 /** Check a Morning item's data for its kind. BLUF carries only sections. */
 export function checkMorningData(kind: MorningKind, data: JsonObject | null): void {
   if (data === null) return;
+  refuseTooDeep(data, `${kind} data`);
   if (sizeOf(data) > MORNING_DATA_MAX_BYTES) {
     throw new DashboardStoreError(`${kind} data is larger than ${MORNING_DATA_MAX_BYTES} bytes`);
   }
@@ -325,8 +347,9 @@ function checkSeats(payload: JsonObject): void {
   }
 }
 
-/** Check a story panel's payload for its kind. Kinds with no shape only have a size cap. */
+/** Check a story panel's payload for its kind. Kinds with no shape only have the size and depth caps. */
 export function checkPanelPayload(kind: string, payload: JsonObject): void {
+  refuseTooDeep(payload, 'payload');
   if (sizeOf(payload) > PANEL_PAYLOAD_MAX_BYTES) {
     throw new DashboardStoreError(`payload is larger than ${PANEL_PAYLOAD_MAX_BYTES} bytes`);
   }

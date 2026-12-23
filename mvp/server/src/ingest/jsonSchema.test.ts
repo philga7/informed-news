@@ -84,6 +84,8 @@ const many = <T>(n: number, make: (i: number) => T): T[] => Array.from({ length:
 const x = (n: number) => 'x'.repeat(n);
 /** One code point, two UTF-16 units. */
 const astral = (n: number) => '\u{1F600}'.repeat(n);
+/** A payload `levels` deep: itself level 1, and each list inside it one more. */
+const nested = (levels: number) => ({ a: JSON.parse('['.repeat(levels - 1) + ']'.repeat(levels - 1)) as unknown });
 
 /**
  * `ok`: the server stores it and the schema passes it. `no`: both refuse it.
@@ -164,6 +166,9 @@ const SAMPLES: Sample[] = [
   ['no', 'tag without a name', () => story({ tags: [{ slug: 'a', name: '' }] })],
   ['no', 'tag with an unknown field', () => story({ tags: [{ slug: 'a', name: 'a', x: 1 }] })],
   ['server', 'tag listed twice', () => story({ tags: [{ slug: 'a', name: 'a' }, { slug: ' a', name: 'b' }] })],
+  ['ok', 'tag slug of 200 with space around it', () => story({ tags: [{ slug: `  ${x(200)} `, name: 'c' }] })],
+  ['no', 'tag slug of 201', () => story({ tags: [{ slug: x(201), name: 'c' }] })],
+  ['no', 'entry tag slug of 201', () => entry({ tags: [{ slug: x(201), name: 'c' }] })],
   ['no', 'blank category', () => story({ categoryIds: [' '] })],
   ['no', 'category listed twice', () => story({ categoryIds: [fixtures.category, fixtures.category] })],
   ['server', 'unknown category', () => story({ categoryIds: ['nope'] })],
@@ -190,6 +195,8 @@ const SAMPLES: Sample[] = [
   ['no', 'panel without a title', withPanel('map', {}, { title: '' })],
   ['no', 'panel with an unknown field', withPanel('map', {}, { x: 1 })],
   ['server', 'payload over 32 KB', withPanel('map', { big: x(33_000) })],
+  ['ok', 'payload of 100 levels', withPanel('map', nested(100))],
+  ['server', 'payload of 101 levels', withPanel('map', nested(101))],
   ['server', 'unpaired surrogate in a payload', withPanel('map', { a: '\ud800' })],
 
   ['ok', 'seats', withPanel('seats', seats({ threshold: 61, total: 120, note: 'n' }))],
