@@ -61,7 +61,7 @@ export const FILTERED_DISCLAIMER =
 
 export const FILTERED_EMPTY = 'Nothing was filtered out.';
 
-export const FILTERED_LOGIN_HINT = 'Log in on Topics to see filtered stories';
+export const FILTERED_LOGIN_HINT = 'Sign in to see filtered stories';
 
 export const FILTERED_LOADING_LABEL = 'Loading filtered stories…';
 

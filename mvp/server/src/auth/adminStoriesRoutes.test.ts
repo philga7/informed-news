@@ -416,6 +416,18 @@ test('reassign: a dry run answers what would move and changes nothing; the real 
   assert.equal(await changes(), 1);
 });
 
+test('reassign: a story with no creator is 409 and names the claim command that works (NEWS-501)', async (t) => {
+  const w = await world(t);
+  await w.pool.query(`INSERT INTO stories (id, role, title, status) VALUES ('orphan', 'hub', 'Orphan', 'developing')`);
+  await newAgent(w.pool, 'story-desk');
+  const res = await send(w.base, 'POST', '/api/admin/stories/orphan/reassign', w.adminCookie, { to: 'story-desk' });
+  assert.equal(res.status, 409);
+  assert.deepEqual(res.body, {
+    ok: false,
+    error: 'the story has no creator; claim it for an agent first (npm run agents --prefix mvp/server -- claim --name <name>)',
+  });
+});
+
 test('remove: a reason is required; with one, any story reads back removed by the admin; again keeps the first', async (t) => {
   const w = await world(t);
   const other = await newAgent(w.pool, 'grok-bot');

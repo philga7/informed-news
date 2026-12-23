@@ -12,6 +12,7 @@ import {
 import { closeStory, listScheduledChecks, reassignStory, setNextCheck } from '../store/postgres/dueChecks.js';
 import { operatorRemoveStory } from '../store/postgres/softRemove.js';
 import { pgErrorCode } from '../store/postgres/storeSupport.js';
+import { operatorCommand } from '../cli/usage.js';
 
 /**
  * Admin stories routes (NEWS-452; docs/decisions/2026-12-18-admin-stories-routes.md).
@@ -241,7 +242,10 @@ export function createAdminStoriesRouter(deps: {
           res.status(409).json({ ok: false, error: "a reader's own story cannot be handed to an agent" });
           return;
         case 'no-creator':
-          res.status(409).json({ ok: false, error: 'the story has no creator; claim it for an agent first (npm run agents -- claim)' });
+          res.status(409).json({
+            ok: false,
+            error: `the story has no creator; claim it for an agent first (${operatorCommand('agents', 'claim --name <name>').repo})`,
+          });
           return;
         case 'already-owned':
           await answerStory(res, pool, id, { result: 'already-owned', owner: outcome.owner });

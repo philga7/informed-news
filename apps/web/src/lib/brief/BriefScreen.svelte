@@ -82,6 +82,7 @@
 	 * `sectionActions` draws Follow and Hide beside each section heading.
 	 * NEWS-363: `placeholder` is drawn where the stories go until the first read lands, and
 	 * `onLoaded` runs once when it has, so the topic pages keep one skeleton until the cards land.
+	 * NEWS-365: `onSignedOut` runs when a read finds the reader signed out: there is nothing to show.
 	 */
 	let {
 		topicId = null,
@@ -91,6 +92,7 @@
 		sectionActions,
 		placeholder,
 		onLoaded,
+		onSignedOut,
 	}: {
 		topicId?: string | null;
 		hiddenTopicIds?: ReadonlySet<string>;
@@ -99,6 +101,7 @@
 		sectionActions?: Snippet<[{ topicId: string; name: string; level: 'core' | 'watch' }]>;
 		placeholder?: Snippet;
 		onLoaded?: () => void;
+		onSignedOut?: () => void;
 	} = $props();
 
 	const VERDICT_VIEWS = ['approved', 'filtered', 'all'] as const;
@@ -614,6 +617,7 @@
 		loaded = true;
 		// Not after this Brief is gone: a late read must not end a newer Brief's wait (NEWS-363).
 		if (first && refreshWatchAlive) onLoaded?.();
+		if (data.status?.signedIn === false && refreshWatchAlive) onSignedOut?.();
 		expandedStories = survivingExpandedStories(previous, data.stories);
 		// Clear the one-shot latch here, not from a render effect. Fetch again
 		// only when Filtered or All is already showing.

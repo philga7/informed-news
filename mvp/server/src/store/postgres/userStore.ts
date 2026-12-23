@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool } from 'pg';
+import type { Pool, QueryConfig } from 'pg';
 import { DashboardStoreError, asInstant, pgErrorCode, requiredText } from './storeSupport.js';
 
 /**
@@ -103,12 +103,35 @@ export async function readUser(pool: Pool, id: string): Promise<UserRecord | nul
   return row ? toRecord(row) : null;
 }
 
-/** By id, with the stored hash, for checking a session. Includes disabled users. */
+/**
+ * By id, with the stored hash, for checking a session. Includes disabled users.
+ *
+ * With `timeLeftMs`, the query gives up after that many milliseconds (NEWS-499).
+ * It is pg's `query_timeout`, a client-side limit: the promise rejects and the
+ * pool closes that connection instead of using it again, but Postgres may keep
+ * running the query. pg reads the value when the query is sent, so the time
+ * spent waiting for a connection is already taken off.
+ */
 export async function readUserWithPasswordHash(
   pool: Pool,
   id: string,
+  timeLeftMs?: () => number,
 ): Promise<UserWithPasswordHash | null> {
-  const result = await pool.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [id]);
+  const text = `SELECT ${USER_COLUMNS} FROM users WHERE id = $1`;
+  if (!timeLeftMs) {
+    const result = await pool.query<UserRow>(text, [id]);
+    const row = result.rows[0];
+    return row ? withHash(row) : null;
+  }
+  // @types/pg lists query_timeout for a client but not for one query, which pg also reads.
+  const query: QueryConfig & { readonly query_timeout: number } = {
+    text,
+    values: [id],
+    get query_timeout() {
+      return timeLeftMs();
+    },
+  };
+  const result = await pool.query<UserRow>(query);
   const row = result.rows[0];
   return row ? withHash(row) : null;
 }

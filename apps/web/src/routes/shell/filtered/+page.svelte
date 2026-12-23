@@ -78,9 +78,7 @@
 	<p class="intro">{FILTERED_INTRO}</p>
 
 	{#if unauthenticated}
-		<p class="note" role="alert">
-			<a href={signInHere()}>{FILTERED_LOGIN_HINT}</a>
-		</p>
+		<p class="note"><a href={signInHere()}>{FILTERED_LOGIN_HINT}</a></p>
 	{:else}
 		<div class="bar">
 			<p class="run" data-testid="filtered-run">{summaryLine ?? ''}</p>

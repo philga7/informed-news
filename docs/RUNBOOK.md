@@ -231,7 +231,7 @@ With `SEARXNG_URL` set, one topic refresh shows SearXNG results in the Brief. To
 
 - `ss -ltnp` shows port 3001 on `127.0.0.1` only.
 - A request to the VPS public IP on port 3001 fails.
-- Anyone on the private network can read the Brief at the tailnet URL. Once the [public API name](#public-api-name-news-422) is up, the API also answers at `news-api.informedcrew.com` (ingest refused there); the app port itself stays loopback. Refresh, Topics, Filtered out, and other changes still ask for the password.
+- Anyone on the private network can open the site at the tailnet URL. Reading the Brief needs a sign-in ([NEWS-365](https://informedcrew.atlassian.net/browse/NEWS-365)): signed out, `curl -s -o /dev/null -w '%{http_code}' <tailnet URL>/api/batches/latest` prints `401`, and `/api/brief/overview` shows only `ok`, `version` and `signedIn: false`. Once the [public API name](#public-api-name-news-422) is up, the API also answers at `news-api.informedcrew.com` (ingest refused there); the app port itself stays loopback.
 - Laptop and phone checks need Tailscale installed on each device. They are Phil's to run.
 
 ## QA instance

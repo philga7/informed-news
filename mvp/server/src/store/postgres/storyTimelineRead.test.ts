@@ -398,6 +398,17 @@ test('readNewestEntryTime returns the newest occurred_at in one query, or null',
   assert.equal(await readNewestEntryTime(counted.db, story.id), '2026-11-20T12:00:00.000Z');
   assert.equal(counted.queries(), 1);
   assert.equal(await readNewestEntryTime(pool, bare.id), null);
+
+  // Only entries at or before now count, as on the timeline (NEWS-498).
+  assert.equal(
+    await readNewestEntryTime(pool, story.id, new Date('2026-11-20T12:00:00.000Z')),
+    '2026-11-20T12:00:00.000Z',
+  );
+  assert.equal(
+    await readNewestEntryTime(pool, story.id, new Date('2026-11-20T11:59:59.999Z')),
+    '2026-11-19T10:00:00.000Z',
+  );
+  assert.equal(await readNewestEntryTime(pool, story.id, new Date('2026-11-19T09:59:59.999Z')), null);
 });
 
 // 2026-12-02 22:30 in New York. UTC is already the next calendar day.

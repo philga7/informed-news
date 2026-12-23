@@ -128,7 +128,8 @@ Values are sent in the lowercase form the database stores. The definitions are i
 - **No repeats in a post:** a source, date or panel `id`, a tag `slug` (once trimmed), a link's `toStoryId`, or a category id that differs only by spaces around it. A story cannot link to itself.
 - **Real dates and times.** The day must exist; the hour, minute and second, and the offset's minutes, must be in range; the zone offset is at most 18 hours; and the year, once in UTC, is 0001 to 9999. `occurredUntil` is not before `occurredAt`, `endsOn` is not before `startsOn`, and `occurredAt` is not in the future (see [Times](#times)).
 - **Lengths in UTF-16 code units.** The schema counts characters (code points), so text with emoji or other characters outside the Basic Multilingual Plane can pass it and still be too long.
-- **Sizes:** a body of 1 MB, a panel `payload` (with its `lead` flag, when that is `true`) or Morning `data` of 32 KB, and 2,000 rows a request. A tag `slug` of thousands of characters, or a `payload` nested thousands of levels deep, answers 500.
+- **Sizes:** a body of 1 MB, a panel `payload` (with its `lead` flag, when that is `true`) or Morning `data` of 32 KB, and 2,000 rows a request.
+- **Depth:** a panel `payload` or Morning `data` is at most 100 levels deep. Each object or list is one level, and the `payload` or `data` object itself is level 1. So 100 levels are accepted and 101 are refused. No Morning card's shape is that deep, so a deep `data` within the limit is still refused by its shape.
 - **Seats:** a segment's parties add up to its `value`, no party name repeats in a bloc, and `total` is at least the segments' sum and the `threshold`.
 - **Weather:** a day's `low` is not above its `high`.
 - **Characters the database refuses:** a NUL (`\u0000`) in stored text, and an unpaired surrogate inside a `payload` or `data`.
@@ -150,7 +151,7 @@ Unknown fields are refused, so a misspelt field shows up as an error. Optional f
 | `nowUpdatedAt`, `lastCheckedAt`, `nextCheckAt` | time | Optional |
 | `ownerUserId` | user id | Optional. Makes the story private to that user (see below) |
 | `sources` | list of `{ id, outlet, title?, url?, publishedOn?, via?, groupLabel?, note? }` | One row per cited article. `publishedOn` is a date |
-| `tags` | list of `{ slug, name }` | `slug` is lowercase letters, digits and single hyphens |
+| `tags` | list of `{ slug, name }` | `slug` is lowercase letters, digits and single hyphens, up to 200 characters (the length of an id). A longer one is **422** `invalid`. A slug stored before NEWS-500 may be longer: listing it again is **422** for the whole post, so leave that tag out (a tag left out stays on the story) |
 | `categoryIds` | list of category ids | Categories must already exist (see [Categories](#categories)) |
 | `dates` | list of `{ id, startsOn, endsOn?, label }` | Next dates. Dates, not times |
 | `panels` | list of `{ id, kind, title, payload, sort?, lead? }` | See Panels |
@@ -172,7 +173,7 @@ Nested rows are created or updated by their own id (tags by slug, links by the s
 | `body` | text | Optional. The headline and change bullets carry the update |
 | `changes` | list of text | Up to 10 short bullets of up to 280 characters each |
 | `sources` | list of `{ sourceId?, url?, label? }` | A citation that names a story source (`sourceId`) may leave out `url` and `label`. They are copied from that source: its URL (which may be empty) and its outlet. A citation with no `sourceId` needs both |
-| `tags` | list of `{ slug, name }` | Up to 20. A new slug is added to the story's tags. A known slug keeps its name |
+| `tags` | list of `{ slug, name }` | Up to 20. A new slug is added to the story's tags. A known slug keeps its name. A `slug` is up to 200 characters. An entry stored before NEWS-500 with a longer one answers **422** when posted again, and **409** without that tag; it is already stored, so do not send it again |
 | `corrects` | entry id | Optional. An entry of the same story that this one corrects. See [Corrections and soft removes](#corrections-and-soft-removes) |
 
 ### `breaking`
@@ -275,7 +276,7 @@ A CFP item is fixed once stored, so a re-post with a different `storyId` (or wit
 
 A section that breaks a rule is **422**, with the path that is wrong (for example `osint data: data.sections[0].sources[1].url must start with http:// or https://`). A post with no sections is stored and read back as before, and posting it again unchanged is still `unchanged`.
 
-Text in `data` is up to 500 characters a field (a section's `body` is the one exception, at 1,500), and `data` is up to 32 KB.
+Text in `data` is up to 500 characters a field (a section's `body` is the one exception, at 1,500), and `data` is up to 32 KB and 100 levels deep (see [JSON Schema](#json-schema)).
 
 ### Panels
 
@@ -294,7 +295,7 @@ A story panel's `payload` is checked by its `kind`:
 
   The branch and entry ids are checked against what is stored when the post arrives, so post the branch or entry first. Panels already stored are not checked again.
 - `lead`: a panel may carry `"lead": true` (or `false`/`null`) beside `payload`, on any kind. At most one panel in a post may be the lead, or the post is **422**; the site draws the lead panel first. A story has one lead: when a post names a new lead, every other stored panel of the story loses its `lead`, including panels the post leaves out. A story read back (`GET /api/ingest/story/<id>`) shows `lead: true` on that panel. Post the panel again without `lead` to drop it. The flag is kept inside the stored payload, so there is no schema change; a payload key named `lead` is therefore reserved, and any kind refuses it (422).
-- Any other kind: any JSON object up to 32 KB, as before. A post without these fields behaves as it always did, with one exception: a panel of any kind whose payload has a key named `lead` is now refused, because the key is reserved for the flag above.
+- Any other kind: any JSON object up to 32 KB and 100 levels deep (see [JSON Schema](#json-schema)). The depth check runs on every post, so a deeper panel stored before NEWS-500 makes a re-post of it **422**: flatten it, or leave it out of the post (a panel left out keeps what is stored). A post without these fields behaves as it always did, with one exception: a panel of any kind whose payload has a key named `lead` is now refused, because the key is reserved for the flag above.
 
 ## The Morning read route
 
@@ -359,7 +360,7 @@ Every link a bot sends in Telegram to a story entry, the morning line and a Brea
 
 ## Categories
 
-Agents can't create categories: a `categoryIds` id the site doesn't have is a 422 `missing`. The site seeds them on start ([NEWS-406](https://informedcrew.atlassian.net/browse/NEWS-406)): `world` (World), then the id of each topic in `mvp/server/config/topics-seed.json` (`iran`, `israel`, `ice-enforcement`, and so on), with the topic's name. A category id is the topic id, so one name means one thing across the site. The operator adds any other with `npm run categories` ([RUNBOOK.md](RUNBOOK.md#story-categories-news-406)) and lists them with `npm run categories --prefix mvp/server -- list`. Ask the operator for that list rather than guessing an id.
+Agents can't create categories: a `categoryIds` id the site doesn't have is a 422 `missing`. The site seeds them on start ([NEWS-406](https://informedcrew.atlassian.net/browse/NEWS-406)): `world` (World), then the id of each topic in `mvp/server/config/topics-seed.json` (`iran`, `israel`, `ice-enforcement`, and so on), with the topic's name. A category id is the topic id, so one name means one thing across the site. The operator adds any other with `npm run categories` ([RUNBOOK.md](RUNBOOK.md#story-categories-news-406)) and lists them with `npm run categories --prefix mvp/server -- list` (in the container: `docker exec -w /app <container> npm run categories --prefix mvp/server -- list`). Ask the operator for that list rather than guessing an id.
 
 ## Private stories
 
@@ -422,7 +423,7 @@ For an agent checking a story, so it knows what the timeline already says ([NEWS
 - **What stays:** `writtenBy` on the story, its nested rows and its entries (each entry keeps its first writer), its `nextCheckAt`, status and content. The old agent may still re-post a shared story, as any agent may; that does not move it back.
 - **Branches:** a hub's branches that its old creator made move with it, in the same transaction. A branch created by another agent or a user, one with no creator, and a removed one stay where they are, and print as skipped. Given a branch's id, only that branch moves. A branch the old agent posts under the hub after the handover stays the old agent's: reassign it by its own id (reassigning the hub again prints "already owned").
 - **What it prints:** one line per story moved (the hub first, then its branches): id, `from` and `to` agent, next check (or `none`), and its entries that are not removed counted by writer. Then a line per skipped branch, then a total. `--dry-run` prints the same story and skipped lines, ends with "Dry run: … nothing changed", and changes nothing.
-- **Refused** (exit 1, nothing changed): an unknown or removed story, an unknown or disabled agent, and a story a user created or with no creator (claim it first with `npm run agents -- claim`). Naming the agent that already has it prints "already owned" and exits 0. The agent name matches in any case.
+- **Refused** (exit 1, nothing changed): an unknown or removed story, an unknown or disabled agent, and a story a user created or with no creator (claim it first with `npm run agents --prefix mvp/server -- claim --name <name>`; in the container: `docker exec -w /app <container> npm run agents --prefix mvp/server -- claim --name <name>`). Naming the agent that already has it prints "already owned" and exits 0. The agent name matches in any case.
 - **Record:** each story moved gets a row in `story_owner_changes` (story, from agent, to agent, time, and `--reason` when given). The command sends no live push and no Breaking item.
 
 ### Closing a story

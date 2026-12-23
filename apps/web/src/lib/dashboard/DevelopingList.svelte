@@ -241,6 +241,10 @@
 			.map(({ id, name }) => ({ id, name, count: developing.filter((row) => inCategory(row, id)).length }))
 			.filter((chip) => chip.count > 0 || chip.id === selectedCategoryId),
 	);
+	/** Home's chosen chip; undefined with All, and in the lists that draw no chips. */
+	const chosenChip = $derived(
+		variant === 'home' && drawsDeveloping ? chips.find((chip) => chip.id === selectedCategoryId) : undefined,
+	);
 	let hiddenOpen = $state(false);
 	/**
 	 * The latest failure, kept beside the control that was used (NEWS-292): under the row's
@@ -268,9 +272,14 @@
 				? quiet.filter((row) => inCategory(row, selectedCategoryId))
 				: quiet,
 	);
+	/** Nothing to list. A chosen chip keeps the chips on screen instead, so it can be undone (NEWS-502). */
 	const empty = $derived(
-		(drawsDeveloping ? developing.length : 0) + (drawsQuiet ? quiet.length : 0) === 0 && justHidden === null,
+		(drawsDeveloping ? developing.length : 0) + (drawsQuiet ? quiet.length : 0) === 0 &&
+			justHidden === null &&
+			chosenChip === undefined,
 	);
+	/** The chosen category has no developing story. The Undo line, while it shows, says why already. */
+	const noneInCategory = $derived(chosenChip?.count === 0 && justHidden === null);
 	/** The switch left nothing although there are developing stories. */
 	const noNews = $derived(
 		variant === 'home' &&
@@ -585,7 +594,9 @@
 		{/each}
 	</div>
 	{/if}
-	{#if noNews}
+	{#if noneInCategory}
+		<p class="nothing">No developing stories in {chosenChip?.name}</p>
+	{:else if noNews}
 		<p class="nothing">No developing stories have news</p>
 	{/if}
 	{@render slots(developingSlots)}

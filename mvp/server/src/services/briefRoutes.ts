@@ -66,7 +66,7 @@ export type CreateKiteBriefRouterDeps = {
   refreshRunningSince?: () => string | null;
   /** Read for `REFRESH_INTERVAL_HOURS`; default `process.env` */
   env?: NodeJS.ProcessEnv;
-  /** User accounts, for the overview's `signedIn` (NEWS-256). Absent: the session cookie decides. */
+  /** User accounts, for the overview's `signedIn` (NEWS-256, NEWS-365). Absent: the session cookie decides. */
   accounts?: Accounts;
 };
 
@@ -186,26 +186,22 @@ export function createTopicSummaryReader(deps: CreateKiteBriefRouterDeps = {}): 
       sections: overview.sections,
       quiet: overview.quiet,
       triage: owned.triage,
-      signedIn: true,
       now: at,
     });
   };
 }
 
 /**
- * Public Kite-shaped brief endpoints (no session).
- * Called by the shell, same origin as this server's /api.
+ * Kite-shaped brief endpoints: topics, counts, stories and claims. The app mounts
+ * them after the session guard, so signed out each one is a 401 (NEWS-365). The
+ * one brief read open signed out is `createBriefOverviewRouter`.
  */
 export function createKiteBriefRouter(
   deps: CreateKiteBriefRouterDeps = {},
 ): Router {
   const loadClaims = deps.loadBriefClaims ?? loadBriefClaims;
-  const readServerMeta = deps.readMeta ?? readMeta;
   const readEnrichments = deps.readClusterEnrichments ?? readClusterEnrichments;
   const now = deps.now ?? (() => new Date());
-  const isRefreshRunning = deps.isRefreshRunning ?? (() => getRefreshRunner().isRunning());
-  const refreshRunningSince =
-    deps.refreshRunningSince ?? (() => getRefreshRunner().runningSince());
   const router = Router();
 
   const loadOwnedBrief = createOwnedBriefLoader(deps);
@@ -313,7 +309,7 @@ export function createKiteBriefRouter(
       const body = await loadClaims({
         readClaims,
         readEvidenceLinks,
-        readArticles,
+        readArticles: deps.readArticles ?? readArticles,
         readMuteRules,
         readClaimMembership,
         readClaimEnrichments,
@@ -349,17 +345,36 @@ export function createKiteBriefRouter(
     }
   });
 
+  return router;
+}
+
+/**
+ * `GET /brief/overview`, the one brief read that answers signed out, so the app mounts it ahead of
+ * the session guard. Signed out it says only the version and `signedIn: false`, which is all the
+ * shell's header needs, and reads no store (NEWS-365). "Signed in" is the guard's own check.
+ */
+export function createBriefOverviewRouter(deps: CreateKiteBriefRouterDeps = {}): Router {
+  const readServerMeta = deps.readMeta ?? readMeta;
+  const now = deps.now ?? (() => new Date());
+  const isRefreshRunning = deps.isRefreshRunning ?? (() => getRefreshRunner().isRunning());
+  const refreshRunningSince =
+    deps.refreshRunningSince ?? (() => getRefreshRunner().runningSince());
+  const loadOwnedBrief = createOwnedBriefLoader(deps);
+  const router = Router();
+
   /**
    * Topic Brief layout for Kite (NEWS-88): section order, top/"More" split,
    * quiet topics, refresh status and plain-language notices.
    */
   router.get('/brief/overview', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
+      if (!(await isSignedInSession(req.session, deps.accounts))) {
+        res.json({ ok: true, version: readAppVersion(), signedIn: false });
+        return;
+      }
       const env = deps.env ?? process.env;
-      const [owned, signedIn] = await Promise.all([
-        loadOwnedBrief(now()),
-        isSignedInSession(req.session, deps.accounts),
-      ]);
+      const owned = await loadOwnedBrief(now());
       const meta = owned.fixture ? await readServerMeta() : owned.meta;
       const overview = buildBriefOverview({
         brief: owned.fixture ? null : owned.brief,
@@ -377,16 +392,14 @@ export function createKiteBriefRouter(
             sections: overview.sections,
             quiet: overview.quiet,
             triage: owned.triage,
-            signedIn,
             now: now(),
           });
-      res.set('Cache-Control', 'private, no-store');
       res.json({
         ...overview,
         topics,
         version: readAppVersion(),
         keysOn: providerKeysOn(env),
-        signedIn,
+        signedIn: true,
       });
     } catch (err) {
       res.status(500).json({ ok: false, error: errorMessage(err) });

@@ -334,6 +334,16 @@ test('entries: bad input is 422, and a source must be an http or https link', as
   }
 });
 
+test('entries: a tag over 200 characters is 422 in plain words, and nothing is stored (NEWS-500)', async (t) => {
+  const w = await world(t);
+  const id = (await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, NEW_STORY)).body.id as string;
+  const path = `/api/my-stories/${id}/entries`;
+  const long = await send(w.base, 'POST', path, w.ownerCookie, anEntry({ tags: ['a'.repeat(201)] }));
+  assert.deepEqual([long.status, long.body], [422, { ok: false, error: 'a tag is longer than 200 characters' }]);
+  assert.equal((await w.pool.query('SELECT 1 FROM story_entries WHERE story_id = $1', [id])).rowCount, 0);
+  assert.equal((await send(w.base, 'POST', path, w.ownerCookie, anEntry({ tags: ['a'.repeat(200)] }))).status, 201);
+});
+
 test('entries: the future-time rule (DECISIONS 2026-12-08) applies to typed dates', async (t) => {
   const w = await world(t);
   const id = (await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, NEW_STORY)).body.id as string;

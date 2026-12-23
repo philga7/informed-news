@@ -64,6 +64,8 @@ export type StoryPanelRecord = {
 export type StoryLinkRecord = { fromStoryId: string; toStoryId: string; note: string };
 
 export const TAG_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+/** As long as a caller id. The slug is in a unique index, which refuses a few thousand (NEWS-500). */
+export const TAG_SLUG_MAX = 200;
 
 export async function createCategory(
   pool: Pool,
@@ -121,6 +123,9 @@ export async function listStoryCategories(pool: Pool, storyId: string): Promise<
 /** Check a tag. Its id is new: tags are keyed by story and slug. */
 export function prepareStoryTag(input: { storyId: string; slug: string; name: string }): StoryTagRecord {
   const slug = requiredText(input.slug, 'slug');
+  if (slug.length > TAG_SLUG_MAX) {
+    throw new DashboardStoreError(`slug is longer than ${TAG_SLUG_MAX} characters`);
+  }
   if (!TAG_SLUG.test(slug)) {
     throw new DashboardStoreError('slug must be lowercase letters, digits and single hyphens');
   }

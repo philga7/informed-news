@@ -1364,3 +1364,64 @@ test('nested lists other than story sources keep the 200 cap (NEWS-427)', async 
   assert.equal(res.status, 422);
   assert.match(((await res.json()) as { error: string }).error, /tags holds more than 200 items/);
 });
+
+/** `levels` lists, one inside another, as JSON text: too deep for JSON.stringify to write. */
+const nestedLists = (levels: number) => `${'['.repeat(levels)}${']'.repeat(levels)}`;
+
+test('a tag slug over 200 characters is 422 naming the slug, and nothing is stored (NEWS-500)', async (t) => {
+  const post = await serve(t, config());
+  const tags = (length: number) => [{ slug: 'a'.repeat(length), name: 'Long' }];
+  // 3,000 and more is past what the unique index takes: a 500 before NEWS-500.
+  for (const length of [201, 20_000]) {
+    // Random letters do not compress, so the index cannot shrink them.
+    const slug = Array.from({ length }, () => randomUUID()[0]).join('');
+    const refused = story(uid('story'), { tags: [{ slug, name: 'Long' }] });
+    const res = await post('/api/ingest', { json: refused });
+    assert.deepEqual([res.status, await res.json()], [422, { kind: 'story', id: refused.id, error: 'slug is longer than 200 characters', reason: 'invalid' }]);
+    assert.equal((await post(`/api/ingest/story/${refused.id}`)).status, 404);
+  }
+
+  const hub = story(uid('story'), { tags: tags(200) });
+  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
+  const entry = (length: number) => ({
+    kind: 'entry', id: uid('entry'), storyId: hub.id, occurredAt: '2026-11-03', precision: 'day',
+    headline: 'H', label: 'working', tags: tags(length),
+  });
+  const long = entry(201);
+  const res = await post('/api/ingest', { json: long });
+  assert.equal(res.status, 422);
+  assert.match(((await res.json()) as { error: string }).error, /slug is longer than 200 characters/);
+  assert.equal((await post(`/api/ingest/entry/${long.id}`)).status, 404);
+  assert.equal((await post('/api/ingest', { json: entry(200) })).status, 201);
+});
+
+test('a payload or data over 100 levels is 422 naming it, nothing is stored, and a batch goes on (NEWS-500)', async (t) => {
+  const post = await serve(t, config());
+  // The payload or data object is level 1, so `levels - 1` lists inside it.
+  const panelStory = (id: string, levels: number) =>
+    JSON.stringify(story(id, { panels: [{ id: uid('p'), kind: 'map', title: 'Map', payload: { a: 'DEEP' } }] })).replace('"DEEP"', nestedLists(levels - 1));
+  const morning = (id: string, levels: number) =>
+    JSON.stringify({ kind: 'morning', id, card: 'osint', body: 'B', postedAt: '2026-11-23T11:32:00Z', data: { watch: 'DEEP' } }).replace('"DEEP"', nestedLists(levels - 1));
+  const send = (body: string) => post('/api/ingest', { method: 'POST', body, headers: { 'content-type': 'application/json' } });
+
+  const cases: Array<['story' | 'morning', (id: string, levels: number) => string, string]> = [
+    ['story', panelStory, 'payload is nested more than 100 levels deep'],
+    ['morning', morning, 'osint data is nested more than 100 levels deep'],
+  ];
+  for (const [kind, make, error] of cases) {
+    // 10,000 levels fits in 32 KB and is past what JSON.stringify takes: a 500 before NEWS-500.
+    for (const levels of [101, 10_000, 200_000]) {
+      const id = uid(kind);
+      const res = await send(make(id, levels));
+      assert.deepEqual([res.status, await res.json()], [422, { kind, id, error, reason: 'invalid' }], `${kind} ${levels}`);
+      assert.equal((await post(`/api/ingest/${kind}/${id}`)).status, 404);
+    }
+  }
+  assert.equal((await send(panelStory(uid('story'), 100))).status, 201);
+
+  const [first, deep, last] = [uid('story'), uid('story'), uid('story')];
+  const batch = await send(`{"items":[${JSON.stringify(story(first))},${panelStory(deep, 10_000)},${JSON.stringify(story(last))}]}`);
+  assert.equal(batch.status, 200);
+  const { results } = (await batch.json()) as { results: Array<{ id: string; status: number }> };
+  assert.deepEqual(results.map((r) => [r.id, r.status]), [[first, 201], [deep, 422], [last, 201]]);
+});

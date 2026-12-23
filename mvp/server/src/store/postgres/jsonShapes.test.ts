@@ -299,3 +299,22 @@ test('a Seats panel is checked; other panel kinds only have a size cap', () => {
     /payload is larger than/,
   );
 });
+
+/** An object `levels` deep: itself level 1, and each list inside it one more. */
+function nested(levels: number): JsonObject {
+  let value: JsonValue = [];
+  for (let level = 2; level < levels; level += 1) value = [value];
+  return { a: value };
+}
+
+test('a payload or data is at most 100 levels deep, however large or deep it is sent (NEWS-500)', () => {
+  checkPanelPayload('map', nested(100));
+  for (const levels of [101, 200_000]) {
+    assert.throws(() => checkPanelPayload('map', nested(levels)), /^DashboardStoreError: payload is nested more than 100 levels deep$/);
+    assert.throws(() => checkMorningData('osint', nested(levels)), /^DashboardStoreError: osint data is nested more than 100 levels deep$/);
+  }
+  // No card's shape is that deep, so 100 levels of data gets past the depth rule to the shape.
+  assert.throws(() => checkMorningData('osint', nested(100)), /data has an unknown field a/);
+  // A wide value is not a deep one.
+  checkPanelPayload('map', { rows: Array.from({ length: 500 }, () => ({ at: [1] })) });
+});
