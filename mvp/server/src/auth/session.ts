@@ -66,11 +66,3 @@ export function createSessionMiddleware(): RequestHandler {
     sessionMiddleware(req, res, next);
   };
 }
-
-export const requireSession: RequestHandler = (req, res, next) => {
-  if (req.session?.authenticated === true) {
-    next();
-    return;
-  }
-  res.status(401).json({ ok: false, error: 'Unauthorized' });
-};
