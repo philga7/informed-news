@@ -72,6 +72,8 @@ export type LoadedBrief = {
 	overview: TopicOverview | null;
 	/** Null when the overview response cannot be read. */
 	status: BriefStatus | null;
+	/** True when the overview says signed out, or any of these reads is refused with a 401 (NEWS-506). */
+	signedOut?: boolean;
 };
 
 export type FilteredVerdictItem = {
@@ -216,9 +218,10 @@ function stringList(value: unknown): string[] {
 	return value.filter((item): item is string => typeof item === 'string');
 }
 
-async function getJson(url: string): Promise<unknown> {
+async function getJson(url: string, onUnauthorized?: () => void): Promise<unknown> {
 	try {
 		const response = await fetch(url, { credentials: 'include' });
+		if (response.status === 401) onUnauthorized?.();
 		if (!response.ok) return null;
 		return await response.json();
 	} catch {
@@ -335,16 +338,23 @@ export async function loadBrief(): Promise<LoadedBrief> {
 		overview = null;
 		status = null;
 	}
-	if (status !== null && !status.signedIn) return { categoryName: 'Brief', stories: [], overview: null, status };
-	const latest = await getJson(apiUrl('/api/batches/latest'));
+	if (status !== null && !status.signedIn) {
+		return { categoryName: 'Brief', stories: [], overview: null, status, signedOut: true };
+	}
+	let signedOut = false;
+	const refused = () => {
+		signedOut = true;
+	};
+	const latest = await getJson(apiUrl('/api/batches/latest'), refused);
 	const batchId = isRecord(latest) && typeof latest.id === 'string' ? latest.id : '';
 	const categories = batchId
-		? await getJson(apiUrl(`/api/batches/${encodeURIComponent(batchId)}/categories`))
+		? await getJson(apiUrl(`/api/batches/${encodeURIComponent(batchId)}/categories`), refused)
 		: null;
 	const category = categoryNameFrom(categories);
 	const storiesBody = category
 		? await getJson(
 				apiUrl(`/api/batches/${encodeURIComponent(batchId)}/categories/${encodeURIComponent(category.id)}/stories?limit=12`),
+				refused,
 			)
 		: null;
 	return {
@@ -352,6 +362,7 @@ export async function loadBrief(): Promise<LoadedBrief> {
 		stories: parseStories(storiesBody),
 		overview,
 		status,
+		signedOut,
 	};
 }
 

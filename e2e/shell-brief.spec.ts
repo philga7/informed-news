@@ -114,6 +114,23 @@ test('a shared /latest/… link opens the story on its topic page', async ({ pag
 	await expect(page.locator('article[id^="story-"]').first()).toBeVisible();
 });
 
+test('signed out, a shared /latest/… link keeps its story through sign-in, and Back does not loop (NEWS-506)', async ({ page }) => {
+	const signIn = /\/shell\/sign-in\?next=%2Flatest%2Fworld%2F0$/;
+	await page.goto('/how-it-works');
+	await page.goto('/latest/world/0');
+	await expect(page).toHaveURL(signIn, { timeout: 60_000 });
+	// Giving up: the sign-in page replaced the story link, so Back leaves both.
+	await page.goBack();
+	await expect(page).toHaveURL(/\/how-it-works$/);
+
+	await page.goto('/latest/world/0');
+	await expect(page).toHaveURL(signIn);
+	await page.getByLabel('Password', { exact: true }).fill(E2E_MVP_PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page).toHaveURL(/\/shell\/topics\/[^?]+\?story=/, { timeout: 60_000 });
+	await expect(page.locator('article[id^="story-"]').first()).toBeVisible();
+});
+
 test('j / k select stories and announce them without moving focus', async ({ page }) => {
 	await logIn(page);
 	await page.goto(`/shell/topics/${GRID!.id}`);

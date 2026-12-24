@@ -1,5 +1,6 @@
 import { apiUrl } from '$lib/api/apiUrl';
 import { ADMIN_CATEGORIES_HREF } from '$lib/shell/shellNav';
+import { signInHref } from '$lib/shell/signInReturn';
 /**
  * My topics (NEWS-312): the per-topic counts from `GET /api/brief/overview`
  * (`topics`), the reader's follow and hide from `GET /api/topic-states`, and the
@@ -214,12 +215,14 @@ export function latestRedirectTarget(
 /**
  * Where an old Brief address goes (NEWS-312): `/brief`, `/latest` and
  * `/latest/<category>` to All topics; `/latest/<category>/<index>` through
- * `latestRedirectTarget`, reading the Brief to find the story. A failed read
- * goes to All topics.
+ * `latestRedirectTarget`, reading the Brief to find the story. A read that finds
+ * no session goes to sign-in, which comes back to the story link (NEWS-506); any
+ * other failed read goes to All topics.
  */
 export async function legacyBriefTarget(
 	pathname: string,
 	load: () => Promise<{
+		signedOut?: boolean;
 		stories: readonly { id?: string | null }[];
 		overview: { sections: readonly { topicId: string; storyIds: readonly string[]; moreIds: readonly string[] }[] } | null;
 	}>,
@@ -227,6 +230,7 @@ export async function legacyBriefTarget(
 	if (!/^\/latest\/[^/]+\/\d+\/?$/.test(pathname)) return TOPICS_HREF;
 	try {
 		const brief = await load();
+		if (brief.signedOut) return signInHref(pathname);
 		return latestRedirectTarget(pathname, brief.stories, brief.overview?.sections ?? []);
 	} catch {
 		return TOPICS_HREF;

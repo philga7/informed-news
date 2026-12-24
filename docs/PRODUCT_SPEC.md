@@ -498,7 +498,9 @@ Stories are from about the last two days. Older ones drop off.
 
 **Scenario:** Given no stories have been saved yet, when you open All topics, then you see the owned-brief fixture: a single sample story (“Owned brief fixture — CFP sample…”) and no topic sections.
 
-**Scenario:** Given you are signed in and open an old shared article link (`/latest/<category>/<n>`), when the page loads, then you land on the topic page of the topic that holds that story, with the story open. If it is in no topic, or cannot be found, you land on All topics. `/brief`, `/latest` and `/latest/<category>` go to All topics.
+**Scenario:** Given you are signed in and open an old shared article link (`/latest/<category>/<n>`), when the page loads, then you land on the topic page of the topic that holds that story, with the story open. If it is in no topic, or cannot be found, you land on All topics. If the news service can't be reached or answers with an error, you land on All topics. `/brief`, `/latest` and `/latest/<category>` go to All topics.
+
+**Scenario:** Given you are signed out and open an old shared article link, when the page loads, then you get the sign-in page, and after signing in the link opens its story as above. If you don't sign in, going back leaves the sign-in page without sending you to it again.
 
 **Scenario:** Given single-page mode, when you open All topics, then you see the shell’s plain list.
 

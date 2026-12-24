@@ -40,6 +40,12 @@ describe('sign-in return (NEWS-301)', () => {
 		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/shell/story/s1?entry=e2&from=telegram'));
 	});
 
+	it('goes back to an old story link (NEWS-506)', async () => {
+		open('?next=%2Flatest%2Fworld%2F1');
+		await signIn();
+		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/latest/world/1'));
+	});
+
 	it('goes home when next is missing or leaves the site', async () => {
 		for (const query of ['', '?next=https%3A%2F%2Fevil.example%2Fshell', '?next=%2F%2Fevil.example']) {
 			open(query);
