@@ -112,7 +112,7 @@ The Kite-shaped brief routes under `/api/batches…` (session, [NEWS-365](https:
 | GET | `/api/batches/:batchId/claims` | `401` | **Parked (no UI, NEWS-91).** Same; `:batchId` must be `owned-latest` or `latest` |
 | GET | `/api/brief/overview` | `200 { ok: true, version, signedIn: false }` | Topic Brief layout and refresh status ([NEWS-88](https://informedcrew.atlassian.net/browse/NEWS-88)) |
 
-Every route in this table but the overview answers with `Cache-Control: private, no-cache`, its `401` and other errors included ([NEWS-507](https://informedcrew.atlassian.net/browse/NEWS-507)): no shared cache may keep the answer, and the browser checks with the server before it uses its own copy, so the `ETag` and `304` still work. The overview has its own rule, below.
+Every route in this table but the overview answers with `Cache-Control: private, no-cache`, its `401`, `404` and `500` included ([NEWS-507](https://informedcrew.atlassian.net/browse/NEWS-507)): no shared cache may keep the answer, and the browser checks with the server before it uses its own copy, so the `ETag` and `304` still work. The overview has its own rule, below.
 
 ### Topic Brief (NEWS-88 / NEWS-89)
 
