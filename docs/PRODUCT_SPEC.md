@@ -32,7 +32,7 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 **Scenario:** Given 10 failed sign-in tries from your network in 15 minutes, or 20 for your account, when you sign in again, even with the right password, then you are told "Too many failed sign-ins. Try again later." until 15 minutes after the first failed try. A successful sign-in clears the count for that account. Failures on the site's public address do not count against signing in to the same account over Tailscale. This holds for the sign-in page and the Topics password field.
 
-**Scenario:** Given you are on the sign-in page at `/shell/sign-in`, when you enter an account's email (in any case) and the right password, then you are signed in as that account and land on `/shell`, or back on the story page that sent you there when it did; given a wrong password or an email with no account, you stay on the page and get the same refusal either way.
+**Scenario:** Given you are on the sign-in page at `/shell/sign-in`, when you enter an account's email (in any case) and the right password, then you are signed in as that account and land on `/shell`, or back on the page that sent you there when one did; given a wrong password or an email with no account, you stay on the page and get the same refusal either way.
 
 **Scenario:** Given the operator disables your account, or sets a new password for it, while you are signed in, when you next do something that needs a sign-in, then you are signed out.
 
@@ -758,7 +758,7 @@ There is no About page and no public Transparency page. Both went away with Kite
 
 ## Shell
 
-`/` and `/shell` are the dashboard. All topics is at `/shell/topics`, a topic page at `/shell/topics/<topic>`, and Edit topics in the admin area at `/shell/admin/categories` (the old `/shell/topics/edit` redirects the admin there). `/brief` and `/latest/…` redirect to All topics. The shell has no Map tab and no Signals tab. A deeper page at `/shell/deep` stays on that page when you reload it. **← Back to All topics** on Filtered out opens `/shell/topics`.
+`/` and `/shell` are the dashboard. All topics is at `/shell/topics`, a topic page at `/shell/topics/<topic>`, and Edit topics in the admin area at `/shell/admin/categories` (the old `/shell/topics/edit` redirects the admin there). `/brief`, `/latest` and `/latest/<category>` redirect to All topics; an old story link, `/latest/<category>/<n>`, opens its story, after a sign-in when you are signed out. The shell has no Map tab and no Signals tab. A deeper page at `/shell/deep` stays on that page when you reload it. **← Back to All topics** on Filtered out opens `/shell/topics`.
 
 **Scenario:** Given you open `/` or `/shell` while signed in, when the page loads, then you see the dashboard, and you do not see a Map or Signals tab. The address of `/` stays `/`.
 
