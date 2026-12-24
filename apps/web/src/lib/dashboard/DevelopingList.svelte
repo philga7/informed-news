@@ -145,7 +145,9 @@
 </script>
 
 <script lang="ts">
+	import { SvelteSet } from 'svelte/reactivity';
 	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
+	import NowSummary from './NowSummary.svelte';
 	import { operatorRemovalText } from './removal';
 
 	interface Props {
@@ -246,6 +248,8 @@
 		variant === 'home' && drawsDeveloping ? chips.find((chip) => chip.id === selectedCategoryId) : undefined,
 	);
 	let hiddenOpen = $state(false);
+	/** Stories whose summary is unfolded (NEWS-508), kept by id across refreshes. */
+	const unfolded = new SvelteSet<string>();
 	/**
 	 * The latest failure, kept beside the control that was used (NEWS-292): under the row's
 	 * buttons, under the hidden item, or under the "Hidden. Undo" line. When that place is
@@ -502,7 +506,15 @@
 				</p>
 			{/if}
 			{#if row.nowSummary !== null}
-				<p class="now">{#if !inQuiet}<span class="now-word">{row.status === 'closed' ? 'FINAL' : 'NOW'}</span>{' '}{/if}{row.nowSummary}</p>
+				<p class="now">
+					<NowSummary
+						id={row.id}
+						title={row.title}
+						summary={row.nowSummary}
+						word={inQuiet ? null : row.status === 'closed' ? 'FINAL' : 'NOW'}
+						{unfolded}
+					/>
+				</p>
 			{/if}
 		</div>
 		<div class="side">
@@ -791,12 +803,6 @@
 
 	.compact .now {
 		color: #a1a1aa;
-	}
-
-	.now-word {
-		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		color: #8b8b93;
 	}
 
 	.side {

@@ -9,11 +9,12 @@ const global = globalThis as typeof globalThis & { vi: typeof vi };
 global.vi = vi;
 
 // Mock browser APIs
-global.ResizeObserver = vi.fn().mockImplementation(() => ({
-	observe: vi.fn(),
-	unobserve: vi.fn(),
-	disconnect: vi.fn(),
-})) as unknown as typeof ResizeObserver;
+// A class, not an arrow mock: components call `new ResizeObserver(…)` (NEWS-508).
+global.ResizeObserver = class {
+	observe(): void {}
+	unobserve(): void {}
+	disconnect(): void {}
+} as unknown as typeof ResizeObserver;
 
 // Mock IntersectionObserver
 global.IntersectionObserver = vi.fn().mockImplementation(() => ({

@@ -6,6 +6,7 @@
 	 * or a reload with the same rows changes text and never redraws a row.
 	 */
 	import { onMount, tick as settle, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { breakingHref, type BreakingItem } from './breakingItem';
 	import { cfpTimeLabel, isHttpUrl } from './cfpFormat';
 	import type { DashboardStory, StoryStatus } from './DevelopingList.svelte';
@@ -20,6 +21,7 @@
 		type FeedHold,
 		type FeedRow,
 	} from './movingFeed';
+	import NowSummary from './NowSummary.svelte';
 	import { readUpToLine, relativePhrase, utcMonthDay } from './relativeTime';
 	import { operatorRemovalText } from './removal';
 	import type { FeedScope } from './homePanels';
@@ -46,6 +48,8 @@
 	let nowMs = $state<number | null>(null);
 	const uid = $props.id();
 	let showAll = $state(false);
+	/** Stories whose NOW summary is unfolded (NEWS-508), kept by id across refreshes. */
+	const unfolded = new SvelteSet<string>();
 
 	const rows = $derived(nowMs === null ? [] : movingRows(breaking, developing, nowMs));
 	let hold = $state<FeedHold>(NO_HOLD);
@@ -286,7 +290,7 @@
 									<span class="hub"><span aria-hidden="true">↳{' '}</span><span class="sr-only">part of{' '}</span>{story.hubTitle}</span>
 								{/if}
 								{#if story.nowSummary !== null}
-									<span class="now"><span class="now-word">NOW</span>{' '}{story.nowSummary}</span>
+									<span class="now"><NowSummary id={story.id} title={story.title} summary={story.nowSummary} word="NOW" {unfolded} /></span>
 								{/if}
 							</span>
 							<span class="meta">
@@ -529,12 +533,6 @@
 	.now {
 		font-size: 0.85rem;
 		color: #b4b4bb;
-	}
-
-	.now-word {
-		font-family: var(--font-mono);
-		font-size: 0.7rem;
-		color: #8b8b93;
 	}
 
 	.meta {
