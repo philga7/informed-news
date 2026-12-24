@@ -348,6 +348,23 @@ export function createKiteBriefRouter(
   return router;
 }
 
+/** Where `createKiteBriefRouter`'s routes live; accountRoutes.test.ts fails when a new one is outside these. */
+const SESSION_BRIEF_PATHS = ['/batches', '/categories/metadata', '/chaos/history'];
+
+/**
+ * Marks every answer under `createKiteBriefRouter`'s paths `private, no-cache` (NEWS-507): no shared
+ * cache may keep it, and the browser asks the server before it uses its own copy, so the ETag and
+ * the 304 keep working. The app mounts it ahead of the session guard, so the guard's 401 has it too.
+ */
+export function createBriefCacheRouter(): Router {
+  const router = Router();
+  router.use(SESSION_BRIEF_PATHS, (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-cache');
+    next();
+  });
+  return router;
+}
+
 /**
  * `GET /brief/overview`, the one brief read that answers signed out, so the app mounts it ahead of
  * the session guard. Signed out it says only the version and `signedIn: false`, which is all the

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { get as httpGet } from 'node:http';
 import { connect as connectTcp, createServer, type AddressInfo, type Socket } from 'node:net';
 import { after, before, test, type TestContext } from 'node:test';
 import express from 'express';
@@ -18,7 +19,7 @@ import { createSessionMiddleware } from './session.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
 import { createUser, disableUser, enableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
 import { testPool } from '../testing/dashboardTestDb.js';
-import { createApp } from '../app.js';
+import { createApp, type CreateAppDeps } from '../app.js';
 import { readAppVersion } from '../appVersion.js';
 import { createKiteBriefRouter } from '../services/briefRoutes.js';
 import type { Article } from '../types/article.js';
@@ -737,7 +738,7 @@ test('the MVP-password sign-in cannot change the operator account\'s password, e
 // ---------- signed-in state on the public overview (NEWS-256), and the Brief signed out (NEWS-365) ----------
 
 /** The whole app, as index.ts builds it, with one story and one topic that has keywords. `empty`: no stories, so the fixture Brief. */
-async function serveApp(t: TestContext, accounts?: Accounts, empty = false): Promise<string> {
+async function serveApp(t: TestContext, accounts?: Accounts, empty = false, extra: CreateAppDeps = {}): Promise<string> {
   const at = '2026-09-30T10:00:00.000Z';
   const article: Article = {
     id: 'a1',
@@ -791,6 +792,7 @@ async function serveApp(t: TestContext, accounts?: Accounts, empty = false): Pro
     readMeta: async () => ({ lastFetchAt: null, lastError: null }),
     readBriefMembership: async () => ({ acceptedClusterIds: [], updatedAt: null }),
     now: () => new Date('2026-09-30T12:00:00.000Z'),
+    ...extra,
   });
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
@@ -881,6 +883,104 @@ test('signed in, the Brief routes answer as before (NEWS-365)', async (t) => {
 test('every route of the session Brief router is in the signed-out checks (NEWS-365)', () => {
   const paths = createKiteBriefRouter().stack.map((layer) => layer.route?.path);
   assert.deepEqual([...paths].sort(), Object.keys(SESSION_BRIEF_ROUTES).sort());
+});
+
+// ---------- the Brief's session-only answers are private to caches (NEWS-507) ----------
+
+const PRIVATE_TO_CACHES = 'private, no-cache';
+
+/** GET with If-None-Match. fetch() adds `Cache-Control: no-cache` to one of these, which turns the 304 off. */
+function getIfNoneMatch(base: string, path: string, cookie: string, etag: string) {
+  return new Promise<{ status?: number; cacheControl?: string; body: string }>((resolve, reject) => {
+    httpGet(`${base}${path}`, { headers: { cookie, 'if-none-match': etag } }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk: string) => (body += chunk));
+      res.on('end', () => resolve({ status: res.statusCode, cacheControl: res.headers['cache-control'], body }));
+    }).on('error', reject);
+  });
+}
+
+test('signed in, every Brief route is private to caches, on a 200, a 404 and a 304 (NEWS-507)', async (t) => {
+  for (const empty of [false, true]) {
+    const base = await serveApp(t, fakeAccounts().accounts, empty);
+    const cookie = cookieOf(await post(base, { email: PHIL.email, password: 'secret' }));
+    for (const path of Object.values(SESSION_BRIEF_ROUTES).flat()) {
+      const first = await get(base, path, cookie);
+      assert.equal(first.headers.get('cache-control'), PRIVATE_TO_CACHES, `${first.status} ${path}`);
+      // The empty store's fixture answers carry the time of the read, so their ETag is new each time.
+      if (empty || first.status !== 200) continue;
+      const etag = first.headers.get('etag');
+      assert.ok(etag, path);
+      assert.deepEqual(
+        await getIfNoneMatch(base, path, cookie, etag),
+        { status: 304, cacheControl: PRIVATE_TO_CACHES, body: '' },
+        path,
+      );
+    }
+  }
+});
+
+test('a Brief route that fails is private to caches too (NEWS-507)', async (t) => {
+  const base = await serveApp(t, fakeAccounts().accounts, false, {
+    readArticles: async () => { throw new Error('store down'); },
+  });
+  const cookie = cookieOf(await post(base, { email: PHIL.email, password: 'secret' }));
+  for (const path of [
+    '/api/batches/latest',
+    '/api/batches/owned-latest',
+    '/api/batches/latest/categories',
+    '/api/batches/latest/categories/world/stories',
+    '/api/batches/latest/claims',
+  ]) {
+    const resp = await get(base, path, cookie);
+    assert.equal(resp.status, 500, path);
+    assert.equal(resp.headers.get('cache-control'), PRIVATE_TO_CACHES, path);
+  }
+});
+
+test('signed out, no shared cache may keep a Brief 401, and a known ETag gets no 304 (NEWS-507)', async (t) => {
+  const { accounts, state } = fakeAccounts();
+  const base = await serveApp(t, accounts);
+  const cookie = cookieOf(await post(base, { email: PHIL.email, password: 'secret' }));
+  const etags = new Map<string, string>();
+  for (const path of Object.values(SESSION_BRIEF_ROUTES).flat()) {
+    etags.set(path, (await get(base, path, cookie)).headers.get('etag') ?? '');
+  }
+  state.active = false;
+  // No cookie, then the cookie of an account that has since been disabled.
+  for (const signedOut of ['', cookie]) {
+    for (const [path, etag] of etags) {
+      const resp = await getIfNoneMatch(base, path, signedOut, etag);
+      assert.equal(resp.status, 401, path);
+      assert.equal(resp.cacheControl, PRIVATE_TO_CACHES, path);
+    }
+  }
+});
+
+test('the Brief cache header stays off every other route (NEWS-507)', async (t) => {
+  const base = await serveApp(t, fakeAccounts().accounts);
+  const cookie = cookieOf(await post(base, { email: PHIL.email, password: 'secret' }));
+  const others: [path: string, signedIn: number, signedOut: number][] = [
+    ['/api/me', 200, 401],
+    ['/api/topics', 200, 401],
+    ['/api/articles', 200, 401],
+    ['/api/brief/membership', 200, 401],
+    ['/api/categories', 404, 401],
+    ['/api/chaos', 404, 401],
+    ['/api/batchesx', 404, 401],
+    ['/healthz', 200, 200],
+  ];
+  for (const [path, signedIn, signedOut] of others) {
+    for (const [who, status] of [[cookie, signedIn], ['', signedOut]] as const) {
+      const resp = await get(base, path, who);
+      assert.equal(resp.status, status, path);
+      assert.equal(resp.headers.get('cache-control'), null, `${status} ${path}`);
+    }
+  }
+  // The overview keeps its own, stricter header, signed in and out.
+  await overview(base, cookie);
+  await overview(base);
 });
 
 test('public brief: an active account is signed in; a visitor costs no account check (NEWS-256)', async (t) => {
