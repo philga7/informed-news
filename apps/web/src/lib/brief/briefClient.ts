@@ -73,7 +73,7 @@ export type LoadedBrief = {
 	/** Null when the overview response cannot be read. */
 	status: BriefStatus | null;
 	/** True when the overview says signed out, or any of these reads is refused with a 401 (NEWS-506). */
-	signedOut?: boolean;
+	signedOut: boolean;
 };
 
 export type FilteredVerdictItem = {
