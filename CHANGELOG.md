@@ -1,3 +1,9 @@
+## [0.135.0](https://github.com/philga7/informed-news/compare/v0.134.5...v0.135.0) (2026-12-24)
+
+### Features
+
+* **NEWS-508:** clamp story NOW summaries to 3 lines with inline More toggle ([#527](https://github.com/philga7/informed-news/issues/527)) ([916b992](https://github.com/philga7/informed-news/commit/916b992ae5ffeb344dcbf17d3432143544b9d599))
+
 ## [0.134.5](https://github.com/philga7/informed-news/compare/v0.134.4...v0.134.5) (2026-12-23)
 
 ### Bug Fixes
