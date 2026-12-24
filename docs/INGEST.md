@@ -82,6 +82,8 @@ Every item carries its own `id`: 1 to 200 letters, digits, `.`, `_`, `:` or `-`,
 
 A retry of anything is always safe.
 
+An id that points at another row is at most 200 characters once trimmed, because no id is longer: `hubId`, `ownerUserId`, `links[].toStoryId`, an entry's `storyId` and `corrects`, a citation's `sourceId`, a Breaking item's `storyId` and `entryId`, and a CFP item's `storyId`. A longer one is **422** `invalid`, naming the field. The [JSON Schema](#json-schema) refuses it too.
+
 ## Who wrote what
 
 Every row an agent posts records the agent as its writer: the story and each of its nested rows, entries, Breaking items, CFP items, the CFP footer, and Morning items. (Users will write through the site's own routes, and their rows record the user.) A read-back shows an agent as `"writtenBy": { "agent": "<agent id>", "name": "<agent name>" }`. A user stays `"writtenBy": { "user": "<user id>" }`. A row written before agents existed and not claimed shows `null`. The name is the one stored for that agent, and it still appears after the agent is turned off.
@@ -129,7 +131,7 @@ Values are sent in the lowercase form the database stores. The definitions are i
 - **Real dates and times.** The day must exist; the hour, minute and second, and the offset's minutes, must be in range; the zone offset is at most 18 hours; and the year, once in UTC, is 0001 to 9999. `occurredUntil` is not before `occurredAt`, `endsOn` is not before `startsOn`, and `occurredAt` is not in the future (see [Times](#times)).
 - **Lengths in UTF-16 code units.** The schema counts characters (code points), so text with emoji or other characters outside the Basic Multilingual Plane can pass it and still be too long.
 - **Sizes:** a body of 1 MB, a panel `payload` (with its `lead` flag, when that is `true`) or Morning `data` of 32 KB, and 2,000 rows a request.
-- **Ids of other rows:** `hubId`, `ownerUserId`, `links[].toStoryId`, an entry's `storyId` and `corrects`, a citation's `sourceId`, a Breaking item's `storyId` and `entryId`, and a CFP item's `storyId` are each at most 200 characters once trimmed, the length of an id. A longer one is **422** `invalid`, naming the field. `categoryIds` has no limit of its own, because `npm run categories` takes a category id of any length; an id too long for the database to hold is **422** `invalid`, naming `categoryIds`.
+- **A category id too long to store.** `categoryIds` has no length limit in the schema, because `npm run categories` takes a category id of any length. An id too long for the database to hold is **422** `invalid`, naming `categoryIds`.
 - **Depth:** a panel `payload` or Morning `data` is at most 100 levels deep. Each object or list is one level, and the `payload` or `data` object itself is level 1. So 100 levels are accepted and 101 are refused. No Morning card's shape is that deep, so a deep `data` within the limit is still refused by its shape.
 - **Seats:** a segment's parties add up to its `value`, no party name repeats in a bloc, and `total` is at least the segments' sum and the `threshold`.
 - **Weather:** a day's `low` is not above its `high`.

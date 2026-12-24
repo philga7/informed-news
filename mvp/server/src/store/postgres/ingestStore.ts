@@ -447,7 +447,7 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
            VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
           [id, categoryId, ...by],
         ).catch((error: unknown) => {
-          throw storeErrorFrom(error, 'categoryIds holds an id too long to be a category');
+          throw storeErrorFrom(error, 'categoryIds holds an id too long to store');
         });
       }
       if (post.replaceCategories === true) {

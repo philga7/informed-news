@@ -1496,7 +1496,7 @@ test('a category id too long for the store is 422 naming categoryIds, and nothin
     const res = await post('/api/ingest', { json: refused });
     assert.deepEqual(
       [res.status, await res.json()],
-      [422, { kind: 'story', id: refused.id, error: 'categoryIds holds an id too long to be a category', reason: 'invalid' }],
+      [422, { kind: 'story', id: refused.id, error: 'categoryIds holds an id too long to store', reason: 'invalid' }],
     );
     assert.equal((await post(`/api/ingest/story/${refused.id}`)).status, 404);
   }
