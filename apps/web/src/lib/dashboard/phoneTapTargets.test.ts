@@ -9,6 +9,8 @@ const root = join(import.meta.dirname, '..', '..');
 const TARGETS: Array<{ name: string; file: string; selector: string }> = [
 	{ name: 'Filtered scope buttons', file: 'routes/shell/filtered/+page.svelte', selector: '.scopes .pill' },
 	{ name: 'story title link', file: 'lib/dashboard/DevelopingList.svelte', selector: '.title a' },
+	{ name: 'NOW summary More/Less button', file: 'lib/dashboard/NowSummary.svelte', selector: '.toggle' },
+	{ name: 'NOW summary Open story link', file: 'lib/dashboard/NowSummary.svelte', selector: '.open' },
 	{ name: 'story page Write link', file: 'lib/dashboard/StoryTimeline.svelte', selector: '.write-link' },
 	{ name: 'Sources story link', file: 'lib/sources/SourcesPage.svelte', selector: '.article-story a' },
 ];
