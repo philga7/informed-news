@@ -180,6 +180,29 @@ const SAMPLES: Sample[] = [
   ['server', 'link to nowhere', () => story({ links: [{ toStoryId: 'nowhere', note: 'n' }] })],
   ['no', '201 links', () => story({ links: many(201, () => ({ toStoryId: fixtures.hub, note: 'n' })) })],
 
+  // Ids that point at another row are at most 200 characters once trimmed (NEWS-505).
+  ['server', 'hubId of 200', () => branch({ hubId: x(200) })],
+  ['no', 'hubId of 201', () => branch({ hubId: x(201) })],
+  ['server', 'ownerUserId of 200', () => story({ ownerUserId: x(200) })],
+  ['no', 'ownerUserId of 201', () => story({ ownerUserId: x(201) })],
+  ['server', 'toStoryId of 200', () => story({ links: [{ toStoryId: x(200), note: 'n' }] })],
+  ['no', 'toStoryId of 201', () => story({ links: [{ toStoryId: x(201), note: 'n' }] })],
+  ['ok', 'entry storyId with space around it', () => entry({ storyId: ` ${fixtures.hub}${' '.repeat(200)}` })],
+  ['server', 'entry storyId of 200', () => entry({ storyId: x(200) })],
+  ['no', 'entry storyId of 201', () => entry({ storyId: x(201) })],
+  ['server', 'corrects of 200', () => entry({ corrects: x(200) })],
+  ['no', 'corrects of 201', () => entry({ corrects: x(201) })],
+  ['server', 'cited sourceId of 200', () => entry({ sources: [{ sourceId: x(200) }] })],
+  ['no', 'cited sourceId of 201', () => entry({ sources: [{ sourceId: x(201) }] })],
+  ['server', 'breaking storyId of 200', () => breaking({ storyId: x(200) })],
+  ['no', 'breaking storyId of 201', () => breaking({ storyId: x(201) })],
+  ['server', 'breaking entryId of 200', () => breaking({ storyId: fixtures.hub, entryId: x(200) })],
+  ['no', 'breaking entryId of 201', () => breaking({ storyId: fixtures.hub, entryId: x(201) })],
+  ['server', 'CFP storyId of 200', () => cfp({ storyId: x(200) })],
+  ['no', 'CFP storyId of 201', () => cfp({ storyId: x(201) })],
+  // A category id has no length limit: `npm run categories` takes any.
+  ['server', 'unknown category of 201', () => story({ categoryIds: [x(201)] })],
+
   // Panels.
   ['ok', 'panel of another kind', withPanel('map', { anything: [1, null, { at: true }] }, { sort: -3, lead: null })],
   ['ok', 'sort written as 1.0 and a lead', withPanel('map', {}, { sort: 1.0, lead: true })],

@@ -388,6 +388,8 @@ When a story was removed, anyone who is not the operator sees one line, "Removed
 
 **Scenario:** Given an agent posts a tag slug of more than 200 characters, or a panel payload or Morning data more than 100 levels deep, then the post is refused (422) naming the field, and nothing from that item is stored.
 
+**Scenario:** Given an agent posts a link, an entry or a CFP item whose story id is more than 200 characters, then the post is refused (422) naming the field, and nothing from that item is stored.
+
 **Scenario:** Given a story whose entries run from January 1, 2025 to January 2, 2026, when you open its story page, then the chart is titled "Entries per month", has one bar for each month from Jan 2025 to Jan 2026, and its axis reads "Jan 2025" and "Jan 2026". A story whose entries span 61 to 365 days gets "Entries per week" instead.
 
 **Scenario:** Given a story has a date yesterday, a range that is still open, and six dates from today on, when you open the story page, then yesterday is hidden and the five soonest of what remains are shown, the open range first.

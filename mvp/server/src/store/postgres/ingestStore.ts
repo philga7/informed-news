@@ -439,12 +439,16 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
         );
       }
       for (const categoryId of categoryIds) {
+        // A category id has no length limit (`npm run categories` takes any), so one too
+        // long to be a category is only refused here, by the index (NEWS-505).
         writes += await changed(
           client,
           `INSERT INTO story_categories (story_id, category_id, written_by_agent_id, written_by_user_id)
            VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
           [id, categoryId, ...by],
-        );
+        ).catch((error: unknown) => {
+          throw storeErrorFrom(error, 'categoryIds holds an id too long to be a category');
+        });
       }
       if (post.replaceCategories === true) {
         writes += await changed(

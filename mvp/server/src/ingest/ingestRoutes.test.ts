@@ -7,6 +7,7 @@ import type { Pool } from 'pg';
 import { createApp } from '../app.js';
 import { addAgent, disableAgent, setAgentTokenHash } from '../store/postgres/agentStore.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
+import { addCategory } from '../store/postgres/categoryStore.js';
 import { softRemove } from '../store/postgres/softRemove.js';
 import { createUser } from '../store/postgres/userStore.js';
 import { ensureTestAgent, TEST_AGENT_ID, TEST_AGENT_TOKEN, testPool } from '../testing/dashboardTestDb.js';
@@ -1424,4 +1425,81 @@ test('a payload or data over 100 levels is 422 naming it, nothing is stored, and
   assert.equal(batch.status, 200);
   const { results } = (await batch.json()) as { results: Array<{ id: string; status: number }> };
   assert.deepEqual(results.map((r) => [r.id, r.status]), [[first, 201], [deep, 422], [last, 201]]);
+});
+
+/** Letters that do not compress, so an index cannot shrink them. */
+const randomId = (length: number) => Array.from({ length }, () => randomUUID()[0]).join('');
+
+test('an id that points at another row is at most 200 characters: 422 naming the field, nothing stored (NEWS-505)', async (t) => {
+  const post = await serve(t, config());
+  const sourceId = uid('src');
+  const hub = story(uid('story'), { sources: [{ id: sourceId, outlet: 'Axios', url: 'https://example.com/a' }] });
+  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
+  const entry = (over: object) => ({
+    kind: 'entry', id: uid('entry'), storyId: hub.id, occurredAt: '2026-01-15', precision: 'day',
+    headline: 'H', label: 'working', ...over,
+  });
+  const breaking = (over: object) => ({
+    kind: 'breaking', id: uid('breaking'), occurredAt: '2026-01-15T10:00:00Z', headline: 'H', label: 'official', ...over,
+  });
+  const cfp = (over: object) => ({ kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-01-15T10:00:00Z', title: 'Call', ...over });
+
+  // Each field that points at a row, the post that carries it, and the status of an unknown id of 200.
+  const cases: Array<[string, (pointer: string) => { kind: string; id: string }, number]> = [
+    ['toStoryId', (p) => story(uid('story'), { links: [{ toStoryId: p, note: 'n' }] }), 422],
+    ['hubId', (p) => story(uid('story'), { role: 'branch', hubId: p }), 422],
+    ['ownerUserId', (p) => story(uid('story'), { ownerUserId: p }), 422],
+    ['storyId', (p) => entry({ storyId: p }), 422],
+    ['corrects', (p) => entry({ corrects: p }), 422],
+    ['sourceId', (p) => entry({ sources: [{ sourceId: p }] }), 422],
+    ['storyId', (p) => breaking({ storyId: p }), 422],
+    ['entryId', (p) => breaking({ storyId: hub.id, entryId: p }), 422],
+    ['storyId', (p) => cfp({ storyId: p }), 422],
+  ];
+  for (const [field, make, known] of cases) {
+    for (const length of [201, 20_000]) {
+      const refused = make(randomId(length));
+      const res = await post('/api/ingest', { json: refused });
+      assert.deepEqual(
+        [res.status, await res.json()],
+        [422, { kind: refused.kind, id: refused.id, error: `${field} is longer than 200 characters`, reason: 'invalid' }],
+        `${refused.kind} ${field} ${length}`,
+      );
+      assert.equal((await post(`/api/ingest/${refused.kind}/${refused.id}`)).status, 404);
+    }
+    // 200 is past the length check: the answer is the one an unknown id always had.
+    const unknown = randomId(200);
+    const res = await post('/api/ingest', { json: make(unknown) });
+    const body = (await res.json()) as { error: string };
+    assert.equal(res.status, known, `${field} of 200`);
+    assert.ok(body.error.includes(unknown) && !body.error.includes('longer than'), `${field} of 200: ${body.error}`);
+  }
+
+  // In a batch the other items are stored as usual.
+  const [first, last] = [uid('story'), uid('story')];
+  const res = await post('/api/ingest', { json: { items: [story(first), cfp({ storyId: randomId(20_000) }), story(last)] } });
+  assert.equal(res.status, 200);
+  const { results } = (await res.json()) as { results: Array<{ status: number }> };
+  assert.deepEqual(results.map((r) => r.status), [201, 422, 201]);
+});
+
+test('a category id too long for the store is 422 naming categoryIds, and nothing is stored (NEWS-505)', async (t) => {
+  const post = await serve(t, config());
+  // `npm run categories` takes an id of any length, so a long one can be a real category.
+  const long = randomId(201);
+  assert.equal((await addCategory(pool, { id: long, name: `Long ${randomUUID()}` })).result, 'added');
+  assert.equal((await post('/api/ingest', { json: story(uid('story'), { categoryIds: [long] }) })).status, 201);
+
+  // Past what an index row takes: a 500 before NEWS-505. 3,000 and 20,000 fail in different places in Postgres.
+  for (const length of [3_000, 20_000]) {
+    const refused = story(uid('story'), { categoryIds: [randomId(length)] });
+    const res = await post('/api/ingest', { json: refused });
+    assert.deepEqual(
+      [res.status, await res.json()],
+      [422, { kind: 'story', id: refused.id, error: 'categoryIds holds an id too long to be a category', reason: 'invalid' }],
+    );
+    assert.equal((await post(`/api/ingest/story/${refused.id}`)).status, 404);
+  }
+  await pool.query('DELETE FROM story_categories WHERE category_id = $1', [long]);
+  await pool.query('DELETE FROM categories WHERE id = $1', [long]);
 });

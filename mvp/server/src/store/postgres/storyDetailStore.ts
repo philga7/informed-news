@@ -10,6 +10,7 @@ import {
   idOrNew,
   optionalCalendarDate,
   optionalText,
+  requiredPointer,
   requiredText,
   storeErrorFrom,
   type JsonObject,
@@ -451,7 +452,7 @@ export function prepareStoryLink(input: {
 }): StoryLinkRecord {
   const record: StoryLinkRecord = {
     fromStoryId: requiredText(input.fromStoryId, 'fromStoryId'),
-    toStoryId: requiredText(input.toStoryId, 'toStoryId'),
+    toStoryId: requiredPointer(input.toStoryId, 'toStoryId'),
     note: requiredText(input.note, 'note'),
   };
   if (record.fromStoryId === record.toStoryId) {
