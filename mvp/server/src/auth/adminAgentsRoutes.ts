@@ -32,7 +32,8 @@ import { pgErrorCode } from '../store/postgres/storeSupport.js';
  * the MVP password alone reads but changes nothing (403). Making and rotating
  * tokens stay in `npm run agents`: no answer carries a token or its hash.
  * Categories follow the categories CLI's rules (the same id shape, name
- * clean-up and clashes), and are only added: no rename or delete.
+ * clean-up and clashes), and are only added: no rename or delete. The CLI's 200
+ * character limit on the id (NEWS-511) is not checked here.
  */
 
 const NOT_FOUND = { ok: false, error: 'not found' } as const;

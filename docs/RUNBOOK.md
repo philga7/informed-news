@@ -444,7 +444,7 @@ Stories are tagged with categories by id, and an agent can only name a category 
 Add or list categories with `npm run categories --prefix mvp/server -- <command>`, run like `npm run agents` (`docker exec -w /app informed-news-app-1` on live, `docker exec -w /app informed-news-qa-app-1` on QA; `categories:dev` in a local checkout with no build):
 
 - `list` prints each category: id, name and sort, in display order.
-- `add <id> <name> [--sort N]` adds one. The id is lowercase letters and digits joined by hyphens, as a tag slug. Without `--sort` it goes last. An id or a name already in use (whatever its case) is refused (exit 1) and nothing changes. A command it doesn't understand prints the usage and exits 2.
+- `add <id> <name> [--sort N]` adds one. The id is lowercase letters and digits joined by hyphens, as a tag slug, up to 200 characters. A longer one is a usage error (exit 2); a longer id that is already stored stays and still works. Without `--sort` it goes last. An id or a name already in use (whatever its case) is refused (exit 1) and nothing changes. A command it doesn't understand prints the usage and exits 2.
 
 There is no rename or delete, and readers have no category editor.
 
@@ -458,7 +458,7 @@ The admin (the account whose email is `OPERATOR_EMAIL`) can read agents and cate
 | POST | `/api/admin/agents/:name/disable` | `{ ok, agent }`. Its token answers `401` at ingest from now on. Name matches in any case; unknown is `404 { ok: false, error: "no agent with that name" }` |
 | POST | `/api/admin/agents/:name/enable` | `{ ok, agent }`. The same token works again; no new secret is made or shown |
 | GET | `/api/admin/categories` | `{ ok, categories }`: `id`, `name`, `sort`, in display order |
-| POST | `/api/admin/categories` | Body `{ id, name, sort? }`. `201 { ok, category }`. Same rules as `categories add`: `400` for a bad id or a blank name or a `sort` that is not a whole number, 0 or more; `409` for an id or a name already in use (any case) |
+| POST | `/api/admin/categories` | Body `{ id, name, sort? }`. `201 { ok, category }`. Same rules as `categories add`, except that the route does not limit the id's length: `400` for a bad id or a blank name or a `sort` that is not a whole number, 0 or more; `409` for an id or a name already in use (any case) |
 
 No answer carries a token or its hash. Making a token (`agents add`) and giving one anew (`agents rotate`) stay in the CLI, and `rotate` still does not turn a disabled agent back on. `agents enable --name <name>` does the same as the route. There is no category rename or delete.
 

@@ -200,7 +200,7 @@ const SAMPLES: Sample[] = [
   ['no', 'breaking entryId of 201', () => breaking({ storyId: fixtures.hub, entryId: x(201) })],
   ['server', 'CFP storyId of 200', () => cfp({ storyId: x(200) })],
   ['no', 'CFP storyId of 201', () => cfp({ storyId: x(201) })],
-  // A category id has no length limit: `npm run categories` takes any.
+  // A category id has no length limit: a stored category may be longer than other ids (NEWS-511).
   ['server', 'unknown category of 201', () => story({ categoryIds: [x(201)] })],
 
   // Panels.
