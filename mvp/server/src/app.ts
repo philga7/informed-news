@@ -13,6 +13,7 @@ import { requireAdmin, type AdminRule } from './auth/admin.js';
 import {
   classifyArticleById,
   classifyUnclassifiedArticles,
+  createBriefCacheRouter,
   createBriefOverviewRouter,
   createKiteBriefRouter,
   createTopicSummaryReader,
@@ -520,6 +521,8 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }),
   );
 
+  // Ahead of the guard, so its 401 on a Brief route is private to caches as well (NEWS-507).
+  app.use('/api', createBriefCacheRouter());
   app.use('/api', requireApiSession(deps.accounts));
   // The Brief adapter (NEWS-44): topics, counts, stories and claims, signed in only (NEWS-365).
   app.use('/api', createKiteBriefRouter(briefDeps));

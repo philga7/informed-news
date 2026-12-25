@@ -112,6 +112,8 @@ The Kite-shaped brief routes under `/api/batches…` (session, [NEWS-365](https:
 | GET | `/api/batches/:batchId/claims` | `401` | **Parked (no UI, NEWS-91).** Same; `:batchId` must be `owned-latest` or `latest` |
 | GET | `/api/brief/overview` | `200 { ok: true, version, signedIn: false }` | Topic Brief layout and refresh status ([NEWS-88](https://informedcrew.atlassian.net/browse/NEWS-88)) |
 
+Every route in this table but the overview answers with `Cache-Control: private, no-cache`, its `401`, `404` and `500` included ([NEWS-507](https://informedcrew.atlassian.net/browse/NEWS-507)): no shared cache may keep the answer, and the browser checks with the server before it uses its own copy, so the `ETag` and `304` still work. The overview has its own rule, below.
+
 ### Topic Brief (NEWS-88 / NEWS-89)
 
 With a non-empty article store, `GET /api/batches/:batchId/categories` returns one category (`categoryId: 'world'`, `categoryName: 'Brief'`, `clusterCount` = visible stories) and `…/categories/:categoryId/stories` returns **every** visible story in Brief order (`limit` is ignored). The response `timestamp` is the last successful refresh's `completedAt` (unix seconds), else now. Each story has `id` = `membership_key` = the kept article id, `category` = the topic display name (`informed_topic_name` — never the slug `world` / label "WORLD"; [NEWS-97](https://informedcrew.atlassian.net/browse/NEWS-97)), `short_summary` = the AI summary when ready (else `''`), `articles[]` from up to 8 links (distinct domains), and Informed News fields: `informed_article_id`, `informed_topic_id`, `informed_topic_name`, `informed_more` (beyond the top 3), `informed_outlet_count`, `informed_labels` (`'official'[]`), `informed_summary_status` (`'ok' \| 'missing' \| 'unavailable'`), `informed_full_story_status` (`'missing' \| 'ok' \| 'unavailable' \| 'error'`), and `informed_publisher_domain` (the kept article's `publisherDomain`, lowercased with a leading `www.` stripped; absent when the article has none or it isn't a hostname such as `bbc.co.uk` — Less like this offers the outlet block only when present, [NEWS-90](https://informedcrew.atlassian.net/browse/NEWS-90)). A cached `ok` full story additionally supplies its supported rich fields plus `informed_full_story_updated` when it has a living-update note; unsupported / empty sections and map data are omitted. An empty store still returns the fixture story (category also named `Brief`).
@@ -133,7 +135,7 @@ With a non-empty article store, `GET /api/batches/:batchId/categories` returns o
 
 Signed out, the whole answer is `{ ok: true, version: string, signedIn: false }`: no topics, counts, stories, notices or refresh times, and no store is read ([NEWS-365](https://informedcrew.atlassian.net/browse/NEWS-365)).
 
-The response sets `Cache-Control: private, no-store` because `signedIn` follows the session.
+The overview sets `Cache-Control: private, no-store` because `signedIn` follows the session.
 
 `signedIn` is the session guard's own check ([NEWS-256](https://informedcrew.atlassian.net/browse/NEWS-256)). A disabled account, or a session from before a password change or a disable, gets the signed-out answer. With accounts off, or while the database cannot be reached, the signed cookie decides. This route never changes the session: the next route that needs a session ends it.
 
