@@ -1,3 +1,9 @@
+## [0.135.6](https://github.com/philga7/informed-news/compare/v0.135.5...v0.135.6) (2026-12-25)
+
+### Performance Improvements
+
+* **NEWS-287:** index the agent story list's id order ([#533](https://github.com/philga7/informed-news/issues/533)) ([02198d5](https://github.com/philga7/informed-news/commit/02198d5161e9e5773b4492960968be723dc1d3b9))
+
 ## [0.135.5](https://github.com/philga7/informed-news/compare/v0.135.4...v0.135.5) (2026-12-25)
 
 ### Bug Fixes
