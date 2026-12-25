@@ -1,3 +1,9 @@
+## [0.135.5](https://github.com/philga7/informed-news/compare/v0.135.4...v0.135.5) (2026-12-25)
+
+### Bug Fixes
+
+* **NEWS-511:** the categories command refuses an id over 200 characters ([#532](https://github.com/philga7/informed-news/issues/532)) ([8dc97b0](https://github.com/philga7/informed-news/commit/8dc97b070624608c29b89466419033f228707ed9))
+
 ## [0.135.4](https://github.com/philga7/informed-news/compare/v0.135.3...v0.135.4) (2026-12-25)
 
 ### Bug Fixes
