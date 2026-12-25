@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util';
 import type { Pool } from 'pg';
 import { CATEGORY_ID, addCategory, listCategories, normalizeCategoryName } from '../store/postgres/categoryStore.js';
+import { ID_MAX } from '../store/postgres/storeSupport.js';
 import { usageHeader } from './usage.js';
 
 /**
@@ -23,7 +24,7 @@ export const CATEGORIES_USAGE = [
   '  list',
   '  add <id> <name> [--sort N]',
   'list prints each category: id, name, sort.',
-  'add creates one; the id is lowercase-hyphenated, and without --sort it goes last.',
+  `add creates one; the id is lowercase-hyphenated, up to ${ID_MAX} characters, and without --sort it goes last.`,
 ].join('\n');
 
 class UsageError extends Error {}
@@ -50,6 +51,8 @@ export async function runCategoriesCli(argv: string[], pool: Pool, io: Categorie
         if (positionals.length !== 2) throw new UsageError('add takes an id and a name');
         const id = positionals[0]!.trim();
         const name = normalizeCategoryName(positionals[1]!);
+        // Before the shape check, so a huge id is never echoed back.
+        if (id.length > ID_MAX) throw new UsageError(`id is longer than ${ID_MAX} characters`);
         if (!CATEGORY_ID.test(id)) throw new UsageError(`id ${id} must be lowercase letters and digits joined by hyphens`);
         if (!name) throw new UsageError('name must not be blank');
         let sort: number | undefined;

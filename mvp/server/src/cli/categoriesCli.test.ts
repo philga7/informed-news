@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import type { Pool } from 'pg';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
-import { listCategories, seedStoryCategories, storyCategorySeed } from '../store/postgres/categoryStore.js';
+import { addCategory, listCategories, seedStoryCategories, storyCategorySeed } from '../store/postgres/categoryStore.js';
 import { scratchSchemaPool } from '../testing/dashboardTestDb.js';
 import { runCategoriesCli, type CategoriesCliIo } from './categoriesCli.js';
 
@@ -88,6 +88,32 @@ test('bad input is a usage error (exit 2) and writes nothing', async (t) => {
     assert.ok(out.errors.some((line) => line.startsWith('Usage: npm run categories')), argv.join(' '));
   }
   assert.deepEqual(await listCategories(pool), []);
+});
+
+test('add takes an id of 200 characters, once trimmed, and refuses 201, naming the limit (NEWS-511)', async (t) => {
+  const pool = await scratch(t);
+  // A malformed long id gets the same answer, so no error echoes it back.
+  for (const id of ['a'.repeat(201), 'A'.repeat(20_000)]) {
+    const out = io();
+    assert.equal(await runCategoriesCli(['add', id, 'Too Long'], pool, out), 2);
+    assert.equal(out.errors[0], 'id is longer than 200 characters');
+    assert.ok(!out.errors.join('\n').includes(id));
+  }
+  assert.deepEqual(await listCategories(pool), []);
+
+  const id = 'a'.repeat(200);
+  const out = io();
+  assert.equal(await runCategoriesCli(['add', `  ${id}  `, 'Just Fits'], pool, out), 0);
+  assert.deepEqual(await listCategories(pool), [{ id, name: 'Just Fits', sort: 0 }]);
+});
+
+test('list still prints a stored id over 200 characters (NEWS-511)', async (t) => {
+  const pool = await scratch(t);
+  const id = 'a'.repeat(201);
+  await addCategory(pool, { id, name: 'Older' });
+  const out = io();
+  assert.equal(await runCategoriesCli(['list'], pool, out), 0);
+  assert.deepEqual(out.lines, [`${id}\tOlder\t0`]);
 });
 
 test('the usage shows the local checkout and the docker exec forms (NEWS-328)', async () => {
