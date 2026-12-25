@@ -185,7 +185,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "^\\s*(?:\\S(?:[\\s\\S]{0,198}\\S)?\\s*)?$"
         },
         "title": {
           "type": "string",
@@ -262,7 +263,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "^\\s*(?:\\S(?:[\\s\\S]{0,198}\\S)?\\s*)?$"
         },
         "sources": {
           "type": [
@@ -624,7 +626,7 @@
             "properties": {
               "toStoryId": {
                 "type": "string",
-                "pattern": "\\S"
+                "pattern": "^\\s*\\S(?:[\\s\\S]{0,198}\\S)?\\s*$"
               },
               "note": {
                 "type": "string",
@@ -740,7 +742,7 @@
         },
         "storyId": {
           "type": "string",
-          "pattern": "\\S"
+          "pattern": "^\\s*\\S(?:[\\s\\S]{0,198}\\S)?\\s*$"
         },
         "occurredAt": {
           "type": "string"
@@ -808,7 +810,8 @@
                 "type": [
                   "string",
                   "null"
-                ]
+                ],
+                "pattern": "^\\s*(?:\\S(?:[\\s\\S]{0,198}\\S)?\\s*)?$"
               },
               "url": {
                 "type": [
@@ -892,7 +895,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "^\\s*(?:\\S(?:[\\s\\S]{0,198}\\S)?\\s*)?$"
         }
       },
       "allOf": [
@@ -1017,13 +1021,15 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "^\\s*(?:\\S(?:[\\s\\S]{0,198}\\S)?\\s*)?$"
         },
         "entryId": {
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "^\\s*(?:\\S(?:[\\s\\S]{0,198}\\S)?\\s*)?$"
         }
       },
       "allOf": [
@@ -1115,7 +1121,8 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "pattern": "^\\s*(?:\\S(?:[\\s\\S]{0,198}\\S)?\\s*)?$"
         }
       }
     },

@@ -11,9 +11,11 @@ import {
   idOrNew,
   inTransaction,
   optionalInstant,
+  optionalPointer,
   pgErrorCode,
   storeErrorFrom,
   optionalText,
+  requiredPointer,
   requiredText,
   utcMidnight,
   type JsonObject,
@@ -354,8 +356,8 @@ export function prepareStory(input: StoryInput & { id?: string | null }): StoryR
       hubId = null;
       break;
     case 'branch': {
-      const linked = input.hubId?.trim() ?? '';
-      if (!linked) throw new DashboardStoreError('a branch requires a hub');
+      const linked = optionalPointer(input.hubId, 'hubId');
+      if (linked === null) throw new DashboardStoreError('a branch requires a hub');
       hubId = linked;
       break;
     }
@@ -379,7 +381,7 @@ export function prepareStory(input: StoryInput & { id?: string | null }): StoryR
     earlierSummary: optionalText(input.earlierSummary),
     sourcesNote: optionalText(input.sourcesNote),
     threadUrl: optionalText(input.threadUrl),
-    ownerUserId: optionalText(input.ownerUserId),
+    ownerUserId: optionalPointer(input.ownerUserId, 'ownerUserId'),
   };
   if (record.role === 'branch' && record.ownerUserId !== null) {
     throw new DashboardStoreError('a branch cannot be private yet');
@@ -556,7 +558,7 @@ export type EntryDraft = Omit<StoryEntryRecord, 'sources'> & {
 
 /** Check an entry input. Writes nothing and reads nothing. */
 export function prepareEntry(input: StoryEntryInput & { id?: string | null }): EntryDraft {
-  const storyId = requiredText(input.storyId, 'storyId');
+  const storyId = requiredPointer(input.storyId, 'storyId');
   const headline = requiredText(input.headline, 'headline');
   const body = optionalText(input.body);
   const label = entryLabel(input.label);
@@ -570,9 +572,9 @@ export function prepareEntry(input: StoryEntryInput & { id?: string | null }): E
     throw new DashboardStoreError('occurredUntil is before occurredAt');
   }
   const changes = (input.changes ?? []).map((change) => requiredText(change, 'change'));
-  const corrects = optionalText(input.corrects);
+  const corrects = optionalPointer(input.corrects, 'corrects');
   const sources = input.sources.map((source) => {
-    const sourceId = optionalText(source.sourceId);
+    const sourceId = optionalPointer(source.sourceId, 'sourceId');
     if (sourceId === null) {
       // A citation with no story source row carries its own URL and label.
       return {
@@ -801,7 +803,7 @@ export function prepareCfpRoundupItem(input: CfpRoundupItemInput): CfpRoundupIte
     topic: optionalText(input.topic),
     sourceName: optionalText(input.sourceName),
     status: input.status === null || input.status === undefined ? null : cfpStatus(input.status),
-    storyId: optionalText(input.storyId),
+    storyId: optionalPointer(input.storyId, 'storyId'),
   };
 }
 
@@ -884,8 +886,8 @@ export function prepareBreakingItem(input: BreakingItemInput): BreakingItemRecor
     sourceName: optionalText(input.sourceName),
     via: optionalText(input.via),
     url: optionalText(input.url),
-    storyId: optionalText(input.storyId),
-    entryId: optionalText(input.entryId),
+    storyId: optionalPointer(input.storyId, 'storyId'),
+    entryId: optionalPointer(input.entryId, 'entryId'),
   };
   if (record.entryId !== null && record.storyId === null) {
     throw new DashboardStoreError('a Breaking item with an entry must name its story');
