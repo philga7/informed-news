@@ -32,7 +32,7 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 **Scenario:** Given 10 failed sign-in tries from your network in 15 minutes, or 20 for your account, when you sign in again, even with the right password, then you are told "Too many failed sign-ins. Try again later." until 15 minutes after the first failed try. A successful sign-in clears the count for that account. Failures on the site's public address do not count against signing in to the same account over Tailscale. This holds for the sign-in page and the Topics password field.
 
-**Scenario:** Given you are on the sign-in page at `/shell/sign-in`, when you enter an account's email (in any case) and the right password, then you are signed in as that account and land on `/shell`, or back on the story page that sent you there when it did; given a wrong password or an email with no account, you stay on the page and get the same refusal either way.
+**Scenario:** Given you are on the sign-in page at `/shell/sign-in`, when you enter an account's email (in any case) and the right password, then you are signed in as that account and land on `/shell`, or back on the page that sent you there when one did; given a wrong password or an email with no account, you stay on the page and get the same refusal either way.
 
 **Scenario:** Given the operator disables your account, or sets a new password for it, while you are signed in, when you next do something that needs a sign-in, then you are signed out.
 
@@ -284,7 +284,7 @@ The page shows the story's status, when it was updated, its cadence when there i
 
 Under the header, a wide screen puts the "what changed" box and the timeline in a left column and a narrower rail on the right. Below about 640px the rail sits under the timeline, in the same order. A panel with nothing to show is left out. When every panel is empty the page stays one column.
 
-Entries are newest first, in a boxed timeline under the heading "Timeline · newest first". An entry dated after now is left out of the timeline, its NEW marks and +N, and the rail's sources until its time comes, as it is from the rows on Home and Stories. Each entry has a date column (weekday and date, then the time in your local zone with a short zone name such as ET) beside its NEW mark, label, tags, headline, body, and source links. There is no relative age. A day-precision entry shows its UTC date and no clock. The year shows only when it is not this year. New entries carry a blue bar and a blue date. Below about 640px wide each entry is one column, with the date and time above it. Each entry's label is a button (marked ▾): it opens a small panel in place, under the label, with the label's "Rests on:" line, "This update: N sources." (left out when the entry has none) and a "How labels are set ›" link to that label's row on `/how-it-works`. Esc, a press outside, or the button again closes it, and Esc returns focus to the button. The same label button on a Home Breaking row works the same way (its count is one source when the row names a source or address). Each entry ends with a quiet "Report" link: an email to informednewsbugs+informedcrewbot@mail.grokbot.com with the story and entry ids in the subject. Below about 640px wide the label button, the panel's link and Report are 44px tall.
+Entries are newest first, in a boxed timeline under the heading "Timeline · newest first". An entry dated after now is left out of the timeline, its NEW marks and +N, and the rail's sources and Also in until its time comes, as it is from the rows on Home and Stories. Each entry has a date column (weekday and date, then the time in your local zone with a short zone name such as ET) beside its NEW mark, label, tags, headline, body, and source links. There is no relative age. A day-precision entry shows its UTC date and no clock. The year shows only when it is not this year. New entries carry a blue bar and a blue date. Below about 640px wide each entry is one column, with the date and time above it. Each entry's label is a button (marked ▾): it opens a small panel in place, under the label, with the label's "Rests on:" line, "This update: N sources." (left out when the entry has none) and a "How labels are set ›" link to that label's row on `/how-it-works`. Esc, a press outside, or the button again closes it, and Esc returns focus to the button. The same label button on a Home Breaking row works the same way (its count is one source when the row names a source or address). Each entry ends with a quiet "Report" link: an email to informednewsbugs+informedcrewbot@mail.grokbot.com with the story and entry ids in the subject. Below about 640px wide the label button, the panel's link and Report are 44px tall.
 
 The timeline first shows the newest 10 entries, more when needed to include every NEW entry, one read entry under them, and the entry named by `?entry=`. When older entries are left, a footer line such as "Showing 10 of 34 entries · earlier: `<summary>` (`<dates>`)" is a button that shows 10 more; without a summary it reads "earlier (`<dates>`)". Above the entries are one-at-a-time filter chips: All, one for each tag (alphabetical), and Official, which covers official and official ruling, and also any tag named or slugged "official" (that tag gets no chip of its own). A chip counts the loaded entries it matches, and a chip with none is left out unless it is selected. With a chip on, the footer counts matching entries ("Showing 3 of 7 matching entries · earlier (`<dates>`)", with the dates of the matching entries not yet shown), and pressing it shows 10 more entries and keeps going until at least one more matching entry appears; when no entry left below matches, there is no footer. When the last press removes the footer, keyboard focus moves to the first newly shown entry; that never clears the +N. With an account, a "New only" switch narrows the list to NEW entries and the chip counts follow it; it is off and cannot be turned on when nothing is new, and the footer is hidden while it is on. A list with no match says "No entries match.", and a screen reader announces it. Choices are not in the address and a reload resets them. A story with no entries shows no chips, switch or footer.
 
@@ -311,7 +311,7 @@ The rail read (`GET /api/stories/:id/rail`) also carries what the site works out
 
 - `branches`: for a hub, each branch's id, title, status and NOW line (`nowSummary`, `nowUpdatedAt`), in id order. A branch has none.
 - `breaking`: the Breaking items whose story is this one, in the dashboard's 24-hour window, newest first, with the same fields.
-- `alsoIn`: for each tag this story has that another story also has, the tag and those stories' ids and titles, at most five stories per tag, in id order (a hidden or removed story takes no slot).
+- `alsoIn`: for each tag this story has that another story also has, the tag and those stories' ids and titles, at most five stories per tag, in id order (a hidden or removed story takes no slot). A tag that entries use counts, on either story, only once at least one of those entries is shown: not removed, and dated at or before now. This is the same for everyone, the writer and the operator included. A tag no entry uses always counts. A tag also saved on the story itself waits with its entries, because the site does not record which way a tag arrived.
 
 All three follow the Home rules: a private story is for its owner and the operator, a story you hid is left out, and a removed story or item is for the operator only, who sees it marked removed.
 
@@ -323,6 +323,10 @@ All three follow the Home rules: a private story is for its owner and the operat
 
 **Scenario:** Given two stories share the tag "israel" and a third that shares it is removed, when a reader reads the first story's rail, then `alsoIn` names the second story only.
 
+**Scenario:** Given a story whose only entry tagged "talks" is dated ahead, and another story with the same tag, when anyone reads either story's rail, then `alsoIn` does not list the other; once the entry's time comes, both do.
+
+**Scenario:** Given a story whose only entry tagged "talks" is removed, and another story with the same tag, when anyone reads either story's rail, then `alsoIn` does not list the other.
+
 **Story modules (NEWS-456).** The rail read also carries `modules`: the story's fronts, claims, figures, actors and watch panels, in their sort order, each with the shape the agent sent (a stored panel that no longer passes its check is left out). A seats panel or a module the agent marked lead carries `lead: true`.
 
 - **Lead.** The one panel marked lead sits above the timeline, under What changed, on every screen. The rest go in the rail, after the seats panels, folded under the timeline on a phone like the other rail cards. A story with no lead panel looks as it did. Empty modules are left out.
@@ -332,7 +336,7 @@ All three follow the Home rules: a private story is for its owner and the operat
 - **Figures.** Each row shows the figure, its value, its source and date, and a "stale" mark when the date is more than 30 days before today in New York.
 - **Actors.** Each group in bold, then its names. **Watch.** A numbered list.
 - **Breaking about this story.** A rail card listing `breaking`: the date, the label chip and the headline, linked to its entry when it has one.
-- **Also in.** A rail card listing each shared tag and up to five of the other stories that carry it, linked.
+- **Also in.** A rail card listing each shared tag and up to five of the other stories that carry it, linked. A tag whose every entry is removed or dated ahead is left out.
 
 **Scenario:** Given a hub whose fronts panel is marked lead, with six rows, when you open it, then the fronts card sits between What changed and the timeline with five rows and "All 6 ›", and the fronts card is not in the rail.
 
@@ -387,6 +391,10 @@ When a story was removed, anyone who is not the operator sees one line, "Removed
 **Scenario:** Given an agent posts a seats panel whose Coalition parties add up to 51 while Coalition is 58, then the post is refused (422) naming the sum.
 
 **Scenario:** Given an agent posts a tag slug of more than 200 characters, or a panel payload or Morning data more than 100 levels deep, then the post is refused (422) naming the field, and nothing from that item is stored.
+
+**Scenario:** Given an agent posts a link, an entry or a CFP item whose story id is more than 200 characters, then the post is refused (422) naming the field, and nothing from that item is stored.
+
+**Scenario:** Given an agent posts a story whose category list holds an id too long to store, then the post is refused (422) naming `categoryIds`, and nothing from that item is stored.
 
 **Scenario:** Given a story whose entries run from January 1, 2025 to January 2, 2026, when you open its story page, then the chart is titled "Entries per month", has one bar for each month from Jan 2025 to Jan 2026, and its axis reads "Jan 2025" and "Jan 2026". A story whose entries span 61 to 365 days gets "Entries per week" instead.
 
@@ -498,7 +506,9 @@ Stories are from about the last two days. Older ones drop off.
 
 **Scenario:** Given no stories have been saved yet, when you open All topics, then you see the owned-brief fixture: a single sample story (“Owned brief fixture — CFP sample…”) and no topic sections.
 
-**Scenario:** Given you are signed in and open an old shared article link (`/latest/<category>/<n>`), when the page loads, then you land on the topic page of the topic that holds that story, with the story open. If it is in no topic, or cannot be found, you land on All topics. `/brief`, `/latest` and `/latest/<category>` go to All topics.
+**Scenario:** Given you are signed in and open an old shared article link (`/latest/<category>/<n>`), when the page loads, then you land on the topic page of the topic that holds that story, with the story open. If it is in no topic, or cannot be found, you land on All topics. If the news service can't be reached or answers with an error, you land on All topics. `/brief`, `/latest` and `/latest/<category>` go to All topics.
+
+**Scenario:** Given you are signed out and open an old shared article link, when the page loads, then you get the sign-in page, and after signing in the link opens its story as above. If you don't sign in, going back leaves the sign-in page without sending you to it again.
 
 **Scenario:** Given single-page mode, when you open All topics, then you see the shell’s plain list.
 
@@ -756,7 +766,7 @@ There is no About page and no public Transparency page. Both went away with Kite
 
 ## Shell
 
-`/` and `/shell` are the dashboard. All topics is at `/shell/topics`, a topic page at `/shell/topics/<topic>`, and Edit topics in the admin area at `/shell/admin/categories` (the old `/shell/topics/edit` redirects the admin there). `/brief` and `/latest/…` redirect to All topics. The shell has no Map tab and no Signals tab. A deeper page at `/shell/deep` stays on that page when you reload it. **← Back to All topics** on Filtered out opens `/shell/topics`.
+`/` and `/shell` are the dashboard. All topics is at `/shell/topics`, a topic page at `/shell/topics/<topic>`, and Edit topics in the admin area at `/shell/admin/categories` (the old `/shell/topics/edit` redirects the admin there). `/brief`, `/latest` and `/latest/<category>` redirect to All topics; an old story link, `/latest/<category>/<n>`, opens its story, after a sign-in when you are signed out. The shell has no Map tab and no Signals tab. A deeper page at `/shell/deep` stays on that page when you reload it. **← Back to All topics** on Filtered out opens `/shell/topics`.
 
 **Scenario:** Given you open `/` or `/shell` while signed in, when the page loads, then you see the dashboard, and you do not see a Map or Signals tab. The address of `/` stays `/`.
 

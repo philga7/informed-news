@@ -120,7 +120,8 @@ test('All topics and old shared links stay inside the shell frame (NEWS-312)', a
 	await expect(page.getByRole('heading', { name: 'All topics' })).toBeVisible();
 	await expect(page.locator('body')).toHaveCSS('margin', '0px');
 
+	// Signed out, an old story link asks for a sign-in first (NEWS-506).
 	await page.goto('/latest/world/0');
-	await expect(page).toHaveURL(/\/shell\/topics(\/|$|\?)/);
+	await expect(page).toHaveURL('/shell/sign-in?next=%2Flatest%2Fworld%2F0');
 	await expect(page.locator('body')).toHaveCSS('margin', '0px');
 });
