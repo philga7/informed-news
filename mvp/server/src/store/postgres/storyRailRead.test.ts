@@ -10,16 +10,20 @@ import {
   type StoryRecord,
 } from './dashboardStore.js';
 import { setFollowState } from './followStore.js';
+import { putEntry, type EntryPost } from './ingestStore.js';
+import { ALSO_IN_STORIES_PER_TAG } from './storyAssociationsRead.js';
 import {
   createStoryDate,
   createStoryLink,
   createStoryPanel,
   createStorySource,
+  createStoryTag,
 } from './storyDetailStore.js';
 import { createUser, type UserRecord } from './userStore.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_AGENT_ID, TEST_WRITER } from '../../testing/dashboardTestDb.js';
 import { softRemove } from './softRemove.js';
 import { readStoryRail, todayInNewYork } from './storyRailRead.js';
+import type { Writer } from './writer.js';
 
 const ANON = { userId: null, admin: false } as const;
 // 2026-12-02 22:30 in New York, 2026-12-03 03:30 UTC.
@@ -891,4 +895,144 @@ test('cfp: a hub returns only items that name the hub itself, not its branches\'
   await cfpItem(pool, 'c-branch', branch.id, '2026-12-02T10:00:00Z');
   assert.deepEqual((await cfpIds(pool, parent.id)).map((i) => i.id), ['c-hub']);
   assert.deepEqual((await cfpIds(pool, branch.id)).map((i) => i.id), ['c-branch']);
+});
+
+const TALKS = { slug: 'talks', name: 'Talks' };
+// Day-only entries: only those may be posted well ahead of the server's time.
+const PAST_DAY = '2026-12-02';
+const AHEAD_DAY = '2026-12-04';
+/** When the entry of AHEAD_DAY is shown: 00:00 UTC of its date. */
+const AHEAD_TIME = new Date('2026-12-04T00:00:00.000Z');
+
+/** An entry tagged #talks, stored the way a post stores it: its tags go on the story at once. */
+async function taggedEntry(pool: Pool, story: StoryRecord, day: string, writer: Writer = TEST_WRITER): Promise<string> {
+  const post: EntryPost = {
+    id: randomUUID(),
+    storyId: story.id,
+    occurredAt: day,
+    precision: 'day',
+    headline: 'H',
+    label: 'reported',
+    changes: [],
+    sources: [],
+    tags: [TALKS],
+  };
+  await putEntry(pool, writer, post, NOW);
+  return post.id;
+}
+
+/** The story ids "Also in" lists under each tag, as `{ slug: [ids] }`. */
+async function alsoInIds(
+  pool: Pool,
+  storyId: string,
+  viewer: { userId: string | null; admin: boolean } = ANON,
+  now: Date = NOW,
+): Promise<Record<string, string[]>> {
+  const result = await readStoryRail(pool, storyId, viewer, { now });
+  assert.ok(result && 'alsoIn' in result);
+  return Object.fromEntries(result.alsoIn.map((group) => [group.tag.slug, group.stories.map((s) => s.id)]));
+}
+
+test("also-in: a tag used only by an entry dated ahead is left out on both sides until the entry's time (NEWS-504)", async (t) => {
+  const pool = await scratch(t);
+  const a = await hub(pool, 'A');
+  const b = await hub(pool, 'B');
+  await createStoryTag(pool, TEST_WRITER, { storyId: b.id, ...TALKS });
+  await taggedEntry(pool, a, AHEAD_DAY);
+
+  // The admin gets the same answer as any reader.
+  const admin = await user(pool, 'admin');
+  for (const viewer of [ANON, { userId: null, admin: true }, { userId: admin.id, admin: true }]) {
+    assert.deepEqual(await alsoInIds(pool, a.id, viewer), {});
+    assert.deepEqual(await alsoInIds(pool, b.id, viewer), {});
+  }
+  // The rule turns at the entry's own instant, as the timeline does.
+  const justBefore = new Date(AHEAD_TIME.getTime() - 1);
+  assert.deepEqual(await alsoInIds(pool, a.id, ANON, justBefore), {});
+  assert.deepEqual(await alsoInIds(pool, b.id, ANON, justBefore), {});
+  assert.deepEqual(await alsoInIds(pool, a.id, ANON, AHEAD_TIME), { talks: [b.id] });
+  assert.deepEqual(await alsoInIds(pool, b.id, ANON, AHEAD_TIME), { talks: [a.id] });
+});
+
+test("also-in: a private story's writer does not see its tag before the entry's time either (NEWS-504)", async (t) => {
+  const pool = await scratch(t);
+  const owner = await user(pool, 'owner');
+  const mine = await createStory(pool, { userId: owner.id }, {
+    role: 'hub', hubId: null, title: 'Mine', status: 'developing', ownerUserId: owner.id,
+  });
+  const b = await hub(pool, 'B');
+  await createStoryTag(pool, TEST_WRITER, { storyId: b.id, ...TALKS });
+  await taggedEntry(pool, mine, AHEAD_DAY, { userId: owner.id });
+
+  const viewer = { userId: owner.id, admin: false };
+  assert.deepEqual(await alsoInIds(pool, mine.id, viewer), {});
+  assert.deepEqual(await alsoInIds(pool, b.id, viewer), {});
+  assert.deepEqual(await alsoInIds(pool, mine.id, viewer, AHEAD_TIME), { talks: [b.id] });
+});
+
+test('also-in: a tag saved on the story waits too while every entry that uses it is dated ahead (NEWS-504)', async (t) => {
+  const pool = await scratch(t);
+  const a = await hub(pool, 'A');
+  const b = await hub(pool, 'B');
+  for (const story of [a, b]) await createStoryTag(pool, TEST_WRITER, { storyId: story.id, ...TALKS });
+  // No entries use it: it shows.
+  assert.deepEqual(await alsoInIds(pool, a.id), { talks: [b.id] });
+  assert.deepEqual(await alsoInIds(pool, b.id), { talks: [a.id] });
+
+  await taggedEntry(pool, a, AHEAD_DAY);
+  assert.deepEqual(await alsoInIds(pool, a.id), {});
+  assert.deepEqual(await alsoInIds(pool, b.id), {});
+
+  // One shown entry is enough.
+  await taggedEntry(pool, a, PAST_DAY);
+  assert.deepEqual(await alsoInIds(pool, a.id), { talks: [b.id] });
+  assert.deepEqual(await alsoInIds(pool, b.id), { talks: [a.id] });
+});
+
+test('also-in: a tag used only by removed entries is left out; one shown entry keeps it (NEWS-504)', async (t) => {
+  const pool = await scratch(t);
+  const a = await hub(pool, 'A');
+  const b = await hub(pool, 'B');
+  await createStoryTag(pool, TEST_WRITER, { storyId: b.id, ...TALKS });
+  const first = await taggedEntry(pool, a, PAST_DAY);
+  const second = await taggedEntry(pool, a, PAST_DAY);
+
+  await softRemove(pool, TEST_WRITER, 'entry', first, 'wrong');
+  assert.deepEqual(await alsoInIds(pool, a.id), { talks: [b.id] });
+  assert.deepEqual(await alsoInIds(pool, b.id), { talks: [a.id] });
+
+  await softRemove(pool, TEST_WRITER, 'entry', second, 'wrong');
+  for (const viewer of [ANON, { userId: null, admin: true }]) {
+    assert.deepEqual(await alsoInIds(pool, a.id, viewer), {});
+    assert.deepEqual(await alsoInIds(pool, b.id, viewer), {});
+  }
+});
+
+test('also-in: a tag used by a removed entry and one dated ahead waits for the second (NEWS-504)', async (t) => {
+  const pool = await scratch(t);
+  const a = await hub(pool, 'A');
+  const b = await hub(pool, 'B');
+  await createStoryTag(pool, TEST_WRITER, { storyId: b.id, ...TALKS });
+  await softRemove(pool, TEST_WRITER, 'entry', await taggedEntry(pool, a, PAST_DAY), 'wrong');
+  await taggedEntry(pool, a, AHEAD_DAY);
+
+  assert.deepEqual(await alsoInIds(pool, a.id), {});
+  assert.deepEqual(await alsoInIds(pool, b.id), {});
+  assert.deepEqual(await alsoInIds(pool, a.id, ANON, AHEAD_TIME), { talks: [b.id] });
+  assert.deepEqual(await alsoInIds(pool, b.id, ANON, AHEAD_TIME), { talks: [a.id] });
+});
+
+test('also-in: a story whose tag is not shown yet takes no slot under the cap (NEWS-504)', async (t) => {
+  const pool = await scratch(t);
+  const here = await hub(pool, 'Here');
+  await createStoryTag(pool, TEST_WRITER, { storyId: here.id, ...TALKS });
+  // '0-…' sorts first, so the waiting story would take a slot if the cap ran before the rule.
+  await taggedEntry(pool, await hub(pool, 'Waiting', { id: '0-waiting' }), AHEAD_DAY);
+  const shown: string[] = [];
+  for (let n = 1; n <= ALSO_IN_STORIES_PER_TAG; n += 1) {
+    const story = await hub(pool, `Shown ${n}`, { id: `${n}-shown` });
+    await createStoryTag(pool, TEST_WRITER, { storyId: story.id, ...TALKS });
+    shown.push(story.id);
+  }
+  assert.deepEqual(await alsoInIds(pool, here.id), { talks: shown });
 });

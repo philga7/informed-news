@@ -41,7 +41,7 @@ export type StoryAssociations = {
   breaking: BreakingItemRow[];
   /** CFP items whose `storyId` is this story, newest first (NEWS-442). A hub does not roll up its branches. */
   cfp: CfpStoryItem[];
-  /** One entry per tag of this story that another visible story also has, by slug. Each lists at most `ALSO_IN_STORIES_PER_TAG` stories, in id order. */
+  /** One entry per tag of this story that another visible story also has, by slug. A tag whose every entry is removed or dated ahead is left out (NEWS-504). Each lists at most `ALSO_IN_STORIES_PER_TAG` stories, in id order. */
   alsoIn: StoryAlsoIn[];
 };
 
@@ -112,16 +112,31 @@ export const ALSO_IN_STORIES_PER_TAG = 5;
 
 type AlsoInRow = StoryRow & { slug: string; tag_name: string };
 
-async function listAlsoIn(pool: Pool, storyId: string, viewer: DashboardViewer): Promise<StoryAlsoIn[]> {
+/**
+ * A tag counts, on either story, when no entry uses it or when one that does is shown: not
+ * removed, and dated at or before `now` as on the timeline. An entry's tags are saved on its
+ * story at once, so without this a tag would show before its entry does (NEWS-504). The rule
+ * is the same for every viewer, the writer and the admin included.
+ */
+async function listAlsoIn(pool: Pool, storyId: string, viewer: DashboardViewer, now: Date): Promise<StoryAlsoIn[]> {
   const result = await pool.query<AlsoInRow>(
-    `SELECT s.id, s.title, s.status, s.now_summary, s.now_updated_at, s.owner_user_id,
+    `WITH shown_tags AS (
+       SELECT t.id, t.story_id, t.slug, t.name
+       FROM story_tags t
+       LEFT JOIN entry_tags et ON et.tag_id = t.id
+       LEFT JOIN story_entries e ON e.id = et.entry_id
+       WHERE t.slug IN (SELECT slug FROM story_tags WHERE story_id = $1)
+       GROUP BY t.id
+       HAVING COUNT(et.entry_id) = 0 OR BOOL_OR(e.removed_at IS NULL AND e.occurred_at <= $2)
+     )
+     SELECT s.id, s.title, s.status, s.now_summary, s.now_updated_at, s.owner_user_id,
             s.removed_at, s.removed_reason, mine.slug, mine.name AS tag_name
-     FROM story_tags mine
-     JOIN story_tags other ON other.slug = mine.slug AND other.story_id <> mine.story_id
+     FROM shown_tags mine
+     JOIN shown_tags other ON other.slug = mine.slug AND other.story_id <> mine.story_id
      JOIN stories s ON s.id = other.story_id
      WHERE mine.story_id = $1
      ORDER BY mine.slug, s.id COLLATE "C"`,
-    [storyId],
+    [storyId, now.toISOString()],
   );
   const visible = result.rows.filter((row) => mayShow(row, viewer));
   const hidden = await hiddenIds(pool, viewer, [...new Set(visible.map((row) => row.id))]);
@@ -149,6 +164,6 @@ export async function readStoryAssociations(
     branches: story.role === 'hub' ? await listBranches(pool, story.id, viewer) : [],
     breaking: await readBreakingForStory(pool, viewer, story.id, now),
     cfp: await readCfpForStory(pool, viewer, story.id),
-    alsoIn: await listAlsoIn(pool, story.id, viewer),
+    alsoIn: await listAlsoIn(pool, story.id, viewer, now),
   };
 }
