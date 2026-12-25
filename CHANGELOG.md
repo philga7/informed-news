@@ -1,3 +1,9 @@
+## [0.135.4](https://github.com/philga7/informed-news/compare/v0.135.3...v0.135.4) (2026-12-25)
+
+### Bug Fixes
+
+* **NEWS-507:** the Brief's session-only answers are private to caches ([#531](https://github.com/philga7/informed-news/issues/531)) ([8c45aab](https://github.com/philga7/informed-news/commit/8c45aab075ba24e97565a180a01ac0dd80f6ce39))
+
 ## [0.135.3](https://github.com/philga7/informed-news/compare/v0.135.2...v0.135.3) (2026-12-25)
 
 ### Bug Fixes
