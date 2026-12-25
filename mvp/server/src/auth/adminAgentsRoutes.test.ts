@@ -292,6 +292,20 @@ test('GET and POST /api/admin/categories follow the categories CLI rules', async
   assert.deepEqual(await listCategories(w.pool), before);
 });
 
+test('POST /api/admin/categories takes an id of 200 characters, once trimmed, and refuses 201 (NEWS-511)', async (t) => {
+  const w = await world(t);
+  const before = await listCategories(w.pool);
+  // A malformed long id gets the same answer, so no error echoes it back.
+  for (const id of ['a'.repeat(201), 'A'.repeat(20_000)]) {
+    const res = await send(w.base, 'POST', '/api/admin/categories', w.adminCookie, { id, name: 'Too long' });
+    assert.deepEqual([res.status, res.body], [400, { ok: false, error: 'id is longer than 200 characters' }]);
+  }
+  assert.deepEqual(await listCategories(w.pool), before);
+  const id = 'a'.repeat(200);
+  const added = await send(w.base, 'POST', '/api/admin/categories', w.adminCookie, { id: ` ${id} `, name: 'Just fits' });
+  assert.deepEqual([added.status, added.body.category.id], [201, id]);
+});
+
 test('when the account check cannot reach the database, the routes answer 404 even to the admin cookie', async (t) => {
   const w = await world(t);
   await newAgent(w.pool, 'Grok Bot');

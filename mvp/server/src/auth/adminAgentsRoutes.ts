@@ -15,7 +15,7 @@ import {
   listCategories,
   normalizeCategoryName,
 } from '../store/postgres/categoryStore.js';
-import { pgErrorCode } from '../store/postgres/storeSupport.js';
+import { ID_MAX, pgErrorCode } from '../store/postgres/storeSupport.js';
 
 /**
  * Admin agents and categories routes (NEWS-453). Mounted on /api after the
@@ -31,9 +31,8 @@ import { pgErrorCode } from '../store/postgres/storeSupport.js';
  * anyone else gets the 404 of a path that does not exist. A session made with
  * the MVP password alone reads but changes nothing (403). Making and rotating
  * tokens stay in `npm run agents`: no answer carries a token or its hash.
- * Categories follow the categories CLI's rules (the same id shape, name
- * clean-up and clashes), and are only added: no rename or delete. The CLI's 200
- * character limit on the id (NEWS-511) is not checked here.
+ * Categories follow the categories CLI's rules (the same id shape and length, name
+ * clean-up and clashes), and are only added: no rename or delete.
  */
 
 const NOT_FOUND = { ok: false, error: 'not found' } as const;
@@ -155,6 +154,11 @@ export function createAdminAgentsRouter(deps: { ingest?: IngestConfig; operatorE
     }
     const id = rawId.trim();
     const name = normalizeCategoryName(rawName);
+    // Before the shape check, so a huge id is never echoed back (NEWS-511).
+    if (id.length > ID_MAX) {
+      bad(res, `id is longer than ${ID_MAX} characters`);
+      return;
+    }
     if (!CATEGORY_ID.test(id)) {
       bad(res, `id ${id} must be lowercase letters and digits joined by hyphens`);
       return;

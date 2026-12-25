@@ -458,7 +458,7 @@ The admin (the account whose email is `OPERATOR_EMAIL`) can read agents and cate
 | POST | `/api/admin/agents/:name/disable` | `{ ok, agent }`. Its token answers `401` at ingest from now on. Name matches in any case; unknown is `404 { ok: false, error: "no agent with that name" }` |
 | POST | `/api/admin/agents/:name/enable` | `{ ok, agent }`. The same token works again; no new secret is made or shown |
 | GET | `/api/admin/categories` | `{ ok, categories }`: `id`, `name`, `sort`, in display order |
-| POST | `/api/admin/categories` | Body `{ id, name, sort? }`. `201 { ok, category }`. Same rules as `categories add`, except that the route does not limit the id's length: `400` for a bad id or a blank name or a `sort` that is not a whole number, 0 or more; `409` for an id or a name already in use (any case) |
+| POST | `/api/admin/categories` | Body `{ id, name, sort? }`. `201 { ok, category }`. Same rules as `categories add`: `400` for a bad id (its shape, or over 200 characters) or a blank name or a `sort` that is not a whole number, 0 or more; `409` for an id or a name already in use (any case) |
 
 No answer carries a token or its hash. Making a token (`agents add`) and giving one anew (`agents rotate`) stay in the CLI, and `rotate` still does not turn a disabled agent back on. `agents enable --name <name>` does the same as the route. There is no category rename or delete.
 
