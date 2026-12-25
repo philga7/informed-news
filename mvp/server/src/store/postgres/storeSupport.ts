@@ -20,6 +20,8 @@ export class DashboardStoreError extends Error {
 
 const FOREIGN_KEY_VIOLATION = '23503';
 const UNIQUE_VIOLATION = '23505';
+/** A value too large to store, such as one past what an index row holds. */
+const PROGRAM_LIMIT_EXCEEDED = '54000';
 /** Other integrity and data errors: NOT NULL, CHECK, bad text for a type. */
 const INVALID_CODES = new Set(['23502', '23514', '23P01']);
 
@@ -50,8 +52,12 @@ function missingReference(error: unknown): string {
  * (NOT NULL, CHECK, or a value Postgres cannot read, class 22) is `invalid`.
  * The message names the constraint, never the SQL. Anything else, such as a
  * lost connection, is returned unchanged for the caller to treat as a fault.
+ *
+ * `tooLong` is for a write whose value has no length check of its own: a value
+ * too large to store is then `invalid` with that message (NEWS-505). Postgres
+ * does not always name the index, so the caller says which field it was.
  */
-export function storeErrorFrom(error: unknown): unknown {
+export function storeErrorFrom(error: unknown, tooLong?: string): unknown {
   if (error instanceof DashboardStoreError) return error;
   const code = pgErrorCode(error);
   if (code === null) return error;
@@ -64,6 +70,9 @@ export function storeErrorFrom(error: unknown): unknown {
       cause: error,
       reason: 'missing',
     });
+  }
+  if (code === PROGRAM_LIMIT_EXCEEDED && tooLong !== undefined) {
+    return new DashboardStoreError(tooLong, { cause: error, reason: 'invalid' });
   }
   if (code === UNIQUE_VIOLATION) {
     return new DashboardStoreError(`a row with this key already exists${constraint}`, {
@@ -95,6 +104,29 @@ export function asId(value: string, label: string): string {
 /** A caller id when given, otherwise a new random one. */
 export function idOrNew(value: string | null | undefined, label: string): string {
   return value === null || value === undefined ? randomUUID() : asId(value, label);
+}
+
+/** The longest id that points at another row: as long as a caller id (NEWS-505). */
+export const ID_MAX = 200;
+
+function refuseLongId(value: string, label: string): string {
+  if (value.length > ID_MAX) throw new DashboardStoreError(`${label} is longer than ${ID_MAX} characters`);
+  return value;
+}
+
+/**
+ * A required id of another row, trimmed. Only its length is checked here: an
+ * unknown one is answered where the row is looked up. Without the limit a very
+ * long one fails in an index, which reads as a server fault (NEWS-505).
+ */
+export function requiredPointer(value: string, label: string): string {
+  return refuseLongId(requiredText(value, label), label);
+}
+
+/** The same for an optional id: missing, null or blank is NULL. */
+export function optionalPointer(value: string | null | undefined, label: string): string | null {
+  const id = optionalText(value);
+  return id === null ? null : refuseLongId(id, label);
 }
 
 export type JsonValue =

@@ -23,7 +23,7 @@ import {
   WEATHER_LOCATIONS_MAX,
   WEATHER_UNITS,
 } from '../store/postgres/jsonShapes.js';
-import { CALENDAR_DATE, CALLER_ID, ZONED_TIMESTAMP } from '../store/postgres/storeSupport.js';
+import { CALENDAR_DATE, CALLER_ID, ID_MAX, ZONED_TIMESTAMP } from '../store/postgres/storeSupport.js';
 import { TAG_SLUG, TAG_SLUG_MAX } from '../store/postgres/storyDetailStore.js';
 import {
   CFP_STATUSES,
@@ -93,11 +93,13 @@ const oneOf = (values: readonly string[]): Schema => ({ type: 'string', enum: [.
 const instant: Schema = { type: 'string', pattern: trimmed(ZONED_TIMESTAMP) };
 const calendarDate: Schema = { type: 'string', pattern: trimmed(CALENDAR_DATE) };
 const id: Schema = { type: 'string', pattern: source(CALLER_ID) };
-const headline: Schema = {
-  type: 'string',
-  // At most LIMITS.headline characters once trimmed.
-  pattern: `^\\s*\\S(?:[\\s\\S]{0,${LIMITS.headline - 2}}\\S)?\\s*$`,
-};
+/** Text that is not blank and at most `max` characters once trimmed. */
+const atMostTrimmed = (max: number): string => `\\S(?:[\\s\\S]{0,${max - 2}}\\S)?`;
+const headline: Schema = { type: 'string', pattern: `^\\s*${atMostTrimmed(LIMITS.headline)}\\s*$` };
+/** An id of another row that the post must carry (NEWS-505). */
+const pointer: Schema = { type: 'string', pattern: `^\\s*${atMostTrimmed(ID_MAX)}\\s*$` };
+/** The same where blank means none. */
+const optionalPointer: Schema = nullable({ type: 'string', pattern: `^\\s*(?:${atMostTrimmed(ID_MAX)}\\s*)?$` });
 
 const list = (items: Schema, max: number, min = 0): Schema => ({
   type: 'array',
@@ -164,7 +166,7 @@ const storyDate = object(
   ['id', 'startsOn', 'label'],
 );
 
-const link = object(FIELDS.link, { toStoryId: required, note: required }, ['toStoryId', 'note']);
+const link = object(FIELDS.link, { toStoryId: pointer, note: required }, ['toStoryId', 'note']);
 
 const panel = object(
   FIELDS.panel,
@@ -191,7 +193,7 @@ const story = object(
     kind: { const: 'story' },
     id,
     role: oneOf(STORY_ROLES),
-    hubId: anyText,
+    hubId: optionalPointer,
     title: required,
     status: oneOf(STORY_STATUSES),
     nowSummary: anyText,
@@ -203,7 +205,7 @@ const story = object(
     earlierSummary: anyText,
     sourcesNote: anyText,
     threadUrl: anyText,
-    ownerUserId: anyText,
+    ownerUserId: optionalPointer,
     sources: nullable(list(storySource, STORY_SOURCES_MAX)),
     tags: nullable(list(tag, NESTED_MAX)),
     categoryIds: nullable({ ...list(required, NESTED_MAX), uniqueItems: true }),
@@ -236,7 +238,7 @@ const story = object(
 /** A citation names a story source, or brings its own URL and label. */
 const entrySource = object(
   FIELDS.entrySource,
-  { sourceId: anyText, url: anyText, label: anyText },
+  { sourceId: optionalPointer, url: anyText, label: anyText },
   [],
   {
     anyOf: [
@@ -255,7 +257,7 @@ const entry = object(
   {
     kind: { const: 'entry' },
     id,
-    storyId: required,
+    storyId: pointer,
     occurredAt: string,
     occurredUntil: anyText,
     precision: oneOf(ENTRY_PRECISIONS),
@@ -265,7 +267,7 @@ const entry = object(
     changes: nullable(list(text(LIMITS.change), LIMITS.changes)),
     sources: nullable(list(entrySource, NESTED_MAX)),
     tags: nullable(list(tag, LIMITS.entryTags)),
-    corrects: anyText,
+    corrects: optionalPointer,
   },
   ['kind', 'id', 'storyId', 'occurredAt', 'precision', 'headline', 'label'],
   { allOf: [entryTimes('time', instant), entryTimes('day', calendarDate)] },
@@ -282,8 +284,8 @@ const breaking = object(
     sourceName: anyText,
     via: anyText,
     url: anyText,
-    storyId: anyText,
-    entryId: anyText,
+    storyId: optionalPointer,
+    entryId: optionalPointer,
   },
   ['kind', 'id', 'occurredAt', 'headline', 'label'],
   { allOf: [when('entryId', required, { required: ['storyId'], properties: { storyId: required } })] },
@@ -300,7 +302,7 @@ const cfpItem = object(
     topic: anyText,
     sourceName: anyText,
     status: nullable(oneOf(CFP_STATUSES)),
-    storyId: anyText,
+    storyId: optionalPointer,
   },
   ['kind', 'id', 'roundupAt', 'title'],
 );

@@ -1,3 +1,9 @@
+## [0.135.1](https://github.com/philga7/informed-news/compare/v0.135.0...v0.135.1) (2026-12-25)
+
+### Bug Fixes
+
+* **NEWS-504:** "Also in" leaves out tags of entries dated ahead or removed ([#528](https://github.com/philga7/informed-news/issues/528)) ([182352e](https://github.com/philga7/informed-news/commit/182352e5cb87d18d062c63755f6d40dc478be23d))
+
 ## [0.135.0](https://github.com/philga7/informed-news/compare/v0.134.5...v0.135.0) (2026-12-24)
 
 ### Features
