@@ -1,3 +1,9 @@
+## [0.135.3](https://github.com/philga7/informed-news/compare/v0.135.2...v0.135.3) (2026-12-25)
+
+### Bug Fixes
+
+* **NEWS-506:** an old story link keeps its story through sign-in ([#530](https://github.com/philga7/informed-news/issues/530)) ([97b2500](https://github.com/philga7/informed-news/commit/97b25009a475d05cdb7fe24f8a4ac69eb3181bc7))
+
 ## [0.135.2](https://github.com/philga7/informed-news/compare/v0.135.1...v0.135.2) (2026-12-25)
 
 ### Bug Fixes
