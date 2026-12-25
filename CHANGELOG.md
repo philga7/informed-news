@@ -1,3 +1,9 @@
+## [0.135.2](https://github.com/philga7/informed-news/compare/v0.135.1...v0.135.2) (2026-12-25)
+
+### Bug Fixes
+
+* **NEWS-505:** refuse an over-long id that points at another row with 422 ([#529](https://github.com/philga7/informed-news/issues/529)) ([bef1187](https://github.com/philga7/informed-news/commit/bef1187df9f480480175e596a17843ceb53f0f80))
+
 ## [0.135.1](https://github.com/philga7/informed-news/compare/v0.135.0...v0.135.1) (2026-12-25)
 
 ### Bug Fixes
