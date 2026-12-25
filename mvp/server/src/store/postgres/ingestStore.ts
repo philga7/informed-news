@@ -1102,7 +1102,8 @@ type StoryListRow = {
  * The latest entry is the newest one that is not removed: the greatest
  * `occurred_at`, then the greatest `id`, among rows with `removed_at` null.
  * When every entry is removed, `latestEntry` is null. It asks for one row more
- * than `limit` to know whether another page follows.
+ * than `limit` to know whether another page follows. The order and the cursor
+ * both use `id COLLATE "C"`, which `stories_id_c_idx` serves (NEWS-287).
  */
 export async function listIngestedStories(
   pool: Pool,

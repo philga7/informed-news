@@ -607,3 +607,12 @@ CREATE INDEX IF NOT EXISTS cfp_roundup_items_story_idx
 -- null (no back-fill). Everything below can be applied again safely.
 ALTER TABLE agents
   ADD COLUMN IF NOT EXISTS last_used_at timestamptz;
+
+-- Schema v16 (NEWS-287): two indexes for reads that would otherwise scan a whole
+-- table. The agent story list orders and pages by id COLLATE "C", which the primary
+-- key (in the default collation) cannot serve. The story rail's "Also in" read looks
+-- up entry_tags by tag_id, and that table's primary key starts with entry_id. No row
+-- is changed. Everything below can be applied again safely.
+CREATE INDEX IF NOT EXISTS stories_id_c_idx ON stories (id COLLATE "C");
+
+CREATE INDEX IF NOT EXISTS entry_tags_tag_idx ON entry_tags (tag_id);
