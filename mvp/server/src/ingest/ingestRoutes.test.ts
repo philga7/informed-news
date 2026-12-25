@@ -1485,9 +1485,13 @@ test('an id that points at another row is at most 200 characters: 422 naming the
 
 test('a category id too long for the store is 422 naming categoryIds, and nothing is stored (NEWS-505)', async (t) => {
   const post = await serve(t, config());
-  // `npm run categories` takes an id of any length, so a long one can be a real category.
+  // A category stored with a long id, from before `npm run categories` had a limit (NEWS-511).
   const long = randomId(201);
   assert.equal((await addCategory(pool, { id: long, name: `Long ${randomUUID()}` })).result, 'added');
+  t.after(async () => {
+    await pool.query('DELETE FROM story_categories WHERE category_id = $1', [long]);
+    await pool.query('DELETE FROM categories WHERE id = $1', [long]);
+  });
   assert.equal((await post('/api/ingest', { json: story(uid('story'), { categoryIds: [long] }) })).status, 201);
 
   // Past what an index row takes: a 500 before NEWS-505. 3,000 and 20,000 fail in different places in Postgres.
@@ -1500,6 +1504,4 @@ test('a category id too long for the store is 422 naming categoryIds, and nothin
     );
     assert.equal((await post(`/api/ingest/story/${refused.id}`)).status, 404);
   }
-  await pool.query('DELETE FROM story_categories WHERE category_id = $1', [long]);
-  await pool.query('DELETE FROM categories WHERE id = $1', [long]);
 });
