@@ -6,7 +6,7 @@ import { askClaude, costUsd, pricesFrom } from './claude.mjs';
 import { buildPrompt } from './prompt.mjs';
 import { parseReply, buildPosts, allocateEntryIds } from './reply.mjs';
 import { siteClient } from './site.mjs';
-import { runJob, exitFor } from './job.mjs';
+import { runJob, exitFor, defaults } from './job.mjs';
 
 const RECENT_KEEP = 10;
 /** No new story is started this long after the run began, so a slow run ends well inside the lock. */
@@ -100,8 +100,42 @@ async function checkStory(due, job, site) {
 	return { storyPost, entries };
 }
 
-/** Check every due story (up to RUNNER_MAX_STORIES a run). Resolves to the exit code. */
-export function runChecks(deps = {}) {
+/**
+ * The story ids named with `--story <id>` or `--story=<id>`, in order and once each (NEWS-510).
+ * Returns { ids } or { error }. Only a dry run may name stories: it can check a story another agent
+ * owns, and a real check would post to it.
+ */
+function namedStories(argv) {
+	const ids = [];
+	for (let i = 0; i < argv.length; i += 1) {
+		let value;
+		if (argv[i] === '--story') {
+			// The next argument is the id, unless it is another flag.
+			if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) value = argv[(i += 1)];
+		} else if (argv[i].startsWith('--story=')) value = argv[i].slice('--story='.length);
+		else continue;
+		const id = value?.trim();
+		if (!id) return { error: '--story needs a story id' };
+		if (!ids.includes(id)) ids.push(id);
+	}
+	if (ids.length && !argv.includes('--dry-run')) return { error: '--story only works with --dry-run, so a named story is never posted to' };
+	return { ids };
+}
+
+/**
+ * Check every due story (up to RUNNER_MAX_STORIES a run), or, on a dry run, the stories named with
+ * `--story`. Resolves to the exit code.
+ */
+export async function runChecks(deps = {}) {
+	const { argv, stderr } = defaults(deps);
+	const named = namedStories(argv);
+	if (named.error) {
+		stderr(`runner: ${named.error}`);
+		return EXIT.CONFIG;
+	}
+	const kind = named.ids.length ? 'named' : 'due';
+	// Due stories wait for a later run; nothing picks a named one up again.
+	const leftOver = (n) => (kind === 'named' ? `${n} named ${n === 1 ? 'story was' : 'stories were'} not checked` : `${n} due ${n === 1 ? 'story waits' : 'stories wait'}`);
 	return runJob(
 		'runner',
 		'RUNNER_TOKEN',
@@ -111,7 +145,7 @@ export function runChecks(deps = {}) {
 			const cap = Number(env.RUNNER_DAILY_CAP_USD);
 			const max = Math.max(1, Math.min(20, Number(env.RUNNER_MAX_STORIES) || 4));
 
-			const due = await site.due(max);
+			const due = named.ids.length ? named.ids.map((id) => ({ id })) : await site.due(max);
 			if (!due.length) {
 				log('nothing is due');
 				return EXIT.OK;
@@ -122,12 +156,12 @@ export function runChecks(deps = {}) {
 			const startedAt = d.now().getTime();
 			for (const [i, item] of due.entries()) {
 				if (d.now().getTime() - startedAt > RUN_BUDGET_MS) {
-					log(`run time budget used; ${due.length - i} due stories wait for the next run`);
+					log(`run time budget used; ${leftOver(due.length - i)}`);
 					break;
 				}
 				if (await job.spend.capReached(cap, d.now())) {
 					const waiting = due.length - i;
-					log(`daily spend cap reached; ${waiting} due ${waiting === 1 ? 'story waits' : 'stories wait'}`);
+					log(`daily spend cap reached; ${leftOver(waiting)}`);
 					if (!dryRun && (await job.spend.takeCapNotice(d.now()))) {
 						await notify(`informed-news runner: the daily spend cap is reached ($${(await job.spend.spent(d.now())).toFixed(2)} of $${cap.toFixed(2)}); ${waiting} due ${waiting === 1 ? 'story waits' : 'stories wait'} until tomorrow (ET)`);
 					}
@@ -150,7 +184,7 @@ export function runChecks(deps = {}) {
 
 			if (failures.length) {
 				const detail = failures.map((f) => `${f.id}: ${f.message}`).join('; ');
-				await notify(`informed-news runner failed: ${failures.length} of ${failures.length + done} due checks failed at ${etIso(d.now())}: ${detail}`);
+				await notify(`informed-news runner failed: ${failures.length} of ${failures.length + done} ${kind} checks failed at ${etIso(d.now())}: ${detail}`);
 				return failures[0].exit;
 			}
 			return EXIT.OK;
