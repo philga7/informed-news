@@ -38,7 +38,7 @@ async function postOnce(items, { baseUrl, token, fetch }) {
 /**
  * Post `items`. Each batch whose request fails with 5xx or a network error, and each item that answers
  * 5xx, is retried once. A 422 item is passed to `fix` once (when given); `fix` returns a new item or null.
- * Resolves to one `{ id, status, outcome, error }` per item; throws IngestError for 401, a 422 left after
+ * Resolves to one `{ id, status, outcome, error, artifactId? }` per item; throws IngestError for 401, a 422 left after
  * the fix, and 5xx after the retry.
  */
 export async function postItems(items, { baseUrl, token, fetch, sleep, fix, retryDelayMs = 10_000 }) {
@@ -65,7 +65,14 @@ export async function postItems(items, { baseUrl, token, fetch, sleep, fix, retr
 				const r = byIndex.get(i);
 				const id = p.item.id ?? p.item.day;
 				if (r.status === 201 || r.status === 200 || r.status === 409) {
-					out.push({ id, status: r.status, outcome: r.outcome, error: r.error });
+					out.push({
+						id,
+						status: r.status,
+						outcome: r.outcome,
+						error: r.error,
+						// A 409 for an artifact whose link is stored names the stored one (NEWS-515).
+						...(r.artifactId ? { artifactId: r.artifactId } : {})
+					});
 				} else if (r.status === 422) {
 					const fixedItem = !p.fixed && fix ? fix(p.item, r.error ?? '') : null;
 					if (!fixedItem) throw new IngestError('invalid', `the site refused ${id} (422): ${r.error ?? 'invalid'}`);

@@ -1,12 +1,15 @@
 // Claude's reply to a due check, checked against INGEST and turned into a story post plus entries.
 import { nextCheckAt } from './cadence.mjs';
+import { EXIT } from '../lib/run.mjs';
 import { etDate, etIso, etParts } from '../lib/time.mjs';
 import { isDate, isId, isText, isZonedTime } from '../lib/checks.mjs';
+import { LABELS } from './labels.mjs';
+import { linkKey } from './parts.mjs';
 
-export const LABELS = ['official_ruling', 'official', 'on_record', 'reported', 'working', 'single_outlet', 'claim_no_new_evidence', 'claim_no_evidence_shown'];
 export const STATUSES = ['developing', 'active', 'stalled', 'waiting'];
 export const MAX_ENTRIES = 5;
-const ENTRY_KEYS = ['headline', 'label', 'precision', 'occurredAt', 'changes', 'sources', 'body'];
+const ENTRY_KEYS = ['headline', 'label', 'precision', 'occurredAt', 'changes', 'sources', 'body', 'tags', 'artifacts'];
+const REPLY_KEYS = ['entries', 'nowSummary', 'status', 'links', 'artifacts', 'panels'];
 const STORY_FIELDS = ['nowSummary', 'nowUpdatedAt', 'cadence', 'unchangedNote', 'earlierSummary', 'sourcesNote', 'threadUrl', 'ownerUserId'];
 const FUTURE_SLACK_MS = 2 * 60_000;
 
@@ -45,8 +48,9 @@ function checkEntry(e, i, now) {
 	if (e.changes !== undefined) {
 		if (!Array.isArray(e.changes) || e.changes.length > 10 || !e.changes.every((c) => isText(c, 280))) return `${at}.changes must be up to 10 bullets of 1 to 280 characters`;
 	}
-	if (!Array.isArray(e.sources) || e.sources.length < 1 || e.sources.length > 5) return `${at} needs 1 to 5 sources`;
-	for (const s of e.sources) {
+	if (e.sources !== undefined && (!Array.isArray(e.sources) || e.sources.length > 5)) return `${at} takes at most 5 sources`;
+	if (!e.sources?.length && !(Array.isArray(e.artifacts) && e.artifacts.length)) return `${at} needs a source or an artifact`;
+	for (const s of e.sources ?? []) {
 		if (!s || typeof s !== 'object' || Object.keys(s).some((k) => k !== 'url' && k !== 'label')) return `${at} has a source with unknown fields`;
 		if (typeof s.url !== 'string' || !/^https?:\/\/\S+$/.test(s.url) || s.url.length > 500) return `${at} has a source without an http(s) link`;
 		if (!isText(s.label, 80)) return `${at} has a source without a label`;
@@ -55,12 +59,15 @@ function checkEntry(e, i, now) {
 	return null;
 }
 
-/** Parse and check Claude's reply. Returns { ok: true, reply } or { ok: false, error }. */
+/**
+ * Parse and check Claude's reply. Its tags, links, artifacts and panels are only let through here: parts.mjs
+ * checks them, because a bad one is dropped instead of refusing the reply. Returns { ok: true, reply } or { ok: false, error }.
+ */
 export function parseReply(text, now) {
 	const reply = extractJson(text);
 	if (reply === undefined) return { ok: false, error: 'the reply has no JSON object' };
 	if (!reply || typeof reply !== 'object' || Array.isArray(reply)) return { ok: false, error: 'the reply is not a JSON object' };
-	const extra = Object.keys(reply).find((k) => !['entries', 'nowSummary', 'status'].includes(k));
+	const extra = Object.keys(reply).find((k) => !REPLY_KEYS.includes(k));
 	if (extra) return { ok: false, error: `the reply has an unknown field ${extra}` };
 	if (!Array.isArray(reply.entries)) return { ok: false, error: 'entries must be a list' };
 	if (reply.entries.length > MAX_ENTRIES) return { ok: false, error: `at most ${MAX_ENTRIES} entries per check` };
@@ -124,8 +131,21 @@ export async function allocateEntryIds(story, recent, n, now, exists) {
 	return ids;
 }
 
-/** The story re-post (its own fields from the read-back, plus the check) and the new entries. */
-export function buildPosts({ story, recent, reply, now, ids }) {
+/** Every entry must cite something. Refuses the whole reply when one is left with neither a source nor an artifact. */
+export function requireCited(reply, entryArtifacts) {
+	const bare = reply.entries.findIndex((e, i) => !e.sources?.length && !entryArtifacts?.[i]?.length);
+	if (bare === -1) return;
+	const err = new Error(`Claude's reply was refused: entries[${bare}] is left with no source or artifact`);
+	err.exit = EXIT.INVALID;
+	throw err;
+}
+
+/**
+ * The story re-post (its own fields from the read-back, plus the check) and the new entries. `parts` holds
+ * the tags, links, artifacts and panels to add, from parts.mjs.
+ */
+export function buildPosts({ story, recent, reply, now, ids, parts = {} }) {
+	requireCited(reply, parts.entryArtifacts);
 	const nowIso = etIso(now);
 	const post = { kind: 'story', id: story.id, role: story.role };
 	if (story.role === 'branch' && story.hubId) post.hubId = story.hubId;
@@ -140,11 +160,21 @@ export function buildPosts({ story, recent, reply, now, ids }) {
 	post.lastCheckedAt = nowIso;
 	post.nextCheckAt = nextCheckAt(story.cadence, now, story.nextCheckAt);
 
+	if (parts.links?.length) post.links = parts.links;
+	if (parts.storyArtifacts?.length) post.artifactIds = parts.storyArtifacts.map((a) => a.id);
+	if (parts.panels?.length) post.panels = parts.panels;
+
 	ids ??= nextEntryIds(story, recent, reply.entries.length, now);
 	const entries = reply.entries.map((e, i) => {
 		const entry = { kind: 'entry', id: ids[i], storyId: story.id, precision: e.precision, occurredAt: e.occurredAt, headline: e.headline.trim(), label: e.label };
 		if (e.changes?.length) entry.changes = e.changes.map((c) => c.trim());
-		entry.sources = e.sources.map((s) => ({ url: s.url, label: s.label.trim() }));
+		const artifacts = parts.entryArtifacts?.[i] ?? [];
+		// A record listed as an artifact is not a source too: the site refuses the repeat.
+		const records = new Set(artifacts.map((a) => a.key));
+		const sources = (e.sources ?? []).filter((s) => !records.has(linkKey(s.url)));
+		if (sources.length) entry.sources = sources.map((s) => ({ url: s.url, label: s.label.trim() }));
+		if (artifacts.length) entry.artifactIds = artifacts.map((a) => a.id);
+		if (parts.tags?.[i]?.length) entry.tags = parts.tags[i];
 		if (e.body) entry.body = e.body.trim();
 		return entry;
 	});

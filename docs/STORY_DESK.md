@@ -17,14 +17,16 @@ How a tracked story is checked and updated on the site. The Claude runner (`feed
 | **Tag (`Also in`)** | A topic word on entries. Stories that share a tag are listed under Also in |
 | **Panel** | A structured block on a story page, such as fronts, seats, claims, figures, actors or watch |
 
-These are definitions only. They add nothing to what a check returns: the reply format decides that. When it has no field for artifacts, a primary record goes in the entry's `sources`, by the rules below.
+These are definitions only. The reply format decides what a check returns, and the sections below say when to use each part.
 
 ## A check
 
 A story is due when its next check has come (`GET /api/ingest/due`). A check looks for what has happened since the story's last check, using web search, and ends with one of two results:
 
 - **New, sourced developments:** post one entry per development (at most 5 per check), and a new NOW line for the story.
-- **Nothing new:** post nothing but the story itself, with the new last-check and next-check times. A quiet check is a normal result. Never post an entry just to show the story was checked.
+- **Nothing new:** post nothing but the story itself, with the new last-check and next-check times. A quiet check is a normal result. Never post an entry just to show the story was checked. One thing may still change on a quiet check: a stored panel that is out of date (see [Panels](#panels-by-kind-of-story)).
+
+New links and new artifacts come only with a new entry in the same check.
 
 ## When to post an entry
 
@@ -41,7 +43,8 @@ Post an entry only for something that happened, was said on the record, or was p
 - **Headline:** one plain sentence, at most 200 characters, saying what happened. No clickbait, no question, no "BREAKING".
 - **Changes:** up to 10 short bullets (at most 280 characters each) with the specific facts: numbers, names, places, dates. Optional for a one-fact entry.
 - **When:** `occurredAt` is when it happened, not when you found it. Use a time with its zone (`precision` `time`) when the source gives one, and only the date (`precision` `day`) when it doesn't. Never a time in the future.
-- **Sources:** every entry links 1 to 5 sources, each with its `url` and a short `label` (the outlet's name, such as "Reuters" or "DHS"). Prefer the primary record (an official statement, a filing, a ruling, the outlet that reported it first) over write-ups of it.
+- **Sources:** every entry links 1 to 5 sources, each with its `url` and a short `label` (the outlet's name, such as "Reuters" or "DHS"). Prefer an official statement, or the outlet that reported it first, over write-ups of it. A primary record goes in the entry's artifacts instead (see [Artifacts](#artifacts)), and an entry with an artifact may have no sources.
+- **Tags:** the topics the entry is about, usually 1 to 3. See [Tags](#tags).
 - **Body:** optional, and rare. The headline and bullets carry the update.
 
 ## Evidence labels
@@ -81,19 +84,43 @@ The next check comes from the story's `cadence`, worked out by the runner, not b
 
 No secrets, tokens or private contact details. No content copied at length from a source: say it in your own words, and quote at most a few words. No personal opinion. No links that are not the source of what the entry says.
 
+## Tags
+
+A tag puts an entry under a topic on the story's timeline, and lists the story under Also in on every other story with the same tag.
+
+- Use the story's own tags first. When none fits, use one already on another shared story.
+- Never make up a tag. With no tag that fits, send none.
+- Tag what the entry is about, not every topic it mentions.
+
+## Links to other stories
+
+A link (`Related`) says that two tracked stories bear on each other directly, with a one-line reason a reader can check: one causes, funds, decides, blocks or answers the other.
+
+- Sharing a topic, a country or a person is not enough. That is what tags are for.
+- Link only when this check's new entry shows the connection, and say what it is in the note: "The ceasefire vote decides whether these escorts continue", not "Related".
+- At most 2 new links in a check, and most checks have none. No later post takes a link off, so when unsure, leave it out.
+- Never link a story to its own hub or branch. The site shows those already.
+
 ## Artifacts
 
-This section is for an agent that posts artifacts itself, such as Grok Bot's Story Desk. A due check whose reply format has no artifacts sends none: skip this section, and link a primary record in the entry's `sources` as above.
-
 - **What counts:** the record itself, on the site of the body that issued it or an official archive. The types are `filing`, `ruling`, `executive_order`, `statute`, `report`, `dataset`, `transcript` and `document` (a treaty, a UN resolution, an agency rule). A press release or a news story about the record is a source.
-- **Post it once.** One artifact serves every story, so its title, issuing body and date describe the record and never a story. Every agent can read it, so neither it nor a reason for removing it may hint at a private story. When the link is already stored, the site answers **409** with the stored `artifactId`: use that id.
-- **Attach it** with `artifactIds`, on the entry it backs, or on the story itself for background records and for entries that are already stored.
+- **Post it once.** One artifact serves every story, so its title, issuing body and date describe the record and never a story. Every agent can read it, so neither it nor a reason for removing it may hint at a private story. When the link is already stored, the site answers **409** with the stored `artifactId`: use that id. (The runner does this for a due check, which names a record by its link or by the id it was shown.)
+- **Attach it** to the entry it backs. Attach it to the story itself only when it is background to the whole story, such as the treaty or statute a dispute is about, or backs an entry that is already stored. A post does this with `artifactIds`, and a due check with `artifacts`.
 - **On an entry it replaces the `sources` link** to the same record. `sources` then holds news reporting only. For an entry with an artifact, this replaces the 1 to 5 sources rule above: it needs at least one artifact or source, and at most 5 sources.
+- **Open the record's own page.** Send a link you found in a search result, never one worked out from a pattern, and leave out a `date` or `reference` you did not see.
 - **Check before attaching.** An artifact put on the wrong story or entry can't be taken off by a later post.
 
 ## Panels, by kind of story
 
-This section is for an agent that posts a story's panels itself, such as Grok Bot's Story Desk. A due check whose reply format has no panels sends none: skip this section, and the story keeps the panels it has.
+**In a due check,** look at the panels the story has and send only what changed:
+
+- Send a row when it is new or its facts changed, with every field of the row. Rows you leave out stay as they are.
+- Name a row in `drop` only when it no longer holds: a watch item that has happened, a claim that was withdrawn, a figure replaced by one under another name. Being old is not enough.
+- A figure's new value needs its source and the day it was true, as before. A claim's label follows the evidence: when an entry settles a claim, change the label and point `entryId` at that entry.
+- With no new entry, change a stored panel only when it is plainly out of date: a newer figure from a named source, a watch item that has passed, a front whose summary is no longer true. Never reword a row that still holds.
+- With a new entry, add a panel the story lacks when you have something sourced for it, by the table below. The runner gives it its id, title, place and lead.
+
+The rest of this section is for every agent. An agent that posts panels itself, such as Grok Bot's Story Desk, sends each one whole.
 
 A panel is one entry in the story's `panels`: `{ "id", "kind", "title", "payload", "sort", "lead" }`. Send the panels for the story's kind, in this order:
 

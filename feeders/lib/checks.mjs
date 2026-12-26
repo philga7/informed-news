@@ -7,6 +7,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const isId = (x) => typeof x === 'string' && ID.test(x);
 export const isZonedTime = (x) => typeof x === 'string' && ZONED.test(x) && !Number.isNaN(Date.parse(x));
 export const isDate = (x) => typeof x === 'string' && DATE.test(x);
+/** A YYYY-MM-DD that is on the calendar: Feb 30 is not. */
+export const isRealDate = (x) => isDate(x) && !Number.isNaN(Date.parse(`${x}T00:00:00Z`)) && new Date(`${x}T00:00:00Z`).toISOString().startsWith(x);
 export const isText = (x, max = Infinity) => typeof x === 'string' && x.trim().length > 0 && x.length <= max;
 export const isInt = (x) => Number.isInteger(x);
 
