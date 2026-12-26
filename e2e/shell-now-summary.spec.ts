@@ -101,3 +101,42 @@ for (const place of PLACES) {
 		});
 	}
 }
+
+for (const { word, over } of [
+	{ word: 'NOW', over: { status: 'developing' } },
+	{ word: 'FINAL', over: { status: 'closed', closedAt: '2026-12-13T12:00:00.000Z' } },
+]) {
+	for (const width of [1280, 390, 320]) {
+		test(`story page at ${width}px: a long ${word} summary folds to 4 lines, More unfolds it`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 900 });
+			await serve(page);
+			await page.route('**/api/stories/*/timeline', (route) =>
+				route.fulfill({
+					json: {
+						...{ ok: true, ...story('long', LONG), nowUpdatedAt: null, cadence: null, hasAccount: true },
+						...{ lastOpenedAt: null, unchangedNote: null, earlierSummary: null, entries: [], ...over },
+					},
+				}),
+			);
+			await page.route('**/api/stories/*/rail', (route) => route.fulfill({ json: { ok: true, items: [] } }));
+			await page.route('**/api/stories/*/read-marker', (route) => route.fulfill({ json: { ok: true } }));
+			await page.goto('/shell/story/long');
+			const text = page.locator('[data-now-text]');
+			await expect(text).toContainText(word);
+			const more = page.getByRole('button', { name: 'More on Story long' });
+			await expect(more).toHaveAttribute('aria-expanded', 'false');
+			expect(await lines(text)).toBe(4);
+
+			await more.click();
+			const less = page.getByRole('button', { name: 'Less on Story long' });
+			await expect(less).toBeFocused();
+			expect(await lines(text)).toBeGreaterThan(4);
+			await expect(page.getByRole('link', { name: /^Open story/ })).toHaveCount(0);
+			if (width < 640) expect((await less.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+
+			await less.click();
+			expect(await lines(text)).toBe(4);
+		});
+	}
+}
