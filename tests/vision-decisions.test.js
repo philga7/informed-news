@@ -336,11 +336,11 @@ describe('NEWS-165 vision and decisions', () => {
 			.split('\n')
 			.filter((line) => /^\| \d \|/.test(line))
 			.map((line) => line.split('|').at(-2).match(/NEWS-\d+/)?.[0] ?? line.split('|')[3].match(/\*\*(.+?):?\*\*/)[1]);
-		// NEWS-514: Artifacts and the runner upgrade have no ticket yet, so their bold names are pinned.
+		// NEWS-515 is Artifacts and NEWS-516 the runner upgrade; a row with no ticket would show its bold name.
 		assert.deepEqual(orderKeys, [
 			'NEWS-510',
-			'Artifacts',
-			'VPS runner upgrade',
+			'NEWS-515',
+			'NEWS-516',
 			'NEWS-34',
 			'NEWS-478',
 			'NEWS-509',

@@ -232,8 +232,8 @@ const TIMELINE = [
 	{ id: 'storydesk:entry:us-borders:40', occurredAt: '2026-12-12T14:00:00.000Z', precision: 'time', headline: 'Story Desk earlier entry', label: 'reported', changes: [], sources: [] }
 ];
 
-function site({ due = [DUE_ITEM], reply = GOOD, claudeStatus = 200, ingestStatus = 201, readBack, existing = [], entryStatus, claudeAnswers, timeline = TIMELINE } = {}) {
-	const calls = { due: 0, claude: [], ingest: [], telegram: [], readBack: 0, list: 0 };
+function site({ due = [DUE_ITEM], reply = GOOD, claudeStatus = 200, ingestStatus = 201, readBack, existing = [], entryStatus, claudeAnswers, timeline = TIMELINE, missing = [] } = {}) {
+	const calls = { due: 0, claude: [], ingest: [], telegram: [], readBack: 0, list: 0, storyReads: [] };
 	let lastStory = null;
 	const entries = new Set(existing);
 	const answers = claudeAnswers ? [...claudeAnswers] : null;
@@ -258,10 +258,13 @@ function site({ due = [DUE_ITEM], reply = GOOD, claudeStatus = 200, ingestStatus
 			}
 			if (u.pathname.startsWith('/api/ingest/story/')) {
 				calls.readBack += 1;
+				const id = decodeURIComponent(u.pathname.split('/').pop());
+				calls.storyReads.push(id);
+				if (missing.includes(id)) return json({ error: 'not found' }, 404);
 				if (lastStory && readBack !== 'stale') {
 					return json({ kind: 'story', item: { ...STORY, lastCheckedAt: new Date(lastStory.lastCheckedAt).toISOString(), nextCheckAt: new Date(lastStory.nextCheckAt).toISOString() } });
 				}
-				return json({ kind: 'story', item: STORY });
+				return json({ kind: 'story', item: { ...STORY, id } });
 			}
 			if (u.pathname.startsWith('/api/ingest/entry/')) {
 				calls.readBack += 1;
@@ -435,6 +438,66 @@ test('dry run posts nothing', async () => {
 	assert.equal(f.calls.ingest.length, 0);
 	assert.equal(f.calls.telegram.length, 0);
 	assert.match(out.join('\n'), /"kind": "entry"/);
+});
+
+// ---------- --story, dry run only (NEWS-510) ----------
+
+test('--story with --dry-run checks the named stories in order, once each, without the due list (NEWS-510)', async () => {
+	const e = env('RUNNER_MAX_STORIES=1');
+	const f = site({ due: [] });
+	const { code, out } = await run(e, f, ['--story', 'desk:story:b', '--dry-run', '--story=desk:story:a', '--story', 'desk:story:b']);
+	assert.equal(code, EXIT.OK, out.join('\n'));
+	assert.equal(f.calls.due, 0);
+	assert.deepEqual(f.calls.storyReads, ['desk:story:b', 'desk:story:a']);
+	assert.equal(f.calls.claude.length, 2);
+	assert.equal(f.calls.ingest.length, 0);
+	assert.equal(f.calls.telegram.length, 0);
+	const printed = out.filter((l) => l.startsWith('[')).map((l) => JSON.parse(l));
+	assert.deepEqual(printed.map((items) => items[0].id), ['desk:story:b', 'desk:story:a']);
+	assert.deepEqual(printed[0].map((i) => i.kind), ['story', 'entry']);
+	// Both answers count toward the shared daily spend.
+	assert.equal(Math.round(e.spend().usd * 1000) / 1000, 0.21);
+});
+
+test('--story without --dry-run is refused before any call (NEWS-510)', async () => {
+	for (const argv of [['--story', 'desk:story:a'], ['--story=desk:story:a']]) {
+		const f = site();
+		const { code, out } = await run(env(), f, argv);
+		assert.equal(code, EXIT.CONFIG);
+		assert.match(out.join('\n'), /--story.*--dry-run/);
+		assert.deepEqual(f.calls, site().calls); // nothing read, asked, posted or sent
+	}
+});
+
+test('a missing or blank --story value is refused before any call (NEWS-510)', async () => {
+	for (const argv of [['--dry-run', '--story'], ['--story', '--dry-run'], ['--dry-run', '--story', ''], ['--dry-run', '--story', '  '], ['--dry-run', '--story='], ['--dry-run', '--story', 'desk:story:a', '--story=']]) {
+		const f = site();
+		const { code, out } = await run(env(), f, argv);
+		assert.equal(code, EXIT.CONFIG, argv.join(' '));
+		assert.match(out.join('\n'), /--story needs a story id/);
+		assert.deepEqual(f.calls, site().calls);
+	}
+});
+
+test('a named story the site does not have fails the run, and the others are still checked (NEWS-510)', async () => {
+	const f = site({ missing: ['desk:story:gone'] });
+	const { code, out } = await run(env(), f, ['--dry-run', '--story', 'desk:story:gone', '--story', 'desk:story:a']);
+	assert.equal(code, EXIT.ERROR);
+	assert.equal(f.calls.claude.length, 1);
+	assert.match(out.join('\n'), /1 of 2 named checks failed.*desk:story:gone: .*could not be read back/);
+	assert.equal(f.calls.ingest.length, 0);
+	assert.equal(f.calls.telegram.length, 0);
+});
+
+test('named stories stop at the daily spend cap (NEWS-510)', async () => {
+	const e = env();
+	writeFileSync(e.file, readFileSync(e.file, 'utf8').replace('RUNNER_DAILY_CAP_USD=2', 'RUNNER_DAILY_CAP_USD=0.1'));
+	const f = site();
+	const { code, out } = await run(e, f, ['--dry-run', '--story', 'desk:story:a', '--story', 'desk:story:b']);
+	assert.equal(code, EXIT.OK);
+	assert.equal(f.calls.claude.length, 1);
+	assert.match(out.join('\n'), /daily spend cap reached; 1 named story waits/);
+	assert.equal(f.calls.telegram.length, 0);
 });
 
 test('missing Anthropic key or cap: settings exit before any call', async () => {
