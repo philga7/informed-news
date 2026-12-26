@@ -1,3 +1,9 @@
+## [0.137.0](https://github.com/philga7/informed-news/compare/v0.136.0...v0.137.0) (2026-12-26)
+
+### Features
+
+* **NEWS-508:** fold long NOW and FINAL summaries on the story detail page ([#537](https://github.com/philga7/informed-news/issues/537)) ([d0b041c](https://github.com/philga7/informed-news/commit/d0b041c24d0e67be513d05f2e0c386da8bb9baab))
+
 ## [0.136.0](https://github.com/philga7/informed-news/compare/v0.135.6...v0.136.0) (2026-12-26)
 
 ### Features
