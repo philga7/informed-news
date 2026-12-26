@@ -9,11 +9,71 @@ Claims spine plan: [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](../.
 
 ## Current next
 
-The [UI build sequence (2026-11-16)](#ui-build-sequence-2026-11-16), the [UI-first order (2026-12-03)](#ui-first-order-2026-12-03), and the [Morning detail pages (2026-12-09)](#morning-detail-pages-2026-12-09) are all **Done**. [Next order (2026-12-10)](#next-order-2026-12-10) decides what is next, and [Feeds off Grok Bot (2026-12-14)](#feeds-off-grok-bot-2026-12-14) runs beside it. Each step starts on Phil's go. The 2026-11-12 next-wave note still holds: [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) and [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222) stay paused. They stay To Do in Jira on purpose. This note overrides the Jira-wins rule for them: do not start them from To Do, and do not rewrite this note to match Jira. [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) is absorbed, and [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded, as already recorded. [NEWS-128](https://informedcrew.atlassian.net/browse/NEWS-128) is **Done**. See [DECISIONS.md](DECISIONS.md) and [VISION.md](VISION.md).
+As of Dec 26, 2026.
 
-[NEWS-224](https://informedcrew.atlassian.net/browse/NEWS-224) is the Postgres store for stories and entries, Morning items, and CFP roundups. It does not become current next, and it does not lift the pause above.
+**Live baseline:** `v0.135.6` on live and QA, Postgres schema v16. The shell is on `v0.135.4`, the newest release that changed it, served from Cloudflare Workers Static Assets at `news.informedcrew.com`. The API is at `news-api.informedcrew.com`, and ingest answers only on the tailnet.
 
-[NEWS-230](https://informedcrew.atlassian.net/browse/NEWS-230) scopes the Postgres env and wires the QA app to `informed_news_qa` in the repo. [NEWS-231](https://informedcrew.atlassian.net/browse/NEWS-231) keeps a QA compose command from starting Postgres. [NEWS-232](https://informedcrew.atlassian.net/browse/NEWS-232) makes `informed-news-db` an external network that neither project's `down` removes. None of these becomes current next or lifts the pause. Applying the layout on the VPS waits for Phil's approval. [NEWS-233](https://informedcrew.atlassian.net/browse/NEWS-233) gives QA its own Postgres role, locked to `informed_news_qa`. It does not become current next or lift the pause. Applying it on the VPS waits for Phil's approval. It lands before NEWS-225.
+**Infrastructure pause:** new feature builds are held through about Dec 31, 2026, except daily-use bugs and doc-only updates ([decision](decisions/2026-12-16-infrastructure-pause.md)). The date is an estimate, not a trigger: Phil lifts the pause.
+
+**Post-pause build order** (confirmed by Phil, Dec 26, 2026). Each step starts on Phil's go.
+
+| Order | Jira status | Work | Ticket |
+|---|---|---|---|
+| 1 | To Do | Repeatable `--story <id>` dry-run flag on `feeders/runner/run-checks.mjs`, to benchmark the Claude runner before the remaining Story Desk checks move to it | [NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510) |
+| 2 | Needs Phil (slice 1 scope) | B. Signals: official figures on followed stories | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) |
+| 2 | To Do | OSINT model split: local EmbeddingGemma 2 with pgvector on the VPS, Opus briefs ([decision](decisions/2026-12-18-local-embeddings.md)) | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478), children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) to [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |
+| 3 | To Do | N. Read-only MCP server for AI assistants and other tools | [NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509) |
+| 4 | Needs Phil (slice 1 scope) | C. Places: dated events with a source, list first, map optional | [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) |
+
+**Other open items:**
+
+- [NEWS-426](https://informedcrew.atlassian.net/browse/NEWS-426) (In Progress): feature audit before the site goes public.
+- [NEWS-487](https://informedcrew.atlassian.net/browse/NEWS-487) (In Progress): live example story card on the signed-out landing page. The code merged in PR #499 on Dec 20.
+- [NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424) (To Do): Supabase Auth for sign-in, with users and data kept in the VPS Postgres. Held by the pause.
+- [NEWS-434](https://informedcrew.atlassian.net/browse/NEWS-434) (To Do): encrypted copies of the nightly Postgres dumps off the VPS, in Cloudflare R2. Held by the pause.
+- [NEWS-444](https://informedcrew.atlassian.net/browse/NEWS-444) (To Do): Round 5, readers beyond Phil. Not pushed yet, and no external testers are expected yet.
+
+**Paused since 2026-11-12:** the next-wave note still holds for [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) and [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222). They stay To Do in Jira on purpose. This note overrides the Jira-wins rule for them: do not start them from To Do, and do not rewrite this note to match Jira. [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) is absorbed, and [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded, as already recorded.
+
+Product direction is in [VISION.md](VISION.md), and binding choices are in [DECISIONS.md](DECISIONS.md). Finished and earlier orders are under [History](#history).
+
+## Sequence (build order)
+
+| Status | Epic | Key | Notes |
+|--------|------|-----|--------|
+| Done | A. Kite presentation | [NEWS-33](https://informedcrew.atlassian.net/browse/NEWS-33) | Shell + owned brief path |
+| Done | H. Owned rich brief clusters | [NEWS-48](https://informedcrew.atlassian.net/browse/NEWS-48) | Expand sections (sources → enrich → images) |
+| Superseded | Brief source breadth | [NEWS-53](https://informedcrew.atlassian.net/browse/NEWS-53) | Absorbed into NEWS-57 |
+| Done (v1), parked | I. Developing desk | [NEWS-57](https://informedcrew.atlassian.net/browse/NEWS-57) | Story Radar → Accept → track/mute; retired from the default path by NEWS-91; Later parked |
+| Done, parked | J. Claims / evidence desk | [NEWS-69](https://informedcrew.atlassian.net/browse/NEWS-69) | Claims spine shipped; desk parked by NEWS-91 (APIs + data remain) |
+| Open | L. Topic-driven brief | [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84) | Topics → search (Google News + SearXNG) → triage → Brief → full stories; no review queue. Shipped; the only open child is Later [NEWS-92](https://informedcrew.atlassian.net/browse/NEWS-92). Not current next |
+| Open | K. Operator review fixes | [NEWS-83](https://informedcrew.atlassian.net/browse/NEWS-83) | Bug intake from operator walkthrough; close when list empty |
+| Needs Phil | B. Signals: official figures on followed stories | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) | Post-pause order 2. Small feeders in `feeders/` post official figures through ingest. Slice 1 scope waits on Phil. No external Crucix dashboard is hosted |
+| Needs Phil | C. Places: dated events with a source, list-first, map optional | [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) | Post-pause order 4. Slice 1 scope waits on Phil. No external Shadowbroker or IRONSIGHT is hosted. Cross-domain correlation stays unscheduled (no ticket) until Signals and Places have stored history |
+| Parked | D. QA harness skeleton | [NEWS-36](https://informedcrew.atlassian.net/browse/NEWS-36) | build-order-4; later: [NEWS-31](https://informedcrew.atlassian.net/browse/NEWS-31) archives |
+| Parked | E. Bias / threat classification | [NEWS-37](https://informedcrew.atlassian.net/browse/NEWS-37) | build-order-5 |
+| Parked | F. Phase 1 TTS | [NEWS-38](https://informedcrew.atlassian.net/browse/NEWS-38) | build-order-6 |
+| Parked | G. Phase 2 voice desk | [NEWS-39](https://informedcrew.atlassian.net/browse/NEWS-39) | build-order-7 |
+| To Do | N. Read-only MCP access for AI assistants | [NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509) | Post-pause order 3. Read-only, one reader's own view, every answer with its label and source link |
+| To Do | OSINT model split | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478) | Post-pause order 2, beside B. Local embeddings on the VPS, Opus briefs; children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) to [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |
+| To Do | Runner dry-run flag (task, no epic) | [NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510) | Post-pause order 1 |
+
+## Agent rules of thumb
+
+1. Read this file before inventing a “next ticket” from open To Do alone.
+2. Confirm live status with Jira (`statusCategory != Done`); if this file and Jira disagree, **Jira wins** and update this file in the same change set when you learn the board moved. The 2026-11-12 next-wave note is the exception: those paused tickets stay To Do in Jira on purpose, and this file is not rewritten to match that.
+3. Ship via `/news-ship-loop`. Mid-epic discoveries → new NEWS items, not silent rewrites of Done work.
+4. The shell (`apps/web`) is the only UI: the dashboard at `/`, Briefs at `/shell/topics` and Story Desk at `/shell/stories`. `npm run dev` runs `mvp/server` plus the shell. In production the shell is on Cloudflare (`news.informedcrew.com`), the API is on the VPS (`news-api.informedcrew.com`), and the feeders in `feeders/` run by cron on the VPS and post through ingest on the tailnet. Target direction: [VISION.md](VISION.md). Binding choices: [DECISIONS.md](DECISIONS.md).
+5. Ask before NEWS-57 Later/Parked children or Epics **B–G** and **N** — do not start them from open To Do alone. A place in the post-pause order is not a go.
+6. Ship-loop PRs update [PRODUCT_SPEC.md](PRODUCT_SPEC.md) only when behavior changes, and add a [what's-new fragment](whats-new.d/README.md) for what is true at merge (none when nothing changed for readers; a collect PR folds fragments into [WHATS_NEW.md](WHATS_NEW.md)). Do not bump Last checked on an unchanged spec. A stale `PRODUCT_SPEC.md` line is corrected in this PR. A stale `WHATS_NEW.md` line is listed in the PR body under "Also in this PR" and corrected by hand in the next collect PR (a fragment is only appended, so it cannot fix an older line). [DECISIONS.md](DECISIONS.md).
+
+## History
+
+Earlier orders, kept as they were written so that links from [DECISIONS.md](DECISIONS.md) and git blame still work. Nothing below decides what is next: [Current next](#current-next) does. Statuses, "current next" wording and "waits for Phil's approval" lines below describe the time they were written. Since then:
+
+- The Postgres layout is applied and live ([NEWS-224](https://informedcrew.atlassian.net/browse/NEWS-224), [NEWS-230](https://informedcrew.atlassian.net/browse/NEWS-230) to [NEWS-233](https://informedcrew.atlassian.net/browse/NEWS-233), all **Done**), with nightly dumps on the VPS ([NEWS-428](https://informedcrew.atlassian.net/browse/NEWS-428), **Done**).
+- Kite is gone ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313), **Done**), and the shell and API have public names ([NEWS-422](https://informedcrew.atlassian.net/browse/NEWS-422), [NEWS-423](https://informedcrew.atlassian.net/browse/NEWS-423), both **Done**).
+- What was still open in Next order steps 6 and 8 is now ordered by [Current next](#current-next). [NEWS-354](https://informedcrew.atlassian.net/browse/NEWS-354), [NEWS-62](https://informedcrew.atlassian.net/browse/NEWS-62) and [NEWS-63](https://informedcrew.atlassian.net/browse/NEWS-63) stay To Do and have no place in the order.
 
 ### UI build sequence (2026-11-16)
 
@@ -90,7 +150,7 @@ T1 goes to live before any bot sends sections. Telegram links to these pages com
 
 ### Next order (2026-12-10)
 
-After the Morning detail pages, on Phil's go of 2026-12-10. This section decides what is next. Each step starts on Phil's go ([DECISIONS.md](DECISIONS.md#2026-12-10--next-order-after-the-ui-first-order-news-239)).
+After the Morning detail pages, on Phil's go of 2026-12-10. This section decided what was next until Dec 26, 2026; [Current next](#current-next) does now. Each step started on Phil's go ([DECISIONS.md](DECISIONS.md#2026-12-10--next-order-after-the-ui-first-order-news-239)).
 
 | Step | Status | Work | Ticket | Builder |
 |---|---|---|---|---|
@@ -140,7 +200,7 @@ On Phil's go of Mon Dec 14, 2026 (about 5:59 PM ET): the site's feeds move from 
 | 5 | **Done** (#439) | BLUF card job on the runner | [NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418) | Session, TDD |
 | 6 | **Done** (#441) | OSINT card job on the runner (source list agreed with Phil Dec 14, in `feeders/osint/sources.json`) | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) | Session, TDD |
 
-After the cutover (first runs Dec 18, 2026): **Done** (#468, v0.112.2) [NEWS-470](https://informedcrew.atlassian.net/browse/NEWS-470) (a failed Claude call's line carries Anthropic's redacted error message) and [NEWS-471](https://informedcrew.atlassian.net/browse/NEWS-471) (the BLUF retries a refused reply once in the same run and alerts only when the window ends with nothing posted). NEWS-470's message showed the OSINT job's 400: web search can't read reuters.com or apnews.com. In review: [NEWS-474](https://informedcrew.atlassian.net/browse/NEWS-474) drops both from `feeders/osint/sources.json` ([decision](decisions/2026-12-18-osint-sources-drop-reuters-and-ap.md)).
+After the cutover (first runs Dec 18, 2026): **Done** (#468, v0.112.2) [NEWS-470](https://informedcrew.atlassian.net/browse/NEWS-470) (a failed Claude call's line carries Anthropic's redacted error message) and [NEWS-471](https://informedcrew.atlassian.net/browse/NEWS-471) (the BLUF retries a refused reply once in the same run and alerts only when the window ends with nothing posted). NEWS-470's message showed the OSINT job's 400: web search can't read reuters.com or apnews.com. **Done**: [NEWS-474](https://informedcrew.atlassian.net/browse/NEWS-474) drops both from `feeders/osint/sources.json` ([decision](decisions/2026-12-18-osint-sources-drop-reuters-and-ap.md)).
 
 OSINT model split (decided 2026-12-18): [NEWS-477](https://informedcrew.atlassian.net/browse/NEWS-477) records it ([decision](decisions/2026-12-18-local-embeddings.md)): EmbeddingGemma 2 embeddings on the VPS in pgvector, briefs from Claude Opus through the runner. The build lives in epic [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478): [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) speed test, then [NEWS-480](https://informedcrew.atlassian.net/browse/NEWS-480) pgvector image, then [NEWS-481](https://informedcrew.atlassian.net/browse/NEWS-481) embed worker. It is later work, held until the [infrastructure pause](decisions/2026-12-16-infrastructure-pause.md) lifts (about Dec 31). It does not change current next, and none of it is for the overnight build.
 
@@ -155,7 +215,7 @@ Decided by Phil on Mon Dec 14, 2026 ([decision](decisions/2026-12-14-public-api-
 | 3 | **Done** (#447) | The shell on Cloudflare (Workers Static Assets): static build, API base URL, credentialed `fetch` and `EventSource`, cross-origin e2e, RUNBOOK | [NEWS-423](https://informedcrew.atlassian.net/browse/NEWS-423) | Session, SDD |
 | 4 | To Do | Supabase Auth (grill and drawing first) | [NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424) | Session, SDD |
 
-Before the public names carry real use: [NEWS-428](https://informedcrew.atlassian.net/browse/NEWS-428) (In review): nightly dumps on the VPS with retention and a missed-dump alert, Hostinger's weekly image as the off-box copy for now, a restore drill and outside uptime monitoring ([decision](decisions/2026-12-16-backups-on-the-vps-and-uptime-monitoring.md)). An off-box copy of the dumps follows before real readers arrive.
+Before the public names carry real use: [NEWS-428](https://informedcrew.atlassian.net/browse/NEWS-428) (**Done**): nightly dumps on the VPS with retention and a missed-dump alert, Hostinger's weekly image as the off-box copy for now, a restore drill and outside uptime monitoring ([decision](decisions/2026-12-16-backups-on-the-vps-and-uptime-monitoring.md)). An off-box copy of the dumps follows before real readers arrive.
 
 ### Combined order (Oct 23, 2026; citation guard added Oct 26)
 
@@ -302,11 +362,11 @@ Unscheduled: Watchers stay on [NEWS-84](https://informedcrew.atlassian.net/brows
 | Checkpoint | [NEWS-175](https://informedcrew.atlassian.net/browse/NEWS-175) | Dev tooling ([NEWS-82](https://informedcrew.atlassian.net/browse/NEWS-82)): review the `PRODUCT_SPEC.md` / `WHATS_NEW.md` ship-loop step; record keep / change / drop in [DECISIONS.md](DECISIONS.md) — **Done** |
 | 80b | [NEWS-182](https://informedcrew.atlassian.net/browse/NEWS-182) | CI: print `docker compose logs` when the post-start `/healthz` check fails — **Done** |
 | 80c | [NEWS-224](https://informedcrew.atlassian.net/browse/NEWS-224) | Postgres store for stories and entries, Morning items, and CFP roundups. Does not stand Postgres up on the VPS and does not become current next |
-| 80d | [NEWS-230](https://informedcrew.atlassian.net/browse/NEWS-230) | Postgres env layout and QA app on `informed_news_qa` in the repo; not current next; applying on the VPS waits for Phil's approval |
+| 80d | [NEWS-230](https://informedcrew.atlassian.net/browse/NEWS-230) | Postgres env layout and QA app on `informed_news_qa` in the repo; not current next. **Done**, and live on the VPS |
 | 80e | [NEWS-231](https://informedcrew.atlassian.net/browse/NEWS-231) | QA compose cannot start Postgres; not current next |
 | 80f | [NEWS-232](https://informedcrew.atlassian.net/browse/NEWS-232) | `informed-news-db` is an external network neither project removes; not current next |
 | 80g | [NEWS-233](https://informedcrew.atlassian.net/browse/NEWS-233) | QA has its own Postgres role, locked to `informed_news_qa`; not current next |
-| 80h | [NEWS-358](https://informedcrew.atlassian.net/browse/NEWS-358) | Live runs the exact QA-tested image. Promotion retags that image and does not build. Not current next. The runbook change is in the repo ([docs/RUNBOOK.md](RUNBOOK.md)). The ticket stays open until the next promotion shows the same image id on QA and live. Applying it on the VPS waits for Phil's approval |
+| 80h | [NEWS-358](https://informedcrew.atlassian.net/browse/NEWS-358) | Live runs the exact QA-tested image. Promotion retags that image and does not build. Not current next. The runbook change is in the repo ([docs/RUNBOOK.md](RUNBOOK.md)). **Done** |
 | — | [NEWS-93](https://informedcrew.atlassian.net/browse/NEWS-93) | Always-on hosting decision — **Done**; hosting complete, runbook [docs/RUNBOOK.md](RUNBOOK.md) (see [Always-on hosting](#always-on-hosting-news-93)) |
 | Later | [NEWS-92](https://informedcrew.atlassian.net/browse/NEWS-92) | USAspending contract awards source for company Watch topics |
 | Later | [NEWS-163](https://informedcrew.atlassian.net/browse/NEWS-163) | Optional birdclaw → Brief handoff for tweet evidence (NEWS-123 follow-up; not an xcancel scrape) |
@@ -362,30 +422,3 @@ Epic **J** ([NEWS-69](https://informedcrew.atlassian.net/browse/NEWS-69)) is **D
 The story-desk flow (Radar triage → **Accept** onto the Brief → **Track** / **Mute**) and the claims desk are off the default path. Epic L's topic Brief decides what shows; there is no Accept step. What stays: the `mvp/server` routes and `mvp/data` stores for Radar, claims, accept, track, and membership (parked, no UI — [docs/MVP_API_COMPAT.md](MVP_API_COMPAT.md)), global **Mute** (shared with triage), manual seeds / **Add story** (moved onto the topic Brief by [NEWS-98](https://informedcrew.atlassian.net/browse/NEWS-98), which also retired story **Unaccept** from Kite; its server route is parked), and the curated feeds in [docs/RADAR_SOURCES.md](RADAR_SOURCES.md), which refresh still ingests (CFP + 14 curated feeds). No auto live/breaking classifier. The Brief is the home / analysis feed (not framed by time of day).
 
 Former [NEWS-53](https://informedcrew.atlassian.net/browse/NEWS-53) (Brief source breadth) was **absorbed** into NEWS-57.
-
-## Sequence (build order)
-
-| Status | Epic | Key | Notes |
-|--------|------|-----|--------|
-| Done | A. Kite presentation | [NEWS-33](https://informedcrew.atlassian.net/browse/NEWS-33) | Shell + owned brief path |
-| Done | H. Owned rich brief clusters | [NEWS-48](https://informedcrew.atlassian.net/browse/NEWS-48) | Expand sections (sources → enrich → images) |
-| Superseded | Brief source breadth | [NEWS-53](https://informedcrew.atlassian.net/browse/NEWS-53) | Absorbed into NEWS-57 |
-| Done (v1), parked | I. Developing desk | [NEWS-57](https://informedcrew.atlassian.net/browse/NEWS-57) | Story Radar → Accept → track/mute; retired from the default path by NEWS-91; Later parked |
-| Done, parked | J. Claims / evidence desk | [NEWS-69](https://informedcrew.atlassian.net/browse/NEWS-69) | Claims spine shipped; desk parked by NEWS-91 (APIs + data remain) |
-| **Active** | L. Topic-driven brief | [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84) | Topics → search (Google News + SearXNG) → triage → Brief → full stories; no review queue |
-| Open | K. Operator review fixes | [NEWS-83](https://informedcrew.atlassian.net/browse/NEWS-83) | Bug intake from operator walkthrough; close when list empty |
-| On hold | B. Crucix raw layer (Signals) | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) | On hold as of Oct 23, 2026: Signals module of the SPA ([NEWS-170](https://informedcrew.atlassian.net/browse/NEWS-170)). Gated by hosting NEWS-109–112. Ask first |
-| On hold | C. Geospatial raw layer (Map) | [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) | On hold: Map module of the SPA. Gated by hosting. Cross-domain correlation stays unscheduled (no ticket) until both layers have stored history |
-| Parked | D. QA harness skeleton | [NEWS-36](https://informedcrew.atlassian.net/browse/NEWS-36) | build-order-4; later: [NEWS-31](https://informedcrew.atlassian.net/browse/NEWS-31) archives |
-| Parked | E. Bias / threat classification | [NEWS-37](https://informedcrew.atlassian.net/browse/NEWS-37) | build-order-5 |
-| Parked | F. Phase 1 TTS | [NEWS-38](https://informedcrew.atlassian.net/browse/NEWS-38) | build-order-6 |
-| Parked | G. Phase 2 voice desk | [NEWS-39](https://informedcrew.atlassian.net/browse/NEWS-39) | build-order-7 |
-
-## Agent rules of thumb
-
-1. Read this file before inventing a “next ticket” from open To Do alone.
-2. Confirm live status with Jira (`statusCategory != Done`); if this file and Jira disagree, **Jira wins** and update this file in the same change set when you learn the board moved. The 2026-11-12 next-wave note is the exception: those paused tickets stay To Do in Jira on purpose, and this file is not rewritten to match that.
-3. Ship via `/news-ship-loop`. Mid-epic discoveries → new NEWS items, not silent rewrites of Done work.
-4. When the image is served, `/` is the SPA Briefs module. Kite Brief code remains in the repo until [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203). `npm run dev` is still mvp/server + Kite ([AGENTS.md](../AGENTS.md)). [NEWS-200](https://informedcrew.atlassian.net/browse/NEWS-200) is **Done**. **Former current next** (paused 2026-11-12; see the next-wave note) is [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201): Story Desk at `/story`. Target direction: [VISION.md](VISION.md). Binding choices: [DECISIONS.md](DECISIONS.md).
-5. Ask before NEWS-57 Later/Parked children or Epics **B–G** — do not start them from open To Do alone.
-6. Ship-loop PRs update [PRODUCT_SPEC.md](PRODUCT_SPEC.md) only when behavior changes, and add a [what's-new fragment](whats-new.d/README.md) for what is true at merge (none when nothing changed for readers; a collect PR folds fragments into [WHATS_NEW.md](WHATS_NEW.md)). Do not bump Last checked on an unchanged spec. A stale `PRODUCT_SPEC.md` line is corrected in this PR. A stale `WHATS_NEW.md` line is listed in the PR body under "Also in this PR" and corrected by hand in the next collect PR (a fragment is only appended, so it cannot fix an older line). [DECISIONS.md](DECISIONS.md).

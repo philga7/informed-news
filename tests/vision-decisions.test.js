@@ -32,7 +32,6 @@ describe('NEWS-165 vision and decisions', () => {
 		const vision = read('docs/VISION.md');
 		assert.match(vision, /philga7\/informed-news/);
 		assert.match(vision, /https:\/\/themenonlab\.blog\/blog\/osint-shadowbroker-crucix-thinkcreate-intel-stack/);
-		assert.match(vision, /Kite Brief/);
 		assert.match(vision, /mvp\/server/);
 		assert.match(vision, /no review queue/);
 		assert.match(vision, /Raw/);
@@ -43,25 +42,32 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(vision, /scoring/i);
 		assert.match(vision, /one API/i);
 		assert.match(vision, /one MCP/i);
-		assert.match(vision, /FLASH/);
-		assert.match(vision, /PRIORITY/);
-		assert.match(vision, /ROUTINE/);
+		assert.match(vision, /NEWS-509/);
+		assert.match(vision, /The app has no alert tiers of its own/);
 		assert.match(vision, /Briefs/);
 		assert.match(vision, /Story Desk/);
 		assert.match(vision, /NEWS-34/);
 		assert.match(vision, /NEWS-35/);
 		assert.match(vision, /Signals/);
-		assert.match(vision, /Map/);
-		assert.match(vision, /news section first/i);
-		// NEWS-312: the Brief moved onto All topics; `/brief` redirects there.
-		assert.match(vision, /When the image is served, the shell dashboard is at `\/` and the Brief is on All topics \(`\/shell\/topics`\)/);
-		assert.match(vision, /`npm run dev` serves that same shell/);
-		assert.match(
-			vision,
-			/Kite Brief code remains in the repo until \[NEWS-202\]\([^)]+\) and \[NEWS-203\]/,
-		);
-		assert.match(vision, /keyboard, filters, shared links, accessibility/);
-		assert.match(vision, /before \[NEWS-202\]\([^)]+\) removes that view/);
+		assert.match(vision, /Places/);
+		// NEWS-239 (2026-12-26): what has shipped, where it is hosted, and who it is for.
+		assert.match(vision, /independent analysts, researchers, and specialist writers/);
+		assert.match(vision, /One shared catalog/);
+		assert.match(vision, /\| Dashboard \| `\/` \| Shipped \|/);
+		assert.match(vision, /\| Briefs \| `\/shell\/topics` \| Shipped \|/);
+		assert.match(vision, /\| Story Desk \| `\/shell\/stories` \| Shipped/);
+		assert.match(vision, /Cloudflare Workers Static Assets at `news\.informedcrew\.com`/);
+		assert.match(vision, /`news-api\.informedcrew\.com`/);
+		assert.match(vision, /\*\*Ingest:\*\* tailnet-only/);
+		for (const stale of [
+			/Kite/,
+			/has not shipped/,
+			/Hosting is Tailscale-only/,
+			/dashboard UI is not built/,
+			/FLASH|PRIORITY|ROUTINE/,
+		]) {
+			assert.doesNotMatch(vision, stale);
+		}
 	});
 
 	it('records the Oct 23 decisions with a decision, a why, and what each rules out', () => {
@@ -242,7 +248,7 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(vision, /visible sources and filters/i);
 		assert.match(vision, /Telegram stays for pings/);
 		assert.match(vision, /Each ping deep-links to the new entry on the site/);
-		assert.match(vision, /paused until the UI build is sequenced/);
+		assert.doesNotMatch(vision, /paused until the UI build is sequenced/);
 		assert.doesNotMatch(vision, /Story Desk is next/);
 
 		const decisions = read('docs/DECISIONS.md');
@@ -315,20 +321,32 @@ describe('NEWS-165 vision and decisions', () => {
 		const roadmap = read('docs/ROADMAP.md');
 		const currentNext = roadmap.slice(
 			roadmap.indexOf('## Current next'),
-			roadmap.indexOf('### UI build sequence'),
+			roadmap.indexOf('## Sequence (build order)'),
 		);
-		// NEWS-239 (2026-12-10): Current next points at Next order, not the pre-sequence pause note.
-		assert.match(currentNext, /UI build sequence \(2026-11-16\)/);
-		assert.match(currentNext, /UI-first order \(2026-12-03\)/);
-		assert.match(currentNext, /Morning detail pages \(2026-12-09\)/);
-		assert.match(currentNext, /are all \*\*Done\*\*/);
-		assert.match(
-			currentNext,
-			/\[Next order \(2026-12-10\)\]\(#next-order-2026-12-10\) decides what is next/,
-		);
+		// NEWS-239 (2026-12-26): Current next holds the post-pause order; earlier orders sit under History.
+		assert.match(currentNext, /\*\*Live baseline:\*\*/);
+		assert.match(currentNext, /\*\*Infrastructure pause:\*\*/);
+		assert.match(currentNext, /\*\*Post-pause build order\*\* \(confirmed by Phil, Dec 26, 2026\)/);
 		assert.match(currentNext, /Each step starts on Phil's go/);
-		assert.match(currentNext, /2026-11-12 next-wave note still holds/);
-		assert.match(currentNext, /\[NEWS-220\]\([^)]+\) and \[NEWS-222\]\([^)]+\) stay paused/);
+		const orderKeys = currentNext
+			.split('\n')
+			.filter((line) => /^\| \d \|/.test(line))
+			.map((line) => line.split('|').at(-2).match(/NEWS-\d+/)[0]);
+		assert.deepEqual(orderKeys, ['NEWS-510', 'NEWS-34', 'NEWS-478', 'NEWS-509', 'NEWS-35']);
+		assert.doesNotMatch(currentNext, /waits for Phil's approval/);
+		assert.match(currentNext, /next-wave note still holds for \[NEWS-220\]\([^)]+\) and \[NEWS-222\]/);
+		const history = roadmap.indexOf('\n## History\n');
+		assert.ok(history > roadmap.indexOf('## Agent rules of thumb'), 'History comes after the current state');
+		for (const heading of [
+			'### UI build sequence (2026-11-16)',
+			'### UI-first order (2026-12-03)',
+			'### Morning detail pages (2026-12-09)',
+			'### Next order (2026-12-10)',
+			'### Feeds off Grok Bot (2026-12-14)',
+			'### Combined order (Oct 23, 2026; citation guard added Oct 26)',
+		]) {
+			assert.ok(roadmap.indexOf(heading) > history, `${heading} belongs under History`);
+		}
 		assert.match(currentNext, /They stay To Do in Jira on purpose/);
 		assert.match(currentNext, /overrides the Jira-wins rule for them/);
 		assert.match(currentNext, /do not start them from To Do, and do not rewrite this note to match Jira/);
@@ -408,8 +426,8 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(proposed, /not decided/);
 
 		const vision = read('docs/VISION.md');
-		assert.match(vision, /The data layer is Postgres on the VPS/);
-		assert.match(vision, /SQLite and Supabase are not chosen/);
+		assert.match(vision, /Postgres on the VPS holds accounts, stories and entries/);
+		assert.match(vision, /users and data stay in the VPS Postgres/);
 		assert.doesNotMatch(vision, /data layer is proposed there, not decided/);
 
 		const agents = read('AGENTS.md');

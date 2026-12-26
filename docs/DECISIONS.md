@@ -28,6 +28,18 @@ New decisions are one file each in [decisions/](decisions/README.md) (NEWS-425);
 - 2026-12-14 — [The API gets a public name; Supabase is used for Auth only (NEWS-422)](decisions/2026-12-14-public-api-name-and-supabase-auth-only.md)
 <!-- decisions-index:end -->
 
+## 2026-12-26 — Buyer wedge, shared curated catalog, and informedcrew.com focus (NEWS-239)
+
+**Decision:** Phil, Dec 26, 2026:
+
+1. **First buyers.** Independent analysts, researchers, and specialist writers, including solo macro and risk watchers.
+2. **Catalog.** One shared, curated story catalog comes first, with a "suggest a story" queue whose suggestions need approval. Private beats per reader are deferred unless paying users ask for them, at a higher tier.
+3. **informedcrew.com.** `informed-flow` stays separate from `informedcrew.com`, and unlisted there, while it is dormant. `informedcrew.com` stays focused on `informed-news` as the flagship.
+
+**Why:** A narrow first audience and one shared catalog keep the work on stories with visible sources, and one flagship keeps the umbrella site clear.
+
+**What it rules out:** Building private AI beats per reader before paying users ask, adding a suggested story without approval, and listing `informed-flow` on `informedcrew.com` while it is dormant.
+
 ## 2026-12-14 — The OSINT card from a runner job, on a fixed source list (NEWS-419)
 
 **Decision:** The weekday OSINT card (`osint:<date>`) is written by a job on the Claude runner (`feeders/runner/osint.mjs`), as its own ingest agent ("OSINT feeder"), at about 6:10 AM ET, in place of News Desk Bot's card step. Phil decided the design on Mon Dec 14, 2026, and agreed the source list that evening (about 9:01 PM ET) ([feeders/osint.md](feeders/osint.md)):
