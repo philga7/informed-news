@@ -341,12 +341,14 @@
 
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { closedDate } from './relativeTime';
 	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
 	import { SHELL_NAV, STORIES_HREF } from '$lib/shell/shellNav';
 	import { storiesHref as storiesPageHref } from '$lib/stories/storyFilters';
 	import StoryRail from './StoryRail.svelte';
 	import LeadModule from './LeadModule.svelte';
+	import NowSummary from './NowSummary.svelte';
 	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
 	import { leadPanel, storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
 	import {
@@ -389,6 +391,13 @@
 	}
 
 	let { timeline, highlightId, rail = null, fromTelegram = false, onDismissTelegram }: Props = $props();
+
+	const storyId = $derived(timeline.id);
+	/** Holds this story's id while its NOW or FINAL summary is unfolded; another story starts folded. */
+	const unfolded = $derived.by(() => {
+		void storyId;
+		return new SvelteSet<string>();
+	});
 
 	/**
 	 * The entry a Telegram link opened, when it is a live entry on this story. A missing
@@ -957,6 +966,10 @@
 	}
 </script>
 
+{#snippet summary(text: string, word: 'NOW' | 'FINAL')}
+	<NowSummary id={timeline.id} title={timeline.title} summary={text} {word} {unfolded} lines={4} storyLink={false} />
+{/snippet}
+
 {#if showBanner}
 	<div class="telegram" data-telegram-banner>
 		<p><span class="tg-from"><span aria-hidden="true">{ARROW}</span> Opened from Telegram</span> {DOT} jumped to the entry it was about</p>
@@ -993,12 +1006,12 @@
 	<section class="closed-box" aria-label="Closed">
 		<p class="closed-when">{closedDate(timeline.closedAt)} <span class="closed-note">· no more checks</span></p>
 		{#if timeline.nowSummary !== null}
-			<p class="now"><span class="now-word">FINAL</span> {timeline.nowSummary}</p>
+			<p class="now">{@render summary(timeline.nowSummary, 'FINAL')}</p>
 		{/if}
 	</section>
 {:else if timeline.nowSummary !== null}
 	<div class="now-box">
-		<p class="now"><span class="now-word">NOW</span> {timeline.nowSummary}</p>
+		<p class="now">{@render summary(timeline.nowSummary, 'NOW')}</p>
 	</div>
 {/if}
 {#if timeline.hubId !== null && timeline.hubId !== '' && timeline.hubTitle !== null && timeline.hubTitle !== ''}
@@ -1334,7 +1347,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	.now-word {
+	.now :global(.now-word) {
 		font-family: var(--font-mono);
 		font-size: 0.75rem;
 		letter-spacing: 0.06em;

@@ -5,11 +5,12 @@ import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import DevelopingList, { type DashboardStory } from './DevelopingList.svelte';
 import MovingFeed from './MovingFeed.svelte';
+import StoryTimeline, { type Timeline } from './StoryTimeline.svelte';
 
 /**
- * NEWS-508: NOW summaries fold to 3 lines with More / Less, in What's moving and the story lists.
- * jsdom has no layout, so one stand-in rule plays the browser: a folded summary box is
- * `foldedHeight` tall and its text needs `linesNeeded` lines of 20px.
+ * NEWS-508: NOW summaries fold with More / Less: to 3 lines in What's moving and the story lists,
+ * to 4 on the story page. jsdom has no layout, so one stand-in rule plays the browser: a folded
+ * summary box is `--fold-lines` lines tall and its text needs `linesNeeded` lines of 20px.
  */
 const LINE = 20;
 const SHORT = 'Talks resume in Doha.';
@@ -32,7 +33,8 @@ beforeEach(() => {
 	resizeCallbacks = new Set();
 	const lines = (el: HTMLElement): number => linesNeeded(el.textContent ?? '');
 	stubLayout('scrollHeight', (el) => lines(el) * LINE);
-	stubLayout('clientHeight', (el) => (el.classList.contains('clamped') ? Math.min(3, lines(el)) : lines(el)) * LINE);
+	const fold = (el: HTMLElement): number => Number(el.style.getPropertyValue('--fold-lines'));
+	stubLayout('clientHeight', (el) => (el.classList.contains('clamped') ? Math.min(fold(el), lines(el)) : lines(el)) * LINE);
 	vi.stubGlobal(
 		'ResizeObserver',
 		class {
@@ -187,9 +189,94 @@ describe('NOW summary in the other places (NEWS-508)', () => {
 		expect(within(still).getByRole('button', { name: 'More on Story still' })).toBeVisible();
 	});
 
-	it('the fold is 3 lines, and the story page does not use it', () => {
-		const read = (file: string): string => readFileSync(join(import.meta.dirname, file), 'utf8');
-		expect(read('NowSummary.svelte')).toMatch(/\.clamped\s*\{[^}]*-webkit-line-clamp:\s*3;/);
-		expect(read('StoryTimeline.svelte')).not.toMatch(/NowSummary|line-clamp/);
+	it('the clamp follows the fold height', () => {
+		const source = readFileSync(join(import.meta.dirname, 'NowSummary.svelte'), 'utf8');
+		expect(source).toMatch(/\.clamped\s*\{[^}]*-webkit-line-clamp:\s*var\(--fold-lines\);/);
+	});
+});
+
+function timeline(partial: Partial<Timeline> = {}): Timeline {
+	return {
+		id: 's1',
+		role: 'hub',
+		status: 'developing',
+		title: 'Harbor talks',
+		nowSummary: LONG,
+		nowUpdatedAt: null,
+		cadence: null,
+		hubId: null,
+		hubTitle: null,
+		categories: [],
+		private: false,
+		hasAccount: false,
+		followState: null,
+		readUpTo: null,
+		lastOpenedAt: null,
+		unchangedNote: null,
+		earlierSummary: null,
+		entries: [],
+		...partial,
+	};
+}
+
+describe('NOW and FINAL on the story page', () => {
+	const drawPage = (first: Timeline) => {
+		const { rerender } = render(StoryTimeline, { props: { timeline: first, highlightId: null } });
+		return (next: Timeline) => rerender({ timeline: next, highlightId: null });
+	};
+	const box = (): HTMLElement => document.querySelector('[data-now-text]') as HTMLElement;
+
+	for (const { word, partial } of [
+		{ word: 'NOW', partial: {} },
+		{ word: 'FINAL', partial: { status: 'closed', closedAt: '2026-12-13T12:00:00.000Z' } },
+	] satisfies Array<{ word: string; partial: Partial<Timeline> }>) {
+		it(`a long ${word} summary is folded, More unfolds it and Less folds it again`, async () => {
+			drawPage(timeline(partial));
+			await tick();
+			expect(box()).toHaveTextContent(`${word} ${LONG}`);
+			expect(box()).toHaveClass('clamped');
+			const button = screen.getByRole('button', { name: 'More on Harbor talks' });
+			expect(button).toHaveAttribute('aria-expanded', 'false');
+
+			await fireEvent.click(button);
+			expect(box()).not.toHaveClass('clamped');
+			expect(button).toHaveAttribute('aria-expanded', 'true');
+			expect(button).toHaveTextContent('Less');
+			// The reader is already on the story.
+			expect(open()).toBeNull();
+
+			await fireEvent.click(button);
+			expect(box()).toHaveClass('clamped');
+			expect(button).toHaveAttribute('aria-expanded', 'false');
+		});
+	}
+
+	it('a summary of 4 lines has no More, and one of 5 lines does', async () => {
+		linesNeeded = () => 4;
+		drawPage(timeline());
+		await tick();
+		expect(more()).toBeNull();
+		linesNeeded = () => 5;
+		for (const callback of resizeCallbacks) callback();
+		await tick();
+		expect(more()).toBeVisible();
+	});
+
+	it('another story starts folded, and so does the first one on return', async () => {
+		const go = drawPage(timeline());
+		await tick();
+		await fireEvent.click(more() as HTMLElement);
+		await go(timeline({ id: 's2', title: 'Border talks' }));
+		expect(screen.getByRole('button', { name: 'More on Border talks' })).toBeVisible();
+		await go(timeline());
+		expect(screen.getByRole('button', { name: 'More on Harbor talks' })).toBeVisible();
+	});
+
+	it('a refresh of the same story keeps it unfolded', async () => {
+		const go = drawPage(timeline());
+		await tick();
+		await fireEvent.click(more() as HTMLElement);
+		await go(timeline({ nowUpdatedAt: '2026-12-26T12:00:00.000Z' }));
+		expect(less()).toBeVisible();
 	});
 });

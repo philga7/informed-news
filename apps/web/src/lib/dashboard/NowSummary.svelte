@@ -1,9 +1,9 @@
 <script lang="ts">
 	/**
-	 * A story row's NOW summary (NEWS-508), folded to 3 lines in What's moving and the story lists.
-	 * More shows only when the text really runs past 3 lines at this width; it unfolds the summary
-	 * in the row, with Less and a link to the story. Draws phrasing content only: the parent's own
-	 * element sets the size and color.
+	 * A story's NOW summary (NEWS-508), folded to 3 lines in What's moving and the story lists and
+	 * to 4 on the story page. More shows only when the text really runs past the fold at this width;
+	 * it unfolds the summary in place, with Less and, in a list, a link to the story. Draws phrasing
+	 * content only: the parent's own element sets the size and color.
 	 */
 	import type { SvelteSet } from 'svelte/reactivity';
 
@@ -15,9 +15,13 @@
 		word: 'NOW' | 'FINAL' | null;
 		/** Ids of the unfolded stories. The list owns it, so a row keeps its state when it is redrawn. */
 		unfolded: SvelteSet<string>;
+		/** Lines shown while folded. */
+		lines?: number;
+		/** False on the story page itself, where Open story would link to the same page. */
+		storyLink?: boolean;
 	}
 
-	let { id, title, summary, word, unfolded }: Props = $props();
+	let { id, title, summary, word, unfolded, lines = 3, storyLink = true }: Props = $props();
 
 	const uid = $props.id();
 	const open = $derived(unfolded.has(id));
@@ -28,6 +32,7 @@
 	$effect(() => {
 		void summary;
 		void word;
+		void lines;
 		const el = textEl;
 		if (el === null || open) return;
 		let watching = true;
@@ -50,7 +55,7 @@
 	}
 </script>
 
-<span id="{uid}-text" class="text" class:clamped={!open} data-now-text bind:this={textEl}
+<span id="{uid}-text" class="text" class:clamped={!open} style:--fold-lines={lines} data-now-text bind:this={textEl}
 	>{#if word !== null}<span class="now-word">{word}</span>{' '}{/if}{summary}</span
 >
 {#if open || overflows}
@@ -63,7 +68,7 @@
 			aria-label="{open ? 'Less' : 'More'} on {title}"
 			onclick={toggle}>{open ? 'Less' : 'More'}</button
 		>
-		{#if open}
+		{#if open && storyLink}
 			<a class="open" href="/shell/story/{encodeURIComponent(id)}" aria-label="Open story: {title}">Open story ›</a>
 		{/if}
 	</span>
@@ -78,8 +83,8 @@
 	.clamped {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 3;
-		line-clamp: 3;
+		-webkit-line-clamp: var(--fold-lines);
+		line-clamp: var(--fold-lines);
 		overflow: hidden;
 	}
 
