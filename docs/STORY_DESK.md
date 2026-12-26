@@ -2,6 +2,23 @@
 
 How a tracked story is checked and updated on the site. The Claude runner (`feeders/runner/`, [NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417)) gives this whole file to Claude with every due check, so it is written for the checker. Any other agent that checks stories follows the same rules. The post shapes are in [INGEST.md](INGEST.md#kinds); running the runner is in [RUNBOOK.md](RUNBOOK.md#feeders).
 
+## Glossary
+
+`informed-news` keeps a living intelligence dossier on each story: the shared hub for public evidence. `informed-brain` is the separate, private hub for synthesis, and nothing from it is posted here. These eight terms mean the same thing on the site, in these rules and in the docs:
+
+| Term | What it means |
+|---|---|
+| **Story** | One tracked subject: a timeline of entries, a NOW line and a status. Never "situation" |
+| **Hub / Branch** | A hub is a story with narrower stories under it. A branch is one of those: a story of its own that belongs to one hub |
+| **Entry** | One dated development on a story's timeline, with one evidence label and its links. Never rewritten; a correction is a new entry |
+| **Source** | Secondary news reporting that an entry cites, named by its outlet |
+| **Artifact** | A primary record: a court filing, ruling, executive order, statute, official report, dataset or transcript. One artifact can back many entries and stories |
+| **Link (`Related`)** | A deliberate pointer from one story to another, with a one-line reason |
+| **Tag (`Also in`)** | A topic word on entries. Stories that share a tag are listed under Also in |
+| **Panel** | A structured block on a story page, such as fronts, seats, claims, figures, actors or watch |
+
+These are definitions only. They add nothing to what a check returns: the reply format decides that. Artifacts have no field of their own yet, so a primary record goes in the entry's `sources`, by the rules below.
+
 ## A check
 
 A story is due when its next check has come (`GET /api/ingest/due`). A check looks for what has happened since the story's last check, using web search, and ends with one of two results:

@@ -1,14 +1,14 @@
 <script lang="ts">
 	/**
 	 * The footer on every page (NEWS-457; Main and PhoneLanding drawings): the two links and the
-	 * line about who writes the updates. Static, so it needs no API.
+	 * line about who writes the entries. Static, so it needs no API.
 	 */
 </script>
 
 <footer class="site-footer">
 	<a href="/how-it-works">How this works</a>
 	<a href="/how-it-works#report">Report an error</a>
-	<span class="line">Updates are written by software agents and curated by one person. They can be wrong.</span>
+	<span class="line">Entries are written by software agents and curated by one person. They can be wrong.</span>
 </footer>
 
 <style>

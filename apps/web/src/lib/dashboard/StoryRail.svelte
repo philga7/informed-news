@@ -220,7 +220,7 @@
 		{#if related.length > 0}
 			<section class="card" aria-labelledby="rail-related">
 				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-related">RELATED STORIES</span></summary>
+					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-related">RELATED</span></summary>
 				<ul class="related">
 					{#each related as row (row.id)}
 						<li>

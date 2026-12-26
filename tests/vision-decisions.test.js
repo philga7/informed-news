@@ -70,6 +70,23 @@ describe('NEWS-165 vision and decisions', () => {
 		}
 	});
 
+	it('defines the same eight glossary terms in VISION and STORY_DESK (NEWS-514)', () => {
+		const table = (rel) => {
+			const section = read(rel).split('\n## Glossary\n')[1]?.split('\n## ')[0] ?? '';
+			return section.split('\n').filter((line) => line.startsWith('| **'));
+		};
+		const vision = table('docs/VISION.md');
+		assert.deepEqual(
+			vision.map((row) => row.match(/^\| \*\*(.+?)\*\*/)[1]),
+			['Story', 'Hub / Branch', 'Entry', 'Source', 'Artifact', 'Link (`Related`)', 'Tag (`Also in`)', 'Panel'],
+		);
+		assert.deepEqual(table('docs/STORY_DESK.md'), vision);
+		for (const rel of ['docs/VISION.md', 'docs/STORY_DESK.md']) {
+			assert.match(read(rel), /living intelligence dossier/);
+			assert.match(read(rel), /informed-brain/);
+		}
+	});
+
 	it('records the Oct 23 decisions with a decision, a why, and what each rules out', () => {
 		const decisions = read('docs/DECISIONS.md');
 		const entries = decisions.split(/^## /m).slice(1);
@@ -318,8 +335,17 @@ describe('NEWS-165 vision and decisions', () => {
 		const orderKeys = currentNext
 			.split('\n')
 			.filter((line) => /^\| \d \|/.test(line))
-			.map((line) => line.split('|').at(-2).match(/NEWS-\d+/)[0]);
-		assert.deepEqual(orderKeys, ['NEWS-510', 'NEWS-34', 'NEWS-478', 'NEWS-509', 'NEWS-35']);
+			.map((line) => line.split('|').at(-2).match(/NEWS-\d+/)?.[0] ?? line.split('|')[3].match(/\*\*(.+?):?\*\*/)[1]);
+		// NEWS-514: Artifacts and the runner upgrade have no ticket yet, so their bold names are pinned.
+		assert.deepEqual(orderKeys, [
+			'NEWS-510',
+			'Artifacts',
+			'VPS runner upgrade',
+			'NEWS-34',
+			'NEWS-478',
+			'NEWS-509',
+			'NEWS-35',
+		]);
 		assert.doesNotMatch(currentNext, /waits for Phil's approval/);
 		assert.match(currentNext, /next-wave note still holds for \[NEWS-220\]\([^)]+\) and \[NEWS-222\]/);
 		const history = roadmap.indexOf('\n## History\n');

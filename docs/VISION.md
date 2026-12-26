@@ -8,6 +8,25 @@ The first readers to win are independent analysts, researchers, and specialist w
 
 **One shared catalog.** Stories come from one shared, curated catalog. Readers will be able to suggest a story, and a suggestion joins the catalog only when it is approved; that queue is not built yet. There are no private AI beats per reader unless paying users later ask for them, at a higher tier.
 
+**A living intelligence dossier.** Each story is a dossier that updates in place as new evidence lands: dated entries, each with an evidence label and its links. `informed-news` is the shared hub for public evidence. `informed-brain` is the private hub for synthesis: notes and conclusions belong there, not here. The two stay separate, and nothing attaches `informed-brain` to this site today.
+
+## Glossary
+
+The eight terms used on the site and in the docs ([decision](DECISIONS.md#2026-12-26--glossary-reusable-artifacts-and-the-living-dossier-boundary-news-514)). [STORY_DESK.md](STORY_DESK.md#glossary) carries the same table for the agents that check stories.
+
+| Term | What it means |
+|---|---|
+| **Story** | One tracked subject: a timeline of entries, a NOW line and a status. Never "situation" |
+| **Hub / Branch** | A hub is a story with narrower stories under it. A branch is one of those: a story of its own that belongs to one hub |
+| **Entry** | One dated development on a story's timeline, with one evidence label and its links. Never rewritten; a correction is a new entry |
+| **Source** | Secondary news reporting that an entry cites, named by its outlet |
+| **Artifact** | A primary record: a court filing, ruling, executive order, statute, official report, dataset or transcript. One artifact can back many entries and stories |
+| **Link (`Related`)** | A deliberate pointer from one story to another, with a one-line reason |
+| **Tag (`Also in`)** | A topic word on entries. Stories that share a tag are listed under Also in |
+| **Panel** | A structured block on a story page, such as fronts, seats, claims, figures, actors or watch |
+
+Artifacts are not built yet. Until they are, a primary record is linked in an entry's sources, first in the list.
+
 ## Three layers
 
 The shape follows the [Menon Lab stack](https://themenonlab.blog/blog/osint-shadowbroker-crucix-thinkcreate-intel-stack): raw, then scoring, then output. Only the shape is borrowed. No external Crucix, Shadowbroker or IRONSIGHT dashboard is hosted ([decision](decisions/2026-12-23-osint-projects-review.md)).

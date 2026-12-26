@@ -28,6 +28,19 @@ New decisions are one file each in [decisions/](decisions/README.md) (NEWS-425);
 - 2026-12-14 — [The API gets a public name; Supabase is used for Auth only (NEWS-422)](decisions/2026-12-14-public-api-name-and-supabase-auth-only.md)
 <!-- decisions-index:end -->
 
+## 2026-12-26 — Glossary, reusable Artifacts, and the living-dossier boundary (NEWS-514)
+
+**Decision:** Phil, Dec 26, 2026:
+
+1. **Glossary.** Eight terms are canonical on the site and in the docs: Story, Hub / Branch, Entry, Source, Artifact, Link (`Related`), Tag (`Also in`) and Panel. They are defined in [VISION.md](VISION.md#glossary) and [STORY_DESK.md](STORY_DESK.md#glossary).
+2. **Artifacts.** An Artifact is a primary record (a filing, ruling, order, statute, official report, dataset or transcript), told apart from a Source, which is secondary news reporting. The model will be reusable and many-to-many: one artifact can back many entries and stories. The story rail gets an Artifacts heading only when the model ships.
+3. **Living dossier.** `informed-news` is the shared public evidence hub, a living intelligence dossier on each story. `informed-brain` is the private synthesis hub.
+4. **Order.** The post-pause order adds the Artifacts model and the VPS runner upgrade right after [NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510) ([ROADMAP.md](ROADMAP.md#current-next)).
+
+**Why:** One word per idea keeps the pages, the agents' rules and the data model in step, and a reader can tell a primary record from reporting about it.
+
+**What it rules out:** "Situations" for stories, an artifact stored as a copy per story, an empty Artifacts section, and hosting `informed-brain`'s synthesis on `informed-news`. Private stories a reader writes on the site ([NEWS-343](https://informedcrew.atlassian.net/browse/NEWS-343)) are not changed by this; the public pages just no longer mention them.
+
 ## 2026-12-26 — Buyer wedge, shared curated catalog, and informedcrew.com focus (NEWS-239)
 
 **Decision:** Phil, Dec 26, 2026:

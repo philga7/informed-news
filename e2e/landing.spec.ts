@@ -63,7 +63,7 @@ for (const width of WIDTHS) {
 		test('signed out, / is the landing page and loads with the API down', async ({ page }) => {
 			await page.route('**/api/**', (route) => route.abort('connectionrefused'));
 			await page.goto('/');
-			await expect(page.getByRole('heading', { level: 1, name: /^Follow a few situations/ })).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1, name: /^Follow a few stories/ })).toBeVisible();
 			await expect(page.getByText('INVITE ONLY · EARLY TEST')).toBeVisible();
 			await expect(page.getByText('inviteinformednews+informedcrewbot@mail.grokbot.com')).toBeVisible();
 			await expect(page.getByText(/SpaceX/)).toHaveCount(0);
@@ -100,7 +100,7 @@ for (const width of WIDTHS) {
 			await page.route('**/api/me', (route) => route.fulfill({ status: 401, json: { ok: false } }));
 			await page.route('**/api/public/featured', (route) => route.fulfill({ status: 204 }));
 			await page.goto('/');
-			await expect(page.getByRole('heading', { level: 1, name: /^Follow a few situations/ })).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1, name: /^Follow a few stories/ })).toBeVisible();
 			await expect(page.getByRole('region', { name: 'Example story' })).toHaveCount(0);
 			await expectFits(page, width);
 		});
@@ -147,7 +147,7 @@ test('nothing draws on / until the session check answers', async ({ page }) => {
 	await expect(page.locator('main')).toHaveText('');
 	await expect(page.locator('footer')).toHaveCount(0);
 	answer();
-	await expect(page.getByRole('heading', { level: 1, name: /^Follow a few situations/ })).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1, name: /^Follow a few stories/ })).toBeVisible();
 	await expect(page.locator('footer')).toHaveCount(1);
 });
 
@@ -172,6 +172,6 @@ test('signed in, / is Home', async ({ page }) => {
 	);
 	await page.goto('/');
 	await expect(page.getByRole('link', { name: 'Topics', exact: true })).toBeVisible();
-	await expect(page.getByRole('heading', { level: 1, name: /^Follow a few situations/ })).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 1, name: /^Follow a few stories/ })).toHaveCount(0);
 	await expect(page.getByRole('link', { name: 'Report an error' })).toBeVisible();
 });

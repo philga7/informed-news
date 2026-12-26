@@ -35,10 +35,10 @@
 	<div class="lead">
 		<section class="hero" aria-label="Welcome">
 			<div class="kicker">INVITE ONLY · EARLY TEST</div>
-			<h1>Follow a few situations. See what changed since you last looked.</h1>
+			<h1>Follow a few stories. See what changed since you last looked.</h1>
 			<p class="lede">
-				Each update says what it rests on: a ruling, an official record, two outlets, one outlet, or a claim with nothing behind
-				it. Sources are one tap away.
+				A living intelligence dossier for analysts, researchers and specialist writers. Each entry says what it rests on: a
+				ruling, an official record, two outlets, one outlet, or a claim with nothing behind it. Sources are one tap away.
 			</p>
 			<div class="actions">
 				<a class="btn primary" href="/shell/sign-in">Sign in</a>
@@ -56,15 +56,15 @@
 	<section class="steps" aria-label="How it works">
 		<div class="box">
 			<h2 class="h2">1 · Follow</h2>
-			<p>Pick the situations you care about from a short, curated list. Add your own private ones if you like.</p>
+			<p>Follow stories from a curated catalog. Each one updates in place as new evidence lands.</p>
 		</div>
 		<div class="box">
 			<h2 class="h2">2 · Come back</h2>
-			<p>Home shows which of your stories moved, with a count of new updates and a two-line summary of where each stands.</p>
+			<p>Home shows which of your stories moved, with a count of new entries and a two-line summary of where each stands.</p>
 		</div>
 		<div class="box">
 			<h2 class="h2">3 · Catch up and check</h2>
-			<p>Read only what's new since your last visit. Every update carries a label and its sources.</p>
+			<p>Read only what's new since your last visit. Every entry carries a label and its sources.</p>
 		</div>
 	</section>
 

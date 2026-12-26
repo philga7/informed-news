@@ -20,10 +20,12 @@ As of Dec 26, 2026.
 | Order | Jira status | Work | Ticket |
 |---|---|---|---|
 | 1 | To Do | Repeatable `--story <id>` dry-run flag on `feeders/runner/run-checks.mjs`, to benchmark the Claude runner before the remaining Story Desk checks move to it | [NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510) |
-| 2 | Needs Phil (slice 1 scope) | B. Signals: official figures on followed stories | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) |
-| 2 | To Do | OSINT model split: local EmbeddingGemma 2 with pgvector on the VPS, Opus briefs ([decision](decisions/2026-12-18-local-embeddings.md)) | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478), children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) to [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |
-| 3 | To Do | N. Read-only MCP server for AI assistants and other tools | [NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509) |
-| 4 | Needs Phil (slice 1 scope) | C. Places: dated events with a source, list first, map optional | [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) |
+| 2 | Not filed | Reusable many-to-many **Artifacts** model (primary records shared across entries and stories), and its display on the story rail ([decision](DECISIONS.md#2026-12-26--glossary-reusable-artifacts-and-the-living-dossier-boundary-news-514)) | None yet |
+| 3 | Not filed | **VPS runner upgrade:** due checks emit `tags`, `links`, `artifacts` and `panels`, verified with the `--story` dry run from step 1 | None yet |
+| 4 | Needs Phil (slice 1 scope) | B. Signals: official figures on followed stories | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) |
+| 4 | To Do | OSINT model split: local EmbeddingGemma 2 with pgvector on the VPS, Opus briefs ([decision](decisions/2026-12-18-local-embeddings.md)) | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478), children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) to [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |
+| 5 | To Do | N. Read-only MCP server for AI assistants and other tools | [NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509) |
+| 6 | Needs Phil (slice 1 scope) | C. Places: dated events with a source, list first, map optional | [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) |
 
 **Other open items:**
 
@@ -47,14 +49,14 @@ Product direction is in [VISION.md](VISION.md), and binding choices are in [DECI
 | Done, parked | J. Claims / evidence desk | [NEWS-69](https://informedcrew.atlassian.net/browse/NEWS-69) | Claims spine shipped; desk parked by NEWS-91 (APIs + data remain) |
 | Open | L. Topic-driven brief | [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84) | Topics → search (Google News + SearXNG) → triage → Brief → full stories; no review queue. Shipped; the only open child is Later [NEWS-92](https://informedcrew.atlassian.net/browse/NEWS-92). Not current next |
 | Open | K. Operator review fixes | [NEWS-83](https://informedcrew.atlassian.net/browse/NEWS-83) | Bug intake from operator walkthrough; close when list empty |
-| Needs Phil | B. Signals: official figures on followed stories | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) | Post-pause order 2. Small feeders in `feeders/` post official figures through ingest. Slice 1 scope waits on Phil. No external Crucix dashboard is hosted |
-| Needs Phil | C. Places: dated events with a source, list-first, map optional | [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) | Post-pause order 4. Slice 1 scope waits on Phil. No external Shadowbroker or IRONSIGHT is hosted. Cross-domain correlation stays unscheduled (no ticket) until Signals and Places have stored history |
+| Needs Phil | B. Signals: official figures on followed stories | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) | Post-pause order 4. Small feeders in `feeders/` post official figures through ingest. Slice 1 scope waits on Phil. No external Crucix dashboard is hosted |
+| Needs Phil | C. Places: dated events with a source, list-first, map optional | [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) | Post-pause order 6. Slice 1 scope waits on Phil. No external Shadowbroker or IRONSIGHT is hosted. Cross-domain correlation stays unscheduled (no ticket) until Signals and Places have stored history |
 | Parked | D. QA harness skeleton | [NEWS-36](https://informedcrew.atlassian.net/browse/NEWS-36) | build-order-4; later: [NEWS-31](https://informedcrew.atlassian.net/browse/NEWS-31) archives |
 | Parked | E. Bias / threat classification | [NEWS-37](https://informedcrew.atlassian.net/browse/NEWS-37) | build-order-5 |
 | Parked | F. Phase 1 TTS | [NEWS-38](https://informedcrew.atlassian.net/browse/NEWS-38) | build-order-6 |
 | Parked | G. Phase 2 voice desk | [NEWS-39](https://informedcrew.atlassian.net/browse/NEWS-39) | build-order-7 |
-| To Do | N. Read-only MCP access for AI assistants | [NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509) | Post-pause order 3. Read-only, one reader's own view, every answer with its label and source link |
-| To Do | OSINT model split | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478) | Post-pause order 2, beside B. Local embeddings on the VPS, Opus briefs; children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) to [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |
+| To Do | N. Read-only MCP access for AI assistants | [NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509) | Post-pause order 5. Read-only, one reader's own view, every answer with its label and source link |
+| To Do | OSINT model split | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478) | Post-pause order 4, beside B. Local embeddings on the VPS, Opus briefs; children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) to [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |
 | To Do | Runner dry-run flag (task, no epic) | [NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510) | Post-pause order 1 |
 
 ## Agent rules of thumb
