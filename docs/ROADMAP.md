@@ -13,13 +13,13 @@ As of Dec 26, 2026.
 
 **Live baseline:** `v0.135.6` on live and QA, Postgres schema v16. The shell is on `v0.135.4`, the newest release that changed it, served from Cloudflare Workers Static Assets at `news.informedcrew.com`. The API is at `news-api.informedcrew.com`, and ingest answers only on the tailnet.
 
-**Infrastructure pause:** new feature builds are held through about Dec 31, 2026, except daily-use bugs and doc-only updates ([decision](decisions/2026-12-16-infrastructure-pause.md)). The date is an estimate, not a trigger: Phil lifts the pause.
+**Infrastructure pause:** new feature builds are held through about Dec 31, 2026, except daily-use bugs and doc-only updates ([decision](decisions/2026-12-16-infrastructure-pause.md)). The date is an estimate, not a trigger: Phil lifts the pause. Orders 1 to 3 below come before it lifts: Phil, Dec 26, 2026, wants the Artifacts and associations work done before infrastructure work ([decision](decisions/2026-12-26-artifacts-before-infrastructure.md)).
 
-**Post-pause build order** (confirmed by Phil, Dec 26, 2026). Each step starts on Phil's go.
+**Post-pause build order** (confirmed by Phil, Dec 26, 2026). Orders 1 to 3 moved ahead of the pause the same day. Each step starts on Phil's go.
 
 | Order | Jira status | Work | Ticket |
 |---|---|---|---|
-| 1 | To Do | Repeatable `--story <id>` dry-run flag on `feeders/runner/run-checks.mjs`, to benchmark the Claude runner before the remaining Story Desk checks move to it | [NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510) |
+| 1 | **Done** | Repeatable `--story <id>` dry-run flag on `feeders/runner/run-checks.mjs`, to benchmark the Claude runner before the remaining Story Desk checks move to it | [NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510) |
 | 2 | **Done** | Reusable many-to-many **Artifacts** model (primary records shared across entries and stories), and its display on the story rail ([decision](decisions/2026-12-26-artifacts-model.md)). Built ahead of the pause on Phil's go | [NEWS-515](https://informedcrew.atlassian.net/browse/NEWS-515) |
 | 3 | To Do (design questions open) | **VPS runner upgrade:** due checks emit `tags`, `links`, `artifacts` and `panels`, verified with the `--story` dry run from step 1 | [NEWS-516](https://informedcrew.atlassian.net/browse/NEWS-516) |
 | 4 | Needs Phil (slice 1 scope) | B. Signals: official figures on followed stories | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) |
@@ -57,7 +57,7 @@ Product direction is in [VISION.md](VISION.md), and binding choices are in [DECI
 | Parked | G. Phase 2 voice desk | [NEWS-39](https://informedcrew.atlassian.net/browse/NEWS-39) | build-order-7 |
 | To Do | N. Read-only MCP access for AI assistants | [NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509) | Post-pause order 5. Read-only, one reader's own view, every answer with its label and source link |
 | To Do | OSINT model split | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478) | Post-pause order 4, beside B. Local embeddings on the VPS, Opus briefs; children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) to [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |
-| To Do | Runner dry-run flag (task, no epic) | [NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510) | Post-pause order 1 |
+| Done | Runner dry-run flag (task, no epic) | [NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510) | Order 1 |
 
 ## Agent rules of thumb
 
