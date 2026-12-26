@@ -11,7 +11,7 @@ import { runJob, exitFor, defaults } from './job.mjs';
 
 const RECENT_KEEP = 10;
 /** Room for a full reply: five entries, links, artifacts and changed panels. */
-const MAX_TOKENS = 8192;
+const MAX_TOKENS = 12_000;
 /** No new story is started this long after the run began, so a slow run ends well inside the lock. */
 const RUN_BUDGET_MS = 20 * 60_000;
 /** One story's Claude call, searches and continuations included, ends within this. */

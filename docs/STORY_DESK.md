@@ -118,7 +118,7 @@ A link (`Related`) says that two tracked stories bear on each other directly, wi
 - Name a row in `drop` only when it no longer holds: a watch item that has happened, a claim that was withdrawn, a figure replaced by one under another name. Being old is not enough.
 - A figure's new value needs its source and the day it was true, as before. A claim's label follows the evidence: when an entry settles a claim, change the label and point `entryId` at that entry.
 - With no new entry, change a stored panel only when it is plainly out of date: a newer figure from a named source, a watch item that has passed, a front whose summary is no longer true. Never reword a row that still holds.
-- With a new entry, add a panel the story lacks when you have something sourced for it, by the table below. The runner gives it its id, title, place and lead.
+- With a new entry, also add the panels the story lacks, by the table below: the lead panel first, then each other panel you have sourced rows for. Rows may rest on the story's stored entries as well as on this check's search. Start with the 2 to 6 rows that matter most, and skip a panel only when nothing sourced fits it. The runner gives a new panel its id, title, place and lead.
 
 The rest of this section is for every agent. An agent that posts panels itself, such as Grok Bot's Story Desk, sends each one whole.
 

@@ -34,7 +34,7 @@ const REPLY_FORMAT = `Reply with one JSON object in a \`\`\`json block, and noth
   "status": optional, one of ${STATUSES.map((s) => `"${s}"`).join(', ')}, only to change it,
   "links": [{ "toStoryId": "a listed story id", "note": "One line on the direct connection" }] (optional, only new links, at most ${MAX_NEW_LINKS}, only with entries),
   "artifacts": optional, background records for the story itself (at most ${MAX_ARTIFACTS}, only with entries),
-  "panels": optional, only the panels that change (see Panel below)
+  "panels": optional, the panels that change and, with entries, new ones the story lacks (see Panel below)
 }
 
 Artifact: { "id": "…" } for one the story already has, or { "type", "title", "issuer", "url", "date", "reference" } for a new one. "type" is one of ${ARTIFACT_TYPES.map((t) => `"${t}"`).join(', ')}. "date" (YYYY-MM-DD) and "reference" (a docket, order or law number) are optional. An entry needs at least one source or artifact.
@@ -89,6 +89,8 @@ export function buildPrompt({ story, recent, now, context }) {
 		...(e.artifactIds?.length ? { artifacts: e.artifactIds } : {})
 	}));
 
+	const lacks = Object.keys(PANEL_KINDS).filter((kind) => !panels.some((p) => p.kind === kind));
+
 	const system = [
 		'You check one tracked news story for Informed News, a private OSINT news site, and report only new, sourced developments.',
 		'Use web search to find what has happened since the story was last checked. Follow the house rules below exactly.',
@@ -113,6 +115,7 @@ export function buildPrompt({ story, recent, now, context }) {
 		...(entries.length ? ['```json', dataJson(entries), '```'] : []),
 		...(context?.otherTags.length ? ['', "Tags you may use besides the story's own:", '```json', dataJson(context.otherTags), '```'] : []),
 		...(context?.linkable.length ? ['', 'The other tracked stories, which you may link to:', '```json', dataJson(context.linkable.map(({ id, title, status }) => ({ id, title, status }))), '```'] : []),
+		...(lacks.length ? ['', `Panel kinds the story does not have yet: ${lacks.join(', ')}. When you post a new entry, add the ones the house rules give this kind of story.`] : []),
 		'',
 		`Check the story for developments since ${story.lastCheckedAt ?? 'its last update'}, and reply in the JSON format.`
 	].join('\n');

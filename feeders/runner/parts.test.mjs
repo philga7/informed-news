@@ -171,7 +171,7 @@ test('the prompt shows what the story holds and may use, and never a private or 
 	const offered = user.slice(user.indexOf('which you may link to'));
 	assert.doesNotMatch(offered, /desk:story:(talks|oil)"/);
 	assert.match(s.prompt().system, /"drop"/);
-	assert.equal(s.prompt().max_tokens, 8192);
+	assert.equal(s.prompt().max_tokens, 12_000);
 });
 
 test('a bad part is dropped with a log line, and the rest is posted', async () => {
@@ -386,6 +386,16 @@ test('a new panel gets its own id, title and place, and leads only when nothing 
 	const [seats, fronts] = plan([{ kind: 'seats', segments: [{ name: 'A', value: 3 }] }, { kind: 'fronts', rows: [{ front: 'a', summary: 'b' }] }]);
 	assert.deepEqual([seats.id, seats.title, seats.lead], ['s:p-seats', 'Seats', true]);
 	assert.deepEqual([fronts.id, fronts.title, fronts.lead], ['s:p-fronts', PANEL_KINDS.fronts.title, undefined]);
+});
+
+test('the prompt names the panel kinds a story lacks, and asks for them with a new entry', () => {
+	const story = { id: 's', title: 'T', links: [], panels: [] };
+	const context = buildContext({ story, directory: [], artifacts: [] });
+	const ask = (panels) => buildPrompt({ story: { ...story, panels }, recent: [], now: NOW, context });
+	assert.match(ask([]).user, /does not have yet: seats, fronts, watch, claims, figures, actors\./);
+	assert.match(ask([FRONTS]).user, /does not have yet: seats, watch, claims, figures, actors\./);
+	assert.doesNotMatch(ask(Object.keys(PANEL_KINDS).map((kind) => ({ ...FRONTS, kind }))).user, /does not have yet/);
+	assert.match(ask([]).system, /with entries, new ones the story lacks/);
 });
 
 test('text from the site cannot close a block of the prompt', () => {

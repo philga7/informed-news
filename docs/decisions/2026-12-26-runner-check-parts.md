@@ -7,7 +7,7 @@
 3. **Tags.** Claude never makes up a tag. It uses the story's own, or one already on another shared story.
 4. **A bad part.** A bad tag, link, artifact or panel is dropped and logged, and the rest is posted. A bad entry, NOW line or status refuses the whole reply, and so does an entry left with no source or artifact.
 
-The builder's rulings: Claude sends only the panel rows that changed and names the ones to drop, and the runner merges them into the stored panel, so a row is never lost by being left out. A new panel needs a new entry too. Private stories are never shown to Claude as links, nor their tags.
+The builder's rulings: Claude sends only the panel rows that changed and names the ones to drop, and the runner merges them into the stored panel, so a row is never lost by being left out. A new panel needs a new entry too, and a check with a new entry is asked to add the panels the story lacks (the first dry run, on a hub with no panels, added none). Private stories are never shown to Claude as links, nor their tags.
 
 **Why:** A story moved off Grok Bot's Story Desk should keep its whole dossier current. The limits fall where a mistake is hard to undo: no post takes off a link or an artifact on a story, and a made-up tag breaks Also in.
 
