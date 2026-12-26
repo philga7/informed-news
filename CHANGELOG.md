@@ -1,3 +1,9 @@
+## [0.138.0](https://github.com/philga7/informed-news/compare/v0.137.0...v0.138.0) (2026-12-26)
+
+### Features
+
+* **NEWS-510:** --story dry-run flag for the Claude story runner ([#538](https://github.com/philga7/informed-news/issues/538)) ([6fbd4fb](https://github.com/philga7/informed-news/commit/6fbd4fb03863c9acc404c0aa9b455bf3155648a6))
+
 ## [0.137.0](https://github.com/philga7/informed-news/compare/v0.136.0...v0.137.0) (2026-12-26)
 
 ### Features
