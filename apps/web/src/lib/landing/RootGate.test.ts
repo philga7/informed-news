@@ -65,7 +65,7 @@ describe('the root gate (/)', () => {
 		expect(
 			await screen.findByRole('heading', {
 				level: 1,
-				name: 'Follow a few situations. See what changed since you last looked.',
+				name: 'Follow a few stories. See what changed since you last looked.',
 			}),
 		).toBeVisible();
 		expect(screen.queryByTestId('home-stub')).not.toBeInTheDocument();

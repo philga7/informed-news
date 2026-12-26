@@ -32,11 +32,11 @@ describe('the landing page (NEWS-457, Main and PhoneLanding drawings)', () => {
 		render(LandingPage);
 		expect(screen.getByText('INVITE ONLY · EARLY TEST')).toBeVisible();
 		expect(
-			screen.getByRole('heading', { level: 1, name: 'Follow a few situations. See what changed since you last looked.' }),
+			screen.getByRole('heading', { level: 1, name: 'Follow a few stories. See what changed since you last looked.' }),
 		).toBeVisible();
 		expect(
 			screen.getByText(
-				'Each update says what it rests on: a ruling, an official record, two outlets, one outlet, or a claim with nothing behind it. Sources are one tap away.',
+				'A living intelligence dossier for analysts, researchers and specialist writers. Each entry says what it rests on: a ruling, an official record, two outlets, one outlet, or a claim with nothing behind it. Sources are one tap away.',
 			),
 		).toBeVisible();
 		expect(screen.queryByText(/SpaceX/)).not.toBeInTheDocument();
@@ -56,12 +56,21 @@ describe('the landing page (NEWS-457, Main and PhoneLanding drawings)', () => {
 		expect(within(hero).getByText(/Accounts are by invitation\. No account\? Ask for one at/)).toBeVisible();
 	});
 
+	it('says stories and a curated catalog, with no situations and no private ones', () => {
+		const { container } = render(LandingPage);
+		expect(
+			screen.getByText('Follow stories from a curated catalog. Each one updates in place as new evidence lands.'),
+		).toBeVisible();
+		expect(container.textContent).not.toMatch(/situation/i);
+		expect(container.textContent).not.toMatch(/private/i);
+	});
+
 	it('has the three steps and the eight labels, and the link to what each means', () => {
 		render(LandingPage);
 		expect(screen.getByText('1 · Follow')).toBeVisible();
 		expect(screen.getByText('2 · Come back')).toBeVisible();
 		expect(screen.getByText('3 · Catch up and check')).toBeVisible();
-		expect(screen.getByText("Read only what's new since your last visit. Every update carries a label and its sources.")).toBeVisible();
+		expect(screen.getByText("Read only what's new since your last visit. Every entry carries a label and its sources.")).toBeVisible();
 		expect(screen.getByText('The eight labels')).toBeVisible();
 		const more = screen.getByRole('link', { name: /What each one means/ });
 		expect(more).toHaveAttribute('href', '/how-it-works#labels');

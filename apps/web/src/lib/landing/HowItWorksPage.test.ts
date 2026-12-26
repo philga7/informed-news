@@ -41,12 +41,29 @@ describe('How this works (NEWS-457, Methodology drawing)', () => {
 		const links = Array.from(nav.querySelectorAll('a')).map((a) => [a.textContent, a.getAttribute('href')]);
 		expect(links).toEqual([
 			['How labels are set', '#labels'],
-			['Who writes the updates', '#writers'],
+			['Who writes the entries', '#writers'],
 			['How sources are listed', '#sources'],
 			['Corrections and removals', '#fix'],
 			['Where it can be wrong', '#wrong'],
 			['Report an error', '#report'],
 		]);
+	});
+
+	it('says stories and a shared curated catalog, with no situations and no private stories', () => {
+		const { container } = render(HowItWorksPage);
+		expect(container.textContent).toMatch(/long-running stories/);
+		expect(container.querySelector('#writers')!.textContent).toMatch(/one shared, curated catalog/);
+		expect(container.textContent).not.toMatch(/situation/i);
+		expect(container.textContent).not.toMatch(/private stor/i);
+	});
+
+	it('tells Artifacts (primary records) from Sources (news reporting)', () => {
+		const { container } = render(HowItWorksPage);
+		const text = container.querySelector('#sources')!.textContent!.replace(/\s+/g, ' ');
+		expect(text).toMatch(
+			/Artifacts are primary records: court filings, rulings, executive orders, statutes, official reports, datasets and transcripts\./,
+		);
+		expect(text).toMatch(/Sources are secondary: news reporting/);
 	});
 
 	it('names the report address as a mailto', () => {
@@ -57,6 +74,6 @@ describe('How this works (NEWS-457, Methodology drawing)', () => {
 
 	it('is open signed out: it reads no data to show the copy', () => {
 		render(HowItWorksPage);
-		expect(screen.getByText(/Updates are never rewritten\./)).toBeVisible();
+		expect(screen.getByText(/Entries are never rewritten\./)).toBeVisible();
 	});
 });

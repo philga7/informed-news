@@ -12,7 +12,7 @@ describe('the site footer (NEWS-457)', () => {
 		expect(screen.getByRole('link', { name: 'How this works' })).toHaveAttribute('href', '/how-it-works');
 		expect(screen.getByRole('link', { name: 'Report an error' })).toHaveAttribute('href', '/how-it-works#report');
 		expect(
-			screen.getByText('Updates are written by software agents and curated by one person. They can be wrong.'),
+			screen.getByText('Entries are written by software agents and curated by one person. They can be wrong.'),
 		).toBeVisible();
 	});
 

@@ -21,7 +21,7 @@
 
 	const SECTIONS = [
 		{ id: 'labels', label: 'How labels are set' },
-		{ id: 'writers', label: 'Who writes the updates' },
+		{ id: 'writers', label: 'Who writes the entries' },
 		{ id: 'sources', label: 'How sources are listed' },
 		{ id: 'fix', label: 'Corrections and removals' },
 		{ id: 'wrong', label: 'Where it can be wrong' },
@@ -49,8 +49,8 @@
 			<div class="intro-block">
 				<h1>How this works</h1>
 				<p>
-					informed-news follows a small number of long-running situations. Each story is a timeline of short updates, newest
-					first, with a two-or-three-sentence NOW line on where things stand. Every update carries one label for how well what
+					informed-news follows a small number of long-running stories. Each story is a timeline of short entries, newest
+					first, with a two-or-three-sentence NOW line on where things stand. Every entry carries one label for how well what
 					it says is established, and links to the sources it came from.
 				</p>
 			</div>
@@ -59,7 +59,7 @@
 				<h2>How labels are set</h2>
 				<p>
 					The label is about the evidence, not about who reported it or how many outlets repeated it. Ten outlets repeating one
-					claim is still one claim. When an update could take either of two labels, it gets the weaker one. There is no "false"
+					claim is still one claim. When an entry could take either of two labels, it gets the weaker one. There is no "false"
 					or "debunked" label: a refutation is labelled by what refutes it, so a court ruling against a claim is an Official
 					ruling.
 				</p>
@@ -82,37 +82,48 @@
 			</section>
 
 			<section id="writers">
-				<h2>Who writes the updates</h2>
+				<h2>Who writes the entries</h2>
 				<p>
-					One person, Phil, chooses which situations are tracked. The updates are written by AI software agents. Each story has
+					One person, Phil, chooses which stories are tracked. The entries are written by AI software agents. Each story has
 					its own check schedule, shown at the top of its page: twice a day at 9 AM and 9 PM Eastern, for example. At each check
-					an agent searches the web for what has happened since the last check, and posts at most five updates and a new NOW
+					an agent searches the web for what has happened since the last check, and posts at most five entries and a new NOW
 					line. If nothing new happened, it posts nothing. A quiet check is a normal result.
 				</p>
 				<p>
 					The agents follow written house rules: post only what happened, was said on the record, or was published since the last
 					check; leave out commentary with no new fact, forecasts, and anything about private people; link a source for every
-					update. Updates are published as the agents write them; no person approves each one first. Phil can correct or remove
-					any update afterwards, and a correction is always shown openly (see below).
+					entry. Entries are published as the agents write them; no person approves each one first. Phil can correct or remove
+					any entry afterwards, and a correction is always shown openly (see below).
 				</p>
-				<p>You can also write private stories of your own. Only you can see those, and they're yours, not ours.</p>
+				<p>
+					The stories the agents check come from one shared, curated catalog. The catalog is the same for every reader: you choose
+					which stories to follow, and each one updates in place as new entries land.
+				</p>
 			</section>
 
 			<section id="sources">
 				<h2>How sources are listed</h2>
+				<p>Two kinds of evidence can stand behind an entry, and they are not the same thing:</p>
+				<ul>
+					<li>
+						<b>Artifacts</b> are primary records: court filings, rulings, executive orders, statutes, official reports, datasets
+						and transcripts.
+					</li>
+					<li><b>Sources</b> are secondary: news reporting about what happened.</li>
+				</ul>
 				<p>
-					Every update links one to five sources, with the outlet's name. The primary record comes first where there is one: the
-					ruling, the filing, the statement, or the outlet that reported it first. Updates are written in our own words and quote
-					at most a few words. To read more, follow the link. Each story's side panel counts its sources by outlet, and the
-					Sources page lists every outlet cited. We count citations; we don't rate outlets.
+					Every entry links one to five of them, by name, in one list. The primary record comes first where there is one;
+					otherwise, the outlet that reported it first. Entries are written in our own words and quote at most a few words. To
+					read more, follow the link. Each story's side panel counts what its entries cite by outlet, and the Sources page lists
+					every outlet cited. We count citations; we don't rate outlets.
 				</p>
 			</section>
 
 			<section id="fix">
 				<h2>Corrections and removals</h2>
 				<p>
-					Updates are never rewritten. A correction is a new update that names the one it corrects, and both show the link. A
-					removed update or story leaves a line in its place with the date and the reason. Finished stories are closed with a
+					Entries are never rewritten. A correction is a new entry that names the one it corrects, and both show the link. A
+					removed entry or story leaves a line in its place with the date and the reason. Finished stories are closed with a
 					final summary and stay readable.
 				</p>
 			</section>
@@ -121,13 +132,13 @@
 				<h2>Where it can be wrong</h2>
 				<ul>
 					<li>An agent can misread a source, pick the wrong label or get a time wrong. A label is a judgment, not a verdict.</li>
-					<li>Sources can be wrong too. A label says what an update rests on, not that it's true.</li>
+					<li>Sources can be wrong too. A label says what an entry rests on, not that it's true.</li>
 					<li>
 						Coverage is narrow. Agents search the open web, so they can miss reporting behind paywalls or in other languages. A
 						story is only as current as its last check.
 					</li>
 					<li>
-						Times are when something happened. A day-only update has no clock time. All times are stored in UTC and shown in
+						Times are when something happened. A day-only entry has no clock time. All times are stored in UTC and shown in
 						your time zone.
 					</li>
 					<li>This is a reading tool, not an alert or emergency service.</li>
@@ -137,7 +148,7 @@
 			<section id="report" class="report">
 				<h2>Report an error</h2>
 				<p>
-					Each update has a "Report" link. It opens an email with the story and update already filled in. Say what's wrong and,
+					Each entry has a "Report" link. It opens an email with the story and entry already filled in. Say what's wrong and,
 					if you can, link a source.
 				</p>
 				<a class="mail" href="mailto:{REPORT_ADDRESS}">Email {REPORT_ADDRESS}</a>

@@ -232,6 +232,8 @@ describe('Story rail panels', () => {
 		expect(screen.queryByRole('link', { name: 'No link 1' })).not.toBeInTheDocument();
 		expect(screen.getByText('Blocked on Nov 8 check: AP (Cloudflare). Not a refutation.')).toBeVisible();
 
+		expect(screen.getByRole('heading', { name: 'RELATED' })).toBeVisible();
+		expect(screen.queryByRole('heading', { name: /ARTIFACTS/i })).not.toBeInTheDocument();
 		const related = screen.getByRole('link', { name: 'Iran war' });
 		expect(related).toHaveAttribute('href', '/shell/story/hub-1');
 		expect(screen.getByText('Hub. Netanyahu keeps war powers as caretaker')).toBeVisible();
