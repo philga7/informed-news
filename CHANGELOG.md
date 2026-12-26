@@ -1,3 +1,9 @@
+## [0.136.0](https://github.com/philga7/informed-news/compare/v0.135.6...v0.136.0) (2026-12-26)
+
+### Features
+
+* **NEWS-514:** align landing, how-it-works, and docs with canonical glossary ([#536](https://github.com/philga7/informed-news/issues/536)) ([afa2bc0](https://github.com/philga7/informed-news/commit/afa2bc0df7247318f3f9dd6964f5a4fceeda7525))
+
 ## [0.135.6](https://github.com/philga7/informed-news/compare/v0.135.5...v0.135.6) (2026-12-25)
 
 ### Performance Improvements
