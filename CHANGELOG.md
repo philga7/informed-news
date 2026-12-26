@@ -1,3 +1,9 @@
+## [0.140.0](https://github.com/philga7/informed-news/compare/v0.139.0...v0.140.0) (2026-12-26)
+
+### Features
+
+* **NEWS-516:** Claude runner due checks emit tags, links, artifacts and panels ([#540](https://github.com/philga7/informed-news/issues/540)) ([fd53531](https://github.com/philga7/informed-news/commit/fd5353189c7d6d0b67eddf563cee532269ba4ef3))
+
 ## [0.139.0](https://github.com/philga7/informed-news/compare/v0.138.0...v0.139.0) (2026-12-26)
 
 ### Features
