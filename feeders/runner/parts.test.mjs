@@ -47,7 +47,7 @@ const RECORD = { type: 'report', title: 'Safeguards report', issuer: 'IAEA', url
 const NEW_RECORD_ID = artifactId(RECORD.url);
 
 /** A site that keeps what is posted, by the ingest rules these tests need. */
-function site(reply, { refuseStoryParts, artifacts = [structuredClone(EO)], entries = [], storyList = 200 } = {}) {
+function site(reply, { refuseStory, refuseStoryParts, artifacts = [structuredClone(EO)], entries = [], storyList = 200 } = {}) {
 	const stories = new Map([IRAN(), ...OTHERS()].map((s) => [s.id, s]));
 	const db = { stories, artifacts: new Map(artifacts.map((a) => [a.id, a])), entries: new Map(entries.map((e) => [e.id, e])) };
 	const posts = [];
@@ -63,6 +63,7 @@ function site(reply, { refuseStoryParts, artifacts = [structuredClone(EO)], entr
 			for (const id of item.artifactIds ?? []) if (!db.artifacts.has(id)) return { status: 422, outcome: 'missing', error: `artifactId ${id} does not exist` };
 			db.entries.set(item.id, { tags: [], artifactIds: [], ...item, tags: (item.tags ?? []).map((t) => t.slug), removedAt: null });
 		} else {
+			if (refuseStory) return { status: 409, outcome: 'conflict', error: 'story id is taken' };
 			if (refuseStoryParts && (item.links || item.panels || item.artifactIds)) return { status: refuseStoryParts, outcome: 'invalid', error: 'link to x is removed' };
 			const s = stories.get(item.id);
 			for (const p of item.panels ?? []) {
@@ -259,6 +260,13 @@ test('the site refusing the story parts still leaves a whole check', async () =>
 		assert.equal(last.nowSummary, FULL.nowSummary);
 		assert.match(out, /dropped the links, artifacts and panels on the story: /);
 	}
+});
+
+test('a story the site refuses outright fails with its reason, not as a dropped part', async () => {
+	const { code, out } = await check(site(FULL, { refuseStory: true }));
+	assert.equal(code, EXIT.ERROR);
+	assert.match(out, /refused the story \(409\): story id is taken/);
+	assert.doesNotMatch(out, /dropped/);
 });
 
 test('without the story list a check goes on, with the story\'s own tags and no links', async () => {

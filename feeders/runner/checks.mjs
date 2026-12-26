@@ -49,7 +49,10 @@ function storyDirectory(site, job) {
 		(read ??= (async () => {
 			try {
 				const listed = (await site.stories()).filter((s) => !s.removed);
-				const full = await mapFew(listed, (s) => site.story(s.id));
+				const full = await mapFew(listed, async (s) => {
+					await job.touch(); // a long list on a slow site must not let the lock go stale
+					return site.story(s.id);
+				});
 				return full
 					.filter((s) => s && s.ownerUserId === null && !s.removedAt)
 					.map(({ id, role, hubId, title, status, tags }) => ({ id, role, hubId, title, status, tags: tags ?? [] }));
@@ -90,8 +93,10 @@ async function postStory(storyPost, post, onDropped) {
 		if (!hasParts || !(err instanceof IngestError) || err.kind !== 'invalid') throw err;
 		why = err.message;
 	}
+	// Refused again: the trouble is the story itself (such as one taken by another agent), not its parts.
+	const [again] = await post([bare]);
+	if (again.status === 409) throw new Error(`the site refused the story (409): ${again.error ?? why}`);
 	onDropped(`the links, artifacts and panels on the story: ${why}`);
-	await post([bare]);
 	return bare;
 }
 
