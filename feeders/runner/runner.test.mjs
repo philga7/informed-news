@@ -596,6 +596,13 @@ test('pause_turn is continued, and a 529 is retried once', async () => {
 	assert.deepEqual(f.calls.claude[2].body.messages.map((m) => m.role), ['user', 'assistant']);
 });
 
+test('a Claude call that fails partway still logs what it cost (NEWS-516)', async () => {
+	const paused = { content: [{ type: 'server_tool_use', id: 's1', name: 'web_search', input: {} }], stop_reason: 'pause_turn', usage: { input_tokens: 100_000, output_tokens: 0 } };
+	const { code, out } = await run(env(), site({ claudeAnswers: [paused, 500, 500] }));
+	assert.equal(code, EXIT.CLAUDE);
+	assert.match(out.join('\n'), /us-borders: Claude cost \$0\.3000/);
+});
+
 test('a stale lock (over 30 minutes) is taken over', async () => {
 	const e = env();
 	const { mkdirSync } = await import('node:fs');

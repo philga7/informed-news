@@ -142,21 +142,26 @@ async function checkStory(due, job, site, directory) {
 	const prompt = buildPrompt({ story, recent: shown.entries, now, context });
 	const prices = pricesFrom(env);
 	let cost = 0;
-	const { text } = await askClaude({
-		...prompt,
-		env,
-		fetch: d.fetch,
-		sleep: d.sleep,
-		deadline: Date.now() + CLAUDE_BUDGET_MS,
-		maxTokens: MAX_TOKENS,
-		onUsage: async (usage) => {
-			const usd = costUsd(usage, prices);
-			cost += usd;
-			await spend.add(usd, d.now());
-			await job.touch();
-		}
-	});
-	job.log(`${due.id}: Claude cost $${cost.toFixed(4)}`);
+	let text;
+	try {
+		({ text } = await askClaude({
+			...prompt,
+			env,
+			fetch: d.fetch,
+			sleep: d.sleep,
+			deadline: Date.now() + CLAUDE_BUDGET_MS,
+			maxTokens: MAX_TOKENS,
+			onUsage: async (usage) => {
+				const usd = costUsd(usage, prices);
+				cost += usd;
+				await spend.add(usd, d.now());
+				await job.touch();
+			}
+		}));
+	} finally {
+		// A call that fails partway has spent too.
+		if (cost) job.log(`${due.id}: Claude cost $${cost.toFixed(4)}`);
+	}
 
 	const parsed = parseReply(text, now);
 	if (!parsed.ok) {
