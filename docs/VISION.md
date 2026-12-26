@@ -10,7 +10,7 @@ The first readers to win are independent analysts, researchers, and specialist w
 
 ## Three layers
 
-The shape follows the [Menon Lab stack](https://themenonlab.blog/blog/osint-shadowbroker-crucix-thinkcreate-intel-stack): raw, then scoring, then output. Only the shape is borrowed. No external Crucix, Shadowbroker or IRONSIGHT dashboard is hosted.
+The shape follows the [Menon Lab stack](https://themenonlab.blog/blog/osint-shadowbroker-crucix-thinkcreate-intel-stack): raw, then scoring, then output. Only the shape is borrowed. No external Crucix, Shadowbroker or IRONSIGHT dashboard is hosted ([decision](decisions/2026-12-23-osint-projects-review.md)).
 
 **Raw.** RSS and topic search (Google News RSS and local SearXNG). The operator's topics drive sources and filtering. The raw layer has no AI. Watcher query expansion, if it is built, is a scoring step on [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84), not part of ingest. Signals and Places, below, add official figures and dated events.
 
@@ -48,7 +48,7 @@ Signals and Places get no navigation of their own until they have data. Cross-do
 
 ## Alerts
 
-Telegram stays for pings, and the bots send them. Each ping deep-links to the new entry on the site. The app has no alert tiers of its own and does not grow a second alert system.
+Telegram stays for pings, and the bots send them. Each ping deep-links to the new entry on the site. The app has no alert tiers of its own and does not grow a second alert system ([decision](decisions/2026-12-23-osint-projects-review.md)).
 
 ## UI direction
 

@@ -28,7 +28,6 @@ As of Dec 26, 2026.
 **Other open items:**
 
 - [NEWS-426](https://informedcrew.atlassian.net/browse/NEWS-426) (In Progress): feature audit before the site goes public.
-- [NEWS-487](https://informedcrew.atlassian.net/browse/NEWS-487) (In Progress): live example story card on the signed-out landing page. The code merged in PR #499 on Dec 20.
 - [NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424) (To Do): Supabase Auth for sign-in, with users and data kept in the VPS Postgres. Held by the pause.
 - [NEWS-434](https://informedcrew.atlassian.net/browse/NEWS-434) (To Do): encrypted copies of the nightly Postgres dumps off the VPS, in Cloudflare R2. Held by the pause.
 - [NEWS-444](https://informedcrew.atlassian.net/browse/NEWS-444) (To Do): Round 5, readers beyond Phil. Not pushed yet, and no external testers are expected yet.
