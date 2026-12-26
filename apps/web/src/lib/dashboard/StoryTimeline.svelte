@@ -30,6 +30,8 @@
 		body: string | null;
 		changes: string[];
 		citations: TimelineCitation[];
+		/** Its primary records as the server sends them (NEWS-515): read with `readArtifacts`. */
+		artifacts?: unknown;
 		tags: TimelineTag[];
 		/** The entry this one corrects, or null (NEWS-265). */
 		corrects?: string | null;
@@ -350,7 +352,7 @@
 	import LeadModule from './LeadModule.svelte';
 	import NowSummary from './NowSummary.svelte';
 	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
-	import { leadPanel, storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
+	import { artifactTitle, leadPanel, readArtifacts, storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
 	import {
 		chipsFor,
 		dividerIndex,
@@ -1098,6 +1100,7 @@
 		{@const entryMark = operatorRemovalText(item)}
 		{@const when = entryWhen(item)}
 		{@const isNew = newIds.has(item.id)}
+		{@const artifacts = readArtifacts(item.artifacts)}
 		<article
 			tabindex="-1"
 			data-entry-id={item.id}
@@ -1124,7 +1127,7 @@
 					{#if isNew}
 						<span class="chip new">NEW</span>
 					{/if}
-					<LabelExplainer label={item.label} sourceCount={item.citations.length} />
+					<LabelExplainer label={item.label} sourceCount={artifacts.filter((row) => !('removed' in row)).length + item.citations.length} />
 					{#each item.tags as tag (tag.slug)}
 						<span class="tag">#{tag.slug}</span>
 					{/each}
@@ -1142,8 +1145,15 @@
 						{/each}
 					</ul>
 				{/if}
-				{#if item.citations.length > 0}
+				{#if artifacts.length > 0 || item.citations.length > 0}
 					<p class="cites">
+						{#each artifacts as artifact (artifact.id)}
+							{#if 'removed' in artifact}
+								<span class="cite removed-artifact">Artifact: {artifact.removed.text}</span>
+							{:else}
+								<a class="cite artifact" href={artifact.url} title={artifactTitle(artifact)}><span class="type">{artifact.type}</span> {artifact.reference ?? artifact.title}<span class="arrow" aria-hidden="true">{ARROW}</span></a>
+							{/if}
+						{/each}
 						{#each item.citations as cite, citeIndex (citeIndex)}
 							{#if hasCitationUrl(cite.url)}
 								<a class="cite" href={cite.url}>{cite.outlet}<span class="arrow" aria-hidden="true">{ARROW}</span></a>
@@ -1754,6 +1764,21 @@
 		padding: 0.12rem 0.5rem;
 		color: var(--tl-body);
 		text-decoration: none;
+	}
+
+	/* A primary record stands out from the news outlets after it (NEWS-515). */
+	a.cite.artifact {
+		border-color: var(--tl-blue);
+		color: var(--tl-text);
+	}
+
+	.cite.artifact .type {
+		color: var(--tl-blue);
+	}
+
+	.cite.removed-artifact {
+		font-style: italic;
+		color: var(--tl-muted);
 	}
 
 	a.cite:hover,

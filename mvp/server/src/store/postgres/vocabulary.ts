@@ -37,6 +37,19 @@ export type MorningKind = (typeof MORNING_KINDS)[number];
 export const ENTRY_PRECISIONS = ['time', 'day'] as const;
 export type EntryPrecision = (typeof ENTRY_PRECISIONS)[number];
 
+/** What kind of primary record an artifact is (NEWS-515). `document` is any other official record. */
+export const ARTIFACT_TYPES = [
+  'filing',
+  'ruling',
+  'executive_order',
+  'statute',
+  'report',
+  'dataset',
+  'transcript',
+  'document',
+] as const;
+export type ArtifactType = (typeof ARTIFACT_TYPES)[number];
+
 function oneOf<T extends string>(allowed: readonly T[], value: string, what: string): T {
   const match = allowed.find((item) => item === value);
   if (match === undefined) throw new DashboardStoreError(`unexpected ${what} ${value}`);
@@ -45,6 +58,10 @@ function oneOf<T extends string>(allowed: readonly T[], value: string, what: str
 
 export function entryLabel(value: string): EntryLabel {
   return oneOf(ENTRY_LABELS, value, 'label');
+}
+
+export function artifactType(value: string): ArtifactType {
+  return oneOf(ARTIFACT_TYPES, value, 'artifact type');
 }
 
 export function cfpStatus(value: string): CfpStatus {

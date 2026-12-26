@@ -12,6 +12,7 @@ const TARGETS: Array<{ name: string; file: string; selector: string }> = [
 	{ name: 'NOW summary More/Less button', file: 'lib/dashboard/NowSummary.svelte', selector: '.toggle' },
 	{ name: 'NOW summary Open story link', file: 'lib/dashboard/NowSummary.svelte', selector: '.open' },
 	{ name: 'story page Write link', file: 'lib/dashboard/StoryTimeline.svelte', selector: '.write-link' },
+	{ name: 'story rail artifact link', file: 'lib/dashboard/StoryArtifactsPanel.svelte', selector: 'a.title' },
 	{ name: 'Sources story link', file: 'lib/sources/SourcesPage.svelte', selector: '.article-story a' },
 ];
 

@@ -30,7 +30,8 @@
             "breaking",
             "cfp_item",
             "cfp_day_note",
-            "morning"
+            "morning",
+            "artifact"
           ]
         }
       },
@@ -135,6 +136,23 @@
           "then": {
             "type": "object",
             "$ref": "#/$defs/morning"
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "artifact"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "$ref": "#/$defs/artifact"
           }
         }
       ]
@@ -634,6 +652,18 @@
               }
             }
           }
+        },
+        "artifactIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 200,
+          "items": {
+            "type": "string",
+            "pattern": "^\\s*\\S(?:[\\s\\S]{0,198}\\S)?\\s*$"
+          },
+          "uniqueItems": true
         }
       },
       "allOf": [
@@ -897,6 +927,18 @@
             "null"
           ],
           "pattern": "^\\s*(?:\\S(?:[\\s\\S]{0,198}\\S)?\\s*)?$"
+        },
+        "artifactIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "pattern": "^\\s*\\S(?:[\\s\\S]{0,198}\\S)?\\s*$"
+          },
+          "uniqueItems": true
         }
       },
       "allOf": [
@@ -1318,6 +1360,74 @@
           }
         }
       ]
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "type",
+        "title",
+        "issuer",
+        "url"
+      ],
+      "properties": {
+        "kind": {
+          "const": "artifact"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,200}$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "filing",
+            "ruling",
+            "executive_order",
+            "statute",
+            "report",
+            "dataset",
+            "transcript",
+            "document"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "pattern": "^\\s*\\S(?:[\\s\\S]{0,298}\\S)?\\s*$"
+        },
+        "issuer": {
+          "type": "string",
+          "pattern": "^\\s*\\S(?:[\\s\\S]{0,118}\\S)?\\s*$"
+        },
+        "url": {
+          "type": "string",
+          "allOf": [
+            {
+              "pattern": "^\\s*https?:\\/\\/"
+            },
+            {
+              "type": "string",
+              "pattern": "^\\s*\\S(?:[\\s\\S]{0,998}\\S)?\\s*$"
+            }
+          ]
+        },
+        "date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\s*(?:\\d{4}-\\d{2}-\\d{2}\\s*)?$"
+        },
+        "reference": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\s*(?:\\S(?:[\\s\\S]{0,118}\\S)?\\s*)?$"
+        }
+      }
     },
     "seatsPayload": {
       "type": "object",

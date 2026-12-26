@@ -1,3 +1,10 @@
+import {
+  attachEntryArtifacts,
+  attachStoryArtifact,
+  entryArtifactIds,
+  readArtifact,
+  storyArtifactIds,
+} from './artifactStore.js';
 import { refuseFutureTime } from './futureTime.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { Pool, PoolClient } from 'pg';
@@ -42,6 +49,7 @@ import {
   asId,
   inTransaction,
   pgErrorCode,
+  requiredPointer,
   requiredText,
   storeErrorFrom,
   type JsonObject,
@@ -110,6 +118,8 @@ export type StoryPost = Omit<StoryInput, 'hubId'> & {
   dates?: Array<Nested<StoryDateInput>>;
   panels?: Array<Nested<StoryPanelInput>>;
   links?: Array<{ toStoryId: string; note: string }>;
+  /** Artifacts attached to the story itself (NEWS-515). One left out stays attached. */
+  artifactIds?: string[];
   /**
    * The site's Edit details (NEWS-343): `categoryIds` is the whole list, and a category
    * left out is taken off the story. An agent post only adds categories.
@@ -122,6 +132,8 @@ export type StoryPost = Omit<StoryInput, 'hubId'> & {
 export type EntryPost = StoryEntryInput & {
   id: string;
   tags?: Array<{ slug: string; name: string }>;
+  /** Artifacts behind the entry, in the order shown (NEWS-515). Fixed with the entry. */
+  artifactIds?: string[];
 };
 
 const UNIQUE_VIOLATION = '23505';
@@ -354,6 +366,8 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
   noRepeats(tags.map((row) => row.slug), 'tag');
   noRepeats(categoryIds, 'category');
   noRepeats(links.map((row) => row.toStoryId), 'link to');
+  const artifactIds = (post.artifactIds ?? []).map((artifactId) => requiredPointer(artifactId, 'artifactId'));
+  noRepeats(artifactIds, 'artifactId');
 
   try {
     return await inTransaction(pool, async (client) => {
@@ -471,6 +485,9 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
           await refuseNewPointerAtRemoved(client, link.toStoryId, writer, 'link to');
         }
         writes += written.rowCount ?? 0;
+      }
+      for (const artifactId of artifactIds) {
+        writes += await attachStoryArtifact(client, id, artifactId, writer);
       }
       if (!created && writes > 0) {
         const stored = (await client.query<StoryGuardRow>(STORY_GUARD_SQL, [id])).rows[0];
@@ -665,17 +682,23 @@ export async function putEntry(
   const tags = (post.tags ?? []).map((tag) => prepareStoryTag({ ...tag, storyId: draft.storyId }));
   noRepeats(tags.map((tag) => tag.slug), 'tag');
   const slugs = tags.map((tag) => tag.slug);
+  const artifactIds = (post.artifactIds ?? []).map((artifactId) => requiredPointer(artifactId, 'artifactId'));
+  noRepeats(artifactIds, 'artifactId');
   let storedSlugs: string[] = [];
+  let storedArtifactIds: string[] = [];
   let guarded: StoryGuardRow | undefined;
   return putFixed(
     pool,
     id,
     async (db) => {
       const stored = await readStoryEntry(db, id);
-      if (stored !== null) storedSlugs = await entryTagSlugs(db, id);
+      if (stored !== null) {
+        storedSlugs = await entryTagSlugs(db, id);
+        storedArtifactIds = await entryArtifactIds(db, id);
+      }
       return stored;
     },
-    (stored) => sameEntry(draft, slugs, stored, storedSlugs),
+    (stored) => sameEntry(draft, slugs, stored, storedSlugs) && isDeepStrictEqual(artifactIds, storedArtifactIds),
     async (client) => {
       refuseFutureTime(draft.occurredAt, draft.precision, now);
       refuseIfRemoved(guarded, draft.storyId);
@@ -684,6 +707,7 @@ export async function putEntry(
       }
       await insertEntry(client, draft, writer);
       for (const tag of tags) await tagEntry(client, id, tag, writer);
+      await attachEntryArtifacts(client, id, artifactIds);
       await recheckStoryVisible(client, draft.storyId, writer);
     },
     'entry',
@@ -810,6 +834,7 @@ export type IngestedStory = StoryRecord & {
   dates: StoryDateRecord[];
   panels: StoryPanelRecord[];
   links: StoryLinkRecord[];
+  artifactIds: string[];
 };
 
 /** A stored `lead: true` in the payload reads back as the panel's own `lead` (NEWS-454). */
@@ -860,8 +885,10 @@ async function readIngestedStory(pool: Pool, id: string): Promise<IngestedStory 
       [id],
     ),
   ]);
+  const artifactIds = await storyArtifactIds(pool, id);
   return {
     ...story,
+    artifactIds,
     sources: sources.rows.map((row) => ({
       id: row.id,
       storyId: row.story_id,
@@ -894,7 +921,7 @@ async function readIngestedStory(pool: Pool, id: string): Promise<IngestedStory 
   };
 }
 
-export const INGEST_KINDS = ['story', 'entry', 'breaking', 'cfp_item', 'cfp_day_note', 'morning'] as const;
+export const INGEST_KINDS = ['story', 'entry', 'breaking', 'cfp_item', 'cfp_day_note', 'morning', 'artifact'] as const;
 export type IngestKind = (typeof INGEST_KINDS)[number];
 
 /** The agent asking for a read-back (NEWS-263). */
@@ -924,6 +951,7 @@ const WRITTEN_KEYS = {
   cfp_roundup_items: 'id',
   morning_items: 'id',
   cfp_day_notes: 'day',
+  artifacts: 'id',
 } as const;
 
 function removalRead(at: Date | null, reason: string | null, by: WriterName | undefined): RemovalRead {
@@ -1018,6 +1046,7 @@ export async function readIngested(
       return {
         ...entry,
         tags: await entryTagSlugs(pool, id),
+        artifactIds: await entryArtifactIds(pool, id),
         writtenBy: who.writtenBy,
         correctedBy: await liveCorrectedBy(pool, id),
         removedAt: who.removedAt,
@@ -1057,6 +1086,11 @@ export async function readIngested(
       if (item === null) return null;
       const { kind: card, ...rest } = item;
       return { ...rest, card, ...(await attribution(pool, 'morning_items', id)) };
+    }
+    case 'artifact': {
+      // A public record, so it reads back for every agent. It never says which stories use it.
+      const artifact = await readArtifact(pool, id);
+      return artifact === null ? null : { ...artifact, ...(await attribution(pool, 'artifacts', id)) };
     }
     default: {
       const unexpected: never = kind;

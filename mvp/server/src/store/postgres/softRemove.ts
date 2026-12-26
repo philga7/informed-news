@@ -29,6 +29,7 @@ const TARGET = {
   cfp_item: { table: 'cfp_roundup_items', key: 'id' },
   cfp_day_note: { table: 'cfp_day_notes', key: 'day' },
   morning: { table: 'morning_items', key: 'id' },
+  artifact: { table: 'artifacts', key: 'id' },
 } as const;
 
 type StoryVis = {
@@ -222,6 +223,7 @@ async function decide(
       if (peeked.story_id !== null && !ownItem && storyHidden(story, writer)) throw missingKind(kind);
       return finishOwned(row, writer, ITEM_FORBIDDEN);
     }
+    case 'artifact':
     case 'morning': {
       const { table } = TARGET[kind];
       const found = await client.query<OwnedRow>(

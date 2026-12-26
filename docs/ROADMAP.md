@@ -20,7 +20,7 @@ As of Dec 26, 2026.
 | Order | Jira status | Work | Ticket |
 |---|---|---|---|
 | 1 | **Done** | Repeatable `--story <id>` dry-run flag on `feeders/runner/run-checks.mjs`, to benchmark the Claude runner before the remaining Story Desk checks move to it | [NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510) |
-| 2 | To Do (design questions open) | Reusable many-to-many **Artifacts** model (primary records shared across entries and stories), and its display on the story rail ([decision](DECISIONS.md#2026-12-26--glossary-reusable-artifacts-and-the-living-dossier-boundary-news-514)) | [NEWS-515](https://informedcrew.atlassian.net/browse/NEWS-515) |
+| 2 | **Done** | Reusable many-to-many **Artifacts** model (primary records shared across entries and stories), and its display on the story rail ([decision](decisions/2026-12-26-artifacts-model.md)). Built ahead of the pause on Phil's go | [NEWS-515](https://informedcrew.atlassian.net/browse/NEWS-515) |
 | 3 | To Do (design questions open) | **VPS runner upgrade:** due checks emit `tags`, `links`, `artifacts` and `panels`, verified with the `--story` dry run from step 1 | [NEWS-516](https://informedcrew.atlassian.net/browse/NEWS-516) |
 | 4 | Needs Phil (slice 1 scope) | B. Signals: official figures on followed stories | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) |
 | 4 | To Do | OSINT model split: local EmbeddingGemma 2 with pgvector on the VPS, Opus briefs ([decision](decisions/2026-12-18-local-embeddings.md)) | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478), children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) to [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |

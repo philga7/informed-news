@@ -38,6 +38,8 @@ export type StoryRail = {
 	breaking?: RailBreaking[];
 	/** CFP items about this story, newest first (NEWS-442). Absent from an older server: none. */
 	cfp?: (RailCfpItem | RailCfpStub)[];
+	/** The primary records behind this story, newest first (NEWS-515). Absent from an older server: none. */
+	artifacts?: (Artifact | ArtifactStub)[];
 	/** Other stories that share one of this story's tags (NEWS-455). */
 	alsoIn?: RailAlsoIn[];
 };
@@ -79,6 +81,22 @@ export type RailCfpItem = {
 
 /** A removed CFP item keeps its place: the rail sends `{ id, removed: { text } }`. */
 export type RailCfpStub = { id: string; removed: { text: string } };
+
+/** A primary record behind a story or an entry (NEWS-515). */
+export type Artifact = {
+	id: string;
+	/** The type as a reader sees it, such as "Filing". */
+	type: string;
+	title: string;
+	issuer: string;
+	url: string;
+	/** The record's own date, YYYY-MM-DD. */
+	date: string | null;
+	reference: string | null;
+};
+
+/** A removed artifact keeps its place as its removal text. */
+export type ArtifactStub = { id: string; removed: { text: string } };
 
 export type RailAlsoIn = { tag: { slug: string; name: string }; stories: { id: string; title: string }[] };
 
@@ -263,6 +281,49 @@ function cfpFrom(value: unknown): RailCfpItem | RailCfpStub | null {
 	};
 }
 
+const ARTIFACT_WORDS = new Map([
+	['filing', 'Filing'],
+	['ruling', 'Ruling'],
+	['executive_order', 'Order'],
+	['statute', 'Statute'],
+	['report', 'Report'],
+	['dataset', 'Dataset'],
+	['transcript', 'Transcript'],
+	['document', 'Document'],
+]);
+
+function artifactFrom(value: unknown): Artifact | ArtifactStub | null {
+	if (!isRecord(value) || !isText(value.id)) return null;
+	if (value.removed !== undefined) {
+		return isRecord(value.removed) && isText(value.removed.text)
+			? { id: value.id, removed: { text: value.removed.text } }
+			: null;
+	}
+	if (!isText(value.type) || !isText(value.title) || !isText(value.issuer)) return null;
+	// The link is the record: without one there is nothing to show.
+	if (!isText(value.url) || !httpCitation(value.url)) return null;
+	return {
+		id: value.id,
+		// A type this page does not know yet is still an official record.
+		type: ARTIFACT_WORDS.get(value.type) ?? 'Document',
+		title: value.title,
+		issuer: value.issuer,
+		url: value.url,
+		date: isText(value.date) && /^\d{4}-\d{2}-\d{2}$/.test(value.date) ? value.date : null,
+		reference: isText(value.reference) && value.reference !== '' ? value.reference : null,
+	};
+}
+
+/** The artifacts of a rail or an entry, as the page draws them. One it cannot draw is left out. */
+export function readArtifacts(value: unknown): (Artifact | ArtifactStub)[] {
+	return listOf(value, artifactFrom);
+}
+
+/** "Verification and monitoring in Iran (GOV/2025/24)": the reference, unless the title has it. */
+export function artifactTitle({ title, reference }: Artifact): string {
+	return reference === null || title.includes(reference) ? title : `${title} (${reference})`;
+}
+
 function alsoInFrom(value: unknown): RailAlsoIn | null {
 	if (!isRecord(value) || !isRecord(value.tag) || !isText(value.tag.slug) || !isText(value.tag.name)) return null;
 	if (!Array.isArray(value.stories)) return null;
@@ -295,6 +356,7 @@ export function readStoryRail(value: unknown): StoryRail | null {
 		branches: listOf(raw.branches, branchFrom),
 		breaking: listOf(raw.breaking, breakingFrom),
 		cfp: listOf(raw.cfp, cfpFrom),
+		artifacts: readArtifacts(raw.artifacts),
 		alsoIn: listOf(raw.alsoIn, alsoInFrom),
 	};
 }
@@ -516,6 +578,7 @@ export function storyRailVisible(rail: StoryRail | null, entries: RailEntry[]): 
 	if (panels.modules.length > 0) return true;
 	if ((rail.breaking ?? []).length > 0) return true;
 	if ((rail.cfp ?? []).length > 0) return true;
+	if ((rail.artifacts ?? []).length > 0) return true;
 	if ((rail.alsoIn ?? []).length > 0) return true;
 	return false;
 }

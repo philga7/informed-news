@@ -98,6 +98,7 @@ test('an empty story returns empty rail parts and a null sources note', async (t
     seats: [],
     modules: [],
     dates: [],
+    artifacts: [],
     sources: { groups: [], note: null },
     related: [],
   });

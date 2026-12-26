@@ -8,6 +8,7 @@ import express from 'express';
 import type { Pool } from 'pg';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
 import { INGEST_KINDS } from '../store/postgres/ingestStore.js';
+import { ARTIFACT_TYPES } from '../store/postgres/vocabulary.js';
 import { SHAPED_PANEL_KINDS } from '../store/postgres/jsonShapes.js';
 import { createCategory } from '../store/postgres/storyDetailStore.js';
 import { createUser } from '../store/postgres/userStore.js';
@@ -36,7 +37,7 @@ const run = randomUUID().slice(0, 8);
 let counter = 0;
 const uid = (prefix = 'schema') => `${prefix}:${run}:${++counter}`;
 
-const fixtures = { hub: '', branch: '', source: '', entry: '', category: '', user: '' };
+const fixtures = { hub: '', branch: '', source: '', entry: '', artifact: '', category: '', user: '' };
 
 type Json = Record<string, unknown>;
 
@@ -54,6 +55,9 @@ const cfp = (over: Json = {}): Json => ({ kind: 'cfp_item', id: uid(), roundupAt
 /** A day of its own for each note, so samples do not overwrite one another. */
 const day = () => new Date(Date.UTC(2000, 0, 1) + ++counter * 86_400_000).toISOString().slice(0, 10);
 const note = (over: Json = {}): Json => ({ kind: 'cfp_day_note', day: day(), ...over });
+const artifact = (over: Json = {}): Json => ({
+  kind: 'artifact', id: uid(), type: 'filing', title: 'Complaint', issuer: 'SDNY', url: `https://example.gov/${uid('doc')}`, ...over,
+});
 const morning = (card: string, over: Json = {}): Json => ({
   kind: 'morning', id: uid(), card, body: 'Card text', postedAt: '2026-01-15T10:00:00Z', ...over,
 });
@@ -329,6 +333,37 @@ const SAMPLES: Sample[] = [
   ['no', 'footer with a bad day', () => note({ day: 'today' })],
   ['server', 'footer on Feb 30', () => note({ day: '2026-02-30' })],
 
+  // Artifact, and attaching one (NEWS-515).
+  ...ARTIFACT_TYPES.map((type): Sample => ['ok', `${type} artifact`, () => artifact({ type })]),
+  ['ok', 'full artifact', () => artifact({ title: ' t ', url: ` http://example.gov/${uid('doc')} `, date: ' 2018-08-06 ', reference: ' EO 13846 ' })],
+  ['ok', 'artifact nulls', () => artifact({ date: null, reference: null })],
+  ['ok', 'artifact with a blank date and reference', () => artifact({ date: ' ', reference: '' })],
+  ['ok', 'artifact text at its limits', () => artifact({ title: x(300), issuer: x(120), reference: ` ${x(120)} ` })],
+  ['no', 'artifact without a link', () => artifact({ url: undefined })],
+  ['no', 'artifact with a link that is not http', () => artifact({ url: 'ftp://example.gov/a' })],
+  ['no', 'artifact link over 1,000', () => artifact({ url: `https://example.gov/${x(1000)}` })],
+  ['server', 'artifact link no browser could read', () => artifact({ url: 'https://' })],
+  ['server', 'artifact link that is already stored', () => ({ items: [artifact({ url: 'https://example.gov/twice' }), artifact({ url: 'https://example.gov/twice' })] })],
+  ['no', 'artifact without an issuer', () => artifact({ issuer: ' ' })],
+  ['no', 'artifact without a title', () => artifact({ title: undefined })],
+  ['no', 'artifact title over 300', () => artifact({ title: x(301) })],
+  ['no', 'artifact issuer over 120', () => artifact({ issuer: x(121) })],
+  ['no', 'artifact reference over 120', () => artifact({ reference: x(121) })],
+  ['no', 'press release artifact', () => artifact({ type: 'press_release' })],
+  ['no', 'artifact with a bad date', () => artifact({ date: 'August 2018' })],
+  ['no', 'artifact with a time', () => artifact({ date: '2018-08-06T00:00:00Z' })],
+  ['server', 'artifact on Feb 30', () => artifact({ date: '2018-02-30' })],
+  ['no', 'artifact naming a story', () => artifact({ storyId: fixtures.hub })],
+  ['ok', 'story with an artifact', () => story({ artifactIds: [fixtures.artifact] })],
+  ['ok', 'entry with an artifact', () => entry({ artifactIds: [` ${fixtures.artifact} `] })],
+  ['ok', 'null artifactIds', () => ({ items: [story({ artifactIds: null }), entry({ artifactIds: null })] })],
+  ['no', 'artifactIds as text', () => entry({ artifactIds: fixtures.artifact })],
+  ['no', 'blank artifact id', () => entry({ artifactIds: [' '] })],
+  ['no', 'the same artifact twice', () => entry({ artifactIds: [fixtures.artifact, fixtures.artifact] })],
+  ['no', '21 artifacts on an entry', () => entry({ artifactIds: many(21, () => uid('artifact')) })],
+  ['no', '201 artifacts on a story', () => story({ artifactIds: many(201, () => uid('artifact')) })],
+  ['server', 'an artifact that is not stored', () => entry({ artifactIds: ['nowhere'] })],
+
   // Morning.
   ['ok', 'bluf', () => morning('bluf', { link: 'l' })],
   ['ok', 'bluf with null data', () => morning('bluf', { data: null, link: null })],
@@ -412,10 +447,12 @@ before(async () => {
   fixtures.branch = uid('branch');
   fixtures.source = uid('src');
   fixtures.entry = uid('entry');
+  fixtures.artifact = uid('artifact');
   for (const item of [
     story({ id: fixtures.hub, title: 'Fixture hub', sources: [{ id: fixtures.source, outlet: 'Axios', url: 'https://example.com/a' }] }),
     branch({ id: fixtures.branch }),
     entry({ id: fixtures.entry }),
+    artifact({ id: fixtures.artifact }),
   ]) {
     assert.equal(await accepted(item), true, `fixture ${String(item.id)}`);
   }

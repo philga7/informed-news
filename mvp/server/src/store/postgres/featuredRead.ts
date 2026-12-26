@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { listEntryArtifacts } from './artifactStore.js';
 import { entryLabel, entryPrecision, storyStatus, type EntryLabel, type EntryPrecision, type StoryStatus } from './vocabulary.js';
 
 /**
@@ -21,6 +22,7 @@ export type FeaturedEntry = {
   label: EntryLabel;
   occurredAt: string;
   precision: EntryPrecision;
+  /** The entry's artifacts, by issuing body (NEWS-515), then the outlets it cites. */
   sources: { outlet: string; url: string | null }[];
 };
 
@@ -109,6 +111,10 @@ export async function readFeaturedStory(pool: Pick<Pool, 'query'>, now: Date = n
 
   const sourcesByEntry = new Map<string, { outlet: string; url: string | null }[]>();
   if (chosen.length > 0) {
+    for (const [entryId, artifacts] of await listEntryArtifacts(pool, chosen.map((entry) => entry.id))) {
+      const live = artifacts.flatMap((item) => ('removed' in item ? [] : [{ outlet: item.issuer, url: item.url }]));
+      sourcesByEntry.set(entryId, live);
+    }
     const sources = await pool.query<{ entry_id: string; url: string | null; label: string }>(
       `SELECT entry_id, url, label FROM story_entry_sources
        WHERE entry_id = ANY($1::text[]) ORDER BY entry_id, position, id`,

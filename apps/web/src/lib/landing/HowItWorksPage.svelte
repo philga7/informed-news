@@ -106,15 +106,16 @@
 				<p>Two kinds of evidence can stand behind an entry, and they are not the same thing:</p>
 				<ul>
 					<li>
-						<b>Artifacts</b> are primary records: court filings, rulings, executive orders, statutes, official reports, datasets
-						and transcripts.
+						<b>Artifacts</b> are primary records: court filings, rulings, executive orders, statutes, official reports,
+						datasets, transcripts and other official documents.
 					</li>
 					<li><b>Sources</b> are secondary: news reporting about what happened.</li>
 				</ul>
 				<p>
-					Every entry links one to five of them, by name, in one list. The primary record comes first where there is one;
-					otherwise, the outlet that reported it first. Entries are written in our own words and quote at most a few words. To
-					read more, follow the link. Each story's side panel counts what its entries cite by outlet, and the Sources page lists
+					Every entry links at least one of them. Artifacts come first, in blue, and then the outlets, by name. A story's side
+					panel lists its artifacts in a box of their own, just above its sources. Older entries may still link a primary
+					record among their sources. Entries are written in our own words and quote at most a few words. To
+					read more, follow the link. The side panel counts what the entries cite by outlet, and the Sources page lists
 					every outlet cited. We count citations; we don't rate outlets.
 				</p>
 			</section>

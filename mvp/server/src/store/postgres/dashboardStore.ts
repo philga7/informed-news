@@ -280,12 +280,13 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * settings (NEWS-447) were 10, the account session epoch (NEWS-466) was 11, the
  * admin's visibility time (NEWS-452) was 12, the featured story (NEWS-486) was 13,
  * a CFP item's story (NEWS-442) was 14, an agent's last-used time (NEWS-277)
- * was 15, and the story list and entry tag indexes (NEWS-287) are 16. Bump it in
+ * was 15, the story list and entry tag indexes (NEWS-287) were 16, and artifacts (NEWS-515)
+ * are 17. Bump it in
  * the same change as any edit to schema.sql: a database whose version row is
  * current runs nothing, so an edit without a bump never reaches it. A test
  * pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 16;
+export const DASHBOARD_SCHEMA_VERSION = 17;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an

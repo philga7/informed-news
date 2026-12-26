@@ -94,7 +94,7 @@ test('v5: every written table has both writer columns, and at most one is set', 
   }
   assert.deepEqual(
     [...new Set(columns.rows.map((row) => row.table_name))].sort(),
-    [...WRITTEN_TABLES].sort(),
+    [...WRITTEN_TABLES, 'artifacts', 'story_artifacts'].sort(), // The last two came with v17 (NEWS-515).
     'no other table has writer columns',
   );
 

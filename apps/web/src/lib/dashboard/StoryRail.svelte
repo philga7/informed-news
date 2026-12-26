@@ -16,6 +16,7 @@
 		type RailEntry,
 		type StoryRail,
 	} from './storyRail';
+	import StoryArtifactsPanel from './StoryArtifactsPanel.svelte';
 	import StoryCfpPanel from './StoryCfpPanel.svelte';
 	import StoryModule from './StoryModule.svelte';
 	import EntryLabelChip from './EntryLabelChip.svelte';
@@ -66,6 +67,7 @@
 	const branches = $derived(rail?.branches ?? []);
 	const breaking = $derived(rail?.breaking ?? []);
 	const cfp = $derived(rail?.cfp ?? []);
+	const artifacts = $derived(rail?.artifacts ?? []);
 	const alsoIn = $derived(rail?.alsoIn ?? []);
 	const dates = $derived(rail?.dates ?? []);
 	const chart = $derived(entryChart(entries));
@@ -80,6 +82,7 @@
 			modules.length > 0 ||
 			breaking.length > 0 ||
 			cfp.length > 0 ||
+			artifacts.length > 0 ||
 			dates.length > 0 ||
 			buckets.length > 0 ||
 			sourceGroups.length > 0 ||
@@ -191,6 +194,11 @@
 				</details>
 			</section>
 		{/if}
+
+		<!-- Primary records, just above the news reporting (NEWS-515). Keyed as the CFP panel is. -->
+		{#key storyId}
+			<StoryArtifactsPanel items={artifacts} {folded} onSummaryClick={keepOpenWhenWide} />
+		{/key}
 
 		{#if sourceGroups.length > 0}
 			<section class="card" aria-labelledby="rail-sources">

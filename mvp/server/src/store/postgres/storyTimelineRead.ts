@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { mayAddressStory } from '../../dashboard/storyAccess.js';
+import { listEntryArtifacts, type ShownArtifact } from './artifactStore.js';
 import type { DashboardViewer } from './dashboardRead.js';
 import { readStoryWithState } from './dashboardStore.js';
 import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
@@ -27,6 +28,8 @@ export type StoryTimelineEntry = {
   body: string | null;
   changes: string[];
   citations: StoryTimelineCitation[];
+  /** The primary records behind it, in the order sent (NEWS-515). Omitted when there are none. */
+  artifacts?: ShownArtifact[];
   tags: { slug: string; name: string }[];
   /** The entry this one corrects, or null. */
   corrects: string | null;
@@ -91,7 +94,7 @@ type TimelineEntryRow = {
   removed_reason: string | null;
 };
 
-/** Every entry of a story, newest first, with citations and tags, in three queries. */
+/** Every entry of a story, newest first, with citations, tags and artifacts, in four queries. */
 export async function listStoryTimelineEntries(
   db: Pick<Pool, 'query'>,
   storyId: string,
@@ -123,6 +126,8 @@ export async function listStoryTimelineEntries(
      WHERE et.entry_id = ANY($1::text[]) ORDER BY et.entry_id, t.slug`,
     [ids],
   );
+
+  const artifactsByEntry = await listEntryArtifacts(db, ids);
 
   const citationsByEntry = new Map<string, StoryTimelineCitation[]>();
   for (const row of sources.rows) {
@@ -159,6 +164,8 @@ export async function listStoryTimelineEntries(
       corrects: row.corrects,
       correctedBy: correctedBy.get(row.id) ?? null,
     };
+    const artifacts = artifactsByEntry.get(row.id);
+    if (artifacts !== undefined) entry.artifacts = artifacts;
     if (detail !== undefined) entry.removed = detail;
     return entry;
   });

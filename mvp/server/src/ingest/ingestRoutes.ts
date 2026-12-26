@@ -1,5 +1,6 @@
 import express, { Router, type ErrorRequestHandler, type Request, type RequestHandler } from 'express';
 import type { Pool } from 'pg';
+import { ArtifactLinkTakenError } from '../store/postgres/artifactStore.js';
 import { findAgentByTokenHash } from '../store/postgres/agentStore.js';
 import { DUE_LIMIT, listDueStories } from '../store/postgres/dueChecks.js';
 import { ENTRIES_LIMIT, LIST_LIMIT, listIngestedStories, listStoryEntries, readIngested } from '../store/postgres/ingestStore.js';
@@ -29,6 +30,8 @@ type ItemResult = {
   outcome?: string;
   /** NEWS-452: the admin set who can see this story, and the re-post kept that owner. */
   ownerKept?: true;
+  /** NEWS-515: the artifact that already holds the link this post sent. */
+  artifactId?: string;
   error?: string;
   reason?: string;
 };
@@ -86,7 +89,8 @@ function failure(error: unknown, warn: Logger, what: string): ItemResult {
     return { status: 422, error: error.message, reason: 'invalid' };
   }
   if (error instanceof DashboardStoreError) {
-    return { status: STATUS_BY_REASON[error.reason], error: error.message, reason: error.reason };
+    const refused = { status: STATUS_BY_REASON[error.reason], error: error.message, reason: error.reason };
+    return error instanceof ArtifactLinkTakenError ? { ...refused, artifactId: error.artifactId } : refused;
   }
   if (unreachable(error)) {
     warn(`Ingest: database unreachable during ${what}`);

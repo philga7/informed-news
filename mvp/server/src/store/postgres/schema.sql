@@ -616,3 +616,59 @@ ALTER TABLE agents
 CREATE INDEX IF NOT EXISTS stories_id_c_idx ON stories (id COLLATE "C");
 
 CREATE INDEX IF NOT EXISTS entry_tags_tag_idx ON entry_tags (tag_id);
+
+-- Schema v17 (NEWS-515): artifacts, the primary records behind entries and stories.
+-- One row per link: url_key is the link in the form two posts are compared by, unique
+-- among the artifacts that are not removed. entry_artifacts and story_artifacts attach
+-- one artifact to many entries and stories. No row of another table is changed.
+-- Everything below can be applied again safely.
+CREATE TABLE IF NOT EXISTS artifacts (
+  id text PRIMARY KEY,
+  type text NOT NULL CONSTRAINT artifacts_type_check CHECK (
+    type IN ('filing', 'ruling', 'executive_order', 'statute', 'report', 'dataset', 'transcript', 'document')
+  ),
+  title text NOT NULL,
+  issuer text NOT NULL,
+  url text NOT NULL,
+  url_key text NOT NULL,
+  dated_on date,
+  reference text,
+  written_by_agent_id text REFERENCES agents (id),
+  written_by_user_id text REFERENCES users (id),
+  removed_at timestamptz,
+  removed_by_agent_id text REFERENCES agents (id),
+  removed_by_user_id text REFERENCES users (id),
+  removed_reason text,
+  CONSTRAINT artifacts_one_writer CHECK (num_nonnulls(written_by_agent_id, written_by_user_id) = 1),
+  CONSTRAINT artifacts_removal_complete CHECK (
+    (
+      removed_at IS NULL
+      AND removed_reason IS NULL
+      AND num_nonnulls(removed_by_agent_id, removed_by_user_id) = 0
+    )
+    OR (
+      removed_at IS NOT NULL
+      AND removed_reason IS NOT NULL
+      AND char_length(removed_reason) BETWEEN 1 AND 500
+      AND num_nonnulls(removed_by_agent_id, removed_by_user_id) = 1
+    )
+  )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS artifacts_url_key_idx ON artifacts (url_key) WHERE removed_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS entry_artifacts (
+  entry_id text NOT NULL REFERENCES story_entries (id),
+  artifact_id text NOT NULL REFERENCES artifacts (id),
+  position integer NOT NULL,
+  PRIMARY KEY (entry_id, artifact_id)
+);
+
+CREATE TABLE IF NOT EXISTS story_artifacts (
+  story_id text NOT NULL REFERENCES stories (id),
+  artifact_id text NOT NULL REFERENCES artifacts (id),
+  written_by_agent_id text REFERENCES agents (id),
+  written_by_user_id text REFERENCES users (id),
+  PRIMARY KEY (story_id, artifact_id),
+  CONSTRAINT story_artifacts_one_writer CHECK (num_nonnulls(written_by_agent_id, written_by_user_id) = 1)
+);

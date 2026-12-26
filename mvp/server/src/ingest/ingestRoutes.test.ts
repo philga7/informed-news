@@ -1505,3 +1505,32 @@ test('a category id too long for the store is 422 naming categoryIds, and nothin
     assert.equal((await post(`/api/ingest/story/${refused.id}`)).status, 404);
   }
 });
+
+test('an artifact is posted, attached to an entry, read back by any agent and removed by its first writer (NEWS-515)', async (t) => {
+  const send = await serve(t, config());
+  const other = await newAgent();
+  const url = `https://example.gov/${randomUUID()}`;
+  const record = { kind: 'artifact', id: uid('artifact'), type: 'ruling', title: 'Opinion', issuer: 'Supreme Court', url };
+  const hub = story();
+  const batch = [record, hub, postedEntry(hub.id, { artifactIds: [record.id] })];
+  const posted = (await (await send('/api/ingest', { json: { items: batch } })).json()) as { results: { outcome: string }[] };
+  assert.deepEqual(posted.results.map((result) => result.outcome), ['created', 'created', 'created']);
+
+  const taken = { ...record, id: uid('artifact') };
+  const refused = await send('/api/ingest', { json: taken, token: other.token });
+  assert.equal(refused.status, 409);
+  assert.deepEqual(await refused.json(), {
+    kind: 'artifact', id: taken.id, reason: 'conflict', artifactId: record.id,
+    error: `this link is already stored as artifact ${record.id}; use that id`,
+  });
+  const inBatch = (await (await send('/api/ingest', { json: { items: [taken] } })).json()) as { results: { artifactId?: string }[] };
+  assert.equal(inBatch.results[0]?.artifactId, record.id);
+
+  const path = `/api/ingest/artifact/${encodeURIComponent(record.id)}`;
+  const read = async () => (await (await send(path, { token: other.token })).json()) as { item: Record<string, unknown> };
+  assert.equal((await read()).item.title, 'Opinion');
+  assert.equal((await send(`${path}/remove`, { json: { reason: 'Not mine' }, token: other.token })).status, 403);
+  assert.equal((await send(`${path}/remove`, { json: { reason: 'Withdrawn' } })).status, 200);
+  assert.equal((await read()).item.removedReason, 'Withdrawn');
+  assert.equal((await send(`/api/ingest/artifact/${uid('none')}/remove`, { json: { reason: 'x' } })).status, 404);
+});
