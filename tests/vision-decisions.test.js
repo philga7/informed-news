@@ -196,22 +196,9 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(combined, /no ticket/);
 		assert.doesNotMatch(roadmap, /waits until the remaining product work is done/);
 
-		const currentNext = agents.slice(agents.indexOf('**Current next:**'));
-		const at = (key) => currentNext.indexOf(key);
-		// The "Current next is …" clause (after the Done list) — not the bold label that opens the paragraph.
-		const nextClause = '**Current next** is';
-		const next = currentNext.slice(currentNext.indexOf(nextClause));
-		const nextAt = (key) => next.indexOf(key);
-		assert.ok(at('NEWS-167') !== -1 && at('NEWS-167') < at(nextClause), 'NEWS-167 is Done before Current next');
-		assert.ok(at('NEWS-172') !== -1 && at('NEWS-172') < at(nextClause), 'NEWS-172 is Done before Current next');
-		assert.ok(at('NEWS-173') !== -1 && at('NEWS-173') < at(nextClause), 'NEWS-173 is Done before Current next');
-		assert.ok(at('NEWS-168') !== -1 && at('NEWS-168') < at(nextClause), 'NEWS-168 is Done before Current next');
-		assert.ok(nextAt('NEWS-170') !== -1 && nextAt('NEWS-170') < nextAt('NEWS-192'));
-		assert.ok(nextAt('NEWS-192') < nextAt('NEWS-191'));
-		assert.ok(nextAt('NEWS-191') < nextAt('NEWS-190'));
-		assert.ok(nextAt('NEWS-190') < nextAt('NEWS-193'));
-		assert.ok(nextAt('NEWS-193') < nextAt('NEWS-169'));
-		assert.ok(at('NEWS-131') < at(nextClause), 'NEWS-131 is listed as Done before Current next');
+		// NEWS-239: AGENTS points at ROADMAP for the order instead of repeating it.
+		assert.match(agents, /\*\*Current next\*\* is read from the \[Current next\]\(docs\/ROADMAP\.md#current-next\)/);
+		assert.match(agents, /\[NEWS-84\]\([^)]+\) \(topic-driven brief\) has shipped and is not current next/);
 	});
 
 	it('keeps relative links alive and does not contradict docs/TRIAGE.md', () => {
@@ -377,24 +364,16 @@ describe('NEWS-165 vision and decisions', () => {
 
 		const agents = read('AGENTS.md');
 		const claude = read('CLAUDE.md');
-		assert.match(
-			claude,
-			/Do not build NEWS-201, NEWS-202, NEWS-203, NEWS-219, NEWS-220, NEWS-222 or NEWS-223 while the 2026-11-12 next-wave pause holds/,
-		);
-		// NEWS-221 was unpaused on 2026-12-07 and done with UI-first step 6 (NEWS-344).
-		assert.doesNotMatch(claude, /Do not build[^\n]*NEWS-221/);
-		assert.match(
-			claude,
-			/NEWS-221 was unpaused on 2026-12-07 and done with UI-first step 6/,
-		);
-
-		assert.match(agents, /\*\*Current next\*\* is the UI build/);
-		assert.match(agents, /No ticket is current next until that sequence is proposed/);
-		assert.match(
-			agents,
-			/\[NEWS-201\]\([^)]+\), \[NEWS-202\]\([^)]+\), \[NEWS-203\]\([^)]+\), and \[NEWS-219\]\([^)]+\) through \[NEWS-223\]\([^)]+\) are paused/,
-		);
-		assert.doesNotMatch(agents, /\*\*Current next\*\* is \[NEWS-200\]/);
+		// NEWS-239: only NEWS-220 and NEWS-222 are still paused; NEWS-201 is absorbed.
+		assert.match(claude, /Do not build NEWS-220 or NEWS-222 while the 2026-11-12 next-wave pause holds/);
+		assert.match(claude, /do not build NEWS-201, which is absorbed/);
+		assert.match(claude, /The build order is in `docs\/ROADMAP\.md` under "Current next"/);
+		assert.match(agents, /\[NEWS-220\]\([^)]+\) and \[NEWS-222\]\([^)]+\) are paused/);
+		for (const text of [agents, claude, read('.cursor/rules/news-roadmap.mdc')]) {
+			assert.doesNotMatch(text, /order will be proposed separately|until the UI build order is proposed/);
+			assert.doesNotMatch(text, /No ticket is current next/);
+			assert.doesNotMatch(text, /NEWS-139|NEWS-219|NEWS-223/);
+		}
 
 		const whatsNew = read('docs/WHATS_NEW.md');
 		const nov13Notes = whatsNew.split(/^## /m).find((entry) => entry.startsWith('2026-11-13'));

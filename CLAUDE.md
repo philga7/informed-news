@@ -56,7 +56,7 @@ Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without spending re
 
 The full ritual is in `.cursor/skills/news-ship-loop/SKILL.md`. Repo skills win over legacy `.cursor/rules/` where they conflict; `AGENTS.md` still wins over skills on product invariants.
 
-- **Order:** take the current next item in `docs/ROADMAP.md` and confirm it in Jira. If they disagree, Jira wins; fix ROADMAP in the same change. The 2026-11-12 next-wave pause is the exception: NEWS-201, NEWS-202, NEWS-203, NEWS-219, NEWS-220, NEWS-222 and NEWS-223 stay To Do in Jira on purpose until the UI build order is proposed. NEWS-221 was unpaused on 2026-12-07 and done with UI-first step 6 (NEWS-344). Dev-tooling NEWS-139 and NEWS-121 are not paused. Do not start the paused tickets, and do not rewrite ROADMAP to match that To Do status. NEWS-128 is Done.
+- **Order:** take the current next item in `docs/ROADMAP.md` and confirm it in Jira. If they disagree, Jira wins; fix ROADMAP in the same change. The 2026-11-12 next-wave pause is the exception: NEWS-220 and NEWS-222 stay To Do in Jira on purpose. Do not start them, and do not rewrite ROADMAP to match that To Do status. NEWS-201 is absorbed by the shipped story pages, so do not start it either.
 - **Approach** per ticket (`ticket → approach → reason`). TDD for one module/seam, no new public interfaces or dependencies, about 3 tasks or fewer; otherwise SDD. An explicit `Approach:` in the prompt overrides.
 - Branch `<originator>/feat/news-<N>-…` (or `<originator>/ci/news-<N>-…` for tooling) from `main`, where the originator prefix is `claude/`, `grok/` or `phil/` ([Originator and gates](#originator-and-gates-pilot)). One Conventional Commit per ticket on the branch; the PR title is the squash subject on `main` and names every key, e.g. `fix(NEWS-131, NEWS-155): …`.
 - PR body: Summary, a Test plan with every item ticked, and `Closes NEWS-N` when the PR fully completes the story. The test plan includes a `docs/PRODUCT_SPEC.md` update when behavior changed (scenarios edited; leave the file unchanged when it did not; no **Last checked** bump) and a `docs/whats-new.d/NEWS-<n>.md` fragment for what is true at merge (no fragment when nothing changed for readers; never edit `docs/WHATS_NEW.md` or `docs/DECISIONS.md` in a feature PR, decisions go in `docs/decisions/YYYY-MM-DD-<slug>.md`). After a batch ships, one separate docs PR runs `npm run docs:collect` to fold them in. Tick the CI item only with the green Actions run link. Do not hand-edit semantic-release `CHANGELOG.md` for that note.
@@ -108,7 +108,7 @@ Rules for `claude-build`:
 - Never merge PRs or push to main. Open a PR and stop; Phil decides when it merges.
 - Anything under `.github/workflows` goes to Cursor, not Claude.
 - Claude builds only tickets labeled `builder-claude`.
-- Do not build NEWS-201, NEWS-202, NEWS-203, NEWS-219, NEWS-220, NEWS-222 or NEWS-223 while the 2026-11-12 next-wave pause holds. Comment and stop.
+- Do not build NEWS-220 or NEWS-222 while the 2026-11-12 next-wave pause holds, and do not build NEWS-201, which is absorbed by the shipped story pages. Comment and stop.
 - The label is on the NEWS ticket in Jira, which Claude cannot read from GitHub. The issue or comment that mentions `@claude` names the NEWS key, and that mention confirms the label. If no key is named, comment and stop.
 - Small means: one area, under about 300 lines, clear acceptance criteria and a test, no auth, secrets, CI, release config, migrations or deploys, and no design call.
 - The build job pins `--model claude-sonnet-5-5` in `claude_args`. `--max-turns` stays 100. Small TDD tickets stay on Sonnet. A big or unsplittable ticket may use Opus (`claude-opus-5-5`) as the builder by setting that model for the one run. Use Fable 5.2 (`claude-fable-5-2`) only if a ticket stalls twice on Opus. That switch is not automated. This is a pilot in this repo to judge review quality over a few pull requests.
@@ -138,7 +138,7 @@ SDD tickets may be built in a Claude session (claude.ai or Claude Code), not onl
 - Always write the plan under `.cursor/plans/` and keep the ledger the `subagent-driven-development` skill uses, so a ticket can move between Claude and Cursor midway. Delete the plan on the branch before merge, as the ship loop says.
 - The ship-loop conventions above apply unchanged: branch name, one Conventional Commit, PR title and body, PRODUCT_SPEC and WHATS_NEW, follow-up tickets proposed and filed only after Phil confirms. Run the tests the ticket touches before opening the PR.
 - Never merge and never push to `main`. Work under `.github/workflows` may be built in a Claude session or in Grok Build (formerly Cursor), as Phil picks (2026-12-18). The work-hours hold applies (weekdays 9 AM–6 PM ET) unless Phil asks directly.
-- The order of the UI build tickets, and who builds each, is in `docs/ROADMAP.md` under "UI build sequence (2026-11-16)".
+- The build order is in `docs/ROADMAP.md` under "Current next". Phil picks the builder for each step when he gives the go.
 
 ## When reviewing a PR
 

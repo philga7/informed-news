@@ -132,6 +132,7 @@ test('the last copyable operator commands name the package and the docker exec d
   const places = [
     ['docs/INGEST.md', "Agents can't create categories", 'categories', '-- list'],
     ['docs/INGEST.md', '- **Refused** (exit 1, nothing changed)', 'agents', '-- claim --name <name>'],
+    ['docs/INGEST.md', "makes another agent the story's creator", 'checks', '-- reassign <story id> --to <agent name>'],
     ['feeders/feeders.env.example', '# One ingest agent token per feeder', 'agents', '-- add --name "<Feeder name>"'],
   ];
   for (const [rel, start, script, args] of places) {
@@ -142,6 +143,19 @@ test('the last copyable operator commands name the package and the docker exec d
     assert.ok(para.includes(inContainer), `${rel} shows the docker exec form of \`${command}\``);
     // The docker exec form contains the plain one, so look for the plain one without it.
     assert.ok(para.replaceAll(inContainer, '').includes(command), `${rel} shows \`${command}\``);
-    assert.doesNotMatch(para, new RegExp(`npm run ${script} -- (claim|add|list)`), `${rel} still shows the command with no --prefix`);
+    assert.doesNotMatch(para, new RegExp(`npm run ${script} -- (claim|add|list|reassign)`), `${rel} still shows the command with no --prefix`);
+  }
+});
+
+// NEWS-239: the runner and OSINT job bullets, and any other bare form in the two operator docs.
+test('INGEST and RUNBOOK never show an operator command without its package (NEWS-239)', () => {
+  for (const rel of ['docs/INGEST.md', 'docs/RUNBOOK.md']) {
+    const bare = readFileSync(join(root, rel), 'utf8').match(/npm run (agents|checks|categories|users)(:dev)? -- [^`]*/g) ?? [];
+    assert.deepEqual(bare, [], `${rel} shows a command with no --prefix ${PREFIX}`);
+  }
+  const runbook = readFileSync(join(root, 'docs/RUNBOOK.md'), 'utf8');
+  for (const name of ['Claude runner', 'OSINT feeder']) {
+    const command = `docker exec -w ${EXEC_WORKDIR} informed-news-app-1 npm run agents --prefix ${PREFIX} -- add --name "${name}"`;
+    assert.ok(runbook.includes(command), `docs/RUNBOOK.md mints "${name}" with the docker exec form`);
   }
 });
