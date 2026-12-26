@@ -1,3 +1,9 @@
+## [0.139.0](https://github.com/philga7/informed-news/compare/v0.138.0...v0.139.0) (2026-12-26)
+
+### Features
+
+* **NEWS-515:** reusable artifacts shared across entries and stories, shown on the story rail ([#539](https://github.com/philga7/informed-news/issues/539)) ([fbdb85e](https://github.com/philga7/informed-news/commit/fbdb85e6be97b59638d5857459e635985db2880e))
+
 ## [0.138.0](https://github.com/philga7/informed-news/compare/v0.137.0...v0.138.0) (2026-12-26)
 
 ### Features
