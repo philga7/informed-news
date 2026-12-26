@@ -134,6 +134,8 @@ export async function runChecks(deps = {}) {
 		return EXIT.CONFIG;
 	}
 	const kind = named.ids.length ? 'named' : 'due';
+	// Due stories wait for a later run; nothing picks a named one up again.
+	const leftOver = (n) => (kind === 'named' ? `${n} named ${n === 1 ? 'story was' : 'stories were'} not checked` : `${n} due ${n === 1 ? 'story waits' : 'stories wait'}`);
 	return runJob(
 		'runner',
 		'RUNNER_TOKEN',
@@ -154,12 +156,12 @@ export async function runChecks(deps = {}) {
 			const startedAt = d.now().getTime();
 			for (const [i, item] of due.entries()) {
 				if (d.now().getTime() - startedAt > RUN_BUDGET_MS) {
-					log(`run time budget used; ${due.length - i} ${kind} stories ${kind === 'named' ? 'were not checked' : 'wait for the next run'}`);
+					log(`run time budget used; ${leftOver(due.length - i)}`);
 					break;
 				}
 				if (await job.spend.capReached(cap, d.now())) {
 					const waiting = due.length - i;
-					log(`daily spend cap reached; ${waiting} ${kind} ${waiting === 1 ? 'story waits' : 'stories wait'}`);
+					log(`daily spend cap reached; ${leftOver(waiting)}`);
 					if (!dryRun && (await job.spend.takeCapNotice(d.now()))) {
 						await notify(`informed-news runner: the daily spend cap is reached ($${(await job.spend.spent(d.now())).toFixed(2)} of $${cap.toFixed(2)}); ${waiting} due ${waiting === 1 ? 'story waits' : 'stories wait'} until tomorrow (ET)`);
 					}

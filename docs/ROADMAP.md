@@ -13,7 +13,7 @@ As of Dec 26, 2026.
 
 **Live baseline:** `v0.135.6` on live and QA, Postgres schema v16. The shell is on `v0.135.4`, the newest release that changed it, served from Cloudflare Workers Static Assets at `news.informedcrew.com`. The API is at `news-api.informedcrew.com`, and ingest answers only on the tailnet.
 
-**Infrastructure pause:** new feature builds are held through about Dec 31, 2026, except daily-use bugs and doc-only updates ([decision](decisions/2026-12-16-infrastructure-pause.md)). The date is an estimate, not a trigger: Phil lifts the pause. Orders 1 to 3 below come before it lifts: Phil, Dec 26, 2026, wants the Artifacts and associations work done before infrastructure work.
+**Infrastructure pause:** new feature builds are held through about Dec 31, 2026, except daily-use bugs and doc-only updates ([decision](decisions/2026-12-16-infrastructure-pause.md)). The date is an estimate, not a trigger: Phil lifts the pause. Orders 1 to 3 below come before it lifts: Phil, Dec 26, 2026, wants the Artifacts and associations work done before infrastructure work ([decision](decisions/2026-12-26-artifacts-before-infrastructure.md)).
 
 **Post-pause build order** (confirmed by Phil, Dec 26, 2026). Orders 1 to 3 moved ahead of the pause the same day. Each step starts on Phil's go.
 

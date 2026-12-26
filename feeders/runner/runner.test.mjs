@@ -496,7 +496,7 @@ test('named stories stop at the daily spend cap (NEWS-510)', async () => {
 	const { code, out } = await run(e, f, ['--dry-run', '--story', 'desk:story:a', '--story', 'desk:story:b']);
 	assert.equal(code, EXIT.OK);
 	assert.equal(f.calls.claude.length, 1);
-	assert.match(out.join('\n'), /daily spend cap reached; 1 named story waits/);
+	assert.match(out.join('\n'), /daily spend cap reached; 1 named story was not checked/);
 	assert.equal(f.calls.telegram.length, 0);
 });
 
