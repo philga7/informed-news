@@ -1,7 +1,10 @@
 // The prompt for one due check: house rules, the story's state and recent entries, and the reply format.
 import { readFileSync } from 'node:fs';
 import { etIso } from '../lib/time.mjs';
-import { LABELS, STATUSES, MAX_ENTRIES } from './reply.mjs';
+import { LABELS } from './labels.mjs';
+import { PANEL_KINDS } from './panels.mjs';
+import { ARTIFACT_TYPES, MAX_ARTIFACTS, MAX_ENTRY_TAGS, MAX_NEW_LINKS } from './parts.mjs';
+import { STATUSES, MAX_ENTRIES } from './reply.mjs';
 
 /** docs/STORY_DESK.md, read from the same checkout the runner runs from ('' when the file is missing). */
 export const HOUSE_RULES = (() => {
@@ -22,37 +25,71 @@ const REPLY_FORMAT = `Reply with one JSON object in a \`\`\`json block, and noth
       "precision": "time" or "day",
       "occurredAt": "2026-12-14T15:00:00-05:00" (a time with its zone) or "2026-12-14" (for "day"),
       "changes": ["up to 10 short bullets"],
-      "sources": [{ "url": "https://…", "label": "Outlet" }]
+      "sources": [{ "url": "https://…", "label": "Outlet" }],
+      "artifacts": optional, the primary records it rests on (see Artifact below),
+      "tags": ["slug"] (optional, at most ${MAX_ENTRY_TAGS}, only slugs listed as tags you may use)
     }
   ],
   "nowSummary": "the new NOW line, only when there are entries",
-  "status": optional, one of ${STATUSES.map((s) => `"${s}"`).join(', ')}, only to change it
+  "status": optional, one of ${STATUSES.map((s) => `"${s}"`).join(', ')}, only to change it,
+  "links": [{ "toStoryId": "a listed story id", "note": "One line on the direct connection" }] (optional, only new links, at most ${MAX_NEW_LINKS}, only with entries),
+  "artifacts": optional, background records for the story itself (at most ${MAX_ARTIFACTS}, only with entries),
+  "panels": optional, the panels that change and, with entries, new ones the story lacks (see Panel below)
 }
 
-At most ${MAX_ENTRIES} entries. With nothing new since the last check, reply {"entries": []}.`;
+Artifact: { "id": "…" } for one the story already has, or { "type", "title", "issuer", "url", "date", "reference" } for a new one. "type" is one of ${ARTIFACT_TYPES.map((t) => `"${t}"`).join(', ')}. "date" (YYYY-MM-DD) and "reference" (a docket, order or law number) are optional. An entry needs at least one source or artifact.
+
+Panel: { "kind", the rows that are new or changed, "drop": ["name of a stored row that no longer holds"] }. Stored rows you leave out stay as they are, so never send a row again just to keep it. A sent row replaces the stored row with the same name. By kind:
+${Object.entries(PANEL_KINDS)
+	.map(([kind, p]) => `- ${kind}: "${p.list}", ${p.key === null ? 'a list of text; new items go on top. To reword one, drop it and send the new text' : `each with ${p.fields.map((f) => `"${f}"`).join(', ')}, named by "${p.key}"`}${p.extras ? `; beside them ${p.extras.map((f) => `"${f}"`).join(', ')}` : ''}`)
+	.join('\n')}
+A claims row's "entryId" is the id of a listed entry, or "new:1" for the first entry of this reply, "new:2" for the second. A fronts row's "branchId" is one of the story's listed branches. Leave either out when there is none. Add "id" only when the story has two panels of one kind.
+
+At most ${MAX_ENTRIES} entries. With nothing new since the last check, reply {"entries": []}, with "panels" only when a stored panel is out of date.`;
 
 const STATE_KEYS = ['id', 'role', 'hubId', 'title', 'status', 'cadence', 'nowSummary', 'nowUpdatedAt', 'lastCheckedAt', 'unchangedNote', 'earlierSummary', 'sourcesNote'];
 
-/** { system, user } for one story. `recent` is the story's latest entries, newest first. */
 /** JSON for the prompt, with code fences broken so data can't close the block it sits in. */
 function dataJson(value) {
 	return JSON.stringify(value, null, 2).replace(/```/g, "'''");
 }
 
-export function buildPrompt({ story, recent, now }) {
+/** A fronts payload without the branch ids Claude isn't shown, such as a private branch's. */
+function knownBranches(payload, context) {
+	const known = new Set((context?.branches ?? []).map((b) => b.id));
+	return { ...payload, rows: (payload.rows ?? []).map(({ branchId, ...row }) => (known.has(branchId) ? { ...row, branchId } : row)) };
+}
+
+const artifactLine = ({ id, type, title, issuer, url, date, reference }) => ({ id, type, title, issuer, url, date: date ?? undefined, reference: reference ?? undefined });
+
+/**
+ * { system, user } for one story. `recent` is the story's latest entries, newest first, and `context` what
+ * the reply's tags, links, artifacts and panels may use (parts.mjs, buildContext).
+ */
+export function buildPrompt({ story, recent, now, context }) {
 	// Without the house rules there is no check: the run fails with its one Telegram line instead of crashing.
 	if (!HOUSE_RULES.trim()) throw new Error('docs/STORY_DESK.md is missing from the checkout');
 	const state = {};
 	for (const k of STATE_KEYS) if (story[k] !== null && story[k] !== undefined) state[k] = story[k];
-	if (story.tags?.length) state.tags = story.tags.map((t) => t.name);
+	if (story.tags?.length) state.tags = story.tags.map(({ slug, name }) => ({ slug, name }));
+	if (context?.links.length) state.links = context.links.map(({ toStoryId, note }) => ({ toStoryId, note }));
+	if (context?.branches.length) state.branches = context.branches.map(({ id, title }) => ({ id, title }));
+	if (context?.artifacts.length) state.artifacts = context.artifacts.map(artifactLine);
+	const panels = (story.panels ?? []).filter((p) => Object.hasOwn(PANEL_KINDS, p.kind));
+	if (panels.length) state.panels = panels.map(({ id, kind, title, payload }) => ({ id, kind, title, ...(kind === 'fronts' ? knownBranches(payload, context) : payload) }));
 	if (story.sources?.length) state.knownSources = story.sources.slice(0, 30).map((s) => s.outlet);
 	// The story list's latest entry carries no label; JSON leaves an undefined label out.
 	const entries = (recent ?? []).slice(0, 10).map((e) => ({
+		id: e.id,
 		headline: e.headline,
 		occurredAt: e.occurredAt,
 		label: e.label,
-		...(Array.isArray(e.changes) && e.changes.length ? { changes: e.changes } : {})
+		...(Array.isArray(e.changes) && e.changes.length ? { changes: e.changes } : {}),
+		...(e.tags?.length ? { tags: e.tags } : {}),
+		...(e.artifactIds?.length ? { artifacts: e.artifactIds } : {})
 	}));
+
+	const lacks = Object.keys(PANEL_KINDS).filter((kind) => !panels.some((p) => p.kind === kind));
 
 	const system = [
 		'You check one tracked news story for Informed News, a private OSINT news site, and report only new, sourced developments.',
@@ -76,6 +113,9 @@ export function buildPrompt({ story, recent, now }) {
 		'',
 		entries.length ? 'Its most recent entries, newest first:' : 'No recent entries are on file for it.',
 		...(entries.length ? ['```json', dataJson(entries), '```'] : []),
+		...(context?.otherTags.length ? ['', "Tags you may use besides the story's own:", '```json', dataJson(context.otherTags), '```'] : []),
+		...(context?.linkable.length ? ['', 'The other tracked stories, which you may link to:', '```json', dataJson(context.linkable.map(({ id, title, status }) => ({ id, title, status }))), '```'] : []),
+		...(lacks.length ? ['', `Panel kinds the story does not have yet: ${lacks.join(', ')}. When you post a new entry, add the ones the house rules give this kind of story.`] : []),
 		'',
 		`Check the story for developments since ${story.lastCheckedAt ?? 'its last update'}, and reply in the JSON format.`
 	].join('\n');

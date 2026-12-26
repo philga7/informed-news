@@ -448,7 +448,7 @@ test('--story with --dry-run checks the named stories in order, once each, witho
 	const { code, out } = await run(e, f, ['--story', 'desk:story:b', '--dry-run', '--story=desk:story:a', '--story', 'desk:story:b']);
 	assert.equal(code, EXIT.OK, out.join('\n'));
 	assert.equal(f.calls.due, 0);
-	assert.deepEqual(f.calls.storyReads, ['desk:story:b', 'desk:story:a']);
+	assert.deepEqual([...new Set(f.calls.storyReads.filter((id) => id.startsWith('desk:')))], ['desk:story:b', 'desk:story:a']);
 	assert.equal(f.calls.claude.length, 2);
 	assert.equal(f.calls.ingest.length, 0);
 	assert.equal(f.calls.telegram.length, 0);
@@ -596,6 +596,13 @@ test('pause_turn is continued, and a 529 is retried once', async () => {
 	assert.deepEqual(f.calls.claude[2].body.messages.map((m) => m.role), ['user', 'assistant']);
 });
 
+test('a Claude call that fails partway still logs what it cost (NEWS-516)', async () => {
+	const paused = { content: [{ type: 'server_tool_use', id: 's1', name: 'web_search', input: {} }], stop_reason: 'pause_turn', usage: { input_tokens: 100_000, output_tokens: 0 } };
+	const { code, out } = await run(env(), site({ claudeAnswers: [paused, 500, 500] }));
+	assert.equal(code, EXIT.CLAUDE);
+	assert.match(out.join('\n'), /us-borders: Claude cost \$0\.3000/);
+});
+
 test('a stale lock (over 30 minutes) is taken over', async () => {
 	const e = env();
 	const { mkdirSync } = await import('node:fs');
@@ -679,7 +686,7 @@ test('the prompt carries the story\'s recent timeline from the site, Story Desk\
 	const { code } = await run(env(), f);
 	assert.equal(code, EXIT.OK);
 	assert.equal(f.calls.entriesRead, 1);
-	assert.equal(f.calls.list, 0); // no need for the story-list fallback
+	assert.equal(f.calls.list, 1); // the stories it may link to (NEWS-516), not the latest-entry fallback
 	const user = f.calls.claude[0].body.messages[0].content;
 	assert.match(user, /Story Desk earlier entry/);
 	assert.match(user, /Effective Friday/);
@@ -691,7 +698,7 @@ test('an older site with no entries read (404), or a failing one: the latest ent
 		const f = site({ timeline });
 		const { code, out } = await run(env(), f);
 		assert.equal(code, EXIT.OK, String(timeline));
-		assert.equal(f.calls.list, 1);
+		assert.equal(f.calls.list, 2); // the fallback, and the stories it may link to
 		const user = f.calls.claude[0].body.messages[0].content;
 		assert.match(user, /Rule text published/);
 		assert.doesNotMatch(user, /Story Desk earlier entry/);

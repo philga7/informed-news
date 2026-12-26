@@ -40,6 +40,16 @@ export function siteClient({ baseUrl, token, fetch, sleep }) {
 		async entryExists(id) {
 			return (await get(`/api/ingest/entry/${encodeURIComponent(id)}`, { allow404: true })) !== null;
 		},
+		/** An entry by id, with its tags and artifact ids, or null. */
+		async entry(id) {
+			const body = await get(`/api/ingest/entry/${encodeURIComponent(id)}`, { allow404: true });
+			return body?.item ?? null;
+		},
+		/** An artifact by id, removed ones included (`removedAt`), or null. */
+		async artifact(id) {
+			const body = await get(`/api/ingest/artifact/${encodeURIComponent(id)}`, { allow404: true });
+			return body?.item ?? null;
+		},
 		/** A Morning item by id, or null when the site has none. */
 		async morning(id) {
 			const body = await get(`/api/ingest/morning/${encodeURIComponent(id)}`, { allow404: true });
