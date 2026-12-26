@@ -50,6 +50,7 @@ type FixtureEntry = {
 	changes: string[];
 	citations: { outlet: string; url: string | null }[];
 	tags: { slug: string; name: string }[];
+	artifacts?: unknown;
 };
 
 type FixtureTimeline = {
@@ -415,6 +416,50 @@ describe('Story timeline layout (NEWS-298)', () => {
 		expect(card).toContainElement(divider);
 		follows(entryEl('n1'), divider);
 		follows(divider, entryEl('old'));
+	});
+});
+
+describe('artifacts on a timeline entry (NEWS-515)', () => {
+	const record = {
+		id: 'a1', type: 'report', title: 'Verification and monitoring in Iran', issuer: 'IAEA',
+		url: 'https://iaea.example/1', date: '2025-05-31', reference: 'GOV/2025/24',
+	};
+
+	it('puts records before the news outlets, by reference or title, and a removed one as text', async () => {
+		renderStory(
+			timeline({
+				entries: [
+					entry({
+						id: 'e1',
+						citations: [{ outlet: 'Reuters', url: 'https://reuters.example/a' }],
+						artifacts: [
+							record,
+							{ ...record, id: 'a2', type: 'ruling', reference: null, title: 'Opinion', url: 'https://court.example/2' },
+							{ id: 'a3', removed: { text: 'Removed on 2026-12-26: withdrawn' } },
+							{ ...record, id: 'a4', url: 'javascript:alert(1)' },
+						],
+					}),
+				],
+			}),
+		);
+		await screen.findByRole('heading', { name: 'Iran talks' });
+		const cites = entryEl('e1').querySelector('.cites');
+		expect(Array.from(cites?.children ?? []).map((el) => el.textContent?.trim())).toEqual([
+			'Report GOV/2025/24\u2197',
+			'Ruling Opinion\u2197',
+			'Artifact: Removed on 2026-12-26: withdrawn',
+			'Reuters\u2197',
+		]);
+		expect(within(entryEl('e1')).getByRole('link', { name: /GOV\/2025\/24/ })).toHaveAttribute('href', 'https://iaea.example/1');
+		await fireEvent.click(within(entryEl('e1')).getByRole('button', { name: /REPORTED/ }));
+		expect(within(entryEl('e1')).getByText('This update: 3 sources.')).toBeVisible();
+	});
+
+	it('an entry that rests on one record alone still counts it', async () => {
+		renderStory(timeline({ entries: [entry({ id: 'e1', artifacts: [record] })] }));
+		await screen.findByRole('heading', { name: 'Iran talks' });
+		await fireEvent.click(within(entryEl('e1')).getByRole('button', { name: /REPORTED/ }));
+		expect(within(entryEl('e1')).getByText('This update: 1 source.')).toBeVisible();
 	});
 });
 

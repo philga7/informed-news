@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import { mayAddressStory } from '../../dashboard/storyAccess.js';
+import { listStoryArtifacts, type ShownArtifact } from './artifactStore.js';
 import type { DashboardViewer } from './dashboardRead.js';
 import { readStory } from './dashboardStore.js';
 import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
@@ -73,6 +74,8 @@ export type StoryRail = StoryAssociations & {
   seats: StoryRailSeatsPanel[];
   modules: StoryRailModule[];
   dates: StoryRailDate[];
+  /** The primary records behind the story, newest first (NEWS-515). */
+  artifacts: ShownArtifact[];
   sources: { groups: StoryRailSourceGroup[]; note: string | null };
   related: StoryRailRelated[];
   /** Set only when this story is removed. Live stories omit it. */
@@ -356,6 +359,7 @@ export async function readStoryRail(
     seats: await listSeats(pool, storyId),
     modules: await listModules(pool, storyId),
     dates: await listUpcomingDates(pool, storyId, today),
+    artifacts: await listStoryArtifacts(pool, storyId, viewer.admin, now),
     sources: { groups: await listSourceGroups(pool, storyId, viewer.admin, now), note: story.sourcesNote },
     related: await listRelated(pool, storyId, viewer),
     ...(detail === undefined ? {} : { removed: detail }),

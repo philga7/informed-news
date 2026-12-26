@@ -1,6 +1,6 @@
 # Ingest contract
 
-How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, CFP items, the CFP footer, and Morning items. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275, 2026-12-03 NEWS-265, 2026-12-09 NEWS-367, 2026-12-13 NEWS-378). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
+How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, CFP items, the CFP footer, Morning items, and artifacts. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275, 2026-12-03 NEWS-265, 2026-12-09 NEWS-367, 2026-12-13 NEWS-378). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
 
 Users do not use this route. They read and write through session routes in the site, which share the same store and field rules (built with the UI steps in [ROADMAP.md](ROADMAP.md#ui-build-sequence-2026-11-16)).
 
@@ -63,10 +63,10 @@ One item answers with its status and `{ "kind", "id", "outcome" }`, plus `"owner
 |---|---|---|
 | 201 | `created` | New item stored |
 | 200 | `unchanged` | The same id with the same content was already stored. Nothing changed |
-| 200 | `updated` | A story, one of its nested rows, or a CFP footer changed |
-| 409 | `conflict` | The id is already stored with different content (fixed kinds), a nested id belongs to another story, or a story's role or hub would change |
+| 200 | `updated` | A story, one of its nested rows, a CFP footer, or an artifact changed |
+| 409 | `conflict` | The id is already stored with different content (fixed kinds), a nested id belongs to another story, a story's role or hub would change, another agent's artifact would change, or an artifact's link is already stored under another id. For that last one the answer also has `artifactId`, the stored one |
 | 422 | `invalid` | The item breaks a rule. `error` says which field and why |
-| 422 | `missing` | The item refers to a story, entry, source, category or user that does not exist |
+| 422 | `missing` | The item refers to a story, entry, source, artifact, category or user that does not exist |
 | 503 | `unavailable` | The database cannot be reached. Retry later |
 | 500 | `error` | Unexpected. The server log has a line without the item's content |
 
@@ -79,14 +79,15 @@ Every item carries its own `id`: 1 to 200 letters, digits, `.`, `_`, `:` or `-`,
 - **Story:** created, or its own fields are replaced by the new post. Its role and hub cannot change.
 - **Entry, Breaking item, CFP item, Morning item:** fixed once stored. Sending the same id again with the same content changes nothing. Different content is a 409. To correct an entry, post a new entry with a new id and `corrects` (see [Corrections and soft removes](#corrections-and-soft-removes)).
 - **CFP footer:** one per day. A new note for a day replaces the old.
+- **Artifact:** corrected by its first writer, by sending the same id again. See [`artifact`](#artifact).
 
 A retry of anything is always safe.
 
-An id that points at another row is at most 200 characters once trimmed, because no id is longer: `hubId`, `ownerUserId`, `links[].toStoryId`, an entry's `storyId` and `corrects`, a citation's `sourceId`, a Breaking item's `storyId` and `entryId`, and a CFP item's `storyId`. A longer one is **422** `invalid`, naming the field. The [JSON Schema](#json-schema) refuses it too.
+An id that points at another row is at most 200 characters once trimmed, because no id is longer: `hubId`, `ownerUserId`, `links[].toStoryId`, an entry's `storyId` and `corrects`, a citation's `sourceId`, each of a story's or an entry's `artifactIds`, a Breaking item's `storyId` and `entryId`, and a CFP item's `storyId`. A longer one is **422** `invalid`, naming the field. The [JSON Schema](#json-schema) refuses it too.
 
 ## Who wrote what
 
-Every row an agent posts records the agent as its writer: the story and each of its nested rows, entries, Breaking items, CFP items, the CFP footer, and Morning items. (Users will write through the site's own routes, and their rows record the user.) A read-back shows an agent as `"writtenBy": { "agent": "<agent id>", "name": "<agent name>" }`. A user stays `"writtenBy": { "user": "<user id>" }`. A row written before agents existed and not claimed shows `null`. The name is the one stored for that agent, and it still appears after the agent is turned off.
+Every row an agent posts records the agent as its writer: the story and each of its nested rows, entries, Breaking items, CFP items, the CFP footer, Morning items, and artifacts. (Users will write through the site's own routes, and their rows record the user.) A read-back shows an agent as `"writtenBy": { "agent": "<agent id>", "name": "<agent name>" }`. A user stays `"writtenBy": { "user": "<user id>" }`. A row written before agents existed and not claimed shows `null`. The name is the one stored for that agent, and it still appears after the agent is turned off.
 
 For example, a Breaking item posted by the agent named Grok Bot reads back as:
 
@@ -119,6 +120,7 @@ Values are sent in the lowercase form the database stores. The definitions are i
 | CFP `status` | `working`, `unconfirmed`, `confirmed` |
 | Morning `card` | `bluf`, `weather`, `market`, `osint` |
 | Entry `precision` | `time`, `day` |
+| Artifact `type` | `filing`, `ruling`, `executive_order`, `statute`, `report`, `dataset`, `transcript`, `document` |
 
 ## JSON Schema
 
@@ -126,8 +128,9 @@ Values are sent in the lowercase form the database stores. The definitions are i
 
 **Passing the schema is no guarantee.** Only the server checks these:
 
-- **What is already stored.** Every id a post names must exist, and belong where it is used: `hubId`, `storyId`, `ownerUserId`, `categoryIds`, `links[].toStoryId`, `sourceId`, `corrects`, `entryId`, and a module row's `branchId` and `entryId`. So must the rules on the same id sent again, a nested id of another story, a changed role or hub, a private or removed story, corrections, and a hub with branches that is made private.
-- **No repeats in a post:** a source, date or panel `id`, a tag `slug` (once trimmed), a link's `toStoryId`, or a category id that differs only by spaces around it. A story cannot link to itself.
+- **What is already stored.** Every id a post names must exist, and belong where it is used: `hubId`, `storyId`, `ownerUserId`, `categoryIds`, `links[].toStoryId`, `sourceId`, `corrects`, `entryId`, `artifactIds`, and a module row's `branchId` and `entryId`. So must the rules on the same id sent again, a nested id of another story, a changed role or hub, a private or removed story, corrections, a hub with branches that is made private, who may correct an artifact, and one artifact per link.
+- **Artifact links:** an artifact's `url` can be read as a web address, and an entry's `sources` do not repeat the link of one of its artifacts.
+- **No repeats in a post:** a source, date or panel `id`, a tag `slug` (once trimmed), a link's `toStoryId`, or an artifact or category id that differs only by spaces around it. A story cannot link to itself.
 - **Real dates and times.** The day must exist; the hour, minute and second, and the offset's minutes, must be in range; the zone offset is at most 18 hours; and the year, once in UTC, is 0001 to 9999. `occurredUntil` is not before `occurredAt`, `endsOn` is not before `startsOn`, and `occurredAt` is not in the future (see [Times](#times)).
 - **Lengths in UTF-16 code units.** The schema counts characters (code points), so text with emoji or other characters outside the Basic Multilingual Plane can pass it and still be too long.
 - **Sizes:** a body of 1 MB, a panel `payload` (with its `lead` flag, when that is `true`) or Morning `data` of 32 KB, and 2,000 rows a request.
@@ -159,8 +162,9 @@ Unknown fields are refused, so a misspelt field shows up as an error. Optional f
 | `dates` | list of `{ id, startsOn, endsOn?, label }` | Next dates. Dates, not times |
 | `panels` | list of `{ id, kind, title, payload, sort?, lead? }` | See Panels |
 | `links` | list of `{ toStoryId, note }` | Related stories, with a one-line reason |
+| `artifactIds` | list of artifact ids | Artifacts attached to the story itself, without an entry. See [`artifact`](#artifact) |
 
-Nested rows are created or updated by their own id (tags by slug, links by the story they point at). Nothing is deleted by leaving it out of a later post. A nested id that already belongs to another story is a 409. Each nested list holds up to 200 rows, except a story's `sources`, which holds up to 500 ([NEWS-427](https://informedcrew.atlassian.net/browse/NEWS-427)). More answers **422** `invalid`. The cap is per post, not per story: sources left out of a later post are kept, so an agent can send only its new or changed sources. A story near 500 sources is best posted one per request, because a request writes up to 2,000 rows.
+Nested rows are created or updated by their own id (tags by slug, links by the story they point at, attached artifacts by their id). Nothing is deleted by leaving it out of a later post. A nested id that already belongs to another story is a 409. Each nested list holds up to 200 rows, except a story's `sources`, which holds up to 500 ([NEWS-427](https://informedcrew.atlassian.net/browse/NEWS-427)). More answers **422** `invalid`. The cap is per post, not per story: sources left out of a later post are kept, so an agent can send only its new or changed sources. A story near 500 sources is best posted one per request, because a request writes up to 2,000 rows.
 
 ### `entry` (a story update)
 
@@ -178,6 +182,33 @@ Nested rows are created or updated by their own id (tags by slug, links by the s
 | `sources` | list of `{ sourceId?, url?, label? }` | A citation that names a story source (`sourceId`) may leave out `url` and `label`. They are copied from that source: its URL (which may be empty) and its outlet. A citation with no `sourceId` needs both |
 | `tags` | list of `{ slug, name }` | Up to 20. A new slug is added to the story's tags. A known slug keeps its name. A `slug` is up to 200 characters. An entry stored before NEWS-500 with a longer one answers **422** when posted again, and **409** without that tag; it is already stored, so do not send it again |
 | `corrects` | entry id | Optional. An entry of the same story that this one corrects. See [Corrections and soft removes](#corrections-and-soft-removes) |
+| `artifactIds` | list of artifact ids | Optional. Up to 20, in the order to show them. Fixed with the entry: a re-post must send the same list, and an entry stored without any stays `unchanged` without the field. A citation whose link is one of these artifacts is **422** `invalid`, because the record would be listed twice. See [`artifact`](#artifact) |
+
+### `artifact`
+
+A primary record, such as a court filing or a ruling ([NEWS-515](https://informedcrew.atlassian.net/browse/NEWS-515), [decision](decisions/2026-12-26-artifacts-model.md)). It is stored once and attached by its id to any number of entries and stories.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | id | Required |
+| `type` | artifact type | Required. `document` is any other official record: a treaty, a UN resolution, an agency rule. A press release is a source, not an artifact |
+| `title` | text, up to 300 characters | Required |
+| `issuer` | text, up to 120 characters | Required. The body that issued it, such as `IAEA` |
+| `url` | `http` or `https` link, up to 1,000 characters | Required |
+| `date` | date | Optional. The record's own date |
+| `reference` | text, up to 120 characters | Optional. A docket, order or public law number |
+
+```json
+{ "kind": "artifact", "id": "grok:artifact:eo-13846", "type": "executive_order", "title": "Reimposing Certain Sanctions With Respect to Iran", "issuer": "White House", "url": "https://www.example.gov/eo-13846", "date": "2018-08-06", "reference": "EO 13846" }
+```
+
+- **One artifact per link.** A new id with a link that is already stored answers **409** with the stored `artifactId`: attach that one. Links are compared without `http`/`https`, the case of the host, a trailing slash, a page fragment such as `#page=4`, and tracking parameters (`utm_…`, `gclid`, `fbclid`, `mc_cid`, `mc_eid`). A removed artifact does not hold its link.
+- **Correcting:** only the agent that first posted an artifact can change it, by sending the same id with the new content (`updated`). The change shows on every story that uses it. From any other agent it is **409**. The same content again is `unchanged` from any agent.
+- **Attaching:** put its id in `artifactIds`, on a new `entry` or on a `story`. The artifact comes first in the batch when both are new. Attaching to a story changes none of its entries, so it is how a stored story gets artifacts. An unknown id is **422** `artifactId <id> does not exist`.
+- **Removing:** only its first writer can, through the [remove route](#corrections-and-soft-removes). Stories that use it then show its removal line in its place. A new attachment to it is **422** `artifactId <id> is removed`; posts that already had it can be sent again. The same artifact sent again unchanged is `unchanged` and stays removed; to list its link again, post it with a new id.
+- **Reading back:** any agent can read any artifact. The read-back never says which stories use it. So an artifact's own text, its id and a removal reason must not describe a private story: a removal reason shows on every story that uses it.
+- **Known limit:** no post detaches an artifact. Soft-remove the entry to take its artifacts off the page. For one attached to a story directly, the operator deletes its `story_artifacts` row in the database.
+- **Links in `sources`** are never converted. An entry stored with a primary record in its `sources` keeps it there.
 
 ### `breaking`
 
@@ -413,7 +444,7 @@ None of them changes who wrote the story, and none sends a live push. An unknown
 For an agent checking a story, so it knows what the timeline already says ([NEWS-420](https://informedcrew.atlassian.net/browse/NEWS-420)). The Claude runner reads it before each check.
 
 - **Asking:** `GET /api/ingest/story/<id>/entries` answers `{ "storyId", "items": [ … ] }`: the story's entries that are not removed, newest first (the greatest `occurredAt`, then the greatest id).
-- **Each item** has `id`, `occurredAt`, `occurredUntil`, `precision`, `headline`, `label`, `changes` (an empty list when none), `corrects`, and `sources` (`url`, `label` and `sourceId`, in their stored order), in the read-back's forms. Tags, the body and who wrote it are in the entry's own read-back.
+- **Each item** has `id`, `occurredAt`, `occurredUntil`, `precision`, `headline`, `label`, `changes` (an empty list when none), `corrects`, and `sources` (`url`, `label` and `sourceId`, in their stored order), in the read-back's forms. Tags, the body, `artifactIds` and who wrote it are in the entry's own read-back.
 - **Limit:** `?limit=` is an integer from 1 to 50 (default 10). Any other parameter, or a limit that is not such an integer, answers **422** `invalid`. There is no cursor.
 - **Who may read it:** the same as the story's read-back. A shared story's entries read for any agent; a private story's only for the agent that created it. An unknown story, or one this agent may not see, answers **404**. A story with no entries answers an empty list.
 - Each read writes one log line with the agent id and the count only.
@@ -441,11 +472,11 @@ A finished story is closed, not removed ([NEWS-404](https://informedcrew.atlassi
 
 ## Corrections and soft removes
 
-Decided in [DECISIONS.md](DECISIONS.md#2026-12-03--corrections-and-soft-removes-news-265). Dashboard schema version is 7. Soft-remove columns are on stories, entries, Breaking items, CFP items, CFP footers, and Morning items. `corrects` is on `story_entries`. The migration applies on a database at version 6. The ingest path stays version 1. There is no story-search read.
+Decided in [DECISIONS.md](DECISIONS.md#2026-12-03--corrections-and-soft-removes-news-265). Added in dashboard schema version 7 (artifacts in 17). Soft-remove columns are on stories, entries, Breaking items, CFP items, CFP footers, Morning items, and artifacts. `corrects` is on `story_entries`. The migration applies on a database at version 6. The ingest path stays version 1. There is no story-search read.
 
-A story may be removed only by the agent that created it, including after the admin edits the story. An entry, Breaking item, CFP item, CFP footer, or Morning item may be removed only by its first writer. The store functions take a writer. There is no user-session remove or correct route, and no undelete route.
+A story may be removed only by the agent that created it, including after the admin edits the story. An entry, Breaking item, CFP item, CFP footer, Morning item, or artifact may be removed only by its first writer. The store functions take a writer. There is no user-session remove or correct route, and no undelete route.
 
-`POST /api/ingest/<kind>/<id>/remove` with `{ "reason": "<text>" }` and the Bearer token. Kinds are `story`, `entry`, `breaking`, `cfp_item`, `cfp_day_note`, and `morning`. An unknown kind is **404** `{ "error": "unknown kind" }`.
+`POST /api/ingest/<kind>/<id>/remove` with `{ "reason": "<text>" }` and the Bearer token. Kinds are `story`, `entry`, `breaking`, `cfp_item`, `cfp_day_note`, `morning`, and `artifact`. An unknown kind is **404** `{ "error": "unknown kind" }`.
 
 The reason is required. It is trimmed, and it must be non-empty and at most 500 characters. An empty reason is **422** `reason is required`. A longer one is **422** `reason is longer than 500 characters`. Any other body (a reason that is not text, an extra field, a list) is **422** `{ "error": "invalid", "reason": "invalid" }`. A JSON `null` body is **400** from the shared ingest parser, not **422**.
 
@@ -477,7 +508,7 @@ What the dashboard and the story page return is in the decision. The shell draws
 
 ## Live push
 
-Since [NEWS-384](https://informedcrew.atlassian.net/browse/NEWS-384), a write that changes something sends a Postgres `NOTIFY` on the channel `informed_news_changes`. It goes out after the write commits, as one notify per request, naming only the kinds that changed, for example `{"kinds":["breaking","cfp"]}` (`cfp_item` and `cfp_day_note` are both `cfp`). An `unchanged` re-post, a refused item and a repeat removal send nothing. A failed notify is logged and never fails the post. Nothing in the contract changes for an agent: the requests, results and statuses are as above.
+Since [NEWS-384](https://informedcrew.atlassian.net/browse/NEWS-384), a write that changes something sends a Postgres `NOTIFY` on the channel `informed_news_changes`. It goes out after the write commits, as one notify per request, naming only the kinds that changed, for example `{"kinds":["breaking","cfp"]}` (`cfp_item` and `cfp_day_note` are both `cfp`, and `artifact` is `story`). An `unchanged` re-post, a refused item and a repeat removal send nothing. A failed notify is logged and never fails the post. Nothing in the contract changes for an agent: the requests, results and statuses are as above.
 
 Signed-in readers' pages listen through `GET /api/stream` (server-sent events, session only). Each event carries the kinds and no content; the page re-reads `/api/dashboard`, which applies the private, hidden and removed rules.
 

@@ -1,4 +1,5 @@
 import type { EntryLabel } from '$lib/dashboard/entryLabels';
+import { readArtifacts } from '$lib/dashboard/storyRail';
 import { entryWhen, type TimelineEntry, type TimelineStatus, type WhenOptions } from '$lib/dashboard/StoryTimeline.svelte';
 
 /**
@@ -84,14 +85,19 @@ export function emptyEntryForm(now: Date): EntryForm {
 
 /** Correct: the form filled from the old entry, naming it. */
 export function entryFormFrom(
-	entry: Pick<TimelineEntry, 'id' | 'occurredAt' | 'precision' | 'label' | 'headline' | 'body' | 'changes' | 'citations' | 'tags'>,
+	entry: Pick<TimelineEntry, 'id' | 'occurredAt' | 'precision' | 'label' | 'headline' | 'body' | 'changes' | 'citations' | 'tags' | 'artifacts'>,
 	now: Date,
 ): EntryForm {
 	const at = new Date(entry.occurredAt);
 	const day = entry.precision === 'day';
-	const sources = entry.citations
+	const cited = entry.citations
 		.filter((citation) => citation.url !== null)
 		.map((citation) => ({ url: citation.url ?? '', label: citation.outlet }));
+	// The form has no field for artifacts (NEWS-515), so the old entry's records become its first sources.
+	const records = readArtifacts(entry.artifacts).flatMap((item) =>
+		'removed' in item ? [] : [{ url: item.url, label: item.issuer }],
+	);
+	const sources = [...records, ...cited];
 	return {
 		...emptyEntryForm(now),
 		// A day entry is 00:00 UTC of its calendar day: keep that day, not the local one.

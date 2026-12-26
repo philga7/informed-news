@@ -61,9 +61,10 @@ describe('How this works (NEWS-457, Methodology drawing)', () => {
 		const { container } = render(HowItWorksPage);
 		const text = container.querySelector('#sources')!.textContent!.replace(/\s+/g, ' ');
 		expect(text).toMatch(
-			/Artifacts are primary records: court filings, rulings, executive orders, statutes, official reports, datasets and transcripts\./,
+			/Artifacts are primary records: court filings, rulings, executive orders, statutes, official reports, datasets, transcripts and other official documents\./,
 		);
 		expect(text).toMatch(/Sources are secondary: news reporting/);
+		expect(text).toMatch(/lists its artifacts in a box of their own/);
 	});
 
 	it('names the report address as a mailto', () => {

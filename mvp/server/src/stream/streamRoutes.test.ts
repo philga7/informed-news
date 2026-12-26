@@ -289,6 +289,7 @@ test('payloads carry kinds only', () => {
   assert.equal(parseChangePayload('{"kinds":[]}'), null);
   assert.equal(parseChangePayload('not json'), null);
   assert.equal(changeKindOf('cfp_day_note'), 'cfp');
+  assert.equal(changeKindOf('artifact'), 'story');
   assert.equal(changeKindOf('agent'), null);
 });
 

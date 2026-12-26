@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { putArtifact } from '../store/postgres/artifactStore.js';
 import {
   INGEST_KINDS,
   putBreakingItem,
@@ -13,6 +14,7 @@ import {
 import type { Writer } from '../store/postgres/writer.js';
 import type { JsonObject } from '../store/postgres/storeSupport.js';
 import type {
+  ArtifactType,
   CfpStatus,
   EntryLabel,
   EntryPrecision,
@@ -34,6 +36,7 @@ export const LIMITS = {
   changes: 10,
   change: 280,
   entryTags: 20,
+  entryArtifacts: 20,
   batch: 100,
   /** All rows one request may write, nested rows included. */
   requestRows: 2000,
@@ -47,7 +50,7 @@ export const FIELDS = {
   story: [
     'kind', 'id', 'role', 'hubId', 'title', 'status', 'nowSummary', 'nowUpdatedAt', 'cadence',
     'lastCheckedAt', 'nextCheckAt', 'unchangedNote', 'earlierSummary', 'sourcesNote', 'threadUrl',
-    'ownerUserId', 'sources', 'tags', 'categoryIds', 'dates', 'panels', 'links',
+    'ownerUserId', 'sources', 'tags', 'categoryIds', 'dates', 'panels', 'links', 'artifactIds',
   ],
   storySource: ['id', 'outlet', 'title', 'url', 'publishedOn', 'via', 'groupLabel', 'note'],
   tag: ['slug', 'name'],
@@ -56,13 +59,14 @@ export const FIELDS = {
   link: ['toStoryId', 'note'],
   entry: [
     'kind', 'id', 'storyId', 'occurredAt', 'occurredUntil', 'precision', 'headline', 'label', 'body',
-    'changes', 'sources', 'tags', 'corrects',
+    'changes', 'sources', 'tags', 'corrects', 'artifactIds',
   ],
   entrySource: ['sourceId', 'url', 'label'],
   breaking: ['kind', 'id', 'occurredAt', 'headline', 'label', 'sourceName', 'via', 'url', 'storyId', 'entryId'],
   cfp_item: ['kind', 'id', 'roundupAt', 'title', 'url', 'topic', 'sourceName', 'status', 'storyId'],
   cfp_day_note: ['kind', 'day', 'stillWorking', 'dropped'],
   morning: ['kind', 'id', 'card', 'body', 'link', 'postedAt', 'data'],
+  artifact: ['kind', 'id', 'type', 'title', 'issuer', 'url', 'date', 'reference'],
 } as const;
 
 export class IngestInputError extends Error {
@@ -231,10 +235,11 @@ function parseStory(r: Reader): ParsedItem {
       l.only(FIELDS.link);
       return { toStoryId: l.text('toStoryId'), note: l.text('note') };
     }),
+    artifactIds: r.texts('artifactIds', NESTED_MAX),
   };
   const rows =
     1 + post.sources.length + post.tags.length + post.categoryIds.length + post.dates.length +
-    post.panels.length + post.links.length;
+    post.panels.length + post.links.length + post.artifactIds.length;
   return { kind: 'story', id, rows, put: (pool, writer) => putStory(pool, writer, post) };
 }
 
@@ -257,8 +262,9 @@ function parseEntry(r: Reader): ParsedItem {
       return { sourceId: s.optionalText('sourceId'), url: s.optionalText('url'), label: s.optionalText('label') };
     }),
     tags: tagsOf(r, LIMITS.entryTags),
+    artifactIds: r.texts('artifactIds', LIMITS.entryArtifacts),
   };
-  const rows = 1 + post.sources.length + post.tags.length;
+  const rows = 1 + post.sources.length + post.tags.length + post.artifactIds.length;
   return { kind: 'entry', id, rows, put: (pool, writer) => putEntry(pool, writer, post) };
 }
 
@@ -315,6 +321,21 @@ function parseMorning(r: Reader): ParsedItem {
   return { kind: 'morning', id, rows: 1, put: (pool, writer) => putMorningItem(pool, writer, post) };
 }
 
+function parseArtifact(r: Reader): ParsedItem {
+  r.only(FIELDS.artifact);
+  const id = r.text('id');
+  const post = {
+    id,
+    type: r.text('type') as ArtifactType,
+    title: r.text('title'),
+    issuer: r.text('issuer'),
+    url: r.text('url'),
+    date: r.optionalText('date'),
+    reference: r.optionalText('reference'),
+  };
+  return { kind: 'artifact', id, rows: 1, put: (pool, writer) => putArtifact(pool, writer, post) };
+}
+
 export function isIngestKind(value: unknown): value is IngestKind {
   return typeof value === 'string' && (INGEST_KINDS as readonly string[]).includes(value);
 }
@@ -343,6 +364,8 @@ export function parseItem(value: unknown): ParsedItem {
       return parseCfpDayNote(r);
     case 'morning':
       return parseMorning(r);
+    case 'artifact':
+      return parseArtifact(r);
     default: {
       const unexpected: never = kind;
       throw new IngestInputError(`unexpected kind ${String(unexpected)}`);

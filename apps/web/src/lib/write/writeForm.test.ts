@@ -138,6 +138,24 @@ describe('entryFormFrom: Correct fills the form from the old entry', () => {
 		});
 	});
 
+	it("puts the old entry's live artifacts first in the sources, so a correction keeps them (NEWS-515)", () => {
+		const form = entryFormFrom(
+			{
+				id: 'e3', occurredAt: '2026-12-07T00:00:00.000Z', precision: 'day', label: 'official', headline: 'D', body: null, changes: [],
+				citations: [{ outlet: 'Reuters', url: 'https://r.example/1' }], tags: [],
+				artifacts: [
+					{ id: 'gone', removed: { text: 'Removed on 2026-12-26: wrong' } },
+					{ id: 'a', type: 'report', title: 'Report', issuer: 'IAEA', url: 'https://iaea.example/1', date: null, reference: null },
+				],
+			},
+			NOW,
+		);
+		expect(form.sources).toEqual([
+			{ url: 'https://iaea.example/1', label: 'IAEA' },
+			{ url: 'https://r.example/1', label: 'Reuters' },
+		]);
+	});
+
 	it('a day entry keeps its UTC calendar day and no time', () => {
 		const form = entryFormFrom(
 			{ id: 'e2', occurredAt: '2026-12-07T00:00:00.000Z', precision: 'day', label: 'official', headline: 'D', body: null, changes: [], citations: [], tags: [] },

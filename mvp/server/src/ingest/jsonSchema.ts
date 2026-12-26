@@ -1,3 +1,4 @@
+import { ARTIFACT_LIMITS } from '../store/postgres/artifactStore.js';
 import { INGEST_KINDS } from '../store/postgres/ingestStore.js';
 import {
   ACTOR_NAMES_MAX,
@@ -26,6 +27,7 @@ import {
 import { CALENDAR_DATE, CALLER_ID, ID_MAX, ZONED_TIMESTAMP } from '../store/postgres/storeSupport.js';
 import { TAG_SLUG, TAG_SLUG_MAX } from '../store/postgres/storyDetailStore.js';
 import {
+  ARTIFACT_TYPES,
   CFP_STATUSES,
   ENTRY_LABELS,
   ENTRY_PRECISIONS,
@@ -168,6 +170,9 @@ const storyDate = object(
 
 const link = object(FIELDS.link, { toStoryId: pointer, note: required }, ['toStoryId', 'note']);
 
+/** Ids of artifacts to attach, each once (NEWS-515). */
+const artifactIds = (max: number): Schema => nullable({ ...list(pointer, max), uniqueItems: true });
+
 const panel = object(
   FIELDS.panel,
   {
@@ -218,6 +223,7 @@ const story = object(
       maxContains: 1,
     }),
     links: nullable(list(link, NESTED_MAX)),
+    artifactIds: artifactIds(NESTED_MAX),
   },
   ['kind', 'id', 'role', 'title', 'status'],
   {
@@ -268,6 +274,7 @@ const entry = object(
     sources: nullable(list(entrySource, NESTED_MAX)),
     tags: nullable(list(tag, LIMITS.entryTags)),
     corrects: optionalPointer,
+    artifactIds: artifactIds(LIMITS.entryArtifacts),
   },
   ['kind', 'id', 'storyId', 'occurredAt', 'precision', 'headline', 'label'],
   { allOf: [entryTimes('time', instant), entryTimes('day', calendarDate)] },
@@ -330,6 +337,23 @@ const morning = object(
       when('card', { const: card }, { properties: { data: refOrNull(`${card}Data`) } }),
     ),
   },
+);
+
+const trimmedUpTo = (max: number): Schema => ({ type: 'string', pattern: `^\\s*${atMostTrimmed(max)}\\s*$` });
+
+const artifact = object(
+  FIELDS.artifact,
+  {
+    kind: { const: 'artifact' },
+    id,
+    type: oneOf(ARTIFACT_TYPES),
+    title: trimmedUpTo(ARTIFACT_LIMITS.title),
+    issuer: trimmedUpTo(ARTIFACT_LIMITS.issuer),
+    url: { type: 'string', allOf: [{ pattern: '^\\s*https?:\\/\\/' }, trimmedUpTo(ARTIFACT_LIMITS.url)] },
+    date: nullable({ type: 'string', pattern: `^\\s*(?:${body(CALENDAR_DATE)}\\s*)?$` }),
+    reference: nullable({ type: 'string', pattern: `^\\s*(?:${atMostTrimmed(ARTIFACT_LIMITS.reference)}\\s*)?$` }),
+  },
+  ['kind', 'id', 'type', 'title', 'issuer', 'url'],
 );
 
 const sectionSource = object(
@@ -506,6 +530,7 @@ const KIND_SCHEMAS: Record<(typeof INGEST_KINDS)[number], Schema> = {
   cfp_item: cfpItem,
   cfp_day_note: cfpDayNote,
   morning,
+  artifact,
 };
 
 export function buildIngestSchema(): Schema {
