@@ -1,14 +1,22 @@
 # Vision
 
-Informed News is one OSINT product in [philga7/informed-news](https://github.com/philga7/informed-news): a niche news and intelligence tool that puts provenance first. This file is the target, and it says what has shipped as of Dec 26, 2026. Binding choices live in [DECISIONS.md](DECISIONS.md). Ordering lives in [ROADMAP.md](ROADMAP.md). What the product does now, in detail, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md).
+Informed News is one OSINT product in [philga7/informed-news](https://github.com/philga7/informed-news): a living intelligence dossier on the stories it tracks, kept as a shared public record that puts provenance first. This file is the target, and it says what has shipped as of Dec 26, 2026. Binding choices live in [DECISIONS.md](DECISIONS.md). Ordering lives in [ROADMAP.md](ROADMAP.md). What the product does now, in detail, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md).
 
 ## Who it is for
 
-The first readers to win are independent analysts, researchers, and specialist writers, including solo macro and risk watchers ([decision](DECISIONS.md#2026-12-26--buyer-wedge-shared-curated-catalog-and-informedcrewcom-focus-news-239)). `informedcrew.com` is a thin umbrella, and `news.informedcrew.com` is its flagship. `informed-flow` stays separate and unlisted while it is dormant.
+The first readers to win are independent analysts, researchers, and specialist writers, including solo macro and risk watchers ([decision](DECISIONS.md#2026-12-26--buyer-wedge-shared-curated-catalog-and-informedcrewcom-focus-news-239)). `informedcrew.com` is a thin umbrella, and Informed News, at `news.informedcrew.com`, is its flagship ([decision](decisions/2026-12-26-flagship-dossier-and-role-split.md)). `informed-flow` stays separate and unlisted while it is dormant.
 
 **One shared catalog.** Stories come from one shared, curated catalog. Readers will be able to suggest a story, and a suggestion joins the catalog only when it is approved; that queue is not built yet. There are no private AI beats per reader unless paying users later ask for them, at a higher tier.
 
-**A living intelligence dossier.** Each story is a dossier that updates in place as new evidence lands: dated entries, each with an evidence label and its links. `informed-news` is the shared hub for public evidence. `informed-brain` is the private hub for synthesis: notes and conclusions belong there, not here. The two stay separate, and nothing attaches `informed-brain` to this site today.
+**A living intelligence dossier.** Each story is a dossier that updates in place as new evidence lands: dated entries, each with an evidence label and its links.
+
+**One job each.** Three tools stay apart:
+
+- **`informed-news`** is the shared hub for public evidence. It holds the record, and the reusable artifacts that many entries and stories can share.
+- **`informed-brain`** is the private hub for synthesis: notes and conclusions belong there, not here. It will read the shared record through the read-only MCP server ([NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509)). Nothing attaches it to this site today.
+- **The Telegram bots** are personal push alerts.
+
+**Open to look, login to work.** Some story pages will open without a login: a showcase view that updates live, with clean link previews and RSS. Tracking several stories, alerts, the full panels and MCP stay behind a login or a paid plan ([decision](decisions/2026-12-26-public-showcase-story-pages.md)). This is not built yet. Today a signed-out reader sees the landing page with one featured story.
 
 ## Glossary
 
@@ -35,7 +43,7 @@ The shape follows the [Menon Lab stack](https://themenonlab.blog/blog/osint-shad
 
 **Scoring.** Jev scores stories in triage, and the Filtered view shows what was left out and why. There is no review queue. Today's triage order is [TRIAGE.md](TRIAGE.md): config blocklist, mute and keywords, duplicate grouping (including duplicate-of-already-kept) on the keyword survivors, a Jev headline check, survivor scrape, then a Jev body check. Nothing in that path calls Ollama. Next, matching (catching duplicates, search by meaning, linking an item to a story) runs on local embeddings on the VPS ([NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478), [decision](decisions/2026-12-18-local-embeddings.md)).
 
-**Output.** Briefs, tracked stories and the Morning cards in the app. Ollama writes Brief verbiage for stories that are shown. Feeders in `feeders/`, run on the VPS and each its own ingest agent, post the Morning cards and the CFP list, and the Claude runner there checks tracked stories ([DECISIONS.md](DECISIONS.md#2026-12-14--site-feeds-move-off-grok-bot-to-feeders-on-the-vps-news-414)). The remaining Story Desk checks move to the runner after it is benchmarked ([NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510)). Later, Claude Opus writes cited briefs of a story through the same runner (NEWS-478).
+**Output.** Briefs, tracked stories and the Morning cards in the app. Ollama writes Brief verbiage for stories that are shown. Feeders in `feeders/`, run on the VPS and each its own ingest agent, post the Morning cards and the CFP list, and the Claude runner there checks tracked stories ([DECISIONS.md](DECISIONS.md#2026-12-14--site-feeds-move-off-grok-bot-to-feeders-on-the-vps-news-414)). Its checks can post entries, tags, links, artifacts and panels ([NEWS-516](https://informedcrew.atlassian.net/browse/NEWS-516)), so the remaining Story Desk checks can move to it. Setting up a new story still happens in Grok Bot's Story Desk, until a seeder on the VPS matches it. Later, Claude Opus writes cited briefs of a story through the same runner (NEWS-478), and the Brief's triage and summaries move into the same model split ([decision](decisions/2026-12-26-post-pause-additions.md)).
 
 ## Hosting and data
 
@@ -63,11 +71,20 @@ One API (`mvp/server`) sits in front of all three layers, and the shell, the fee
 | Signals: official figures on followed stories, each with its source and date | On story pages first | Upcoming ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34)) |
 | Places: dated events with a source, list first, map optional | Not settled | Upcoming ([NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35)) |
 
-Signals and Places get no navigation of their own until they have data. Cross-domain correlation has no ticket. It needs stored history from both.
+Signals and Places get no navigation of their own until they have data. Later, a story about a place or a theater can opt in to live telemetry from public feeds, limited to its area ([decision](decisions/2026-12-26-opt-in-live-telemetry.md)). Cross-domain correlation has no ticket. It needs stored history from both.
 
 ## Alerts
 
 Telegram stays for pings, and the bots send them. Each ping deep-links to the new entry on the site. The app has no alert tiers of its own and does not grow a second alert system ([decision](decisions/2026-12-23-osint-projects-review.md)).
+
+## What it does not do
+
+- **No unchecked social posts in a timeline.** X and Bluesky posts are never streamed into a story. A post counts only as the source of a written entry, with its label and link.
+- **No simulated event animations.** The site shows what was recorded, with its source and time.
+- **No private AI beats per reader**, unless paying readers ask for them at a higher tier.
+- **No alert tiers**, and no hosted third-party dashboards.
+
+The first two are in [this decision](decisions/2026-12-26-no-unchecked-posts-or-simulated-events.md). The other two are explained above.
 
 ## UI direction
 
@@ -78,5 +95,7 @@ The site has to beat the setup Phil started from, which was Telegram pings plus 
 1. A one-glance overview.
 2. Stories that update in place, with a timeline and what changed since you last looked.
 3. Visible sources and filters.
+
+After the infrastructure pause, the story page's NOW header gets a Sitrep Bar: the current state in plain English, when it was last checked, and a "How we know" drawer ([decision](decisions/2026-12-26-post-pause-additions.md)).
 
 The home screen, the story page, the per-tracker new count, CFP, and the morning messages are recorded in [DECISIONS.md](DECISIONS.md).

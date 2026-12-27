@@ -11,7 +11,9 @@ Claims spine plan: [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](../.
 
 As of Dec 26, 2026.
 
-**Live baseline:** `v0.135.6` on live and QA, Postgres schema v16. The shell is on `v0.135.4`, the newest release that changed it, served from Cloudflare Workers Static Assets at `news.informedcrew.com`. The API is at `news-api.informedcrew.com`, and ingest answers only on the tailnet.
+**Live baseline:** `v0.139.0` on live, QA and the shell, Postgres schema v17. The shell is served from Cloudflare Workers Static Assets at `news.informedcrew.com`. The API is at `news-api.informedcrew.com`, and ingest answers only on the tailnet.
+
+**Merged since, not part of that baseline:** `v0.140.0` ([NEWS-516](https://informedcrew.atlassian.net/browse/NEWS-516), PR #540) changes only the Claude runner, which runs from the VPS checkout, and that checkout is on `v0.140.0`. [NEWS-518](https://informedcrew.atlassian.net/browse/NEWS-518) (PR #541, Home's Stories and Quiet panels off by default) merged on Dec 26 as `v0.141.0` and waits for its deploy.
 
 **Infrastructure pause:** new feature builds are held through about Dec 31, 2026, except daily-use bugs and doc-only updates ([decision](decisions/2026-12-16-infrastructure-pause.md)). The date is an estimate, not a trigger: Phil lifts the pause. Orders 1 to 3 below come before it lifts: Phil, Dec 26, 2026, wants the Artifacts and associations work done before infrastructure work ([decision](decisions/2026-12-26-artifacts-before-infrastructure.md)).
 
@@ -26,6 +28,16 @@ As of Dec 26, 2026.
 | 4 | To Do | OSINT model split: local EmbeddingGemma 2 with pgvector on the VPS, Opus briefs ([decision](decisions/2026-12-18-local-embeddings.md)) | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478), children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) to [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |
 | 5 | To Do | N. Read-only MCP server for AI assistants and other tools | [NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509) |
 | 6 | Needs Phil (slice 1 scope) | C. Places: dated events with a source, list first, map optional | [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) |
+
+**Queued after the pause** (Phil, Dec 26, 2026; [decision](decisions/2026-12-26-post-pause-additions.md)). None of this is built, and orders 4 to 6 above do not change. Two pieces go inside those orders and three follow them. The order of those three is proposed, in the sequence Phil listed them. Each ticket has points to settle with Phil before it is built.
+
+| Slot | Jira status | Work | Ticket |
+|---|---|---|---|
+| Inside order 4 | To Do | **Topic Brief cutover:** triage and summaries join the model split, so the Topics heatmap on Home stays filled without separate TypeSafe and Ollama keys. What replaces Jev for scoring is not settled | [NEWS-520](https://informedcrew.atlassian.net/browse/NEWS-520) (scoring) and [NEWS-438](https://informedcrew.atlassian.net/browse/NEWS-438) (summaries; its Ollama fallback ends at the cutover) |
+| Inside orders 4 and 6 | To Do | **Opt-in live telemetry:** for stories about a place or a theater only, pulls limited to the story's area from `adsb.lol`, AISHub, FAA NOTAMs, USGS, NOAA and NASA FIRMS. List first, map as an optional tab. AISHub's terms block us today ([decision](decisions/2026-12-26-opt-in-live-telemetry.md)) | [NEWS-521](https://informedcrew.atlassian.net/browse/NEWS-521), under [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) and sharing feeders with [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) |
+| After order 6, first | To Do | **Admin story create and edit, a one-shot Claude seeder on the VPS, and the approved "suggest a story" queue.** The seeder must match what Grok Bot's Story Desk sets up today: panels, NOW summary, baseline entries, evidence labels and sources, tags, links, artifacts, cadence and watch instructions | [NEWS-522](https://informedcrew.atlassian.net/browse/NEWS-522) |
+| After order 6, second | To Do | **Sitrep Bar** in the story page's NOW header: the current state in plain English, `Checked <time>`, and a one-click "How we know" drawer with the evidence labels and what was checked | [NEWS-523](https://informedcrew.atlassian.net/browse/NEWS-523) |
+| After order 6, third | To Do | **Public showcase story pages:** no login, live-updating, with clean link previews and RSS. Tracking several stories, alerts, full panels and MCP stay behind a login or a paid plan ([decision](decisions/2026-12-26-public-showcase-story-pages.md)) | [NEWS-524](https://informedcrew.atlassian.net/browse/NEWS-524) |
 
 **Other open items:**
 
@@ -49,8 +61,8 @@ Product direction is in [VISION.md](VISION.md), and binding choices are in [DECI
 | Done, parked | J. Claims / evidence desk | [NEWS-69](https://informedcrew.atlassian.net/browse/NEWS-69) | Claims spine shipped; desk parked by NEWS-91 (APIs + data remain) |
 | Open | L. Topic-driven brief | [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84) | Topics → search (Google News + SearXNG) → triage → Brief → full stories; no review queue. Shipped; the only open child is Later [NEWS-92](https://informedcrew.atlassian.net/browse/NEWS-92). Not current next |
 | Open | K. Operator review fixes | [NEWS-83](https://informedcrew.atlassian.net/browse/NEWS-83) | Bug intake from operator walkthrough; close when list empty |
-| Needs Phil | B. Signals: official figures on followed stories | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) | Post-pause order 4. Small feeders in `feeders/` post official figures through ingest. Slice 1 scope waits on Phil. No external Crucix dashboard is hosted |
-| Needs Phil | C. Places: dated events with a source, list-first, map optional | [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) | Post-pause order 6. Slice 1 scope waits on Phil. No external Shadowbroker or IRONSIGHT is hosted. Cross-domain correlation stays unscheduled (no ticket) until Signals and Places have stored history |
+| Needs Phil | B. Signals: official figures on followed stories | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) | Post-pause order 4. Small feeders in `feeders/` post official figures through ingest. Slice 1 scope waits on Phil. Opt-in live telemetry is a later slice. No external Crucix dashboard is hosted |
+| Needs Phil | C. Places: dated events with a source, list-first, map optional | [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) | Post-pause order 6. Slice 1 scope waits on Phil. Opt-in live telemetry is a later slice. No external Shadowbroker or IRONSIGHT is hosted. Cross-domain correlation stays unscheduled (no ticket) until Signals and Places have stored history |
 | Parked | D. QA harness skeleton | [NEWS-36](https://informedcrew.atlassian.net/browse/NEWS-36) | build-order-4; later: [NEWS-31](https://informedcrew.atlassian.net/browse/NEWS-31) archives |
 | Parked | E. Bias / threat classification | [NEWS-37](https://informedcrew.atlassian.net/browse/NEWS-37) | build-order-5 |
 | Parked | F. Phase 1 TTS | [NEWS-38](https://informedcrew.atlassian.net/browse/NEWS-38) | build-order-6 |
