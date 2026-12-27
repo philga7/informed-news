@@ -173,7 +173,7 @@
 				body: JSON.stringify(entryPayload(entryForm)),
 			});
 			if (!response.ok) {
-				entryError = await errorText(response);
+				entryError = await errorText(response, entryForm.artifacts);
 				return;
 			}
 			const answer: unknown = await response.json().catch(() => null);

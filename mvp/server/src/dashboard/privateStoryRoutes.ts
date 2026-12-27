@@ -3,11 +3,16 @@ import { Router, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
 import { IngestInputError, parseItem } from '../ingest/parse.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
+import {
+  ArtifactRemovedError,
+  ArtifactRepeatedSourceError,
+  entryArtifactIds,
+} from '../store/postgres/artifactStore.js';
 import { isStoryRemoved, readStory, readStoryEntry, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { putStory } from '../store/postgres/ingestStore.js';
 import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.js';
 import { TAG_SLUG_MAX } from '../store/postgres/storyDetailStore.js';
-import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
+import { DashboardStoreError, pgErrorCode, storeErrorFrom } from '../store/postgres/storeSupport.js';
 import type { Writer } from '../store/postgres/writer.js';
 
 /**
@@ -17,6 +22,8 @@ import type { Writer } from '../store/postgres/writer.js';
  * - GET /api/my-stories/:id reads its details for the writing screen.
  * - PUT /api/my-stories/:id edits title, status, summary and categories (the whole list).
  * - POST /api/my-stories/:id/entries adds an entry, or a correction with `corrects`.
+ *   A correction's `artifactIds` names the old entry's artifacts that it keeps (NEWS-517);
+ *   no other artifact can be attached here.
  * - POST /api/my-stories/:id/entries/:entryId/remove and POST /api/my-stories/:id/remove
  *   soft-remove with { reason } (NEWS-265 rules).
  *
@@ -48,7 +55,7 @@ const NOT_CLOSABLE = { ok: false as const, error: 'a story is closed by its agen
 class HttpRefusal extends Error {
   constructor(
     readonly status: number,
-    readonly body: { ok: false; error: string },
+    readonly body: { ok: false; error: string; artifactId?: string },
   ) {
     super(body.error);
   }
@@ -159,8 +166,45 @@ function textList(fields: Record<string, unknown>, key: string): string[] {
 
 const STORY_BODY = ['title', 'status', 'nowSummary', 'categoryIds'] as const;
 const ENTRY_BODY = [
-  'occurredAt', 'precision', 'headline', 'label', 'body', 'changes', 'tags', 'sources', 'corrects',
+  'occurredAt', 'precision', 'headline', 'label', 'body', 'changes', 'tags', 'sources', 'corrects', 'artifactIds',
 ] as const;
+
+/** The store's artifact refusals in the form's words (NEWS-517); anything else is unchanged. */
+function inFormWords(error: unknown): unknown {
+  if (error instanceof ArtifactRepeatedSourceError) {
+    return new HttpRefusal(422, {
+      ok: false,
+      error: "A source has the same link as one of this entry's artifacts. Leave one of them out.",
+    });
+  }
+  if (error instanceof ArtifactRemovedError) {
+    // No title: the timeline hides a removed record's. The form names it from its own list.
+    return new HttpRefusal(422, {
+      ok: false,
+      error: 'An artifact of this entry has been removed. Remove it from this correction and save again.',
+      artifactId: error.artifactId,
+    });
+  }
+  return error;
+}
+
+/**
+ * A reader attaches no records of their own: only those already on the entry being corrected,
+ * of this story. So an id cannot be used to read another story's record or its title.
+ */
+async function refuseOtherArtifacts(
+  pool: Pool,
+  storyId: string,
+  corrects: string | null,
+  artifactIds: string[],
+): Promise<void> {
+  if (artifactIds.length === 0) return;
+  const old = corrects === null ? null : await readStoryEntry(pool, corrects);
+  const own = new Set(old?.storyId === storyId ? await entryArtifactIds(pool, old.id) : []);
+  if (artifactIds.some((id) => !own.has(id))) {
+    throw new HttpRefusal(422, { ok: false, error: 'only the artifacts of the entry you are correcting can be kept' });
+  }
+}
 
 /** A tag typed as a name ("Court ruling") becomes { slug: "court-ruling", name }. */
 export function tagFromName(name: string): { slug: string; name: string } | null {
@@ -360,6 +404,8 @@ export function createPrivateStoryRouter(deps: { ingest?: IngestConfig; operator
       if (uniqueTags.some((tag) => tag.slug.length > TAG_SLUG_MAX)) {
         throw new HttpRefusal(422, { ok: false, error: `a tag is longer than ${TAG_SLUG_MAX} characters` });
       }
+      const corrects = optionalTextField(fields, 'corrects');
+      const artifactIds = textList(fields, 'artifactIds');
       const id = randomUUID();
       const item = parseItem({
         kind: 'entry',
@@ -373,9 +419,15 @@ export function createPrivateStoryRouter(deps: { ingest?: IngestConfig; operator
         changes: textList(fields, 'changes').filter((change) => change.trim() !== ''),
         tags: uniqueTags,
         sources,
-        corrects: optionalTextField(fields, 'corrects'),
+        corrects,
+        artifactIds,
       });
-      await item.put(pool, { userId: writer.userId });
+      try {
+        await refuseOtherArtifacts(pool, story.id, corrects, artifactIds);
+        await item.put(pool, { userId: writer.userId });
+      } catch (error: unknown) {
+        throw inFormWords(storeErrorFrom(error));
+      }
       res.status(201).json({ ok: true, id });
     }),
   );
