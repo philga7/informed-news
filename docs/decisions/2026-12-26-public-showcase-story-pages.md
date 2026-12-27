@@ -5,7 +5,7 @@
 - **Open to anyone:** a showcase view of a story that updates live, with clean link previews (Open Graph) and an RSS feed.
 - **Behind login or a paid plan:** tracking several stories, alerts, the full panels, and the read-only MCP server ([NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509)).
 
-Nothing is built yet, and it has no ticket. Until it ships, the signed-out site stays as it is: the landing page, How this works, and the one featured story.
+Nothing is built yet. The ticket is [NEWS-524](https://informedcrew.atlassian.net/browse/NEWS-524). Until it ships, the signed-out site stays as it is: the landing page, How this works, and the one featured story.
 
 **Why:** A reader who can open a real, current story sees what the labels and sources are worth before signing up. A frozen sample or a sign-in wall can't show that.
 

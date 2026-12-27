@@ -18,4 +18,4 @@
 
 **What it rules out:** Telemetry on a story that did not opt in, a map as the first view, tracking a named person's aircraft, a strike guessed from a heat detection, and telemetry shown without its source and time.
 
-**Replaces:** in NEWS-35, "live ship and flight tracking" under Out of scope, for stories that opt in. The rest of that list stands, and so does the floor of one pull every 30 minutes until Phil changes it. The NEWS-35 text in Jira still has the old line. The [Dec 23 review](2026-12-23-osint-projects-review.md) stands: no sidecars, small feeders of our own.
+**Replaces:** in NEWS-35, "live ship and flight tracking" under Out of scope, for stories that opt in. The rest of that list stands, and so does the floor of one pull every 30 minutes until Phil changes it. The ticket is [NEWS-521](https://informedcrew.atlassian.net/browse/NEWS-521). The [Dec 23 review](2026-12-23-osint-projects-review.md) stands: no sidecars, small feeders of our own.
