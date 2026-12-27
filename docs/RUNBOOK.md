@@ -355,7 +355,7 @@ docker exec -i -e INFORMED_NEWS_QA_PASSWORD informed-news-postgres-1 sh -s < scr
 6. Check the role over TCP, not the local socket (the image trusts local sockets). With `INFORMED_NEWS_QA_PASSWORD` still exported and not echoed:
 
 ```bash
-PGPASSWORD="$INFORMED_NEWS_QA_PASSWORD" docker run --rm --network informed-news-db -e PGPASSWORD postgres:16-alpine psql -h postgres -U informed_news_qa -d informed_news_qa -c 'SELECT 1'
+PGPASSWORD="$INFORMED_NEWS_QA_PASSWORD" docker run --rm --network informed-news-db -e PGPASSWORD pgvector/pgvector:1.0.0-pg16-trixie psql -h postgres -U informed_news_qa -d informed_news_qa -c 'SELECT 1'
 ```
 
    The password is the shell environment of `docker`, not an argument. This should succeed. The same command with `-d informed_news` should fail with `permission denied`. That message does not include the password. Do not print the password.
@@ -609,7 +609,7 @@ If that inspect fails, create the network with the command above. Do not run `do
 
 ## Postgres env
 
-Postgres runs on the VPS as container `informed-news-postgres-1` (`postgres:16-alpine`, 512 MB cap) on network `informed-news-db`, with databases `informed_news` (live) and `informed_news_qa`, and no published port. The app applies its own schema on startup.
+Postgres runs on the VPS as container `informed-news-postgres-1` (`pgvector/pgvector:1.0.0-pg16-trixie`, 512 MB cap; it was `postgres:16-alpine` until [the move](#move-postgres-to-the-pgvector-image-news-480)) on network `informed-news-db`, with databases `informed_news` (live) and `informed_news_qa`, and no published port. The app applies its own schema on startup.
 
 This section is the env layout. Changing it on the VPS waits for Phil's approval; this document does not SSH, edit the server `.env`, or delete it.
 
@@ -617,11 +617,104 @@ Create `/opt/informed-news/postgres.env`, owner `root:root`, mode `600`, by copy
 
 Before the next live `docker compose up` or `docker compose down`, add `COMPOSE_PROFILES=informed-news-postgres` to `/opt/informed-news/.env`. Leave owner `root:root` and mode `600`. Do not print the file. Without that line, `up` does not start Postgres, and `down` can stop the container that is already running.
 
-Set `INFORMED_NEWS_POSTGRES_ENV_FILE=/opt/informed-news/postgres.env` only if the file is not at that default path. The default in compose is that path. Leave `INFORMED_NEWS_POSTGRES_IMAGE` unset on the VPS: the image stays `postgres:16-alpine`. Only CI sets it, to the same image on `mirror.gcr.io`.
+Set `INFORMED_NEWS_POSTGRES_ENV_FILE=/opt/informed-news/postgres.env` only if the file is not at that default path. The default in compose is that path. Leave `INFORMED_NEWS_POSTGRES_IMAGE` unset on the VPS, except to [put off or undo the move to pgvector](#move-postgres-to-the-pgvector-image-news-480). CI sets it to the same image on `mirror.gcr.io`.
 
 After that, `docker compose config --services` includes `app` and `postgres`. Check key names on the postgres service only. The keys are `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`. Do not print the rendered config.
 
 `scripts/pg-dump.sh` runs `docker compose exec -T postgres pg_dump` from the checkout, which sees the service when `COMPOSE_PROFILES=informed-news-postgres` is in the live env file. Its cron is in [Postgres backups](#postgres-backups-news-428).
+
+## Move Postgres to the pgvector image (NEWS-480)
+
+The Postgres image is `pgvector/pgvector:1.0.0-pg16-trixie`: the same Postgres 16 with the `vector` extension available ([decision](decisions/2026-12-18-local-embeddings.md)). A volume made by `postgres:16-alpine` moves to it **once**, with the steps below. Phil approves this. Do not run it from CI or from a pull request.
+
+**Why it is not just a restart.** Alpine and Debian sort text differently, and the dashboard's ids are text. After the swap the rows are all there, but the text indexes are in the wrong order until they are rebuilt. In a test database of made-up ids, almost half of the lookups by id missed a row that was there, and Postgres logged no warning. In that state the app could also store the same id twice. So both apps stay stopped until `REINDEX` has finished.
+
+**Do this before the first live `up` on a checkout that has this section.** Until the new image is on the server, every live `docker compose up -d --no-build --pull never` (so also [Live promotion](#live-promotion) and its Rollback) stops with `No such image: pgvector/pgvector:…`. That is the guard against an accidental swap, so **do not pull the image on its own**. To put the move off and still deploy, add `INFORMED_NEWS_POSTGRES_IMAGE=postgres:16-alpine` to `/opt/informed-news/.env`, and remove it before the move.
+
+Pick a quiet time: not around 2:15 AM ET (the backup) or the morning brief window (from 6:30 AM ET). Live and QA are down for a minute or two. Move the checkout first ([Update](#update)). Then, from `/opt/informed-news` in a root shell (`sudo -i`), with no `COMPOSE_*` or `INFORMED_NEWS_*` variable exported, paste this with its parentheses:
+
+```bash
+(
+set -euo pipefail
+image=pgvector/pgvector:1.0.0-pg16-trixie
+qa() { docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa "$@"; }
+sql() { docker compose exec -T postgres psql -X -U informed_news -v ON_ERROR_STOP=1 -At -d "$@" </dev/null; }
+counts() {
+  for db in informed_news informed_news_qa; do
+    sql "$db" -c "select current_database(), (select version from dashboard_schema_version), (select count(*) from stories), (select count(*) from story_entries), (select count(*) from users)"
+  done
+}
+trap 'status=$?; if [ "$status" -ne 0 ]; then echo "STOPPED (exit $status). Read \"If it stops\" in the RUNBOOK before starting either app." >&2; fi' EXIT
+
+docker compose config --images | grep -qxF "$image" || { echo "stop: compose does not name $image" >&2; exit 1; }
+docker pull "$image"
+docker compose stop app
+qa stop app
+
+before=$(counts)
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+for db in informed_news informed_news_qa; do
+  dump="/var/backups/informed-news/before-pgvector-$db-$stamp.dump"
+  (umask 077; docker compose exec -T postgres pg_dump -U informed_news -Fc "$db" </dev/null >"$dump")
+  [ "$(head -c 5 "$dump")" = PGDMP ] || { echo "stop: bad dump $dump" >&2; exit 1; }
+  ls -lh "$dump"
+done
+
+docker compose up -d --no-build --pull never --no-deps --wait postgres
+for db in $(sql postgres -c "select datname from pg_database where datallowconn and not datistemplate"); do
+  sql "$db" -c "reindex database \"$db\""
+done
+for db in informed_news informed_news_qa; do
+  sql "$db" -c "create extension if not exists vector"
+  sql "$db" -c "create extension if not exists amcheck"
+  sql "$db" -c "select current_database(), count(*) || ' indexes checked', max(bt_index_check(c.oid, true)::text) from pg_class c join pg_am a on a.oid = c.relam where a.amname = 'btree' and c.relkind = 'i' and c.relpersistence = 'p'"
+  sql "$db" -c "drop extension amcheck"
+  sql "$db" -c "select current_database(), 'pgvector ' || extversion, '[1,2,3]'::vector <-> '[3,2,1]' from pg_extension where extname = 'vector'"
+done
+
+after=$(counts)
+printf 'before\n%s\nafter\n%s\n' "$before" "$after"
+[ "$before" = "$after" ] || { echo "stop: counts differ" >&2; exit 1; }
+docker compose start app
+qa start app
+echo "MOVED: Postgres is on $image"
+)
+```
+
+It passes when the last line is `MOVED: …`. The `indexes checked` and `pgvector 1.0.0` lines appear for both databases, and the before and after lines (database, schema version, stories, entries, users) are the same. Then check `curl -fsS http://127.0.0.1:3001/healthz` and the same on port `3002`, and open a story on live and on QA.
+
+- The `vector` extension stays created in both databases. Only a superuser can create it, and the QA role is not one, so the app never does. No table uses it yet.
+- `ALTER DATABASE … REFRESH COLLATION VERSION` does not work on these databases (`invalid collation version change`, because Alpine recorded no version). Skip it. It also means Postgres will not warn if a later image sorts text differently, so **any change of the Debian release in the tag needs the same stop, `REINDEX` and check**.
+- A dump made after the move contains `CREATE EXTENSION vector`, so it restores only into this image. The [restore drill](#restore-drill) runs there already.
+- A laptop volume made by the Alpine image needs the same `REINDEX`.
+
+**If it stops.** Before the `up`, the database has not changed: run `docker compose start app` and the QA `start app`. After the `up`, leave both apps stopped, fix the cause and paste the block again. It is safe to repeat: it makes new dumps with a new time in the name and never deletes the first ones.
+
+**Going back to Alpine** needs the same rebuild, and it works only while no table has a `vector` column. Once the embed worker's tables exist (NEWS-481), drop them first. Add `INFORMED_NEWS_POSTGRES_IMAGE=postgres:16-alpine` to `/opt/informed-news/.env`, then:
+
+```bash
+(
+set -euo pipefail
+qa() { docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa "$@"; }
+sql() { docker compose exec -T postgres psql -X -U informed_news -v ON_ERROR_STOP=1 -At -d "$@" </dev/null; }
+docker compose config --images | grep -qxF postgres:16-alpine || { echo "stop: compose does not name postgres:16-alpine" >&2; exit 1; }
+docker image inspect postgres:16-alpine >/dev/null
+docker compose stop app
+qa stop app
+for db in informed_news informed_news_qa; do
+  sql "$db" -c "drop extension if exists vector"
+done
+docker compose up -d --no-build --pull never --no-deps --wait postgres
+for db in $(sql postgres -c "select datname from pg_database where datallowconn and not datistemplate"); do
+  sql "$db" -c "reindex database \"$db\""
+done
+docker compose start app
+qa start app
+echo "BACK: Postgres is on postgres:16-alpine"
+)
+```
+
+The `before-pgvector-…` dumps are outside the nightly retention, so nothing deletes them. Remove them by hand once live and QA have been fine for a couple of weeks.
 
 ## Postgres backups (NEWS-428)
 
