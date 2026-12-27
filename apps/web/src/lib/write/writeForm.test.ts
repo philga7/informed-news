@@ -138,22 +138,40 @@ describe('entryFormFrom: Correct fills the form from the old entry', () => {
 		});
 	});
 
-	it("puts the old entry's live artifacts first in the sources, so a correction keeps them (NEWS-515)", () => {
-		const form = entryFormFrom(
-			{
-				id: 'e3', occurredAt: '2026-12-07T00:00:00.000Z', precision: 'day', label: 'official', headline: 'D', body: null, changes: [],
-				citations: [{ outlet: 'Reuters', url: 'https://r.example/1' }], tags: [],
-				artifacts: [
-					{ id: 'gone', removed: { text: 'Removed on 2026-12-26: wrong' } },
-					{ id: 'a', type: 'report', title: 'Report', issuer: 'IAEA', url: 'https://iaea.example/1', date: null, reference: null },
-				],
-			},
-			NOW,
-		);
-		expect(form.sources).toEqual([
-			{ url: 'https://iaea.example/1', label: 'IAEA' },
-			{ url: 'https://r.example/1', label: 'Reuters' },
+	const old = {
+		id: 'e3', occurredAt: '2026-12-07T00:00:00.000Z', precision: 'day' as const, label: 'official' as const, headline: 'D', body: null, changes: [],
+		citations: [{ outlet: 'Reuters', url: 'https://r.example/1' }], tags: [],
+		artifacts: [
+			{ id: 'b', type: 'Filing', title: 'Complaint', issuer: 'District Court', url: 'https://court.example/b', date: null, reference: '24-cv-1' },
+			{ id: 'gone', removed: { text: 'Removed on 2026-12-26: wrong' } },
+			{ id: 'a', type: 'report', title: 'Report', issuer: 'IAEA', url: 'https://iaea.example/1', date: null, reference: null },
+		],
+	};
+
+	it("carries the old entry's live artifacts as artifacts, in order, and only its citations as sources (NEWS-517)", () => {
+		const form = entryFormFrom(old, NOW);
+		expect(form.artifacts).toEqual([
+			{ id: 'b', title: 'Complaint (24-cv-1)' },
+			{ id: 'a', title: 'Report' },
 		]);
+		expect(form.sources).toEqual([{ url: 'https://r.example/1', label: 'Reuters' }]);
+		expect(entryPayload(form).artifactIds).toEqual(['b', 'a']);
+	});
+
+	it('leaving an artifact out drops its id and counts as an unsaved change (NEWS-517)', () => {
+		const start = entryFormFrom(old, NOW);
+		expect(isEntryFormDirty({ ...start }, start)).toBe(false);
+		const left = { ...start, artifacts: start.artifacts.filter((artifact) => artifact.id !== 'b') };
+		expect(isEntryFormDirty(left, start)).toBe(true);
+		expect(entryPayload(left).artifactIds).toEqual(['a']);
+	});
+
+	it('sends no artifactIds when there are none, so an older server still takes the entry (NEWS-517)', () => {
+		const form = entryFormFrom({ ...old, artifacts: undefined }, NOW);
+		expect(form.artifacts).toEqual([]);
+		expect(entryPayload(form)).not.toHaveProperty('artifactIds');
+		expect(entryPayload({ ...entryFormFrom(old, NOW), artifacts: [] })).not.toHaveProperty('artifactIds');
+		expect(entryPayload(emptyEntryForm(NOW))).not.toHaveProperty('artifactIds');
 	});
 
 	it('a day entry keeps its UTC calendar day and no time', () => {

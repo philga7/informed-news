@@ -58,6 +58,22 @@ export class ArtifactLinkTakenError extends DashboardStoreError {
   }
 }
 
+/** An attachment to an artifact its writer has removed. */
+export class ArtifactRemovedError extends DashboardStoreError {
+  constructor(readonly artifactId: string) {
+    super(`artifactId ${artifactId} is removed`);
+    this.name = 'ArtifactRemovedError';
+  }
+}
+
+/** An entry whose sources hold the link of one of its own artifacts. */
+export class ArtifactRepeatedSourceError extends DashboardStoreError {
+  constructor(readonly artifactId: string) {
+    super(`sources repeats the link of artifact ${artifactId}; leave it out of sources`);
+    this.name = 'ArtifactRepeatedSourceError';
+  }
+}
+
 const TRACKING_PARAM = /^(utm_[^=]*|gclid|fbclid|mc_cid|mc_eid)(=|$)/i;
 
 /**
@@ -214,7 +230,7 @@ export async function putArtifact(pool: Pool, writer: Writer, input: ArtifactInp
  */
 async function refuseRemovedArtifact(client: PoolClient, id: string): Promise<void> {
   const removed = await client.query('SELECT 1 FROM artifacts WHERE id = $1 AND removed_at IS NOT NULL', [id]);
-  if (removed.rowCount !== 0) throw new DashboardStoreError(`artifactId ${id} is removed`);
+  if (removed.rowCount !== 0) throw new ArtifactRemovedError(id);
 }
 
 /** Attach artifacts to an entry just written. A source with an artifact's link is refused: it would be listed twice. */
@@ -238,7 +254,7 @@ export async function attachEntryArtifacts(client: PoolClient, entryId: string, 
   for (const { url } of sources.rows) {
     const repeated = keys.get(artifactUrlKey(url) ?? '');
     if (repeated !== undefined) {
-      throw new DashboardStoreError(`sources repeats the link of artifact ${repeated}; leave it out of sources`);
+      throw new ArtifactRepeatedSourceError(repeated);
     }
   }
 }

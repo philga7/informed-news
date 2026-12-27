@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
 import { IngestInputError, parseItem } from '../ingest/parse.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
+import { ArtifactRemovedError, ArtifactRepeatedSourceError, readArtifact } from '../store/postgres/artifactStore.js';
 import { isStoryRemoved, readStory, readStoryEntry, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { putStory } from '../store/postgres/ingestStore.js';
 import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.js';
@@ -17,6 +18,7 @@ import type { Writer } from '../store/postgres/writer.js';
  * - GET /api/my-stories/:id reads its details for the writing screen.
  * - PUT /api/my-stories/:id edits title, status, summary and categories (the whole list).
  * - POST /api/my-stories/:id/entries adds an entry, or a correction with `corrects`.
+ *   `artifactIds` names stored artifacts the entry keeps (NEWS-517).
  * - POST /api/my-stories/:id/entries/:entryId/remove and POST /api/my-stories/:id/remove
  *   soft-remove with { reason } (NEWS-265 rules).
  *
@@ -159,8 +161,26 @@ function textList(fields: Record<string, unknown>, key: string): string[] {
 
 const STORY_BODY = ['title', 'status', 'nowSummary', 'categoryIds'] as const;
 const ENTRY_BODY = [
-  'occurredAt', 'precision', 'headline', 'label', 'body', 'changes', 'tags', 'sources', 'corrects',
+  'occurredAt', 'precision', 'headline', 'label', 'body', 'changes', 'tags', 'sources', 'corrects', 'artifactIds',
 ] as const;
+
+/** The store's artifact refusals in the form's words (NEWS-517); anything else is unchanged. */
+async function inFormWords(pool: Pool, error: unknown): Promise<unknown> {
+  if (error instanceof ArtifactRepeatedSourceError) {
+    return new HttpRefusal(422, {
+      ok: false,
+      error: 'A source has the same link as one of this entry’s artifacts. Leave one of them out.',
+    });
+  }
+  if (error instanceof ArtifactRemovedError) {
+    const title = (await readArtifact(pool, error.artifactId))?.title ?? error.artifactId;
+    return new HttpRefusal(422, {
+      ok: false,
+      error: `The artifact “${title}” has been removed. Remove it from this correction and save again.`,
+    });
+  }
+  return error;
+}
 
 /** A tag typed as a name ("Court ruling") becomes { slug: "court-ruling", name }. */
 export function tagFromName(name: string): { slug: string; name: string } | null {
@@ -374,8 +394,13 @@ export function createPrivateStoryRouter(deps: { ingest?: IngestConfig; operator
         tags: uniqueTags,
         sources,
         corrects: optionalTextField(fields, 'corrects'),
+        artifactIds: textList(fields, 'artifactIds'),
       });
-      await item.put(pool, { userId: writer.userId });
+      try {
+        await item.put(pool, { userId: writer.userId });
+      } catch (error: unknown) {
+        throw await inFormWords(pool, error);
+      }
       res.status(201).json({ ok: true, id });
     }),
   );

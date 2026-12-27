@@ -12,6 +12,7 @@ import {
   ensureDashboardSchema,
 } from '../store/postgres/dashboardStore.js';
 import { putEntry, putStory, readIngested } from '../store/postgres/ingestStore.js';
+import { putArtifact } from '../store/postgres/artifactStore.js';
 import { softRemove } from '../store/postgres/softRemove.js';
 import { createUser, type UserRecord } from '../store/postgres/userStore.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_AGENT_ID, TEST_WRITER, testPool } from '../testing/dashboardTestDb.js';
@@ -312,6 +313,82 @@ test('entries: add, correct, remove with a reason; entries are never edited', as
     headers: { cookie: w.ownerCookie },
   });
   assert.equal(edit.status, 404);
+});
+
+async function artifact(pool: Pool, id: string, title: string): Promise<void> {
+  await putArtifact(pool, TEST_WRITER, {
+    id,
+    type: 'filing',
+    title,
+    issuer: 'District Court',
+    url: `https://court.example/${id}`,
+  });
+}
+
+test('entries: artifactIds keeps a correction its artifacts, in order, and leaving one out drops it (NEWS-517)', async (t) => {
+  const w = await world(t);
+  const id = (await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, NEW_STORY)).body.id as string;
+  await artifact(w.pool, 'art:b', 'Complaint');
+  await artifact(w.pool, 'art:a', 'Answer');
+  const post = (over: Record<string, unknown>) =>
+    send(w.base, 'POST', `/api/my-stories/${id}/entries`, w.ownerCookie, anEntry(over));
+  const shown = async (entryId: string) => {
+    const timeline = await send(w.base, 'GET', `/api/stories/${id}/timeline`, w.ownerCookie);
+    const entry = timeline.body.entries.find((e: { id: string }) => e.id === entryId);
+    return (entry.artifacts ?? []).map((a: { id: string }) => a.id);
+  };
+  const first = await post({ artifactIds: ['art:b', 'art:a'] });
+  assert.equal(first.status, 201, JSON.stringify(first.body));
+  const fix = await post({ artifactIds: ['art:b', 'art:a'], corrects: first.body.id });
+  assert.equal(fix.status, 201, JSON.stringify(fix.body));
+  assert.deepEqual(await shown(fix.body.id), ['art:b', 'art:a']);
+
+  const second = await post({ artifactIds: ['art:b', 'art:a'] });
+  const left = await post({ artifactIds: ['art:a'], corrects: second.body.id });
+  assert.equal(left.status, 201, JSON.stringify(left.body));
+  assert.deepEqual(await shown(left.body.id), ['art:a']);
+});
+
+test('entries: a bad artifactIds is 422 and nothing is stored (NEWS-517)', async (t) => {
+  const w = await world(t);
+  const id = (await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, NEW_STORY)).body.id as string;
+  await artifact(w.pool, 'art:kept', 'Complaint');
+  await artifact(w.pool, 'art:gone', 'Withdrawn order');
+  const post = (over: Record<string, unknown>) =>
+    send(w.base, 'POST', `/api/my-stories/${id}/entries`, w.ownerCookie, anEntry(over));
+  const old = (await post({ artifactIds: ['art:kept', 'art:gone'] })).body.id as string;
+  // Its writer removes it while the correction is being typed.
+  await softRemove(w.pool, TEST_WRITER, 'artifact', 'art:gone', 'wrong');
+  const count = async () => (await w.pool.query('SELECT count(*)::int AS n FROM story_entries')).rows[0].n;
+
+  const unknown = await post({ artifactIds: ['art:none'] });
+  assert.equal(unknown.status, 422, JSON.stringify(unknown.body));
+  assert.equal(unknown.body.error, 'artifactId art:none does not exist');
+
+  const removed = await post({ artifactIds: ['art:kept', 'art:gone'], corrects: old });
+  assert.equal(removed.status, 422);
+  assert.equal(
+    removed.body.error,
+    'The artifact “Withdrawn order” has been removed. Remove it from this correction and save again.',
+  );
+
+  const repeated = await post({
+    artifactIds: ['art:kept'],
+    sources: [{ url: 'https://court.example/art:kept/', label: 'Court' }],
+  });
+  assert.equal(repeated.status, 422);
+  assert.equal(
+    repeated.body.error,
+    'A source has the same link as one of this entry’s artifacts. Leave one of them out.',
+  );
+
+  for (const artifactIds of ['art:kept', [1], ['art:kept', 'art:kept']]) {
+    assert.equal((await post({ artifactIds })).status, 422, JSON.stringify(artifactIds));
+  }
+  assert.equal(await count(), 1);
+
+  // Leaving the removed one out lets it save.
+  assert.equal((await post({ artifactIds: ['art:kept'], corrects: old })).status, 201);
 });
 
 test('entries: bad input is 422, and a source must be an http or https link', async (t) => {

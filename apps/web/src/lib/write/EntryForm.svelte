@@ -38,6 +38,10 @@
 		form.sources = [...form.sources, { url: '', label: '' }];
 	}
 
+	function leaveOut(id: string): void {
+		form.artifacts = form.artifacts.filter((artifact) => artifact.id !== id);
+	}
+
 	function submit(event: SubmitEvent): void {
 		event.preventDefault();
 		if (busy) return;
@@ -93,6 +97,19 @@
 				<input type="text" bind:value={form.tags} placeholder="comma separated" />
 			</label>
 		</div>
+		{#if form.artifacts.length > 0}
+			<div class="field write-field artifacts">
+				<span>ARTIFACTS</span>
+				<ul>
+					{#each form.artifacts as artifact (artifact.id)}
+						<li>
+							<span class="artifact-title">{artifact.title}</span>
+							<button type="button" class="btn" aria-label="Remove {artifact.title}" onclick={() => leaveOut(artifact.id)}>Remove</button>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
 		{#each form.sources as source, i (i)}
 			<div class="row">
 				<label class="field write-field wide">
@@ -207,6 +224,30 @@
 		font-family: var(--font-mono);
 		font-size: 0.7rem;
 		color: #8b8b92;
+	}
+
+	.artifacts ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.artifacts li {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding-top: 0.35rem;
+	}
+
+	.artifact-title {
+		flex: 1;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.artifacts li .btn {
+		flex: none;
+		min-height: 44px;
 	}
 
 	.buttons {

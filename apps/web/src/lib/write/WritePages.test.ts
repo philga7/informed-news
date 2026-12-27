@@ -183,6 +183,48 @@ describe('Writing screen (NEWS-343)', () => {
 		expect(mock.calls.find((c) => c.url === '/api/my-stories/s1/entries')?.body).toMatchObject({ corrects: 'e0' });
 	});
 
+	it('Correct carries the artifacts, keeps the form on a refusal, and Cancel then Correct brings one back (NEWS-517)', async () => {
+		page.params.id = 's1';
+		page.url.href = 'http://localhost/shell/story/s1/write';
+		const report = { id: 'a1', type: 'report', title: 'Report', issuer: 'IAEA', url: 'https://iaea.example/1', date: null, reference: null };
+		const filing = { ...report, id: 'a2', title: 'Filing', url: 'https://court.example/2' };
+		const refusal = 'A source has the same link as one of this entry’s artifacts. Leave one of them out.';
+		const mock = install({
+			post: [422, { ok: false, error: refusal }],
+			timeline: () => ({ ...TIMELINE, entries: [entry('e0', { artifacts: [report, filing] })] }),
+		});
+		render(WriteStoryPage);
+		await screen.findByText('Headline e0');
+		await fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Remove Report' }));
+		await fireEvent.input(screen.getByLabelText('HEADLINE · REQUIRED'), { target: { value: 'Typed again' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Add correction' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent(refusal);
+		expect(mock.calls.find((c) => c.method === 'POST')?.body).toMatchObject({ artifactIds: ['a2'], corrects: 'e0' });
+		expect(screen.getByLabelText('HEADLINE · REQUIRED')).toHaveValue('Typed again');
+		expect(screen.queryByRole('button', { name: 'Remove Report' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+		expect(await screen.findByRole('button', { name: 'Remove Report' })).toBeVisible();
+	});
+
+	it('with every artifact left out, the heading goes and the post names none (NEWS-517)', async () => {
+		page.params.id = 's1';
+		page.url.href = 'http://localhost/shell/story/s1/write';
+		const report = { id: 'a1', type: 'report', title: 'Report', issuer: 'IAEA', url: 'https://iaea.example/1', date: null, reference: 'GOV/1' };
+		const mock = install({ timeline: () => ({ ...TIMELINE, entries: [entry('e0', { artifacts: [report] })] }) });
+		render(WriteStoryPage);
+		await screen.findByText('Headline e0');
+		await fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Remove Report (GOV/1)' }));
+		expect(screen.queryByText('ARTIFACTS')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Add correction' }));
+		await vi.waitFor(() => expect(mock.calls.some((c) => c.method === 'POST')).toBe(true));
+		const sent = mock.calls.find((c) => c.method === 'POST')?.body;
+		expect(sent).not.toHaveProperty('artifactIds');
+		expect(sent).toMatchObject({ corrects: 'e0', sources: [{ url: 'https://r.example/1', label: 'Reuters' }] });
+	});
+
 	it('Remove asks for a reason on that row before sending', async () => {
 		page.params.id = 's1';
 		page.url.href = 'http://localhost/shell/story/s1/write';
