@@ -122,6 +122,10 @@ async function serve(page: Page, states: 'ok' | 'fail' = 'ok') {
 	await page.route('**/api/me', (route) =>
 		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' } } }),
 	);
+	// Quiet is opt-in (NEWS-518); on here, so its place is checked too.
+	await page.route('**/api/me/settings', (route) =>
+		route.fulfill({ json: { ok: true, panels: { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true } } }),
+	);
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: STATUS }));
 	await page.route('**/api/dashboard/updates', (route) =>
 		route.fulfill({ json: { ok: true, updates: dashboard().updates } }),

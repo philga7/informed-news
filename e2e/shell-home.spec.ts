@@ -48,7 +48,7 @@ test('opening / shows the landing page signed out, Home signed in, and the addre
 	await signedIn(page);
 	await page.goto('/');
 	expect(new URL(page.url()).pathname).toBe('/');
-	await expect(page.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: /^What's moving/ })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Sign in to see the dashboard' })).toHaveCount(0);
 });
 
@@ -120,7 +120,11 @@ const fullDashboard = {
 
 const PHONE_ORDER = ['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet'];
 
-async function serveHome(page: Page, delayMs = 0) {
+/** Every panel on: Stories and Quiet are opt-in (NEWS-518). */
+const ALL_PANELS = { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true, morning: true };
+
+async function serveHome(page: Page, delayMs = 0, panels: Record<string, boolean> = ALL_PANELS) {
+	await page.route('**/api/me/settings', (route) => route.fulfill({ json: { ok: true, panels } }));
 	await page.route('**/api/me', (route) =>
 		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }),
 	);
@@ -224,11 +228,12 @@ test('the skeleton gives way to the data without moving the header (NEWS-362)', 
 			}
 		}).observe({ type: 'layout-shift', buffered: true });
 	});
-	await serveHome(page, 600);
+	// The panels a new account starts with, which is what the skeleton draws (NEWS-518).
+	await serveHome(page, 600, { ...ALL_PANELS, stories: false, quiet: false });
 	await page.goto('/');
 	await expect(page.locator('[data-skeleton-page="home"]')).toBeVisible();
 	await expect(page.getByRole('status')).toHaveText('Loading…');
-	await expect(page.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: /^What's moving/ })).toBeVisible();
 	await expect(page.locator('[data-skeleton-page]')).toHaveCount(0);
 	await page.waitForTimeout(300);
 	const shifts = await page.evaluate(() => (window as unknown as { __shifts: Array<{ value: number; header: boolean }> }).__shifts);

@@ -9,6 +9,7 @@
 		pickableStories,
 		readSkipped,
 		sessionStore,
+		STORIES_LIST_HREF,
 		showsPicker,
 	} from '$lib/firstRun/firstRun';
 	import DevelopingList, {
@@ -505,7 +506,8 @@
 	/**
 	 * NEWS-459: the grid rows for the panels drawn, so a hidden panel leaves no empty row and no
 	 * doubled gap. Wide: trackers, Morning, then the feed and Stories beside the rail. Narrow: the
-	 * phone order (NEWS-382).
+	 * phone order (NEWS-382). With the Stories panel off (NEWS-518) its area holds the link to the
+	 * Stories page.
 	 */
 	function gridAreas(panels: ReadonlySet<string>, empty = false): string {
 		const wide = [
@@ -590,12 +592,7 @@
 					</div>
 				</div>
 				<div class="area developing" data-area="developing">
-					<Skeleton kind="box">
-						<Skeleton width="35%" />
-						{#each ['70%', '62%', '76%', '58%'] as width, row (row)}
-							<div class="sk-line"><Skeleton width="72px" /><Skeleton {width} /></div>
-						{/each}
-					</Skeleton>
+					<div class="all-stories"><Skeleton width="150px" /></div>
 				</div>
 				<div class="column right" data-column="right">
 					<div class="area topics" data-area="topics">
@@ -616,9 +613,6 @@
 							<Skeleton />
 							<Skeleton width="75%" />
 						</Skeleton>
-					</div>
-					<div class="area quiet" data-area="quiet">
-						<Skeleton kind="box"><Skeleton width="55%" /></Skeleton>
 					</div>
 				</div>
 			</div>
@@ -642,7 +636,7 @@
 						? { ...view.dashboard.trackers, weather: null }
 						: view.dashboard.trackers}
 					cfpNew={view.hasAccount && cfpClearedKey !== cfpKey(view.dashboard.cfp) ? view.dashboard.cfp.newCount : 0}
-					showSwitch={view.hasAccount}
+					showSwitch={view.hasAccount && shown.has('stories')}
 					onlyWithNews={view.hasAccount && onlyWithNews}
 					onToggle={setOnlyWithNews}
 				/>
@@ -681,7 +675,11 @@
 				/>
 			</section>
 			{/if}
-			{#if !emptyHome}
+			{#if !emptyHome && !shown.has('stories')}
+				<p class="area developing all-stories" data-area="developing">
+					<a href={STORIES_LIST_HREF}>Browse all stories ›</a>
+				</p>
+			{:else if !emptyHome}
 			<section class="area box developing" data-area="developing">
 				<div class="box-head">
 					<h2>Stories · following first</h2>
@@ -822,6 +820,23 @@
 		grid-area: yours;
 	}
 
+	.all-stories {
+		display: flex;
+		align-items: center;
+		min-height: 44px;
+		margin: 0;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+	}
+
+	.all-stories a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: #8fb3ff;
+		text-decoration: none;
+	}
+
 	.topics {
 		grid-area: topics;
 	}
@@ -921,13 +936,6 @@
 		min-width: 0;
 	}
 
-	.sk-line {
-		display: grid;
-		grid-template-columns: 96px minmax(0, 1fr);
-		gap: 12px;
-		padding: 6px 0;
-	}
-
 	.sk-tiles {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -961,7 +969,8 @@
 	}
 
 	/* One column until the two-column layout fits, in the Round 4 phone order (NEWS-382):
-	   trackers, feed, Morning, Developing, Topics, CFP, Quiet. */
+	   trackers, feed, Morning, Developing, Topics, CFP, Quiet. The fallback is the skeleton's
+	   areas, the panels that start on (NEWS-518). */
 	@media (max-width: 59.99rem) {
 		.grid {
 			grid-template-columns: minmax(0, 1fr);
@@ -973,7 +982,6 @@
 				'developing'
 				'topics'
 				'cfp'
-				'quiet'
 			);
 			grid-template-rows: none;
 		}

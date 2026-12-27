@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REFRESH_POLL_MS } from '$lib/brief/briefClient';
-import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import { installBriefFetchMock, jsonResponse, optedInSettings } from '$lib/brief/fetchMock';
 import { REFRESH_RECHECK_MS } from '$lib/shell/refreshWatch';
 import DashboardHome from './DashboardHome.svelte';
 
@@ -181,19 +181,18 @@ describe('DashboardHome', () => {
 		const trackers = await screen.findByText('0 trackers have news');
 		const morning = screen.getByRole('heading', { name: 'Morning' });
 		const breaking = screen.getByRole('heading', { name: "What's moving" });
-		const developing = screen.getByRole('heading', { name: 'Stories · following first' });
+		const developing = screen.getByRole('link', { name: 'Browse all stories ›' });
 		const topics = screen.getByRole('heading', { name: /^Topics/ });
 		const cfp = screen.getByRole('heading', { name: /^CFP/ });
 
-		// The DOM order is the phone's visual order (NEWS-391): trackers, feed, Morning, Developing,
-		// then the rail.
+		// The DOM order is the phone's visual order (NEWS-391): trackers, feed, Morning, the link to
+		// the Stories page (its panel is opt-in, NEWS-518), then the rail.
 		follows(trackers, breaking);
 		follows(breaking, morning);
 		follows(morning, developing);
 		follows(developing, topics);
 		follows(topics, cfp);
 
-		expect(block('Stories · following first').getByText('nothing yet')).toBeVisible();
 		expect(block("What's moving").getByText('nothing yet')).toBeVisible();
 		expect(block(/^CFP/).getByText('nothing yet')).toBeVisible();
 		// No overview here, so the Topics heatmap says My topics could not load (NEWS-312, NEWS-386).
@@ -207,8 +206,8 @@ describe('DashboardHome', () => {
 		follows(screen.getByRole('heading', { name: 'BLUF' }), screen.getByRole('heading', { name: 'Weather' }));
 		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market brief' }));
 		follows(screen.getByRole('heading', { name: 'Market brief' }), screen.getByRole('heading', { name: 'OSINT brief' }));
-		// Developing and Quiet are separate boxes since NEWS-340, so each says nothing yet.
-		expect(screen.getAllByText('nothing yet')).toHaveLength(8);
+		// What's moving, CFP and the four Morning cards.
+		expect(screen.getAllByText('nothing yet')).toHaveLength(6);
 
 		expect(screen.queryByText('Missile test headline')).not.toBeInTheDocument();
 		expect(screen.queryByText('Roundup headline')).not.toBeInTheDocument();
@@ -270,11 +269,12 @@ describe('DashboardHome', () => {
 
 	it('hides the empty line when a developing story exists and shows a filled morning card', async () => {
 		install(({ url }) => {
-			if (url === '/api/me') return jsonResponse(200, signedIn);
+			if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' }, admin: true });
+			if (url === '/api/me/settings') return optedInSettings({ morning: true });
 			if (url === '/api/dashboard') {
 				return jsonResponse(200, {
 					...emptyDashboard,
-					developing: [iranTalks],
+					developing: [iranTalks, followedFiller],
 					morning: {
 						...emptyDashboard.morning,
 						bluf: {
@@ -521,6 +521,7 @@ describe('DashboardHome', () => {
 		scopeAll();
 		install(({ url, method }) => {
 			if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+			if (url === '/api/me/settings') return optedInSettings();
 			if (url === '/api/dashboard') {
 				reads += 1;
 				return jsonResponse(
@@ -570,6 +571,7 @@ describe('DashboardHome', () => {
 		let dashboardReads = 0;
 		const mock = install(({ url, method }) => {
 			if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+			if (url === '/api/me/settings') return optedInSettings();
 			if (url === '/api/dashboard') {
 				dashboardReads += 1;
 				if (dashboardReads === 1) {
@@ -927,7 +929,7 @@ describe('DashboardHome refresh status', () => {
 			});
 			const shown = render(DashboardHome);
 			await vi.advanceTimersByTimeAsync(0);
-			expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+			expect(await screen.findByRole('heading', { name: "What's moving" })).toBeVisible();
 			expect(dashboards).toBe(1);
 			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
 			expect(dashboards).toBe(2);
@@ -975,13 +977,13 @@ describe('DashboardHome refresh status', () => {
 			});
 			render(DashboardHome);
 			await vi.advanceTimersByTimeAsync(0);
-			expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+			expect(await screen.findByRole('heading', { name: "What's moving" })).toBeVisible();
 			expect(screen.getByText('Kept headline')).toBeVisible();
 			// NEWS-462: a lost read retries by itself while the tab is visible; this test is about the 5-minute re-check alone.
 			vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
 			dashboardStatus = 503;
 			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
-			expect(screen.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+			expect(screen.getByRole('heading', { name: "What's moving" })).toBeVisible();
 			expect(screen.getByText('Kept headline')).toBeVisible();
 			expect(screen.queryByText('data unavailable')).toBeNull();
 			dashboardStatus = 401;
@@ -1098,13 +1100,13 @@ describe('DashboardHome refresh status', () => {
 			});
 			render(DashboardHome);
 			await vi.advanceTimersByTimeAsync(0);
-			expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+			expect(await screen.findByRole('heading', { name: "What's moving" })).toBeVisible();
 			const afterLoad = overviews;
 			// NEWS-462: a lost read retries by itself while the tab is visible; this test is about the 5-minute re-check alone.
 			vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
 			dashboardStatus = 503;
 			await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS);
-			expect(screen.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+			expect(screen.getByRole('heading', { name: "What's moving" })).toBeVisible();
 			expect(overviews).toBeGreaterThan(afterLoad);
 
 			// The re-check waits for the overview read, so a tab-visible event during it adds none.
@@ -1419,6 +1421,7 @@ describe('dashboard layout pieces (NEWS-340)', () => {
 	function serveHome(account: boolean, dashboard: Record<string, unknown> = {}) {
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, { ok: true, user: account ? { id: 'user-1' } : null });
+			if (url === '/api/me/settings') return optedInSettings();
 			if (url === '/api/dashboard') {
 				return jsonResponse(200, { ...emptyDashboard, developing: [fresh, stale], updates, ...dashboard });
 			}
@@ -1471,11 +1474,11 @@ describe('dashboard layout pieces (NEWS-340)', () => {
 		expect(screen.queryByRole('article', { name: 'Stale' })).toBeNull();
 	});
 
-	it('hides the switch and keeps every story for the password-only sign-in', async () => {
+	it('hides the switch for the password-only sign-in', async () => {
 		window.localStorage.setItem('informed-news:only-trackers-with-news', 'true');
 		serveHome(false);
 		render(DashboardHome);
-		expect(await screen.findByRole('article', { name: 'Stale' })).toBeVisible();
+		expect(await screen.findByRole('heading', { name: "What's moving" })).toBeVisible();
 		expect(screen.queryByRole('switch')).toBeNull();
 	});
 
@@ -1517,6 +1520,7 @@ describe('one action rule across the Developing and Quiet boxes (NEWS-310, NEWS-
 		let hidden = false;
 		install(({ url, method }) => {
 			if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
+			if (url === '/api/me/settings') return optedInSettings();
 			if (url === '/api/dashboard') {
 				return jsonResponse(200, {
 					...emptyDashboard,
@@ -1657,7 +1661,7 @@ describe('one Home for every account (NEWS-459)', () => {
 			if (url === '/api/me') return jsonResponse(200, tester);
 			if (url === '/api/me/settings') {
 				settingsReads += 1;
-				return settingsReads === 1 ? jsonResponse(200, settings({ ...testerPanels, quiet: false })) : jsonResponse(503, { ok: false });
+				return settingsReads === 1 ? jsonResponse(200, settings({ ...testerPanels, cfp: false })) : jsonResponse(503, { ok: false });
 			}
 			if (url === '/api/dashboard') return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks, followedFiller] });
 			if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
@@ -1667,19 +1671,19 @@ describe('one Home for every account (NEWS-459)', () => {
 		});
 		render(DashboardHome);
 		await screen.findByRole('heading', { name: 'Stories · following first' });
-		expect(screen.queryByRole('heading', { name: /^Quiet/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^CFP/ })).not.toBeInTheDocument();
 		// Follow reloads Home; this time the settings read fails.
 		await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
 		await vi.waitFor(() => expect(settingsReads).toBeGreaterThanOrEqual(2));
 		await flushPaint();
-		expect(screen.queryByRole('heading', { name: /^Quiet/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^CFP/ })).not.toBeInTheDocument();
 	});
 
 	it('leaves out a panel the settings turn off', async () => {
-		serve(tester, settings({ ...testerPanels, quiet: false }), emptyDashboard);
+		serve(tester, settings({ ...testerPanels, cfp: false }), emptyDashboard);
 		render(DashboardHome);
 		await screen.findByRole('heading', { name: 'Stories · following first' });
-		expect(screen.queryByRole('heading', { name: /^Quiet/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^CFP/ })).not.toBeInTheDocument();
 	});
 
 	it('What\'s moving starts on Yours for an account that follows something, and All shows the rest', async () => {

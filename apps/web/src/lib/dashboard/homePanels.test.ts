@@ -49,9 +49,28 @@ describe('parsePanelSettings (NEWS-459)', () => {
 });
 
 describe('shownPanels (NEWS-459): one Home, drawn from panel settings', () => {
-	it('shows every panel by default; Trackers and Stories are always on', () => {
-		const shown = shownPanels({ trackers: false, stories: false }, { admin: false, morningSent: false });
-		expect([...shown].sort()).toEqual(['cfp', 'moving', 'quiet', 'stories', 'topics', 'trackers']);
+	it('leaves Stories and Quiet out until the account opts in, with or without settings (NEWS-518)', () => {
+		const context = { admin: false, morningSent: false };
+		expect([...shownPanels(null, context)].sort()).toEqual(['cfp', 'moving', 'topics', 'trackers']);
+		expect([...shownPanels({}, context)].sort()).toEqual(['cfp', 'moving', 'topics', 'trackers']);
+		expect([...shownPanels({ stories: false, quiet: false }, context)].sort()).toEqual([
+			'cfp',
+			'moving',
+			'topics',
+			'trackers',
+		]);
+	});
+
+	it('shows Stories and Quiet when the settings turn them on, each on its own (NEWS-518)', () => {
+		const context = { admin: false, morningSent: false };
+		const both = shownPanels({ stories: true, quiet: true }, context);
+		expect([...both].sort()).toEqual(['cfp', 'moving', 'quiet', 'stories', 'topics', 'trackers']);
+		expect(shownPanels({ stories: true }, context).has('quiet')).toBe(false);
+		expect(shownPanels({ quiet: true }, context).has('stories')).toBe(false);
+	});
+
+	it('keeps Trackers on whatever the settings say', () => {
+		expect(shownPanels({ trackers: false }, { admin: false, morningSent: false }).has('trackers')).toBe(true);
 	});
 
 	it('hides a panel its setting turns off', () => {

@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import { installBriefFetchMock, jsonResponse, optedInSettings } from '$lib/brief/fetchMock';
 import { REFRESH_RECHECK_MS } from '$lib/shell/refreshWatch';
 import DashboardHome from './DashboardHome.svelte';
 
@@ -135,7 +135,7 @@ describe('Home failure states (NEWS-462)', () => {
 		await screen.findByText(UNREACHABLE);
 		up = true;
 		await fireEvent.click(screen.getByRole('button', { name: 'Try again now' }));
-		expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+		expect(await screen.findByRole('heading', { name: /^What's moving/ })).toBeVisible();
 		expect(screen.queryByText(UNREACHABLE)).not.toBeInTheDocument();
 		expect(mock.calls.filter((call) => call.url === '/api/dashboard')).toHaveLength(2);
 	});
@@ -212,6 +212,7 @@ describe('Home failure states (NEWS-462)', () => {
 		let up = true;
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, account);
+			if (url === '/api/me/settings') return optedInSettings();
 			if (url === '/api/dashboard') {
 				// A followed story keeps Home out of the empty "Your stories" state (NEWS-458).
 				const followed = { ...iran, id: 's2', title: 'Gaza truce', followState: 'follow' as const };

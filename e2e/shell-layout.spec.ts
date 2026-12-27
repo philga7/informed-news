@@ -121,6 +121,10 @@ const sources = {
 
 async function mockApi(page: Page): Promise<void> {
 	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }));
+	// Every panel on: Stories and Quiet are opt-in (NEWS-518).
+	await page.route('**/api/me/settings', (route) =>
+		route.fulfill({ json: { ok: true, panels: { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true, morning: true } } }),
+	);
 	await page.route('**/api/dashboard', (route) => route.fulfill({ json: dashboard }));
 	await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: dashboard.updates } }));
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: overview }));

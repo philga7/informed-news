@@ -6,7 +6,7 @@
 
 	/**
 	 * Home with nothing followed (NEWS-458): the "Your stories" box, the newest shared stories with
-	 * Follow. It gives way to the normal Stories panel once something is followed.
+	 * Follow. It goes once something is followed.
 	 */
 	let {
 		stories,

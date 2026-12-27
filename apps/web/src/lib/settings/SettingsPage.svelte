@@ -4,7 +4,7 @@
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import { SIGN_IN_PATH, signInHref } from '$lib/shell/signInReturn';
-	import type { PanelKind, PanelSettings } from '$lib/dashboard/homePanels';
+	import { panelOn, type PanelKind, type PanelSettings } from '$lib/dashboard/homePanels';
 	import {
 		MIN_PASSWORD_LENGTH,
 		SAVE_FAILED,
@@ -63,7 +63,7 @@
 		const input = event.currentTarget as HTMLInputElement;
 		if (panels === null || saving.includes(kind)) {
 			// A tap while this toggle's save is out changes nothing.
-			if (panels !== null) input.checked = panels[kind] !== false;
+			if (panels !== null) input.checked = panelOn(panels, kind);
 			return;
 		}
 		const wanted = input.checked;
@@ -83,7 +83,7 @@
 		}
 		// Put the toggle back as it was before this tap, and say so beside it.
 		panels = { ...(panels ?? before), [kind]: before[kind] ?? !wanted };
-		input.checked = before[kind] !== false;
+		input.checked = panelOn(before, kind);
 		failedRows = [...failedRows.filter((k) => k !== kind), kind];
 	}
 
@@ -196,22 +196,18 @@
 								<p class="row-error" role="alert">{SAVE_FAILED}</p>
 							{/if}
 						</div>
-						{#if row.settable}
-							<label class="show">
-								<input
-									type="checkbox"
-									aria-label="Show {row.label}"
-									aria-describedby="panel-note-{row.kind}"
-									checked={row.on}
-									aria-disabled={saving.includes(row.kind) ? 'true' : undefined}
-									aria-busy={saving.includes(row.kind) ? 'true' : undefined}
-									onchange={(event) => void toggle(row.kind, event)}
-								/>
-								Show
-							</label>
-						{:else}
-							<span class="always">always on</span>
-						{/if}
+						<label class="show">
+							<input
+								type="checkbox"
+								aria-label="Show {row.label}"
+								aria-describedby="panel-note-{row.kind}"
+								checked={row.on}
+								aria-disabled={saving.includes(row.kind) ? 'true' : undefined}
+								aria-busy={saving.includes(row.kind) ? 'true' : undefined}
+								onchange={(event) => void toggle(row.kind, event)}
+							/>
+							Show
+						</label>
 					</div>
 				{/each}
 				<p class="foot">Order is fixed for now.</p>
@@ -327,7 +323,6 @@
 
 	.aside,
 	.foot,
-	.always,
 	.pw-hint,
 	.pw-msg {
 		font-family: var(--font-mono);

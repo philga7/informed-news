@@ -12,10 +12,18 @@ export type PanelKind = 'trackers' | 'morning' | 'moving' | 'stories' | 'topics'
 export type PanelSettings = Partial<Record<PanelKind, boolean>>;
 
 const KINDS: readonly PanelKind[] = ['trackers', 'morning', 'moving', 'stories', 'topics', 'cfp', 'quiet'];
-/** Shown whatever the settings say (the server refuses to hide them). */
-const ALWAYS_ON: readonly PanelKind[] = ['trackers', 'stories'];
+/** Shown whatever the settings say (the server refuses to hide it). */
+const ALWAYS_ON: readonly PanelKind[] = ['trackers'];
 /** On unless the settings turn them off. */
-const DEFAULT_ON: readonly PanelKind[] = ['moving', 'topics', 'cfp', 'quiet'];
+const DEFAULT_ON: readonly PanelKind[] = ['moving', 'topics', 'cfp'];
+
+/**
+ * Whether a panel is on: the settings' value, else its default. Stories and Quiet are off until the
+ * account turns them on (NEWS-518), as is Morning, which the server lists only for the operator.
+ */
+export function panelOn(settings: PanelSettings | null, kind: PanelKind): boolean {
+	return ALWAYS_ON.includes(kind) || (settings?.[kind] ?? DEFAULT_ON.includes(kind));
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -42,9 +50,8 @@ export function shownPanels(
 	settings: PanelSettings | null,
 	context: { admin: boolean; morningSent: boolean },
 ): Set<PanelKind> {
-	const shown = new Set<PanelKind>(ALWAYS_ON);
-	for (const kind of DEFAULT_ON) if (settings?.[kind] !== false) shown.add(kind);
-	const morningOn = settings === null ? context.admin : settings.morning === true;
+	const shown = new Set<PanelKind>(KINDS.filter((kind) => kind !== 'morning' && panelOn(settings, kind)));
+	const morningOn = settings === null ? context.admin : panelOn(settings, 'morning');
 	if (morningOn && context.morningSent) shown.add('morning');
 	return shown;
 }

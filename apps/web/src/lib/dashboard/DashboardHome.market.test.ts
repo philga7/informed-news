@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import { installBriefFetchMock, jsonResponse, optedInSettings } from '$lib/brief/fetchMock';
 import DashboardHome from './DashboardHome.svelte';
 
 /** NEWS-385: the Market sparklines on Home, read after mount. */
@@ -89,6 +89,7 @@ beforeEach(() => {
 	vi.stubGlobal('EventSource', FakeSource);
 	const mock = installBriefFetchMock(({ url }) => {
 		if (url === '/api/me') return meStatus === 200 ? jsonResponse(200, { ok: true, user: { id: 'u1' }, admin: true }) : jsonResponse(401, { ok: false });
+		if (url === '/api/me/settings') return optedInSettings({ morning: true });
 		if (url === '/api/dashboard') return jsonResponse(meStatus === 200 ? 200 : 401, served);
 		if (url === '/api/brief/overview') return jsonResponse(200, overview);
 		if (url.startsWith('/api/morning/market/series')) return seriesResponse();

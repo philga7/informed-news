@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanup, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import { installBriefFetchMock, jsonResponse, optedInSettings } from '$lib/brief/fetchMock';
 import DashboardHome from './DashboardHome.svelte';
 import { firstSentences } from './MorningCards.svelte';
 
@@ -89,6 +89,7 @@ let restore: (() => void) | null = null;
 function serve(body: Record<string, unknown> = dashboard): void {
 	const mock = installBriefFetchMock(({ url }) => {
 		if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' }, admin: true });
+		if (url === '/api/me/settings') return optedInSettings({ morning: true });
 		if (url === '/api/dashboard') return jsonResponse(200, body);
 		return jsonResponse(404, { ok: false });
 	});
@@ -132,11 +133,12 @@ describe('Home grid areas (NEWS-382)', () => {
 		expect(grid).toMatch(/grid-template-rows:\s*var\(--rows-wide,\s*auto\s+auto\s+auto\s+1fr\)/);
 	});
 
-	it('takes the phone order in one column below 960px: trackers, feed, Morning, Developing, Topics, CFP, Quiet', () => {
+	it('takes the phone order in one column below 960px: trackers, feed, Morning, Developing, Topics, CFP', () => {
 		const pieces = topLevel(styleOf('lib/dashboard/DashboardHome.svelte'));
 		const narrow = pieces.find((piece) => /^@media\s*\(\s*max-width:\s*59\.99rem\s*\)$/.test(piece.prelude));
 		expect(narrow).toBeDefined();
-		expect(areasOf(ruleBody(narrow?.body ?? '', '.grid'))).toEqual(PHONE_ORDER);
+		// The fallback is for the skeleton, which leaves out Quiet: it starts off (NEWS-518).
+		expect(areasOf(ruleBody(narrow?.body ?? '', '.grid'))).toEqual(PHONE_ORDER.filter((area) => area !== 'quiet'));
 		expect(ruleBody(narrow?.body ?? '', '.column')).toMatch(/display:\s*contents/);
 	});
 

@@ -19,7 +19,7 @@ import { viewerFrom } from './dashboardRoutes.js';
  * PUT /api/me/settings with { panels: { <kind>: boolean, ... } } saves those
  * values (all or none) and answers the same body as GET. A body that is not
  * that, an unknown kind, a kind this account may not change (Morning for
- * anyone but the operator), or hiding an always-on kind (trackers, stories)
+ * anyone but the operator), or hiding the always-on kind (trackers)
  * is 422 and saves nothing. A session with no account is 403.
  */
 
