@@ -98,6 +98,6 @@ export const eiaSpec = {
 		if (result.status === 409) throw new Error(`the site refused the story: ${result.error ?? 'conflict'}`);
 		const story = await site(ctx).story(ctx.env.EIA_STORY_ID);
 		const row = story?.panels?.find((p) => p.id === officialPanelId(story.id))?.payload?.rows?.[0];
-		if (row?.asOf !== ctx.state.data.lastGood.week) throw new Error('the read-back does not show the new figure');
+		if (!isDeepStrictEqual(row, buildRow(ctx.state.data.lastGood))) throw new Error('the read-back does not show the new figure');
 	}
 };

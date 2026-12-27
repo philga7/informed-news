@@ -146,6 +146,10 @@ test('a refused post, or one the site does not show afterwards, is a failure', a
 	const lost = await run({ put: () => ({ status: 200, outcome: 'updated' }) });
 	assert.equal(lost.code, EXIT.ERROR);
 	assert.match(lost.out, /read-back/);
+	// A revision has the date already shown, so the date alone would not tell.
+	const old = { id: PANEL_ID, kind: 'figures', title: 'Official figures', sort: 4, payload: { rows: [{ ...ROW, value: '420.0M barrels, down 2.5M on the week' }] } };
+	const revision = await run({ story: { ...STORY(), panels: [old] }, put: () => ({ status: 200, outcome: 'updated' }) });
+	assert.equal(revision.code, EXIT.ERROR);
 });
 
 test('a dry run prints the post and sends nothing', async () => {
