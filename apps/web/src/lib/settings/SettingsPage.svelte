@@ -3,6 +3,8 @@
 	import { page } from '$app/state';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
+	import { watchSession } from '$lib/shell/sessionRecheck';
 	import { SIGN_IN_PATH, signInHref } from '$lib/shell/signInReturn';
 	import { panelOn, type PanelKind, type PanelSettings } from '$lib/dashboard/homePanels';
 	import {
@@ -97,7 +99,9 @@
 		}
 		changing = true;
 		passwordMessage = null;
-		const result = await changePassword(currentPassword, newPassword);
+		// The change ends this session and starts a new one: no session check in between (NEWS-512).
+		beginWrite();
+		const result = await changePassword(currentPassword, newPassword).finally(endWrite);
 		changing = false;
 		if (result.kind === 'signed-out') {
 			toSignIn();
@@ -126,6 +130,8 @@
 
 	async function load(): Promise<void> {
 		const viewer: SettingsViewer = await readViewer();
+		// NEWS-512: the session ended while this read was out.
+		if (view.kind === 'signed-out') return;
 		if (viewer.kind !== 'account') {
 			view = viewer;
 			return;
@@ -143,6 +149,12 @@
 
 	onMount(() => {
 		void load();
+		return watchSession(() => {
+			view = { kind: 'signed-out' };
+			currentPassword = '';
+			newPassword = '';
+			signOutFailed = false;
+		});
 	});
 </script>
 
@@ -150,7 +162,7 @@
 	<title>Settings · Informed News</title>
 </svelte:head>
 
-<ShellFrame current="settings">
+<ShellFrame current="settings" signedOut={view.kind === 'signed-out'}>
 	<div class="head">
 		<h1 class="page">Settings</h1>
 		{#if view.kind === 'ready' || view.kind === 'no-account'}
