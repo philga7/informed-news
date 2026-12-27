@@ -100,6 +100,21 @@ describe('watchSession', () => {
 		expect(asked).toHaveLength(1);
 	});
 
+	it('drops a 401 when a write began while the check was out (a password change ends the old session)', async () => {
+		const onEnded = vi.fn();
+		stop = watchSession(onEnded);
+		setVisibility('visible');
+		beginWrite();
+		endWrite();
+		asked[0]?.answer.resolve(new Response(null, { status: 401 }));
+		await settle();
+		expect(onEnded).not.toHaveBeenCalled();
+		setVisibility('visible');
+		asked[1]?.answer.resolve(new Response(null, { status: 401 }));
+		await settle();
+		expect(onEnded).toHaveBeenCalledTimes(1);
+	});
+
 	it('reports nothing after it is stopped', async () => {
 		const onEnded = vi.fn();
 		const end = watchSession(onEnded);

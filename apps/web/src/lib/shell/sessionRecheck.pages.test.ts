@@ -344,6 +344,8 @@ describe.each(CASES)('$name, when its tab becomes visible (NEWS-512)', (entry) =
 		server.session = 'ended';
 		setVisibility('visible');
 		await screen.findByRole('link', { name: entry.signIn });
+		// With no later read to put the page right, content that came back would stay.
+		server.session = 'unavailable';
 		release();
 		await settle();
 		expectSignedOut(container, entry);
