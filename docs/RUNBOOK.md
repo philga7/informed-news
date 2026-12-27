@@ -355,10 +355,10 @@ docker exec -i -e INFORMED_NEWS_QA_PASSWORD informed-news-postgres-1 sh -s < scr
 6. Check the role over TCP, not the local socket (the image trusts local sockets). With `INFORMED_NEWS_QA_PASSWORD` still exported and not echoed:
 
 ```bash
-PGPASSWORD="$INFORMED_NEWS_QA_PASSWORD" docker run --rm --network informed-news-db -e PGPASSWORD pgvector/pgvector:1.0.0-pg16-trixie psql -h postgres -U informed_news_qa -d informed_news_qa -c 'SELECT 1'
+PGPASSWORD="$INFORMED_NEWS_QA_PASSWORD" docker run --rm --pull never --network informed-news-db -e PGPASSWORD "$(docker inspect -f '{{.Config.Image}}' informed-news-postgres-1)" psql -h postgres -U informed_news_qa -d informed_news_qa -c 'SELECT 1'
 ```
 
-   The password is the shell environment of `docker`, not an argument. This should succeed. The same command with `-d informed_news` should fail with `permission denied`. That message does not include the password. Do not print the password.
+   The password is the shell environment of `docker`, not an argument. It uses the image Postgres is already running and never pulls, so it cannot fetch the pgvector image ahead of [the move](#move-postgres-to-the-pgvector-image-news-480). This should succeed. The same command with `-d informed_news` should fail with `permission denied`. That message does not include the password. Do not print the password.
 7. After the role check and the QA recreate, remove the deploy-readable backup: `rm /opt/informed-news/qa.env.bak`. Do not delete `/opt/informed-news/.env`, `.env.bak`, or `postgres.env.bak`.
 
 ### Tailscale Serve
@@ -688,7 +688,7 @@ It passes when the last line is `MOVED: …`. The `indexes checked` and `pgvecto
 - A dump made after the move contains `CREATE EXTENSION vector`, so it restores only into this image. The [restore drill](#restore-drill) runs there already.
 - A laptop volume made by the Alpine image needs the same `REINDEX`.
 
-**If it stops.** Before the `up`, the database has not changed: run `docker compose start app` and the QA `start app`. After the `up`, leave both apps stopped, fix the cause and paste the block again. It is safe to repeat: it makes new dumps with a new time in the name and never deletes the first ones.
+**If it stops.** Before the `up`, the database has not changed: run `docker compose start app` and the QA `start app`. The new image may already be on the server by then, which removes the guard above, so run `docker image rm pgvector/pgvector:1.0.0-pg16-trixie` if the move will wait. After the `up`, leave both apps stopped, fix the cause and paste the block again. It is safe to repeat: it makes new dumps with a new time in the name and never deletes the first ones.
 
 **Going back to Alpine** needs the same rebuild, and it works only while no table has a `vector` column. Once the embed worker's tables exist (NEWS-481), drop them first. Add `INFORMED_NEWS_POSTGRES_IMAGE=postgres:16-alpine` to `/opt/informed-news/.env`, then:
 
@@ -697,10 +697,27 @@ It passes when the last line is `MOVED: …`. The `indexes checked` and `pgvecto
 set -euo pipefail
 qa() { docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa "$@"; }
 sql() { docker compose exec -T postgres psql -X -U informed_news -v ON_ERROR_STOP=1 -At -d "$@" </dev/null; }
+counts() {
+  for db in informed_news informed_news_qa; do
+    sql "$db" -c "select current_database(), (select version from dashboard_schema_version), (select count(*) from stories), (select count(*) from story_entries), (select count(*) from users)"
+  done
+}
+trap 'status=$?; if [ "$status" -ne 0 ]; then echo "STOPPED (exit $status). Read \"If it stops\" in the RUNBOOK before starting either app." >&2; fi' EXIT
+
 docker compose config --images | grep -qxF postgres:16-alpine || { echo "stop: compose does not name postgres:16-alpine" >&2; exit 1; }
 docker image inspect postgres:16-alpine >/dev/null
 docker compose stop app
 qa stop app
+
+before=$(counts)
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+for db in informed_news informed_news_qa; do
+  dump="/var/backups/informed-news/before-alpine-$db-$stamp.dump"
+  (umask 077; docker compose exec -T postgres pg_dump -U informed_news -Fc "$db" </dev/null >"$dump")
+  [ "$(head -c 5 "$dump")" = PGDMP ] || { echo "stop: bad dump $dump" >&2; exit 1; }
+  ls -lh "$dump"
+done
+
 for db in informed_news informed_news_qa; do
   sql "$db" -c "drop extension if exists vector"
 done
@@ -708,13 +725,22 @@ docker compose up -d --no-build --pull never --no-deps --wait postgres
 for db in $(sql postgres -c "select datname from pg_database where datallowconn and not datistemplate"); do
   sql "$db" -c "reindex database \"$db\""
 done
+for db in informed_news informed_news_qa; do
+  sql "$db" -c "create extension if not exists amcheck"
+  sql "$db" -c "select current_database(), count(*) || ' indexes checked', max(bt_index_check(c.oid, true)::text) from pg_class c join pg_am a on a.oid = c.relam where a.amname = 'btree' and c.relkind = 'i' and c.relpersistence = 'p'"
+  sql "$db" -c "drop extension amcheck"
+done
+
+after=$(counts)
+printf 'before\n%s\nafter\n%s\n' "$before" "$after"
+[ "$before" = "$after" ] || { echo "stop: counts differ" >&2; exit 1; }
 docker compose start app
 qa start app
 echo "BACK: Postgres is on postgres:16-alpine"
 )
 ```
 
-The `before-pgvector-…` dumps are outside the nightly retention, so nothing deletes them. Remove them by hand once live and QA have been fine for a couple of weeks.
+The `before-pgvector-…` and `before-alpine-…` dumps are outside the nightly retention, so nothing deletes them. Remove them by hand once live and QA have been fine for a couple of weeks.
 
 ## Postgres backups (NEWS-428)
 
