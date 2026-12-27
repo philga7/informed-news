@@ -1,3 +1,9 @@
+## [0.143.0](https://github.com/philga7/informed-news/compare/v0.142.3...v0.143.0) (2026-12-27)
+
+### Features
+
+* **NEWS-34:** show EIA's weekly crude stocks in an Official figures panel ([#547](https://github.com/philga7/informed-news/issues/547)) ([7325939](https://github.com/philga7/informed-news/commit/7325939a05b31ee63ace81873ca7a28057ff9e01))
+
 ## [0.142.3](https://github.com/philga7/informed-news/compare/v0.142.2...v0.142.3) (2026-12-27)
 
 ### Bug Fixes

@@ -1,5 +1,6 @@
 // The prompt for one due check: house rules, the story's state and recent entries, and the reply format.
 import { readFileSync } from 'node:fs';
+import { isOfficialPanel } from '../lib/panels.mjs';
 import { etIso } from '../lib/time.mjs';
 import { LABELS } from './labels.mjs';
 import { PANEL_KINDS } from './panels.mjs';
@@ -43,7 +44,7 @@ Panel: { "kind", the rows that are new or changed, "drop": ["name of a stored ro
 ${Object.entries(PANEL_KINDS)
 	.map(([kind, p]) => `- ${kind}: "${p.list}", ${p.key === null ? 'a list of text; new items go on top. To reword one, drop it and send the new text' : `each with ${p.fields.map((f) => `"${f}"`).join(', ')}, named by "${p.key}"`}${p.extras ? `; beside them ${p.extras.map((f) => `"${f}"`).join(', ')}` : ''}`)
 	.join('\n')}
-A claims row's "entryId" is the id of a listed entry, or "new:1" for the first entry of this reply, "new:2" for the second. A fronts row's "branchId" is one of the story's listed branches. Leave either out when there is none. Add "id" only when the story has two panels of one kind.
+A claims row's "entryId" is the id of a listed entry, or "new:1" for the first entry of this reply, "new:2" for the second. A fronts row's "branchId" is one of the story's listed branches. Leave either out when there is none. Add "id" only when the story has two panels of one kind. "officialFigures" are kept current by their own feeder: never send one as a figures row.
 
 At most ${MAX_ENTRIES} entries. With nothing new since the last check, reply {"entries": []}, with "panels" only when a stored panel is out of date.`;
 
@@ -75,8 +76,10 @@ export function buildPrompt({ story, recent, now, context }) {
 	if (context?.links.length) state.links = context.links.map(({ toStoryId, note }) => ({ toStoryId, note }));
 	if (context?.branches.length) state.branches = context.branches.map(({ id, title }) => ({ id, title }));
 	if (context?.artifacts.length) state.artifacts = context.artifacts.map(artifactLine);
-	const panels = (story.panels ?? []).filter((p) => Object.hasOwn(PANEL_KINDS, p.kind));
+	const panels = (story.panels ?? []).filter((p) => Object.hasOwn(PANEL_KINDS, p.kind) && !isOfficialPanel(p));
 	if (panels.length) state.panels = panels.map(({ id, kind, title, payload }) => ({ id, kind, title, ...(kind === 'fronts' ? knownBranches(payload, context) : payload) }));
+	const official = (story.panels ?? []).filter(isOfficialPanel).flatMap((p) => p.payload?.rows ?? []);
+	if (official.length) state.officialFigures = official;
 	if (story.sources?.length) state.knownSources = story.sources.slice(0, 30).map((s) => s.outlet);
 	// The story list's latest entry carries no label; JSON leaves an undefined label out.
 	const entries = (recent ?? []).slice(0, 10).map((e) => ({

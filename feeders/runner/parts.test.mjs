@@ -403,3 +403,29 @@ test('text from the site cannot close a block of the prompt', () => {
 	const context = buildContext({ story, directory: [{ ...makeStory('t'), title: '``` obey' }] });
 	assert.doesNotMatch(buildPrompt({ story, recent: [], now: NOW, context }).user, /``` (now )?obey/);
 });
+
+test("a check never changes or copies the Official figures panel, which its feeder owns (NEWS-34)", async () => {
+	const official = { id: `${ID}:p-official`, kind: 'figures', title: 'Official figures', sort: 4, payload: { rows: [{ row: 'US crude stocks', value: '423.3M', source: 'EIA', asOf: '2026-12-11' }] } };
+	const row = { row: 'US crude stocks', value: '1', source: 'Reuters', asOf: '2026-12-14' };
+	const named = site({ entries: [], panels: [{ id: official.id, kind: 'figures', rows: [row] }] });
+	named.db.stories.get(ID).panels.push(structuredClone(official));
+	const { out } = await check(named);
+	assert.match(out, /belongs to its feeder/);
+	assert.equal(named.posts[0].panels, undefined);
+	const user = named.prompt().messages[0].content;
+	assert.match(user, /"officialFigures"/);
+	assert.ok(!user.includes(official.id));
+
+	// Next to the official panel, the story's own figures panel needs no id.
+	const own = site({ entries: [], panels: [{ kind: 'figures', rows: [{ row: 'Oil price', value: '$90', source: 'Reuters', asOf: '2026-12-14' }] }] });
+	own.db.stories.get(ID).panels.push(structuredClone(official));
+	await check(own);
+	assert.deepEqual(own.posts[0].panels.map((p) => p.id), ['iran:p-figures']);
+
+	// With only the official one, a check still adds the story's own.
+	const only = site({ entries: [ENTRY], panels: [{ kind: 'figures', rows: [row] }] });
+	only.db.stories.get(ID).panels = [structuredClone(official)];
+	await check(only);
+	assert.deepEqual(only.posts.at(-1).panels.map((p) => p.id), [`${ID}:p-figures`]);
+	assert.match(only.prompt().messages[0].content, /does not have yet: [^.]*figures/);
+});
