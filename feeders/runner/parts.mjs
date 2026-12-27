@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { IngestError } from '../lib/ingest.mjs';
 import { etDate } from '../lib/time.mjs';
 import { isId, isRealDate, isText } from '../lib/checks.mjs';
+import { isOfficialPanel } from '../lib/panels.mjs';
 import { PANEL_KINDS, checkPanel, cleanPayload, mergePanel, rowKey } from './panels.mjs';
 
 export const ARTIFACT_TYPES = ['filing', 'ruling', 'executive_order', 'statute', 'report', 'dataset', 'transcript', 'document'];
@@ -179,7 +180,8 @@ function storedPointer(kind, payload, row) {
 }
 
 function planPanels(reply, { story, ids, now }, dropped) {
-	const panels = story.panels ?? [];
+	// Official figures belong to their feeder (NEWS-34): a check neither changes them nor counts them as its own.
+	const panels = (story.panels ?? []).filter((p) => !isOfficialPanel(p));
 	let hasLead = panels.some((p) => p.lead === true);
 	const out = [];
 	for (const change of listOf(reply.panels, 'panels', dropped)) {
@@ -187,6 +189,10 @@ function planPanels(reply, { story, ids, now }, dropped) {
 		const refuse = (why) => dropped.push(`panel ${quote(kind)}: ${why}`);
 		if (!isObject(change) || typeof kind !== 'string' || !Object.hasOwn(PANEL_KINDS, kind)) {
 			refuse(`kind must be one of ${Object.keys(PANEL_KINDS).join(', ')}`);
+			continue;
+		}
+		if (isOfficialPanel(change)) {
+			refuse('the Official figures panel belongs to its feeder');
 			continue;
 		}
 		const ofKind = panels.filter((p) => p.kind === kind);

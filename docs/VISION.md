@@ -68,7 +68,7 @@ One API (`mvp/server`) sits in front of all three layers, and the shell, the fee
 | Dashboard | `/` | Shipped |
 | Briefs | `/shell/topics` | Shipped |
 | Story Desk | `/shell/stories` | Shipped: tracked developing stories, each with a timeline and what changed since you last looked |
-| Signals: official figures on followed stories, each with its source and date | On story pages first | Upcoming ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34)) |
+| Signals: official figures on followed stories, each with its source and date | On story pages first | First figure built, for one story ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34)) |
 | Places: dated events with a source, list first, map optional | Not settled | Upcoming ([NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35)) |
 
 Signals and Places get no navigation of their own until they have data. Later, a story about a place or a theater can opt in to live telemetry from public feeds, limited to its area ([decision](decisions/2026-12-26-opt-in-live-telemetry.md)). Cross-domain correlation has no ticket. It needs stored history from both.
