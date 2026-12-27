@@ -80,9 +80,12 @@ async function get(base: string, path: string, cookie: string): Promise<Response
 
 const PHIL: SessionUser = { id: 'u-phil', email: 'phil@example.com', displayName: 'Phil' };
 
+/** The session id for account checks made without a request. No test signs it out. */
+const SID = 'sid-never-signed-out';
+
 /** A fake account list: one user with password "secret". */
 function fakeAccounts(options: { operator?: boolean; failing?: boolean } = {}) {
-  const state = { active: true, stamp: 'stamp-1', activeUserCalls: 0 };
+  const state = { active: true, stamp: 'stamp-1', activeUserCalls: 0, revoked: new Set<string>() };
   const phil = () => (state.active ? { user: PHIL, stamp: state.stamp } : null);
   const accounts: Accounts = {
     async prepare() {},
@@ -95,10 +98,18 @@ function fakeAccounts(options: { operator?: boolean; failing?: boolean } = {}) {
       if (options.failing) throw new Error('database down');
       return phil();
     },
-    async activeUser(id, stamp) {
+    async activeUser(id, stamp, sid) {
       state.activeUserCalls += 1;
       if (options.failing) throw new Error('database down');
-      return id === PHIL.id && state.active && stamp === state.stamp ? PHIL : null;
+      return id === PHIL.id && state.active && stamp === state.stamp && !state.revoked.has(sid) ? PHIL : null;
+    },
+    async isRevoked(sid) {
+      if (options.failing) throw new Error('database down');
+      return state.revoked.has(sid);
+    },
+    async revokeSession(sid) {
+      if (options.failing) throw new Error('database down');
+      state.revoked.add(sid);
     },
   };
   return { accounts, state };
@@ -307,16 +318,16 @@ test('a database that fails after a good start is also fast-failed until the ret
     connect: () => pool.connect(),
   } as unknown as Pool;
   const accounts = createAccounts(flaky, {}, () => clock);
-  assert.equal(await accounts.activeUser(randomUUID(), 's'), null);
+  assert.equal(await accounts.activeUser(randomUUID(), 's', SID), null);
   broken = true;
   calls = 0;
-  await assert.rejects(accounts.activeUser('u', 's'), /connection timeout/);
-  await assert.rejects(accounts.activeUser('u', 's'), /connection timeout/);
+  await assert.rejects(accounts.activeUser('u', 's', SID), /connection timeout/);
+  await assert.rejects(accounts.activeUser('u', 's', SID), /connection timeout/);
   await assert.rejects(accounts.signIn(PHIL.email, 'secret'), /connection timeout/);
   assert.equal(calls, 1, 'one attempt, then fail fast');
   clock += PREPARE_RETRY_MS;
   broken = false;
-  assert.equal(await accounts.activeUser(randomUUID(), 's'), null);
+  assert.equal(await accounts.activeUser(randomUUID(), 's', SID), null);
 });
 
 test('after a failed prepare, calls fail fast until the retry wait has passed', async () => {
@@ -325,7 +336,7 @@ test('after a failed prepare, calls fail fast until the retry wait has passed', 
   const accounts = createAccounts(createPool({}), {}, () => clock);
   await assert.rejects(accounts.prepare(), /ECONNREFUSED/);
   await assert.rejects(accounts.prepare(), /ECONNREFUSED/);
-  await assert.rejects(accounts.activeUser('u', 's'), /ECONNREFUSED/);
+  await assert.rejects(accounts.activeUser('u', 's', SID), /ECONNREFUSED/);
   assert.equal(seen.connects, 1, 'no new attempt inside the wait');
   clock += PREPARE_RETRY_MS;
   await assert.rejects(accounts.prepare(), /ECONNREFUSED/);
@@ -442,7 +453,7 @@ test('a crowd of stalled checks leaves connections for sign-in, and gives its ow
   const { id, email } = await newReader(pool, 'correct horse');
   const accounts = createAccounts(sleepingCheckPool(pool), { OPERATOR_EMAIL: email }, Date.now, limit);
   await accounts.prepare();
-  const crowd = Array.from({ length: 40 }, () => elapsed(accounts.activeUser(id, 's').catch((err: unknown) => err)));
+  const crowd = Array.from({ length: 40 }, () => elapsed(accounts.activeUser(id, 's', SID).catch((err: unknown) => err)));
   let settled = 0;
   for (const check of crowd) void check.then(() => (settled += 1));
 
@@ -480,11 +491,11 @@ test('the turns of checks that gave up are free again after the wait (NEWS-499)'
   const signed = await accounts.signIn(email, 'correct horse');
   assert.ok(signed);
   for (let round = 0; round < 2; round += 1) {
-    await Promise.all(Array.from({ length: 30 }, () => assert.rejects(accounts.activeUser(id, signed.stamp))));
+    await Promise.all(Array.from({ length: 30 }, () => assert.rejects(accounts.activeUser(id, signed.stamp, SID))));
     clock += PREPARE_RETRY_MS;
   }
   stalled = false;
-  const users = await Promise.all(Array.from({ length: 30 }, () => accounts.activeUser(id, signed.stamp)));
+  const users = await Promise.all(Array.from({ length: 30 }, () => accounts.activeUser(id, signed.stamp, SID)));
   assert.ok(users.every((user) => user?.id === id));
 });
 
@@ -510,8 +521,8 @@ test('a pause in this process is not a database that stopped answering: a disabl
   const signed = await accounts.signIn(email, 'correct horse');
   assert.ok(signed);
   await disableUser(pool, id);
-  assert.equal(await accounts.activeUser(id, signed.stamp), null, 'refused, not "the database cannot be reached"');
-  assert.equal(await accounts.activeUser(id, signed.stamp), null, 'and the breaker is still closed');
+  assert.equal(await accounts.activeUser(id, signed.stamp, SID), null, 'refused, not "the database cannot be reached"');
+  assert.equal(await accounts.activeUser(id, signed.stamp, SID), null, 'and the breaker is still closed');
   assert.equal(pauses, 2);
 });
 
@@ -523,7 +534,7 @@ test('the limit is for the whole check: waiting for the schema counts too (NEWS-
     return pool.connect();
   });
   const accounts = createAccounts(slow, {}, Date.now, limit);
-  const { ms } = await elapsed(assert.rejects(accounts.activeUser(randomUUID(), 's')));
+  const { ms } = await elapsed(assert.rejects(accounts.activeUser(randomUUID(), 's', SID)));
   assert.ok(ms > limit - 50 && ms < 1_500, `gave up in ${ms} ms`);
 });
 
@@ -547,9 +558,9 @@ test('a slow schema step completes, and a check that gave up on it opens the bre
   const startup = accounts.prepare();
   const waitingSignIn = accounts.signIn(email, 'correct horse');
 
-  const gaveUp = await elapsed(assert.rejects(accounts.activeUser(id, 's'), /account check/));
+  const gaveUp = await elapsed(assert.rejects(accounts.activeUser(id, 's', SID), /account check/));
   assert.ok(gaveUp.ms < limit + MARGIN_MS, `gave up in ${gaveUp.ms} ms`);
-  await assert.rejects(accounts.activeUser(id, 's'), /account check/);
+  await assert.rejects(accounts.activeUser(id, 's', SID), /account check/);
 
   // Part of the wait passes, then the schema step ends. That does not start the wait again.
   clock += PREPARE_RETRY_MS - 1;
@@ -577,12 +588,12 @@ test('a failure that comes after a check gave up is neither unhandled nor a seco
       },
     } as unknown as Pool;
     const accounts = createAccounts(pool, {}, () => clock, 100);
-    await assert.rejects(accounts.activeUser('u', 's'), /account check/);
+    await assert.rejects(accounts.activeUser('u', 's', SID), /account check/);
     clock += PREPARE_RETRY_MS - 1;
     failLate(new Error('late'));
     await new Promise((resolve) => setImmediate(resolve));
     clock += 1;
-    await assert.rejects(accounts.activeUser('u', 's'), /account check/);
+    await assert.rejects(accounts.activeUser('u', 's', SID), /account check/);
     assert.equal(queries, 2, 'the late failure did not start the wait again');
     failLate(new Error('late'));
     await new Promise((resolve) => setImmediate(resolve));
@@ -619,18 +630,18 @@ test('real accounts: sign in with a bcrypt hash, refuse a disabled user, resolve
   assert.equal(await accounts.signIn(`nobody-${randomUUID()}@example.com`, 'correct horse'), null);
   assert.equal(accounts.hasOperator, true);
   assert.deepEqual(await accounts.operator(), signed);
-  assert.deepEqual(await accounts.activeUser(created.id, signed.stamp), expected);
-  assert.equal(await accounts.activeUser(created.id, 'other-stamp'), null);
+  assert.deepEqual(await accounts.activeUser(created.id, signed.stamp, SID), expected);
+  assert.equal(await accounts.activeUser(created.id, 'other-stamp', SID), null);
 
   await setUserPasswordHash(pool, created.id, await hashPassword('battery staple'));
-  assert.equal(await accounts.activeUser(created.id, signed.stamp), null, 'old sessions end');
+  assert.equal(await accounts.activeUser(created.id, signed.stamp, SID), null, 'old sessions end');
   const again = await accounts.signIn(email, 'battery staple');
   assert.ok(again && again.stamp !== signed.stamp);
 
   await disableUser(pool, created.id);
   assert.equal(await accounts.signIn(email, 'battery staple'), null);
   assert.equal(await accounts.operator(), null);
-  assert.equal(await accounts.activeUser(created.id, again.stamp), null);
+  assert.equal(await accounts.activeUser(created.id, again.stamp, SID), null);
 
   const noOperator = createAccounts(pool, {});
   assert.equal(noOperator.hasOperator, false);

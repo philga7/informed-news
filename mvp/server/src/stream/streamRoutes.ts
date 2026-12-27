@@ -12,9 +12,9 @@ import { createChangeFeed, type ChangeFeed, type ChangeKind } from './changeFeed
  * checked on connect. Each event names only the kinds that changed; the page re-reads
  * `/api/dashboard`. A keep-alive comment goes out every 25 s, so a proxy idle timeout longer
  * than that never closes the stream (NEWS-381). After `maxAgeMs` the server says `bye` and
- * closes; the page reconnects at once, which checks the session again (logout revocation is
- * NEWS-371's). A session without Morning (NEWS-446) never hears `morning`: it is taken out of
- * each event, and an event left with no kinds is not sent. That is decided on connect, so a
+ * closes; the page reconnects at once, which checks the session again, so a stream left open
+ * by a session that was signed out (NEWS-371) ends then. A session without Morning (NEWS-446)
+ * never hears `morning`: it is taken out of each event, and an event left with no kinds is not sent. That is decided on connect, so a
  * changed Morning setting applies from the next connect.
  */
 

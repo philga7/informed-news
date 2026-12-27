@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, QueryConfig } from 'pg';
-import { DashboardStoreError, asInstant, pgErrorCode, requiredText } from './storeSupport.js';
+import type { Pool } from 'pg';
+import { DashboardStoreError, asInstant, limitedQuery, pgErrorCode, requiredText } from './storeSupport.js';
 
 /**
  * Invite-only user accounts (NEWS-254). The store keeps a password hash and
@@ -103,37 +103,34 @@ export async function readUser(pool: Pool, id: string): Promise<UserRecord | nul
   return row ? toRecord(row) : null;
 }
 
-/**
- * By id, with the stored hash, for checking a session. Includes disabled users.
- *
- * With `timeLeftMs`, the query gives up after that many milliseconds (NEWS-499).
- * It is pg's `query_timeout`, a client-side limit: the promise rejects and the
- * pool closes that connection instead of using it again, but Postgres may keep
- * running the query. pg reads the value when the query is sent, so the time
- * spent waiting for a connection is already taken off.
- */
-export async function readUserWithPasswordHash(
-  pool: Pool,
-  id: string,
-  timeLeftMs?: () => number,
-): Promise<UserWithPasswordHash | null> {
-  const text = `SELECT ${USER_COLUMNS} FROM users WHERE id = $1`;
-  if (!timeLeftMs) {
-    const result = await pool.query<UserRow>(text, [id]);
-    const row = result.rows[0];
-    return row ? withHash(row) : null;
-  }
-  // @types/pg lists query_timeout for a client but not for one query, which pg also reads.
-  const query: QueryConfig & { readonly query_timeout: number } = {
-    text,
-    values: [id],
-    get query_timeout() {
-      return timeLeftMs();
-    },
-  };
-  const result = await pool.query<UserRow>(query);
+/** By id, with the stored hash, for a password change. Includes disabled users. */
+export async function readUserWithPasswordHash(pool: Pool, id: string): Promise<UserWithPasswordHash | null> {
+  const result = await pool.query<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [id]);
   const row = result.rows[0];
   return row ? withHash(row) : null;
+}
+
+/**
+ * The user a session names, with the stored hash, for the check on every
+ * signed-in request; null when there is none or the session `sid` was signed
+ * out (NEWS-371). One query answers both. Includes disabled users.
+ */
+export async function readSessionUser(
+  pool: Pool,
+  id: string,
+  sid: string,
+  timeLeftMs: () => number,
+): Promise<UserWithPasswordHash | null> {
+  const result = await pool.query<UserRow & { revoked: boolean }>(
+    limitedQuery(
+      `SELECT ${USER_COLUMNS}, EXISTS (SELECT 1 FROM revoked_sessions WHERE sid = $2) AS revoked
+         FROM users WHERE id = $1`,
+      [id, sid],
+      timeLeftMs,
+    ),
+  );
+  const row = result.rows[0];
+  return row && !row.revoked ? withHash(row) : null;
 }
 
 /** Case-insensitive. Returns the hash too, for sign-in. Includes disabled users. */

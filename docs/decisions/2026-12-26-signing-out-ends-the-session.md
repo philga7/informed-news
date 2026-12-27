@@ -1,0 +1,21 @@
+# Signing out ends the session on the server (NEWS-371)
+
+**Decision:** Phil chose the approach on Dec 10, 2026 and settled the two open points in the backlog review of Dec 26, 2026.
+
+1. **Signing out ends that session only.** Each sign-in puts a random id (`sid`) and its time (`iat`) in the signed cookie. Signing out lists the id in `revoked_sessions` (schema v18; one new table, no row rewritten), and the session check refuses a listed id. The account's other sessions go on. A sign-in with the site password alone works the same way.
+2. **A session lasts 7 days from its sign-in, checked by the server.** Nothing renews it: a password change keeps this session's id and time. Rows older than 7 days are deleted at the next sign-out, since those sessions are refused for their age.
+3. **When the database is down, topics and the Brief stay up.** A session the server cannot check is trusted for that request, as decided on Nov 20. What already refuses without the database (stories, admin actions, a password change) still does. The checks that need no database always apply, also with accounts off: a session with no id or time, or older than 7 days, gets `401`.
+4. **Sign-out always clears the cookie and answers `{ ok: true }`.** If the record cannot be written, the failure is logged by its code only.
+5. **The record is tried even just after a failed check.** The 10-second wait that spares pages a dead database does not apply to it, and a write that fails does not start that wait. Otherwise a short database fault would leave a sign-out unrecorded, and a failed write would switch the session checks off for everyone.
+
+**Why:** the session is a signed cookie and the server kept nothing about it, so a copied cookie worked after its owner signed out, with no end date. Topics and the Brief are flat files, so refusing every session in an outage would take down pages that do not need the database.
+
+**Accepted limits:**
+
+- A copy of a session that was signed out can read topics and the Brief during a database outage, and for up to 10 more seconds after a failed check (`PREPARE_RETRY_MS`).
+- A sign-out that could not be recorded leaves a copy working until the session is 7 days old. The same goes for a server with no database.
+- An open live stream is not cut at once. It checks the session again when it reconnects, within 10 minutes.
+- Restoring a database backup loses the sign-outs recorded after it was made.
+- Sessions from before this change have no id, so everyone signs in once more after the deploy.
+
+**What it rules out:** refusing every session while the database is down; a sign-out that ends the account's other sessions; renewing a session as it is used; a timer that cleans the table; a full session table.

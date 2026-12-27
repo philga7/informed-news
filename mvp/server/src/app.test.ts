@@ -3200,7 +3200,7 @@ async function startBriefRouter(
   const app = express();
   // Both Brief routers as a signed-in reader reaches them (NEWS-365); accountRoutes.test.ts covers signed out.
   app.use((req, _res, next) => {
-    req.session = { authenticated: true } as typeof req.session;
+    req.session = { authenticated: true, sid: 'test-session', iat: Date.now() } as typeof req.session;
     next();
   });
   const deps: CreateKiteBriefRouterDeps = {

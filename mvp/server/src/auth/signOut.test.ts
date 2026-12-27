@@ -1,0 +1,455 @@
+import assert from 'node:assert/strict';
+import { createHmac, randomUUID } from 'node:crypto';
+import { connect as connectTcp, createServer, type AddressInfo, type Socket } from 'node:net';
+import { after, before, test, type TestContext } from 'node:test';
+import { Pool } from 'pg';
+import { createApp, type CreateAppDeps } from '../app.js';
+import type { IngestConfig } from '../ingest/openIngest.js';
+import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
+import { createUser, disableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
+import { scratchSchemaPool } from '../testing/dashboardTestDb.js';
+import { createAccounts, hashPassword, PREPARE_RETRY_MS, type Accounts } from './accounts.js';
+
+/** Signing out ends the session on the server, and a session lasts 7 days (NEWS-371). */
+
+const SECRET = 'test-secret';
+const PASSWORD = 'old password 1';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const saved = {
+  SESSION_SECRET: process.env.SESSION_SECRET,
+  MVP_PASSWORD: process.env.MVP_PASSWORD,
+  MVP_PASSWORD_HASH: process.env.MVP_PASSWORD_HASH,
+  SESSION_COOKIE_NAME: process.env.SESSION_COOKIE_NAME,
+};
+
+let passwordHash: string;
+
+before(async () => {
+  process.env.SESSION_SECRET = SECRET;
+  process.env.MVP_PASSWORD = 'pw';
+  delete process.env.MVP_PASSWORD_HASH;
+  delete process.env.SESSION_COOKIE_NAME;
+  passwordHash = await hashPassword(PASSWORD);
+});
+
+after(() => {
+  for (const [key, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
+
+/** A database of its own, so the rows in revoked_sessions are this test's alone. */
+async function scratch(t: TestContext): Promise<Pool> {
+  const { pool, drop } = await scratchSchemaPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
+  t.after(drop);
+  await ensureDashboardSchema(pool);
+  return pool;
+}
+
+async function newReader(pool: Pool): Promise<{ id: string; email: string }> {
+  return createUser(pool, { email: `reader-${randomUUID()}@example.com`, displayName: 'Reader', passwordHash });
+}
+
+/** The whole app. Topics and the Brief come from (empty) files, stories from the pool. */
+async function serve(t: TestContext, pool: Pool | null, accounts?: Accounts): Promise<string> {
+  const deps: CreateAppDeps = {
+    accounts,
+    ingest: pool ? ({ pool, ready: async () => undefined } as unknown as IngestConfig) : undefined,
+    readArticles: async () => [],
+    readTriage: async () => ({ records: {}, updatedAt: null }),
+    readTopics: async () => ({ topics: [], updatedAt: null }),
+    readMuteRules: async () => ({ rules: [], updatedAt: null }),
+    readBriefSeen: async () => ({ seen: {}, updatedAt: null }),
+    readBriefSummaries: async () => ({ summaries: {}, updatedAt: null }),
+    readBriefFullStories: async () => ({ fullStories: {}, updatedAt: null }),
+    readMeta: async () => ({ lastFetchAt: null, lastError: null }),
+    readBriefMembership: async () => ({ acceptedClusterIds: [], updatedAt: null }),
+  };
+  const server = createApp(deps).listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+function cookieOf(resp: Response): string {
+  return resp.headers
+    .getSetCookie()
+    .map((value) => value.split(';')[0])
+    .join('; ');
+}
+
+async function signIn(base: string, body: { email?: string; password: string }): Promise<string> {
+  const resp = await fetch(`${base}/api/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  assert.equal(resp.status, 200);
+  return cookieOf(resp);
+}
+
+async function status(base: string, path: string, cookie: string): Promise<number> {
+  const resp = await fetch(`${base}${path}`, { headers: { cookie } });
+  await resp.body?.cancel();
+  return resp.status;
+}
+
+async function overviewSignedIn(base: string, cookie: string): Promise<boolean> {
+  const resp = await fetch(`${base}/api/brief/overview`, { headers: { cookie } });
+  assert.equal(resp.status, 200);
+  return ((await resp.json()) as { signedIn: boolean }).signedIn;
+}
+
+/** Sign out: always `{ ok: true }`. */
+async function signOut(base: string, cookie: string): Promise<Response> {
+  const resp = await fetch(`${base}/api/logout`, { method: 'POST', headers: { cookie } });
+  assert.equal(resp.status, 200);
+  assert.deepEqual(await resp.json(), { ok: true });
+  return resp;
+}
+
+function assertCleared(resp: Response): void {
+  assert.match(resp.headers.getSetCookie().join('\n'), /^mvp_session=;/m);
+}
+
+type SessionPayload = Record<string, unknown>;
+
+function payloadOf(cookie: string): SessionPayload {
+  const value = /mvp_session=([^;]+)/.exec(cookie)?.[1] ?? '';
+  return JSON.parse(Buffer.from(value, 'base64').toString('utf8')) as SessionPayload;
+}
+
+/** The cookie the server would have signed for this session. */
+function signed(payload: SessionPayload): string {
+  const pair = `mvp_session=${Buffer.from(JSON.stringify(payload)).toString('base64')}`;
+  return `${pair}; mvp_session.sig=${createHmac('sha1', SECRET).update(pair).digest('base64url')}`;
+}
+
+/** The same session as if it had started `ms` ago. */
+function aged(cookie: string, ms: number): string {
+  return signed({ ...payloadOf(cookie), iat: Date.now() - ms });
+}
+
+async function rows(pool: Pool): Promise<string[]> {
+  const result = await pool.query<{ sid: string }>('SELECT sid FROM revoked_sessions ORDER BY revoked_at');
+  return result.rows.map((row) => row.sid);
+}
+
+/** The pool, with a switch that makes every use of it fail as a stopped database does. */
+function switchable(pool: Pool) {
+  const db = { down: false };
+  const refused = () => Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:5432'), { code: 'ECONNREFUSED' });
+  const wrapped = {
+    query: (...args: unknown[]) =>
+      db.down ? Promise.reject(refused()) : (pool.query as (...a: unknown[]) => unknown).apply(pool, args),
+    connect: () => (db.down ? Promise.reject(refused()) : pool.connect()),
+  } as unknown as Pool;
+  return { db, pool: wrapped };
+}
+
+function captureErrors(t: TestContext): string[] {
+  const lines: string[] = [];
+  t.mock.method(console, 'error', (...args: unknown[]) => void lines.push(args.join(' ')));
+  return lines;
+}
+
+test('a saved cookie is refused on every guarded route after signing out', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  const base = await serve(t, pool, createAccounts(pool, {}));
+  const cookie = await signIn(base, { email, password: PASSWORD });
+  const open = ['/api/me', '/api/stories', '/api/dashboard', '/api/topics', '/api/articles', '/api/batches/latest'];
+  for (const path of open) assert.equal(await status(base, path, cookie), 200, path);
+  assert.equal(await overviewSignedIn(base, cookie), true);
+
+  assertCleared(await signOut(base, cookie));
+  // The last one is no route at all: the guard refuses before any route is looked for.
+  for (const path of [...open, '/api/me/settings', '/api/stream', '/api/admin/users', '/api/no-such-route']) {
+    assert.equal(await status(base, path, cookie), 401, path);
+  }
+  assert.equal(await overviewSignedIn(base, cookie), false, 'the public overview answers as signed out');
+});
+
+test('signing out ends that session only, and signing out twice is fine', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  const base = await serve(t, pool, createAccounts(pool, {}));
+  const here = await signIn(base, { email, password: PASSWORD });
+  const elsewhere = await signIn(base, { email, password: PASSWORD });
+  assert.notEqual(payloadOf(here).sid, payloadOf(elsewhere).sid);
+  await signOut(base, here);
+  await signOut(base, here);
+  assert.equal(await status(base, '/api/me', here), 401);
+  assert.equal(await status(base, '/api/me', elsewhere), 200);
+  assert.deepEqual(await rows(pool), [payloadOf(here).sid]);
+});
+
+test('a password-only session is refused after signing out, also one the guard made the operator\'s', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  const { db, pool: flaky } = switchable(pool);
+  captureErrors(t);
+
+  const plain = await serve(t, pool, createAccounts(pool, {}));
+  const noAccount = await signIn(plain, { password: 'pw' });
+  const other = await signIn(plain, { password: 'pw' });
+  assert.equal(payloadOf(noAccount).userId, undefined);
+  assert.equal(await status(plain, '/api/topics', noAccount), 200);
+  await signOut(plain, noAccount);
+  assert.equal(await status(plain, '/api/topics', noAccount), 401);
+  assert.equal(await overviewSignedIn(plain, noAccount), false);
+  assert.equal(await status(plain, '/api/topics', other), 200);
+
+  let clock = 1_000_000;
+  const base = await serve(t, pool, createAccounts(flaky, { OPERATOR_EMAIL: email }, () => clock));
+  db.down = true;
+  const pending = await signIn(base, { password: 'pw' });
+  assert.equal(payloadOf(pending).operatorPending, true);
+  db.down = false;
+  clock += PREPARE_RETRY_MS;
+  const upgraded = cookieOf(await fetch(`${base}/api/me`, { headers: { cookie: pending } }));
+  assert.ok(payloadOf(upgraded).userId, 'the guard found the operator account');
+  assert.equal(payloadOf(upgraded).sid, payloadOf(pending).sid, 'still the same session');
+  assert.equal(payloadOf(upgraded).iat, payloadOf(pending).iat);
+  await signOut(base, upgraded);
+  assert.equal(await status(base, '/api/me', upgraded), 401);
+  assert.equal(await status(base, '/api/me', pending), 401, 'the cookie from before the upgrade too');
+});
+
+test('a session older than 7 days is refused, whatever its cookie says', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  const base = await serve(t, pool, createAccounts(pool, {}));
+  for (const cookie of [
+    await signIn(base, { email, password: PASSWORD }),
+    await signIn(base, { password: 'pw' }),
+  ]) {
+    assert.equal(await status(base, '/api/topics', signed(payloadOf(cookie))), 200, 'the test signs as the server does');
+    assert.equal(await status(base, '/api/topics', aged(cookie, 7 * DAY_MS - 60_000)), 200);
+    const old = aged(cookie, 7 * DAY_MS + 1_000);
+    assert.equal(await overviewSignedIn(base, old), false);
+    const refused = await fetch(`${base}/api/topics`, { headers: { cookie: old } });
+    assert.equal(refused.status, 401);
+    assertCleared(refused);
+  }
+});
+
+test('a session from before this change, or with a bad id or time, fails closed', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  const accounts = createAccounts(pool, {});
+  for (const base of [await serve(t, pool, accounts), await serve(t, null)]) {
+    const session = payloadOf(await signIn(await serve(t, pool, accounts), { email, password: PASSWORD }));
+    const { sid, iat, ...before } = session;
+    const bad = [
+      before,
+      { ...before, sid },
+      { ...before, iat },
+      { ...session, sid: '' },
+      { ...session, sid: 7 },
+      { ...session, iat: String(iat) },
+      { ...session, iat: null },
+    ];
+    for (const payload of bad) {
+      assert.equal(await status(base, '/api/topics', signed(payload)), 401, JSON.stringify(payload));
+      assert.equal(await overviewSignedIn(base, signed(payload)), false);
+    }
+    assert.equal(await status(base, '/api/topics', signed(session)), 200);
+  }
+});
+
+test('a password change keeps this session\'s id and start, and ends the others; a disabled account is refused', async (t) => {
+  const pool = await scratch(t);
+  const { id, email } = await newReader(pool);
+  const base = await serve(t, pool, createAccounts(pool, {}));
+  const here = aged(await signIn(base, { email, password: PASSWORD }), 3 * DAY_MS);
+  const elsewhere = await signIn(base, { email, password: PASSWORD });
+  const changed = await fetch(`${base}/api/me/password`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: here },
+    body: JSON.stringify({ currentPassword: PASSWORD, newPassword: 'new password 22' }),
+  });
+  assert.equal(changed.status, 200);
+  const kept = cookieOf(changed);
+  assert.equal(payloadOf(kept).sid, payloadOf(here).sid);
+  assert.equal(payloadOf(kept).iat, payloadOf(here).iat, 'a password change does not start the 7 days again');
+  assert.equal(await status(base, '/api/me', kept), 200);
+  assert.equal(await status(base, '/api/me', elsewhere), 401);
+  await signOut(base, kept);
+  assert.equal(await status(base, '/api/me', kept), 401);
+
+  await setUserPasswordHash(pool, id, passwordHash);
+  const again = await signIn(base, { email, password: PASSWORD });
+  assert.equal(await status(base, '/api/me', again), 200);
+  await disableUser(pool, id);
+  assert.equal(await status(base, '/api/me', again), 401);
+});
+
+test('with the database down, a session is trusted for topics and the Brief but not past 7 days; then a signed-out one is refused', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  const { db, pool: flaky } = switchable(pool);
+  let clock = 1_000_000;
+  const base = await serve(t, pool, createAccounts(flaky, {}, () => clock));
+  captureErrors(t);
+  for (const body of [{ email, password: PASSWORD }, { password: 'pw' }]) {
+    const cookie = await signIn(base, body);
+    const ended = await signIn(base, body);
+    await signOut(base, ended);
+
+    db.down = true;
+    for (const session of [cookie, ended]) {
+      // The accepted limit: a signed-out session cannot be told apart until the database is back.
+      assert.equal(await status(base, '/api/topics', session), 200);
+      assert.equal(await overviewSignedIn(base, session), true);
+    }
+    const old = aged(cookie, 7 * DAY_MS + 1_000);
+    assert.equal(await status(base, '/api/topics', old), 401);
+    assert.equal(await overviewSignedIn(base, old), false);
+
+    db.down = false;
+    clock += PREPARE_RETRY_MS;
+    assert.equal(await status(base, '/api/topics', ended), 401);
+    assert.equal(await status(base, '/api/topics', cookie), 200);
+  }
+});
+
+test('signing out with the database down clears the cookie, and logs the failure by code only', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  const { db, pool: flaky } = switchable(pool);
+  const base = await serve(t, pool, createAccounts(flaky, {}));
+  const cookie = await signIn(base, { email, password: PASSWORD });
+  db.down = true;
+  const errors = captureErrors(t);
+  assertCleared(await signOut(base, cookie));
+  assert.equal(errors.length, 1);
+  assert.match(errors[0] ?? '', /^Sign-out was not recorded.*\(ECONNREFUSED\)$/);
+  assert.doesNotMatch(errors[0] ?? '', /10\.0\.0\.1/);
+  assert.ok(!(errors[0] ?? '').includes(String(payloadOf(cookie).sid)));
+
+  // The write that failed did not turn the checks off: they still ask the database at once.
+  db.down = false;
+  const other = await signIn(base, { email, password: PASSWORD });
+  await signOut(base, other);
+  assert.equal(await status(base, '/api/me', other), 401);
+});
+
+test('a sign-out within the wait after a failed check is still recorded when the database is back', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  const { db, pool: flaky } = switchable(pool);
+  let clock = 1_000_000;
+  const base = await serve(t, pool, createAccounts(flaky, {}, () => clock));
+  captureErrors(t);
+  const cookie = await signIn(base, { email, password: PASSWORD });
+  db.down = true;
+  assert.equal(await status(base, '/api/me', cookie), 503);
+  db.down = false;
+  await signOut(base, cookie);
+  assert.deepEqual(await rows(pool), [payloadOf(cookie).sid]);
+  clock += PREPARE_RETRY_MS;
+  assert.equal(await status(base, '/api/me', cookie), 401);
+});
+
+test('signing out does not wait on a database that stopped answering past the limit', async (t) => {
+  const url = new URL(process.env.INFORMED_NEWS_TEST_DATABASE_URL ?? '');
+  const target = { host: url.hostname, port: Number(url.port || 5432) };
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  const schema = (await pool.query<{ name: string }>('SELECT current_schema() AS name')).rows[0]?.name;
+  // Accepts connections, but passes on none of what Postgres answers while stalled.
+  let stalled = false;
+  const sockets = new Set<Socket>();
+  const relay = createServer((client) => {
+    const upstream = connectTcp(target);
+    for (const socket of [client, upstream]) {
+      sockets.add(socket);
+      socket.on('error', () => undefined);
+      socket.on('close', () => {
+        client.destroy();
+        upstream.destroy();
+      });
+    }
+    client.on('data', (chunk) => upstream.write(chunk));
+    upstream.on('data', (chunk) => void (stalled || client.write(chunk)));
+  });
+  relay.listen(0, '127.0.0.1');
+  await new Promise((resolve) => relay.once('listening', resolve));
+  url.hostname = '127.0.0.1';
+  url.port = String((relay.address() as AddressInfo).port);
+  const slow = new Pool({
+    connectionString: url.href,
+    connectionTimeoutMillis: 3_000,
+    options: `-c search_path=${schema}`,
+  });
+  slow.on('error', () => undefined);
+  t.after(async () => {
+    for (const socket of sockets) socket.destroy();
+    relay.close();
+    await slow.end();
+  });
+  const limit = 500;
+  const base = await serve(t, pool, createAccounts(slow, {}, Date.now, limit));
+  const cookie = await signIn(base, { email, password: PASSWORD });
+  stalled = true;
+  const errors = captureErrors(t);
+  const start = performance.now();
+  // More at once than the turns there are: the ones that wait for a turn give up on time too.
+  for (const resp of await Promise.all(Array.from({ length: 12 }, () => signOut(base, cookie)))) assertCleared(resp);
+  const ms = performance.now() - start;
+  assert.ok(ms < limit + 700, `answered in ${ms} ms`);
+  assert.equal(errors.length, 12);
+});
+
+test('signing out with no session, a tampered cookie, or one that is too old writes no row', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  const base = await serve(t, pool, createAccounts(pool, {}));
+  const cookie = await signIn(base, { email, password: PASSWORD });
+  const { sid, ...rest } = payloadOf(cookie);
+  const signature = cookie.slice(cookie.indexOf('mvp_session.sig='));
+  const forged = signed({ ...rest, sid: 'someone-else' }).split('; ')[0];
+  const attempts = [
+    '',
+    'mvp_session=rubbish',
+    cookie.split('; ')[0] ?? '',
+    `${forged}; ${signature}`,
+    `${forged}; mvp_session.sig=nope`,
+    aged(cookie, 7 * DAY_MS + 1_000),
+    signed(rest),
+    signed({ sid, iat: Date.now() }),
+  ];
+  for (const attempt of attempts) await signOut(base, attempt);
+  assert.deepEqual(await rows(pool), []);
+  assert.equal(await status(base, '/api/me', cookie), 200, 'and ends no session');
+});
+
+test('rows older than 7 days are deleted at the next sign-out; newer ones stay', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  await pool.query(
+    `INSERT INTO revoked_sessions (sid, revoked_at)
+     VALUES ('old', now() - interval '7 days 1 minute'), ('newer', now() - interval '6 days 23 hours')`,
+  );
+  const base = await serve(t, pool, createAccounts(pool, {}));
+  const cookies = await Promise.all(Array.from({ length: 5 }, () => signIn(base, { email, password: PASSWORD })));
+  await Promise.all(cookies.map((cookie) => signOut(base, cookie)));
+  const left = await rows(pool);
+  assert.equal(left[0], 'newer');
+  assert.deepEqual(left.slice(1).sort(), cookies.map((cookie) => String(payloadOf(cookie).sid)).sort());
+});
+
+test('with accounts off, sign-in, the guarded routes and signing out work as before', async (t) => {
+  const base = await serve(t, null);
+  assert.equal(await status(base, '/api/topics', ''), 401);
+  const cookie = await signIn(base, { password: 'pw' });
+  assert.equal(await status(base, '/api/topics', cookie), 200);
+  assert.equal(await overviewSignedIn(base, cookie), true);
+  assert.equal(await status(base, '/api/topics', aged(cookie, 7 * DAY_MS + 1_000)), 401, 'the age needs no database');
+  const errors = captureErrors(t);
+  assertCleared(await signOut(base, cookie));
+  assert.deepEqual(errors, []);
+});
