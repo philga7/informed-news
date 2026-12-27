@@ -672,3 +672,13 @@ CREATE TABLE IF NOT EXISTS story_artifacts (
   PRIMARY KEY (story_id, artifact_id),
   CONSTRAINT story_artifacts_one_writer CHECK (num_nonnulls(written_by_agent_id, written_by_user_id) = 1)
 );
+
+-- Schema v18 (NEWS-371): sessions ended by signing out. One row per signed-out session:
+-- its random id (never the cookie) and when it was signed out. The session check refuses
+-- a listed id. A row is of no use once it is 7 days old, when the session is refused for
+-- its age anyway; the next sign-out deletes it. No row of another table is changed.
+-- Everything below can be applied again safely.
+CREATE TABLE IF NOT EXISTS revoked_sessions (
+  sid text PRIMARY KEY,
+  revoked_at timestamptz NOT NULL
+);

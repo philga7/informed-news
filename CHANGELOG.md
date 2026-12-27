@@ -1,3 +1,15 @@
+## [0.142.1](https://github.com/philga7/informed-news/compare/v0.142.0...v0.142.1) (2026-12-27)
+
+### Bug Fixes
+
+* **NEWS-512:** other open tabs stop showing signed-in content after a sign-out ([#544](https://github.com/philga7/informed-news/issues/544)) ([8cdc579](https://github.com/philga7/informed-news/commit/8cdc57961e9d9210121f7ef063b4d1ea225828f9))
+
+## [0.142.0](https://github.com/philga7/informed-news/compare/v0.141.0...v0.142.0) (2026-12-27)
+
+### Features
+
+* **NEWS-371:** signing out ends the session on the server ([#543](https://github.com/philga7/informed-news/issues/543)) ([ad48f3f](https://github.com/philga7/informed-news/commit/ad48f3faf84ba670afbf389bb0a59ff47845f86d))
+
 ## [0.141.0](https://github.com/philga7/informed-news/compare/v0.140.0...v0.141.0) (2026-12-27)
 
 ### Features

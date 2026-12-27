@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import type { Request, RequestHandler, Router } from 'express';
 import { Router as createRouter } from 'express';
 import { MIN_PASSWORD_LENGTH, type Accounts, type SessionUser, type SignedIn } from './accounts.js';
 import { isAdminRequest, type AdminRule } from './admin.js';
 import { verifyMvpPassword } from './password.js';
+import { SESSION_MAX_AGE_MS } from '../store/postgres/revokedSessionStore.js';
+import { pgErrorCode } from '../store/postgres/storeSupport.js';
 import { isPublicHostRequest } from '../publicHost.js';
 import {
   createSignInLimiter,
@@ -37,6 +40,33 @@ function errorMessage(err: unknown): string {
 }
 
 /**
+ * A session's random id, when it is one the server still honors: it has an id
+ * and an issued-at time, and it is at most SESSION_MAX_AGE_MS old (NEWS-371).
+ * Else null. A session from before these existed has neither, so it fails
+ * closed until the next sign-in.
+ */
+function currentSessionId(session: Request['session']): string | null {
+  const sid = text(session?.sid);
+  const issuedAt: unknown = session?.iat;
+  if (sid === '' || typeof issuedAt !== 'number') return null;
+  return Date.now() - issuedAt <= SESSION_MAX_AGE_MS ? sid : null;
+}
+
+/** Put the account, or no account, in the session. */
+function setSessionAccount(session: NonNullable<Request['session']>, signedIn: SignedIn | null): void {
+  if (signedIn) {
+    session.userId = signedIn.user.id;
+    session.stamp = signedIn.stamp;
+  } else {
+    delete session.userId;
+    delete session.stamp;
+  }
+}
+
+/**
+ * Every sign-in gets a new `sid` and the time it was issued, `iat` (NEWS-371).
+ * Neither changes for as long as the session lasts, also when the password
+ * changes or the guard completes an operator session.
  * `operatorPending` marks a password-only session made while the operator
  * account could not be looked up. The guard looks it up again on later
  * requests and turns the session into the operator's, or signs it out.
@@ -54,13 +84,9 @@ function startSession(
 ): boolean {
   if (!req.session) return false;
   req.session.authenticated = true;
-  if (signedIn) {
-    req.session.userId = signedIn.user.id;
-    req.session.stamp = signedIn.stamp;
-  } else {
-    delete req.session.userId;
-    delete req.session.stamp;
-  }
+  req.session.sid = randomUUID();
+  req.session.iat = Date.now();
+  setSessionAccount(req.session, signedIn);
   if (operatorPending) req.session.operatorPending = true;
   else delete req.session.operatorPending;
   if (emailSignIn) req.session.emailSignIn = true;
@@ -273,9 +299,22 @@ export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions
     }
   });
 
-  router.post('/logout', (req, res) => {
-    if (req.session) {
-      req.session = null;
+  /**
+   * Sign out: end this session on the server, so a saved copy of its cookie is
+   * refused, and clear the cookie (NEWS-371). Not behind the guard, so only a
+   * validly signed session that is still current is recorded; cookie-session
+   * reads any other cookie as no session. When it cannot be recorded, the
+   * cookie is still cleared and the answer is the same.
+   */
+  router.post('/logout', async (req, res) => {
+    const sid = req.session?.authenticated === true ? currentSessionId(req.session) : null;
+    req.session = null;
+    if (accounts && sid !== null) {
+      try {
+        await accounts.revokeSession(sid);
+      } catch (err) {
+        console.error(`Sign-out was not recorded; a copy of this session still works (${pgErrorCode(err) ?? 'no code'})`);
+      }
     }
     res.json({ ok: true });
   });
@@ -311,9 +350,12 @@ export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions
 type SessionCheck =
   /** No signed-in session. */
   | { state: 'none' }
-  /** The account is disabled, deleted or missing, or its stamp changed since this sign-in. */
+  /**
+   * Signed out, too old or made before sessions had an id (NEWS-371); or the account is
+   * disabled, deleted or missing, or its stamp changed since this sign-in.
+   */
   | { state: 'refused' }
-  /** Signed in with no account checked: accounts off, no account named, or the database is down. */
+  /** Signed in with no account: accounts off, no account named, or the database is down. */
   | { state: 'trusted' }
   | { state: 'active'; user: SessionUser }
   /** A session made while the operator lookup failed, now resolved to the operator's account. */
@@ -322,23 +364,34 @@ type SessionCheck =
 /**
  * The one decision on whether a session is signed in. It only reads: what to do
  * with the session is up to the caller. A promise only when it asks the database.
+ * A session's id and age need no database, so they count in an outage and with
+ * accounts off too.
  */
 function checkSession(session: Request['session'], accounts?: Accounts): SessionCheck | Promise<SessionCheck> {
   if (session?.authenticated !== true) return { state: 'none' };
+  const sid = currentSessionId(session);
+  if (sid === null) return { state: 'refused' };
+  if (!accounts) return { state: 'trusted' };
   const trust = (err: unknown): SessionCheck => {
     console.error('Account check failed; trusting the session:', errorMessage(err));
     return { state: 'trusted' };
   };
   const userId = text(session.userId);
-  if (accounts && session.operatorPending === true && !userId) {
-    // Made while the operator lookup failed: look again now.
+  if (!userId) {
+    const pending = session.operatorPending === true;
     return accounts
-      .operator()
-      .then((signedIn): SessionCheck => (signedIn ? { state: 'operator', signedIn } : { state: 'refused' }), trust);
+      .isRevoked(sid)
+      .then(async (revoked): Promise<SessionCheck> => {
+        if (revoked) return { state: 'refused' };
+        if (!pending) return { state: 'trusted' };
+        // Made while the operator lookup failed: look again now.
+        const signedIn = await accounts.operator();
+        return signedIn ? { state: 'operator', signedIn } : { state: 'refused' };
+      })
+      .catch(trust);
   }
-  if (!userId || !accounts) return { state: 'trusted' };
   return accounts
-    .activeUser(userId, text(session.stamp))
+    .activeUser(userId, text(session.stamp), sid)
     .then((user): SessionCheck => (user ? { state: 'active', user } : { state: 'refused' }), trust);
 }
 
@@ -354,13 +407,14 @@ export async function isSignedInSession(session: Request['session'], accounts?: 
 }
 
 /**
- * Protect every /api/* path except login and logout. A session that names a
+ * Protect every /api/* path except login and logout. A session that is too old
+ * or was signed out is refused (401, NEWS-371). A session that names a
  * user is checked against the database on each request: a disabled or deleted
  * account, or one whose password changed since this sign-in, is signed out
  * (401). A password-only session made while the operator lookup failed is
  * looked up again: it becomes the operator's session, or is signed out when
  * that account is missing or disabled. When the database cannot be reached,
- * the signed cookie is trusted for that request.
+ * the signed cookie is trusted for that request, unless it is too old.
  */
 export function requireApiSession(accounts?: Accounts): RequestHandler {
   return (req, res, next) => {
@@ -375,7 +429,11 @@ export function requireApiSession(accounts?: Accounts): RequestHandler {
         return;
       }
       if (check.state === 'operator') {
-        startSession(req, check.signedIn);
+        if (req.session) {
+          // The same session, now with its account: its id and issued-at time stay.
+          setSessionAccount(req.session, check.signedIn);
+          delete req.session.operatorPending;
+        }
         res.locals.checkedUser = { user: check.signedIn.user } satisfies CheckedUser;
       } else if (check.state === 'active') {
         res.locals.checkedUser = { user: check.user } satisfies CheckedUser;

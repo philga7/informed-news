@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { watchSession } from '$lib/shell/sessionRecheck';
 	import { signInHere } from '$lib/shell/signInReturn';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
 	import { onMount } from 'svelte';
@@ -26,6 +27,8 @@
 	let scope = $state<FilteredOutScope>('last');
 	let loading = $state(true);
 	let unauthenticated = $state(false);
+	/** NEWS-512: the session check said so. A refused list alone leaves the header to its own read. */
+	let sessionEnded = $state(false);
 	let loadError = $state<string | null>(null);
 	let data = $state<FilteredOut | null>(null);
 	let now = $state(new Date());
@@ -65,6 +68,15 @@
 
 	onMount(() => {
 		void load('last');
+		return watchSession(() => {
+			// A list read still on its way does not bring the stories back.
+			requestId += 1;
+			loading = false;
+			loadError = null;
+			data = null;
+			unauthenticated = true;
+			sessionEnded = true;
+		});
 	});
 </script>
 
@@ -73,7 +85,7 @@
 	<meta name="description" content={FILTERED_PAGE_DESCRIPTION} />
 </svelte:head>
 
-<ShellFrame>
+<ShellFrame signedOut={sessionEnded}>
 	<h1 class="page">{FILTERED_HEADING}</h1>
 	<p class="intro">{FILTERED_INTRO}</p>
 

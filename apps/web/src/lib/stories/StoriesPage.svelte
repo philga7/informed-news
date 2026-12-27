@@ -14,6 +14,7 @@
 		type StoryStatus,
 	} from '$lib/dashboard/DevelopingList.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import { watchSession } from '$lib/shell/sessionRecheck';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import { categoryFromSearch, filterStories, STATUS_FILTERS, withNewsCount } from './storyFilters';
@@ -155,7 +156,13 @@
 
 	onMount(() => {
 		void load();
+		const stopWatching = watchSession(() => {
+			// A list read still on its way does not bring the stories back.
+			loadGeneration += 1;
+			view = { kind: 'signed-out' };
+		});
 		return () => {
+			stopWatching();
 			alive = false;
 		};
 	});
@@ -165,7 +172,7 @@
 	<title>Stories · Informed News</title>
 </svelte:head>
 
-<ShellFrame current="stories">
+<ShellFrame current="stories" signedOut={view.kind === 'signed-out'}>
 	<div class="head">
 		<h1 class="page">Stories</h1>
 		{#if view.kind === 'ready'}

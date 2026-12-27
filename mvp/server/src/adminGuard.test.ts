@@ -53,6 +53,11 @@ function fakeAccounts(options: { failing?: boolean } = {}): Accounts {
       const user = users.find((u) => u.id === id);
       return user && stamp === `stamp-${user.id}` ? user : null;
     },
+    async isRevoked() {
+      if (options.failing) throw new Error('database down');
+      return false;
+    },
+    async revokeSession() {},
   };
 }
 

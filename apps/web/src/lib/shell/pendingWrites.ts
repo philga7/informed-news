@@ -6,13 +6,20 @@
  * Decision (Phil): a skipped re-check is dropped, not replayed, when the write resolves.
  */
 let pending = 0;
+let begun = 0;
 
 export function beginWrite(): void {
 	pending += 1;
+	begun += 1;
 }
 
 export function endWrite(): void {
 	pending = Math.max(0, pending - 1);
+}
+
+/** How many writes have started so far: a changed count means one began since you last looked. */
+export function writesBegun(): number {
+	return begun;
 }
 
 export function writesPending(): boolean {

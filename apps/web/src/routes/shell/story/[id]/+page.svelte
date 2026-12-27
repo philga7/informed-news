@@ -11,6 +11,7 @@
 	import StoryTimeline, { isTimeline, type Timeline } from '$lib/dashboard/StoryTimeline.svelte';
 	import { isRemovedStory } from '$lib/dashboard/removal';
 	import { entryHighlightId, fromTelegramLink } from '$lib/dashboard/storyEntryLink';
+	import { watchSession } from '$lib/shell/sessionRecheck';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import { readStoryRail, type StoryRail } from '$lib/dashboard/storyRail';
 
@@ -159,8 +160,17 @@
 		});
 	});
 
-	onMount(() => () => {
-		refreshWatchAlive = false;
+	onMount(() => {
+		const stopWatching = watchSession(() => {
+			// A story read still on its way does not bring the story back.
+			loadGeneration += 1;
+			admin = false;
+			view = { kind: 'signed-out' };
+		});
+		return () => {
+			stopWatching();
+			refreshWatchAlive = false;
+		};
 	});
 </script>
 
@@ -169,7 +179,7 @@
 </svelte:head>
 
 <div class="dash">
-	<RefreshHeader bind:this={header} current="stories" active={view.kind === 'ready'} pending={view.kind === 'loading'} {admin} cantReach={view.kind === 'unavailable' && view.failure === 'unreachable'} />
+	<RefreshHeader bind:this={header} current="stories" active={view.kind === 'ready'} pending={view.kind === 'loading'} signedOut={view.kind === 'signed-out'} {admin} cantReach={view.kind === 'unavailable' && view.failure === 'unreachable'} />
 
 	{#if view.kind === 'loading'}
 		<!-- NEWS-362: a static skeleton of the timeline and rail, laid out as StoryTimeline lays them. -->

@@ -358,3 +358,43 @@ describe('settings client (NEWS-460)', () => {
 		expect(await readViewer()).toEqual({ kind: 'unavailable' });
 	});
 });
+
+describe('coming back to the Settings tab (NEWS-512)', () => {
+	function comeBack(): void {
+		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+		document.dispatchEvent(new Event('visibilitychange'));
+	}
+
+	it('keeps a half-typed password while still signed in', async () => {
+		install({});
+		render(SettingsPage);
+		const field = await screen.findByLabelText('Current password');
+		await fireEvent.input(field, { target: { value: 'half-typed' } });
+		comeBack();
+		await new Promise((resolve) => setTimeout(resolve, 30));
+		expect(screen.getByLabelText('Current password')).toBe(field);
+		expect(field).toHaveValue('half-typed');
+	});
+
+	it('makes no check while a password change is out: the old session ends before the new one arrives', async () => {
+		let release = (): void => {};
+		const hold = new Promise<void>((resolve) => (release = resolve));
+		const { calls } = install({
+			password: async () => {
+				await hold;
+				return jsonResponse(200, { ok: true });
+			},
+		});
+		render(SettingsPage);
+		await fireEvent.input(await screen.findByLabelText('Current password'), { target: { value: 'old password' } });
+		await fireEvent.input(screen.getByLabelText(/^New password/), { target: { value: 'a new long password' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+		await waitFor(() => expect(calls.some((call) => call.url === '/api/me/password')).toBe(true));
+		const reads = () => calls.filter((call) => call.url === '/api/me').length;
+		const before = reads();
+		comeBack();
+		expect(reads()).toBe(before);
+		release();
+		expect(await screen.findByText('Password changed. Your other devices are signed out.')).toBeVisible();
+	});
+});
