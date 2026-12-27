@@ -1,3 +1,9 @@
+## [0.142.0](https://github.com/philga7/informed-news/compare/v0.141.0...v0.142.0) (2026-12-27)
+
+### Features
+
+* **NEWS-371:** signing out ends the session on the server ([#543](https://github.com/philga7/informed-news/issues/543)) ([ad48f3f](https://github.com/philga7/informed-news/commit/ad48f3faf84ba670afbf389bb0a59ff47845f86d))
+
 ## [0.141.0](https://github.com/philga7/informed-news/compare/v0.140.0...v0.141.0) (2026-12-27)
 
 ### Features

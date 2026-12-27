@@ -1,6 +1,7 @@
 import cookieSession from 'cookie-session';
 import type { RequestHandler } from 'express';
 
+import { SESSION_MAX_AGE_MS } from '../store/postgres/revokedSessionStore.js';
 import { sessionCookieShouldBeSecure } from './sessionCookie.js';
 
 const DEFAULT_SESSION_COOKIE_NAME = 'mvp_session';
@@ -36,7 +37,8 @@ export function createSessionMiddleware(): RequestHandler {
     // cookie-session refuses to set a Secure cookie on a plain-HTTP socket, which
     // is what the proxy-to-container hop is. Secure is appended below instead.
     secure: false,
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    // For the browser only: the server's own limit is the session's `iat` (NEWS-371).
+    maxAge: SESSION_MAX_AGE_MS,
   });
 
   return (req, res, next) => {
