@@ -42,7 +42,7 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 **Scenario:** Given you signed in more than 7 days ago, when you next do something that needs a sign-in, then you are signed out, even if you used the site every day.
 
-**Scenario:** Given the accounts database is not answering, when you sign out, then you are signed out on that device as usual, after a wait of at most a few seconds. The server could not record it, so a copy of that session works until its 7 days are up. A copy of a session that was signed out earlier can open topics and the Brief again only while the database is not answering, and up to 10 seconds after.
+**Scenario:** Given the accounts database is not answering, when you sign out, then you are signed out on that device as usual, after a wait of at most a few seconds. The server could not record it, so a copy of that session works until its 7 days are up. A copy of a session that was signed out earlier can open topics and the Brief again while the database is not answering. For up to 10 seconds after a failed check it can do anything else that sign-in could, stories included, if the database is answering again by then, except admin actions and a password change.
 
 **Scenario:** Given the operator re-enables your disabled account, when you sign in with the password you had, then you are signed in again. Your follows and read places are as you left them. A device that was signed in before the account was disabled stays signed out and must sign in again.
 

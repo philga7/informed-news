@@ -447,6 +447,25 @@ test('a database that stops answering holds a signed-in request no longer than t
   assert.equal((await get(base, '/api/me', fresh)).status, 401, 'a disabled account');
 });
 
+test('a session with no account is checked inside the same limit and breaker (NEWS-371)', async (t) => {
+  const limit = 1_000;
+  const { pool, relay } = await stallablePool(t);
+  await ensureDashboardSchema(pool);
+  const accounts = createAccounts(pool, {}, () => 3_000_000, limit);
+  assert.equal(await accounts.isRevoked(SID), false);
+
+  relay.stalled = true;
+  const outcome = () =>
+    Promise.race([
+      accounts.isRevoked(SID).then(() => 'answered', () => 'gave up'),
+      new Promise((resolve) => setTimeout(resolve, limit + MARGIN_MS, 'still waiting').unref()),
+    ]);
+  assert.equal(await outcome(), 'gave up');
+  const next = await elapsed(outcome());
+  assert.equal(next.result, 'gave up');
+  assert.ok(next.ms < limit, `the breaker is open, yet it took ${next.ms} ms`);
+});
+
 test('a crowd of stalled checks leaves connections for sign-in, and gives its own back (NEWS-499)', async (t) => {
   const limit = 1_500;
   const pool = store(t);

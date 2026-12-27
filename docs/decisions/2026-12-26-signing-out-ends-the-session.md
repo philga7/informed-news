@@ -4,7 +4,7 @@
 
 1. **Signing out ends that session only.** Each sign-in puts a random id (`sid`) and its time (`iat`) in the signed cookie. Signing out lists the id in `revoked_sessions` (schema v18; one new table, no row rewritten), and the session check refuses a listed id. The account's other sessions go on. A sign-in with the site password alone works the same way.
 2. **A session lasts 7 days from its sign-in, checked by the server.** Nothing renews it: a password change keeps this session's id and time. Rows older than 7 days are deleted at the next sign-out, since those sessions are refused for their age.
-3. **When the database is down, topics and the Brief stay up.** A session the server cannot check is trusted for that request, as decided on Nov 20. What already refuses without the database (stories, admin actions, a password change) still does. The checks that need no database always apply, also with accounts off: a session with no id or time, or older than 7 days, gets `401`.
+3. **When the database is down, topics and the Brief stay up.** A session the server cannot check is trusted for that request, as decided on Nov 20. What needs the database (stories, admin actions, a password change) still refuses while it is down. The checks that need no database always apply, also with accounts off: a session with no id or time, or older than 7 days, gets `401`.
 4. **Sign-out always clears the cookie and answers `{ ok: true }`.** If the record cannot be written, the failure is logged by its code only.
 5. **The record is tried even just after a failed check.** The 10-second wait that spares pages a dead database does not apply to it, and a write that fails does not start that wait. Otherwise a short database fault would leave a sign-out unrecorded, and a failed write would switch the session checks off for everyone.
 
@@ -12,7 +12,8 @@
 
 **Accepted limits:**
 
-- A copy of a session that was signed out can read topics and the Brief during a database outage, and for up to 10 more seconds after a failed check (`PREPARE_RETRY_MS`).
+- A copy of a session that was signed out can read topics and the Brief during a database outage.
+- For up to 10 seconds after a failed check (`PREPARE_RETRY_MS`) no session is checked, even if the database is already back. In that time such a copy can do what the session could: read and write stories, follows and settings too. Admin actions and a password change still refuse. A disabled account has had the same window since NEWS-499.
 - A sign-out that could not be recorded leaves a copy working until the session is 7 days old. The same goes for a server with no database.
 - Signing in again without signing out first starts a new session and does not end the one before it: only signing out ends a session. A copy of the earlier one works until it is 7 days old.
 - An open live stream is not cut at once. It checks the session again when it reconnects, within 10 minutes.
