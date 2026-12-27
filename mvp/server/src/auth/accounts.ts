@@ -2,8 +2,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { Pool } from 'pg';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
+import { isSessionRevoked, revokeSession } from '../store/postgres/revokedSessionStore.js';
 import {
   findUserByEmail,
+  readSessionUser,
   readUserWithPasswordHash,
   setUserPasswordHash,
   type UserWithPasswordHash,
@@ -45,13 +47,27 @@ export interface Accounts {
    */
   operator(): Promise<SignedIn | null>;
   /**
-   * The user if it exists, is not disabled, and its password has not changed
-   * since the session's stamp was issued; else null. Throws when the whole
+   * The user if it exists, is not disabled, its password has not changed
+   * since the session's stamp was issued, and the session `sid` was not signed
+   * out (NEWS-371); else null. Throws when the whole
    * check, waiting for the schema included, takes longer than
    * ACCOUNT_CHECK_TIMEOUT_MS (NEWS-499): that is a database failure like any
    * other. The schema step itself carries on.
    */
-  activeUser(id: string, stamp: string): Promise<SessionUser | null>;
+  activeUser(id: string, stamp: string, sid: string): Promise<SessionUser | null>;
+  /**
+   * Whether the session `sid` was signed out, for a session that names no
+   * account (NEWS-371). The same limit, turns and breaker as `activeUser`.
+   */
+  isRevoked(sid: string): Promise<boolean>;
+  /**
+   * Record that the session `sid` was signed out (NEWS-371). Throws when it
+   * could not be recorded within ACCOUNT_CHECK_TIMEOUT_MS. It takes a turn like
+   * a check, but it neither waits out the breaker nor opens it: a sign-out just
+   * after a failure is still recorded if the database is back, and a write that
+   * fails does not stop the session checks.
+   */
+  revokeSession(sid: string): Promise<void>;
   /**
    * Change an active account's password when `current` is its password
    * (NEWS-448). Returns the account signed in with the new password (its new
@@ -69,7 +85,7 @@ export const MIN_PASSWORD_LENGTH = 12;
 const BCRYPT_ROUNDS = 12;
 export const PREPARE_RETRY_MS = 10_000;
 
-/** How long one account check may take, the same as the pool's connect limit (NEWS-499). */
+/** How long one account check, or recording a sign-out, may take: the same as the pool's connect limit (NEWS-499). */
 export const ACCOUNT_CHECK_TIMEOUT_MS = 3_000;
 
 /** Connections in the accounts pool (pg's default). */
@@ -219,25 +235,29 @@ export function createAccounts(
   }
 
   /**
-   * The user by id, for the check on every signed-in request. One limit covers
-   * the schema wait, the connection and the query. Each step is guarded around
-   * the limit, so giving up opens the breaker once, and work that fails later
-   * does not open it again.
+   * One query about a session, on its turn. One limit covers the schema wait,
+   * the connection and the query. Each step runs through `step` around the
+   * limit: with `guarded`, giving up opens the breaker once, and work that
+   * fails later does not open it again.
    */
-  async function readUserToCheck(id: string): Promise<UserWithPasswordHash | null> {
+  async function onItsTurn<T>(
+    query: (timeLeftMs: () => number) => Promise<T>,
+    step: <S>(work: () => Promise<S>) => Promise<S>,
+  ): Promise<T> {
     const limit = startTimeLimit(checkTimeoutMs);
     try {
-      await guarded(() => limit.within(applySchema()));
-      await guarded(() => takeTurn(limit));
-      let read: Promise<UserWithPasswordHash | null> = Promise.resolve(null);
+      await step(() => limit.within(applySchema()));
+      await step(() => takeTurn(limit));
+      let running: Promise<unknown> = Promise.resolve();
       try {
-        return await guarded(() => {
-          read = readUserWithPasswordHash(pool, id, () => limit.leftMs() + QUERY_CUTOFF_EXTRA_MS);
-          return limit.within(read);
+        return await step(() => {
+          const answer = query(() => limit.leftMs() + QUERY_CUTOFF_EXTRA_MS);
+          running = answer;
+          return limit.within(answer);
         });
       } finally {
         // The turn lasts until the pool is done with the query, which can be after the check gave up.
-        void read.then(endTurn, endTurn);
+        void running.then(endTurn, endTurn);
       }
     } finally {
       limit.done();
@@ -264,11 +284,15 @@ export function createAccounts(
       const user = await guarded(() => findUserByEmail(pool, operatorEmail));
       return user ? signedIn(user) : null;
     },
-    async activeUser(id, stamp) {
-      const user = await readUserToCheck(id);
+    async activeUser(id, stamp, sid) {
+      const user = await onItsTurn((timeLeftMs) => readSessionUser(pool, id, sid, timeLeftMs), guarded);
       const current = user ? signedIn(user) : null;
       return current && current.stamp === stamp ? current.user : null;
     },
+    isRevoked: (sid) => onItsTurn((timeLeftMs) => isSessionRevoked(pool, sid, timeLeftMs), guarded),
+    // The real clock, as for a session's age: `now` is the breaker's.
+    revokeSession: (sid) =>
+      onItsTurn((timeLeftMs) => revokeSession(pool, sid, new Date(), timeLeftMs), (work) => work()),
     async changePassword(id, current, next) {
       await prepare();
       const user = await guarded(() => readUserWithPasswordHash(pool, id));

@@ -1,5 +1,5 @@
 import type { EntryLabel } from '$lib/dashboard/entryLabels';
-import { readArtifacts } from '$lib/dashboard/storyRail';
+import { artifactTitle, readArtifacts } from '$lib/dashboard/storyRail';
 import { entryWhen, type TimelineEntry, type TimelineStatus, type WhenOptions } from '$lib/dashboard/StoryTimeline.svelte';
 
 /**
@@ -20,6 +20,9 @@ export type StoryForm = {
 
 export type SourceRow = { url: string; label: string };
 
+/** An artifact a correction keeps (NEWS-517): its id, and its title for the list. */
+export type CarriedArtifact = { id: string; title: string };
+
 export type EntryForm = {
 	date: string;
 	/** Empty means a day-only entry. */
@@ -32,6 +35,8 @@ export type EntryForm = {
 	/** Comma separated. */
 	tags: string;
 	sources: SourceRow[];
+	/** The corrected entry's artifacts, in order. A new entry has none. */
+	artifacts: CarriedArtifact[];
 	/** The entry this one corrects, or null. */
 	corrects: string | null;
 };
@@ -79,6 +84,7 @@ export function emptyEntryForm(now: Date): EntryForm {
 		changes: '',
 		tags: '',
 		sources: [{ url: '', label: '' }],
+		artifacts: [],
 		corrects: null,
 	};
 }
@@ -90,14 +96,13 @@ export function entryFormFrom(
 ): EntryForm {
 	const at = new Date(entry.occurredAt);
 	const day = entry.precision === 'day';
-	const cited = entry.citations
+	const sources = entry.citations
 		.filter((citation) => citation.url !== null)
 		.map((citation) => ({ url: citation.url ?? '', label: citation.outlet }));
-	// The form has no field for artifacts (NEWS-515), so the old entry's records become its first sources.
-	const records = readArtifacts(entry.artifacts).flatMap((item) =>
-		'removed' in item ? [] : [{ url: item.url, label: item.issuer }],
+	// A removed artifact is not carried over.
+	const artifacts = readArtifacts(entry.artifacts).flatMap((item) =>
+		'removed' in item ? [] : [{ id: item.id, title: artifactTitle(item) }],
 	);
-	const sources = [...records, ...cited];
 	return {
 		...emptyEntryForm(now),
 		// A day entry is 00:00 UTC of its calendar day: keep that day, not the local one.
@@ -109,6 +114,7 @@ export function entryFormFrom(
 		changes: entry.changes.join('\n'),
 		tags: entry.tags.map((tag) => tag.name).join(', '),
 		sources: sources.length > 0 ? sources : [{ url: '', label: '' }],
+		artifacts,
 		corrects: entry.id,
 	};
 }
@@ -176,6 +182,8 @@ export function entryPayload(form: EntryForm) {
 		tags: commaList(form.tags),
 		sources: filledSources(form.sources),
 		corrects: form.corrects,
+		// Only when there are some: a server that does not know the field refuses it.
+		...(form.artifacts.length > 0 ? { artifactIds: form.artifacts.map((artifact) => artifact.id) } : {}),
 	};
 }
 
@@ -228,9 +236,17 @@ export function storyPayload(form: StoryForm) {
 	};
 }
 
-/** The server's error text, or a plain fallback. */
-export async function errorText(response: Response): Promise<string> {
+/**
+ * The server's error text, or a plain fallback. A refusal over a removed artifact gives only its
+ * id (NEWS-517); it is named here as the form lists it, from `artifacts`.
+ */
+export async function errorText(response: Response, artifacts: CarriedArtifact[] = []): Promise<string> {
 	const body: unknown = await response.json().catch(() => null);
+	const removedId = (body as { artifactId?: unknown } | null)?.artifactId;
+	const removed = artifacts.find((artifact) => artifact.id === removedId);
+	if (removed !== undefined) {
+		return `The artifact “${removed.title}” has been removed. Remove it from this correction and save again.`;
+	}
 	if (typeof body === 'object' && body !== null && typeof (body as { error?: unknown }).error === 'string') {
 		return (body as { error: string }).error;
 	}
