@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool, PoolClient, QueryConfig } from 'pg';
 
 /**
  * Why a write was refused: the input is wrong (`invalid`), it names a row that
@@ -235,6 +235,25 @@ export function asJsonObject(value: JsonObject, label: string): JsonObject {
 export function pgErrorCode(error: unknown): string | null {
   if (typeof error !== 'object' || error === null || !('code' in error)) return null;
   return typeof error.code === 'string' ? error.code : null;
+}
+
+/**
+ * A query that gives up after `timeLeftMs` milliseconds (NEWS-499). It is pg's
+ * `query_timeout`, a client-side limit: the promise rejects and the pool closes
+ * that connection instead of using it again, but Postgres may keep running the
+ * query. pg reads the value when the query is sent, so the time spent waiting
+ * for a connection is already taken off.
+ */
+export function limitedQuery(text: string, values: unknown[], timeLeftMs: () => number): QueryConfig {
+  // @types/pg lists query_timeout for a client but not for one query, which pg also reads.
+  const query: QueryConfig & { readonly query_timeout: number } = {
+    text,
+    values,
+    get query_timeout() {
+      return timeLeftMs();
+    },
+  };
+  return query;
 }
 
 /** Runs work in one transaction on one pooled client. */

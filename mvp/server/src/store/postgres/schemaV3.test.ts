@@ -32,6 +32,7 @@ const SCHEMA_HASHES: Record<number, string> = {
   15: '01c70be2d417d98cf09dcd094f1e30939bb739255ff0287691da196709b41c40',
   16: 'ad2748f609ac28ac43031d452b21807cb39b85bc20f4abb0b15236b55db12ab5',
   17: '9cfa28cdd084b213745aa501cd5f019d1a988360d2d493c5d799f2814589fe55',
+  18: '9c7a7b461077a39cfd9d4f15a3605c706c91838acbfac8aa3fcc02dd8d2921f6',
 };
 
 function schemaSql(): string {
