@@ -325,45 +325,84 @@ async function artifact(pool: Pool, id: string, title: string): Promise<void> {
   });
 }
 
-test('entries: artifactIds keeps a correction its artifacts, in order, and leaving one out drops it (NEWS-517)', async (t) => {
+/** An entry already holding artifacts, written by the story's owner. The route cannot attach a new one. */
+async function entryWith(w: World, storyId: string, artifactIds: string[]): Promise<string> {
+  const id = randomUUID();
+  await putEntry(w.pool, { userId: w.owner.id }, {
+    id,
+    storyId,
+    occurredAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+    precision: 'time',
+    headline: 'With records',
+    label: 'official',
+    sources: [],
+    artifactIds,
+  });
+  return id;
+}
+
+async function artifactWorld(t: TestContext) {
   const w = await world(t);
   const id = (await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, NEW_STORY)).body.id as string;
-  await artifact(w.pool, 'art:b', 'Complaint');
-  await artifact(w.pool, 'art:a', 'Answer');
   const post = (over: Record<string, unknown>) =>
     send(w.base, 'POST', `/api/my-stories/${id}/entries`, w.ownerCookie, anEntry(over));
+  const count = async () => (await w.pool.query('SELECT count(*)::int AS n FROM story_entries')).rows[0].n as number;
+  return { w, id, post, count };
+}
+
+test('entries: artifactIds keeps a correction its artifacts, in order, and leaving one out drops it (NEWS-517)', async (t) => {
+  const { w, id, post } = await artifactWorld(t);
+  await artifact(w.pool, 'art:b', 'Complaint');
+  await artifact(w.pool, 'art:a', 'Answer');
   const shown = async (entryId: string) => {
     const timeline = await send(w.base, 'GET', `/api/stories/${id}/timeline`, w.ownerCookie);
     const entry = timeline.body.entries.find((e: { id: string }) => e.id === entryId);
     return (entry.artifacts ?? []).map((a: { id: string }) => a.id);
   };
-  const first = await post({ artifactIds: ['art:b', 'art:a'] });
-  assert.equal(first.status, 201, JSON.stringify(first.body));
-  const fix = await post({ artifactIds: ['art:b', 'art:a'], corrects: first.body.id });
+  const first = await entryWith(w, id, ['art:b', 'art:a']);
+  const fix = await post({ artifactIds: ['art:b', 'art:a'], corrects: first });
   assert.equal(fix.status, 201, JSON.stringify(fix.body));
   assert.deepEqual(await shown(fix.body.id), ['art:b', 'art:a']);
 
-  const second = await post({ artifactIds: ['art:b', 'art:a'] });
-  const left = await post({ artifactIds: ['art:a'], corrects: second.body.id });
+  const second = await entryWith(w, id, ['art:b', 'art:a']);
+  const left = await post({ artifactIds: ['art:a'], corrects: second });
   assert.equal(left.status, 201, JSON.stringify(left.body));
   assert.deepEqual(await shown(left.body.id), ['art:a']);
 });
 
+test('entries: artifactIds takes only the corrected entry\'s own artifacts (NEWS-517)', async (t) => {
+  const { w, id, post, count } = await artifactWorld(t);
+  await artifact(w.pool, 'art:kept', 'Complaint');
+  await artifact(w.pool, 'art:elsewhere', 'Another story record');
+  await artifact(w.pool, 'art:gone', 'Withdrawn order');
+  const old = await entryWith(w, id, ['art:kept']);
+  const otherStory = (await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, NEW_STORY)).body.id as string;
+  const foreign = await entryWith(w, otherStory, ['art:elsewhere', 'art:gone']);
+  await softRemove(w.pool, TEST_WRITER, 'artifact', 'art:gone', 'wrong');
+  const before = await count();
+
+  // Not on the old entry, unknown, removed elsewhere, on no correction, and through another story's entry.
+  for (const over of [
+    { artifactIds: ['art:elsewhere'], corrects: old },
+    { artifactIds: ['art:none'], corrects: old },
+    { artifactIds: ['art:gone'], corrects: old },
+    { artifactIds: ['art:kept'] },
+    { artifactIds: ['art:elsewhere'], corrects: foreign },
+  ]) {
+    const refused = await post(over);
+    assert.equal(refused.status, 422, JSON.stringify(over));
+    assert.equal(refused.body.error, 'only the artifacts of the entry you are correcting can be kept', JSON.stringify(over));
+  }
+  assert.equal(await count(), before);
+});
+
 test('entries: a bad artifactIds is 422 and nothing is stored (NEWS-517)', async (t) => {
-  const w = await world(t);
-  const id = (await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, NEW_STORY)).body.id as string;
+  const { w, id, post, count } = await artifactWorld(t);
   await artifact(w.pool, 'art:kept', 'Complaint');
   await artifact(w.pool, 'art:gone', 'Withdrawn order');
-  const post = (over: Record<string, unknown>) =>
-    send(w.base, 'POST', `/api/my-stories/${id}/entries`, w.ownerCookie, anEntry(over));
-  const old = (await post({ artifactIds: ['art:kept', 'art:gone'] })).body.id as string;
+  const old = await entryWith(w, id, ['art:kept', 'art:gone']);
   // Its writer removes it while the correction is being typed.
   await softRemove(w.pool, TEST_WRITER, 'artifact', 'art:gone', 'wrong');
-  const count = async () => (await w.pool.query('SELECT count(*)::int AS n FROM story_entries')).rows[0].n;
-
-  const unknown = await post({ artifactIds: ['art:none'] });
-  assert.equal(unknown.status, 422, JSON.stringify(unknown.body));
-  assert.equal(unknown.body.error, 'artifactId art:none does not exist');
 
   const removed = await post({ artifactIds: ['art:kept', 'art:gone'], corrects: old });
   assert.equal(removed.status, 422);
@@ -374,6 +413,7 @@ test('entries: a bad artifactIds is 422 and nothing is stored (NEWS-517)', async
 
   const repeated = await post({
     artifactIds: ['art:kept'],
+    corrects: old,
     sources: [{ url: 'https://court.example/art:kept/', label: 'Court' }],
   });
   assert.equal(repeated.status, 422);
@@ -383,7 +423,7 @@ test('entries: a bad artifactIds is 422 and nothing is stored (NEWS-517)', async
   );
 
   for (const artifactIds of ['art:kept', [1], ['art:kept', 'art:kept']]) {
-    assert.equal((await post({ artifactIds })).status, 422, JSON.stringify(artifactIds));
+    assert.equal((await post({ artifactIds, corrects: old })).status, 422, JSON.stringify(artifactIds));
   }
   assert.equal(await count(), 1);
 

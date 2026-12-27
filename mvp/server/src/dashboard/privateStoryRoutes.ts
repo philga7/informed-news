@@ -3,7 +3,12 @@ import { Router, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
 import { IngestInputError, parseItem } from '../ingest/parse.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
-import { ArtifactRemovedError, ArtifactRepeatedSourceError, readArtifact } from '../store/postgres/artifactStore.js';
+import {
+  ArtifactRemovedError,
+  ArtifactRepeatedSourceError,
+  entryArtifactIds,
+  readArtifact,
+} from '../store/postgres/artifactStore.js';
 import { isStoryRemoved, readStory, readStoryEntry, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { putStory } from '../store/postgres/ingestStore.js';
 import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.js';
@@ -18,7 +23,8 @@ import type { Writer } from '../store/postgres/writer.js';
  * - GET /api/my-stories/:id reads its details for the writing screen.
  * - PUT /api/my-stories/:id edits title, status, summary and categories (the whole list).
  * - POST /api/my-stories/:id/entries adds an entry, or a correction with `corrects`.
- *   `artifactIds` names stored artifacts the entry keeps (NEWS-517).
+ *   A correction's `artifactIds` names the old entry's artifacts that it keeps (NEWS-517);
+ *   no other artifact can be attached here.
  * - POST /api/my-stories/:id/entries/:entryId/remove and POST /api/my-stories/:id/remove
  *   soft-remove with { reason } (NEWS-265 rules).
  *
@@ -180,6 +186,24 @@ async function inFormWords(pool: Pool, error: unknown): Promise<unknown> {
     });
   }
   return error;
+}
+
+/**
+ * A reader attaches no records of their own: only those already on the entry being corrected,
+ * of this story. So an id cannot be used to read another story's record or its title.
+ */
+async function refuseOtherArtifacts(
+  pool: Pool,
+  storyId: string,
+  corrects: string | null,
+  artifactIds: string[],
+): Promise<void> {
+  if (artifactIds.length === 0) return;
+  const old = corrects === null ? null : await readStoryEntry(pool, corrects);
+  const own = new Set(old?.storyId === storyId ? await entryArtifactIds(pool, old.id) : []);
+  if (artifactIds.some((id) => !own.has(id))) {
+    throw new HttpRefusal(422, { ok: false, error: 'only the artifacts of the entry you are correcting can be kept' });
+  }
 }
 
 /** A tag typed as a name ("Court ruling") becomes { slug: "court-ruling", name }. */
@@ -380,6 +404,9 @@ export function createPrivateStoryRouter(deps: { ingest?: IngestConfig; operator
       if (uniqueTags.some((tag) => tag.slug.length > TAG_SLUG_MAX)) {
         throw new HttpRefusal(422, { ok: false, error: `a tag is longer than ${TAG_SLUG_MAX} characters` });
       }
+      const corrects = optionalTextField(fields, 'corrects');
+      const artifactIds = textList(fields, 'artifactIds');
+      await refuseOtherArtifacts(pool, story.id, corrects, artifactIds);
       const id = randomUUID();
       const item = parseItem({
         kind: 'entry',
@@ -393,8 +420,8 @@ export function createPrivateStoryRouter(deps: { ingest?: IngestConfig; operator
         changes: textList(fields, 'changes').filter((change) => change.trim() !== ''),
         tags: uniqueTags,
         sources,
-        corrects: optionalTextField(fields, 'corrects'),
-        artifactIds: textList(fields, 'artifactIds'),
+        corrects,
+        artifactIds,
       });
       try {
         await item.put(pool, { userId: writer.userId });
