@@ -14,6 +14,7 @@
 
 - A copy of a session that was signed out can read topics and the Brief during a database outage, and for up to 10 more seconds after a failed check (`PREPARE_RETRY_MS`).
 - A sign-out that could not be recorded leaves a copy working until the session is 7 days old. The same goes for a server with no database.
+- Signing in again without signing out first starts a new session and does not end the one before it: only signing out ends a session. A copy of the earlier one works until it is 7 days old.
 - An open live stream is not cut at once. It checks the session again when it reconnects, within 10 minutes.
 - Restoring a database backup loses the sign-outs recorded after it was made.
 - Sessions from before this change have no id, so everyone signs in once more after the deploy.
