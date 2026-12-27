@@ -5,7 +5,7 @@
 #
 # Everything it downloads or writes goes in one folder (WORK below). It reads the live database
 # once (shared stories only) and changes nothing on the site. It takes up to about 2 hours 15
-# minutes, refuses to start from 3:30 to 8:05 AM ET, and stops its model server when it ends.
+# minutes, refuses to start from 2:45 to 8:05 AM ET, and stops its model server when it ends.
 set -euo pipefail
 
 WORK=${WORK:-/root/embed-test-news-479}
@@ -25,9 +25,11 @@ MODEL_SHA=2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135
 
 die() { echo "STOP: $*" >&2; exit 1; }
 
+# 2:45 AM plus the longest run (about 2 h 15 min) ends by 5:00, before the first morning card
+# (Weather, 5:05 AM EST). The BLUF, the last one, is done by 7:59.
 now=$((10#$(TZ=America/New_York date +%H) * 60 + 10#$(TZ=America/New_York date +%M)))
-if [ "$now" -ge 210 ] && [ "$now" -lt 485 ]; then
-  die "it is $(TZ=America/New_York date '+%-I:%M %p') ET. Start after 8:05 AM or before 3:30 AM ET, clear of the morning cards."
+if [ "$now" -ge 165 ] && [ "$now" -lt 485 ]; then
+  die "it is $(TZ=America/New_York date '+%-I:%M %p') ET. Start after 8:05 AM or before 2:45 AM ET, clear of the morning cards."
 fi
 [ "$(uname -sm)" = "Linux x86_64" ] || die "this needs 64-bit x86 Linux, found $(uname -sm)"
 for c in curl docker tar sha256sum; do command -v "$c" >/dev/null || die "$c is missing"; done
@@ -96,6 +98,7 @@ run() { # label, threads, document prompt
 }
 
 # The 256-size numbers come from the same vectors, shortened, so they need no run of their own.
+# t2 also tries the clustering prompt, so t1 against t2 is not a pure thread comparison.
 run t1 1 document
 run t2 2 clustering
 

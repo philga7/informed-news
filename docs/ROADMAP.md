@@ -9,13 +9,13 @@ Claims spine plan: [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](../.
 
 ## Current next
 
-As of Dec 26, 2026.
+As of Dec 27, 2026.
 
 **Live baseline:** `v0.139.0` on live, QA and the shell, Postgres schema v17. The shell is served from Cloudflare Workers Static Assets at `news.informedcrew.com`. The API is at `news-api.informedcrew.com`, and ingest answers only on the tailnet.
 
 **Merged since, not part of that baseline:** `v0.140.0` ([NEWS-516](https://informedcrew.atlassian.net/browse/NEWS-516), PR #540) changes only the Claude runner, which runs from the VPS checkout, and that checkout is on `v0.140.0`. [NEWS-518](https://informedcrew.atlassian.net/browse/NEWS-518) (PR #541, Home's Stories and Quiet panels off by default) merged on Dec 26 as `v0.141.0` and waits for its deploy.
 
-**Infrastructure pause:** new feature builds are held through about Dec 31, 2026, except daily-use bugs and doc-only updates ([decision](decisions/2026-12-16-infrastructure-pause.md)). The date is an estimate, not a trigger: Phil lifts the pause. Orders 1 to 3 below come before it lifts: Phil, Dec 26, 2026, wants the Artifacts and associations work done before infrastructure work ([decision](decisions/2026-12-26-artifacts-before-infrastructure.md)).
+**Infrastructure pause:** lifted by Phil on Dec 27, 2026 ([the pause](decisions/2026-12-16-infrastructure-pause.md)). Each step below still starts on his go. Orders 1 to 3 below came before it lifted: Phil, Dec 26, 2026, wants the Artifacts and associations work done before infrastructure work ([decision](decisions/2026-12-26-artifacts-before-infrastructure.md)).
 
 **Post-pause build order** (confirmed by Phil, Dec 26, 2026). Orders 1 to 3 moved ahead of the pause the same day. Each step starts on Phil's go.
 
@@ -42,8 +42,8 @@ As of Dec 26, 2026.
 **Other open items:**
 
 - [NEWS-426](https://informedcrew.atlassian.net/browse/NEWS-426) (In Progress): feature audit before the site goes public.
-- [NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424) (To Do): Supabase Auth for sign-in, with users and data kept in the VPS Postgres. Held by the pause.
-- [NEWS-434](https://informedcrew.atlassian.net/browse/NEWS-434) (To Do): encrypted copies of the nightly Postgres dumps off the VPS, in Cloudflare R2. Held by the pause.
+- [NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424) (To Do): Supabase Auth for sign-in, with users and data kept in the VPS Postgres. The pause that held it is lifted; it waits for Phil's go.
+- [NEWS-434](https://informedcrew.atlassian.net/browse/NEWS-434) (To Do): encrypted copies of the nightly Postgres dumps off the VPS, in Cloudflare R2. The pause that held it is lifted; it waits for Phil's go.
 - [NEWS-444](https://informedcrew.atlassian.net/browse/NEWS-444) (To Do): Round 5, readers beyond Phil. Not pushed yet, and no external testers are expected yet.
 
 **Paused since 2026-11-12:** the next-wave note still holds for [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) and [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222). They stay To Do in Jira on purpose. This note overrides the Jira-wins rule for them: do not start them from To Do, and do not rewrite this note to match Jira. [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) is absorbed, and [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded, as already recorded.

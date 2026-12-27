@@ -11,6 +11,8 @@ The sample was 1,000 items: 884 story entries and 116 CFP headlines. No Breaking
 | `llama-server` peak memory | under 1,500 MB | 664 MB | 664 MB |
 | Live, QA, live through Caddy, Postgres | steady | steady, 0 failed checks | steady, 0 failed checks |
 
+The 2-thread run also used Google's clustering prompt instead of the document prompt (2 more tokens an item on average), so the two columns differ by more than threads.
+
 **Matches, read by eye.** They look right.
 
 - An entry's nearest other item was in the same story 93% of the time (6% by chance).
