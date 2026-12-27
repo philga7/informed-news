@@ -73,7 +73,7 @@ describe('EntryForm carried artifacts', () => {
 		open();
 		const more = document.querySelector('[data-entry-more]') as HTMLElement;
 		const heading = within(more).getByText('ARTIFACTS');
-		const rows = within(more).getAllByRole('listitem');
+		const rows = within(within(more).getByRole('list', { name: 'ARTIFACTS' })).getAllByRole('listitem');
 		expect(rows.map((row) => row.textContent?.replace('Remove', '').trim())).toEqual(['Complaint (24-cv-1)', 'Report']);
 		const link = within(more).getByLabelText('SOURCE LINK');
 		expect(heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

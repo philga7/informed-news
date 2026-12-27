@@ -99,8 +99,8 @@
 		</div>
 		{#if form.artifacts.length > 0}
 			<div class="field write-field artifacts">
-				<span>ARTIFACTS</span>
-				<ul>
+				<span id="carried-artifacts">ARTIFACTS</span>
+				<ul aria-labelledby="carried-artifacts">
 					{#each form.artifacts as artifact (artifact.id)}
 						<li>
 							<span class="artifact-title">{artifact.title}</span>
