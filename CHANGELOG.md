@@ -1,3 +1,9 @@
+## [0.142.2](https://github.com/philga7/informed-news/compare/v0.142.1...v0.142.2) (2026-12-27)
+
+### Bug Fixes
+
+* **NEWS-517:** correcting an entry on the Write page keeps its artifacts ([#545](https://github.com/philga7/informed-news/issues/545)) ([0662911](https://github.com/philga7/informed-news/commit/0662911bfc613ba5f5d91a1d6081880d7aa011d4))
+
 ## [0.142.1](https://github.com/philga7/informed-news/compare/v0.142.0...v0.142.1) (2026-12-27)
 
 ### Bug Fixes
