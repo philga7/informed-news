@@ -1,3 +1,9 @@
+## [0.141.0](https://github.com/philga7/informed-news/compare/v0.140.0...v0.141.0) (2026-12-27)
+
+### Features
+
+* **NEWS-518:** make Home stories and quiet panels opt-in ([#541](https://github.com/philga7/informed-news/issues/541)) ([7d763b5](https://github.com/philga7/informed-news/commit/7d763b57a56e484659112357bb791af08d92e5de))
+
 ## [0.140.0](https://github.com/philga7/informed-news/compare/v0.139.0...v0.140.0) (2026-12-26)
 
 ### Features
