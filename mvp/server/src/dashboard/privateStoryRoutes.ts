@@ -7,13 +7,12 @@ import {
   ArtifactRemovedError,
   ArtifactRepeatedSourceError,
   entryArtifactIds,
-  readArtifact,
 } from '../store/postgres/artifactStore.js';
 import { isStoryRemoved, readStory, readStoryEntry, type StoryRecord } from '../store/postgres/dashboardStore.js';
 import { putStory } from '../store/postgres/ingestStore.js';
 import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.js';
 import { TAG_SLUG_MAX } from '../store/postgres/storyDetailStore.js';
-import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
+import { DashboardStoreError, pgErrorCode, storeErrorFrom } from '../store/postgres/storeSupport.js';
 import type { Writer } from '../store/postgres/writer.js';
 
 /**
@@ -56,7 +55,7 @@ const NOT_CLOSABLE = { ok: false as const, error: 'a story is closed by its agen
 class HttpRefusal extends Error {
   constructor(
     readonly status: number,
-    readonly body: { ok: false; error: string },
+    readonly body: { ok: false; error: string; artifactId?: string },
   ) {
     super(body.error);
   }
@@ -171,18 +170,19 @@ const ENTRY_BODY = [
 ] as const;
 
 /** The store's artifact refusals in the form's words (NEWS-517); anything else is unchanged. */
-async function inFormWords(pool: Pool, error: unknown): Promise<unknown> {
+function inFormWords(error: unknown): unknown {
   if (error instanceof ArtifactRepeatedSourceError) {
     return new HttpRefusal(422, {
       ok: false,
-      error: 'A source has the same link as one of this entry’s artifacts. Leave one of them out.',
+      error: "A source has the same link as one of this entry's artifacts. Leave one of them out.",
     });
   }
   if (error instanceof ArtifactRemovedError) {
-    const title = (await readArtifact(pool, error.artifactId))?.title ?? error.artifactId;
+    // No title: the timeline hides a removed record's. The form names it from its own list.
     return new HttpRefusal(422, {
       ok: false,
-      error: `The artifact “${title}” has been removed. Remove it from this correction and save again.`,
+      error: 'An artifact of this entry has been removed. Remove it from this correction and save again.',
+      artifactId: error.artifactId,
     });
   }
   return error;
@@ -406,7 +406,6 @@ export function createPrivateStoryRouter(deps: { ingest?: IngestConfig; operator
       }
       const corrects = optionalTextField(fields, 'corrects');
       const artifactIds = textList(fields, 'artifactIds');
-      await refuseOtherArtifacts(pool, story.id, corrects, artifactIds);
       const id = randomUUID();
       const item = parseItem({
         kind: 'entry',
@@ -424,9 +423,10 @@ export function createPrivateStoryRouter(deps: { ingest?: IngestConfig; operator
         artifactIds,
       });
       try {
+        await refuseOtherArtifacts(pool, story.id, corrects, artifactIds);
         await item.put(pool, { userId: writer.userId });
       } catch (error: unknown) {
-        throw await inFormWords(pool, error);
+        throw inFormWords(storeErrorFrom(error));
       }
       res.status(201).json({ ok: true, id });
     }),

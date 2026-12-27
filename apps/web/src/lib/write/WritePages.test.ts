@@ -188,7 +188,7 @@ describe('Writing screen (NEWS-343)', () => {
 		page.url.href = 'http://localhost/shell/story/s1/write';
 		const report = { id: 'a1', type: 'report', title: 'Report', issuer: 'IAEA', url: 'https://iaea.example/1', date: null, reference: null };
 		const filing = { ...report, id: 'a2', title: 'Filing', url: 'https://court.example/2' };
-		const refusal = 'A source has the same link as one of this entry’s artifacts. Leave one of them out.';
+		const refusal = "A source has the same link as one of this entry's artifacts. Leave one of them out.";
 		const mock = install({
 			post: [422, { ok: false, error: refusal }],
 			timeline: () => ({ ...TIMELINE, entries: [entry('e0', { artifacts: [report, filing] })] }),
@@ -206,6 +206,24 @@ describe('Writing screen (NEWS-343)', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
 		expect(await screen.findByRole('button', { name: 'Remove Report' })).toBeVisible();
+	});
+
+	it('names an artifact removed while the form was open as the form lists it (NEWS-517)', async () => {
+		page.params.id = 's1';
+		page.url.href = 'http://localhost/shell/story/s1/write';
+		const report = { id: 'a1', type: 'report', title: 'Report', issuer: 'IAEA', url: 'https://iaea.example/1', date: null, reference: 'GOV/1' };
+		const other = { ...report, id: 'a2', url: 'https://iaea.example/2', reference: 'GOV/2' };
+		install({
+			post: [422, { ok: false, error: 'An artifact of this entry has been removed.', artifactId: 'a2' }],
+			timeline: () => ({ ...TIMELINE, entries: [entry('e0', { artifacts: [report, other] })] }),
+		});
+		render(WriteStoryPage);
+		await screen.findByText('Headline e0');
+		await fireEvent.click(screen.getByRole('button', { name: 'Correct' }));
+		await fireEvent.click(await screen.findByRole('button', { name: 'Add correction' }));
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'The artifact “Report (GOV/2)” has been removed. Remove it from this correction and save again.',
+		);
 	});
 
 	it('with every artifact left out, the heading goes and the post names none (NEWS-517)', async () => {

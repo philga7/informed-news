@@ -406,10 +406,15 @@ test('entries: a bad artifactIds is 422 and nothing is stored (NEWS-517)', async
 
   const removed = await post({ artifactIds: ['art:kept', 'art:gone'], corrects: old });
   assert.equal(removed.status, 422);
-  assert.equal(
-    removed.body.error,
-    'The artifact “Withdrawn order” has been removed. Remove it from this correction and save again.',
-  );
+  // The answer names the id, never the title: the timeline does not show a removed record's.
+  assert.deepEqual(removed.body, {
+    ok: false,
+    error: 'An artifact of this entry has been removed. Remove it from this correction and save again.',
+    artifactId: 'art:gone',
+  });
+
+  const unreadable = await post({ artifactIds: ['art:kept'], corrects: 'nul\u0000' });
+  assert.equal(unreadable.status, 422, 'a corrects the database cannot hold');
 
   const repeated = await post({
     artifactIds: ['art:kept'],
@@ -419,7 +424,7 @@ test('entries: a bad artifactIds is 422 and nothing is stored (NEWS-517)', async
   assert.equal(repeated.status, 422);
   assert.equal(
     repeated.body.error,
-    'A source has the same link as one of this entry’s artifacts. Leave one of them out.',
+    "A source has the same link as one of this entry's artifacts. Leave one of them out.",
   );
 
   for (const artifactIds of ['art:kept', [1], ['art:kept', 'art:kept']]) {

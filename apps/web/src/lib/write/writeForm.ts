@@ -236,9 +236,17 @@ export function storyPayload(form: StoryForm) {
 	};
 }
 
-/** The server's error text, or a plain fallback. */
-export async function errorText(response: Response): Promise<string> {
+/**
+ * The server's error text, or a plain fallback. A refusal over a removed artifact gives only its
+ * id (NEWS-517); it is named here as the form lists it, from `artifacts`.
+ */
+export async function errorText(response: Response, artifacts: CarriedArtifact[] = []): Promise<string> {
 	const body: unknown = await response.json().catch(() => null);
+	const removedId = (body as { artifactId?: unknown } | null)?.artifactId;
+	const removed = artifacts.find((artifact) => artifact.id === removedId);
+	if (removed !== undefined) {
+		return `The artifact “${removed.title}” has been removed. Remove it from this correction and save again.`;
+	}
 	if (typeof body === 'object' && body !== null && typeof (body as { error?: unknown }).error === 'string') {
 		return (body as { error: string }).error;
 	}
