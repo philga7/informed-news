@@ -19,6 +19,7 @@ import {
   type StoryPost,
 } from './ingestStore.js';
 import { addAgent } from './agentStore.js';
+import { reassignStory } from './dueChecks.js';
 import { RemoveForbiddenError, removedOnText, softRemove } from './softRemove.js';
 import { DashboardStoreError, type StoreErrorReason } from './storeSupport.js';
 import { createCategory } from './storyDetailStore.js';
@@ -1010,4 +1011,201 @@ test("a CFP item about a private story reads back, and is removed, only for agen
   const shared = { ...item, id: uid('cfp'), storyId: null };
   await putCfpItem(pool, creator, shared);
   assert.ok(await readIngested(pool, 'cfp_item', shared.id, stranger));
+});
+
+// NEWS-329: putStory locks story rows in one order (branches before hubs, then id by bytes).
+
+/** Backends waiting on the holder, directly or behind another that is. */
+async function waitForWaiters(pool: Pool, holderPid: number, count: number): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const waiting = await pool.query(
+      `SELECT a.pid FROM pg_stat_activity a
+       WHERE a.wait_event_type = 'Lock' AND EXISTS (
+         SELECT 1 FROM unnest(pg_blocking_pids(a.pid)) AS b(pid)
+         WHERE b.pid = $1 OR $1 = ANY(pg_blocking_pids(b.pid)))`,
+      [holderPid],
+    );
+    if ((waiting.rowCount ?? 0) >= count) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.fail(`fewer than ${count} writes waited on the held lock`);
+}
+
+/**
+ * Take a lock, start each write once the one before it is waiting, then let go.
+ * Returns how each write ended.
+ */
+async function overlap(
+  pool: Pool,
+  holdSql: string,
+  holdParams: unknown[],
+  ...writes: Array<() => Promise<unknown>>
+): Promise<PromiseSettledResult<unknown>[]> {
+  const holder = await pool.connect();
+  const started: Array<Promise<PromiseSettledResult<unknown>>> = [];
+  try {
+    await holder.query('BEGIN');
+    await holder.query(holdSql, holdParams);
+    const pid = Number((await holder.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]?.pid);
+    for (const write of writes) {
+      started.push(Promise.allSettled([write()]).then(([result]) => result));
+      await waitForWaiters(pool, pid, started.length);
+    }
+  } finally {
+    await holder.query('COMMIT').catch(() => undefined);
+    holder.release();
+  }
+  return Promise.all(started);
+}
+
+/** Every write succeeded; a failure shows its Postgres code (40P01 is a deadlock). */
+function assertAllDone(results: PromiseSettledResult<unknown>[]): void {
+  const failed = results.flatMap((result) =>
+    result.status === 'rejected' ? [`${(result.reason as { code?: string }).code ?? ''} ${String(result.reason)}`] : [],
+  );
+  assert.deepEqual(failed, []);
+}
+
+async function scratchStore(t: TestContext): Promise<Pool> {
+  const { pool, drop } = await scratchSchemaPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
+  t.after(drop);
+  await ensureDashboardSchema(pool);
+  await ensureTestAgent(pool);
+  return pool;
+}
+
+test('two stories re-posted at once, each now linking to the other, both succeed', async (t) => {
+  const pool = await scratchStore(t);
+  const first = storyPost();
+  const second = storyPost();
+  await putStory(pool, TEST_WRITER, first);
+  await putStory(pool, TEST_WRITER, second);
+  // The held table lock stops each post at its link insert, after it has its own story row.
+  const results = await overlap(
+    pool,
+    'LOCK TABLE story_links IN EXCLUSIVE MODE',
+    [],
+    () => putStory(pool, TEST_WRITER, { ...first, links: [{ toStoryId: second.id, note: 'See also' }] }),
+    () => putStory(pool, TEST_WRITER, { ...second, links: [{ toStoryId: first.id, note: 'See also' }] }),
+  );
+  assertAllDone(results);
+  assert.equal(await linkCount(pool, first.id), 1);
+  assert.equal(await linkCount(pool, second.id), 1);
+});
+
+test('of two stories that link each other, both posts take the lower id first', async (t) => {
+  const pool = await scratchStore(t);
+  const low = storyPost({ id: uid('a') });
+  const high = storyPost({ id: uid('b') });
+  await putStory(pool, TEST_WRITER, low);
+  await putStory(pool, TEST_WRITER, high);
+  // The lower post waits on its own row. A higher post that took its own row first would then hold what the lower one needs.
+  const results = await overlap(
+    pool,
+    'SELECT 1 FROM stories WHERE id = $1 FOR UPDATE',
+    [low.id],
+    () => putStory(pool, TEST_WRITER, { ...low, links: [{ toStoryId: high.id, note: 'See also' }] }),
+    () => putStory(pool, TEST_WRITER, { ...high, links: [{ toStoryId: low.id, note: 'See also' }] }),
+  );
+  assertAllDone(results);
+});
+
+test('re-posting a branch of a branch beside a reassign of its parent does not deadlock', async (t) => {
+  const pool = await scratchStore(t);
+  const to = await addAgent(pool, { name: `agent-${randomUUID()}`, tokenHash: hashAgentToken(randomUUID()) });
+  const hub = storyPost();
+  // Both are branches, so id order decides, and the parent's id sorts first.
+  const parent = storyPost({ id: uid('a'), role: 'branch', hubId: hub.id, title: 'Parent' });
+  const child = storyPost({ id: uid('b'), role: 'branch', hubId: parent.id, title: 'Child' });
+  for (const post of [hub, parent, child]) await putStory(pool, TEST_WRITER, post);
+  const results = await overlap(
+    pool,
+    'SELECT 1 FROM stories WHERE id = $1 FOR UPDATE',
+    [child.id],
+    () => reassignStory(pool, { storyId: parent.id, toAgent: to.agent.name }),
+    () => putStory(pool, TEST_WRITER, { ...child, title: 'Child, updated' }),
+  );
+  assertAllDone(results);
+});
+
+test('a branch re-post beside a reassign of its hub does not deadlock', async (t) => {
+  const pool = await scratchStore(t);
+  const to = await addAgent(pool, { name: `agent-${randomUUID()}`, tokenHash: hashAgentToken(randomUUID()) });
+  // The hub's id sorts before the branch's: an order by id alone would take the hub first.
+  const hub = storyPost({ id: uid('a') });
+  const branch = storyPost({ id: uid('b'), role: 'branch', hubId: hub.id, title: 'Branch' });
+  await putStory(pool, TEST_WRITER, hub);
+  await putStory(pool, TEST_WRITER, branch);
+  const results = await overlap(
+    pool,
+    'SELECT 1 FROM stories WHERE id = $1 FOR UPDATE',
+    [branch.id],
+    () => reassignStory(pool, { storyId: hub.id, toAgent: to.agent.name }),
+    () => putStory(pool, TEST_WRITER, { ...branch, title: 'Branch, updated' }),
+  );
+  assertAllDone(results);
+});
+
+test('a link to a missing, private or removed story answers as before', async (t) => {
+  const pool = store(t);
+  const owner = await user(pool);
+  const other = await otherWriter(pool);
+  const hidden = storyPost({ ownerUserId: owner.id });
+  await putStory(pool, other, hidden);
+  const gone = await removedHub(pool);
+  const post = storyPost();
+  await putStory(pool, TEST_WRITER, post);
+  const linked = (toStoryId: string, base: StoryPost = post) => ({ ...base, links: [{ toStoryId, note: 'See also' }] });
+
+  for (const base of [post, storyPost()]) {
+    const missing = uid('story');
+    await refused(putStory(pool, TEST_WRITER, linked(missing, base)), 'missing', new RegExp(`${missing} does not exist$`));
+    await refused(putStory(pool, TEST_WRITER, linked(gone.id, base)), 'invalid', new RegExp(`^link to ${gone.id} is removed$`));
+  }
+  // Another agent's private story answers as a live one does, so the answer does not give it away.
+  assert.equal((await putStory(pool, TEST_WRITER, linked(hidden.id))).outcome, 'updated');
+});
+
+/** Run a write while another transaction holds `mode` on a story row; it must not wait. */
+async function doesNotWaitFor(pool: Pool, storyId: string, mode: string, write: () => Promise<unknown>): Promise<void> {
+  const holder = await pool.connect();
+  let running: Promise<unknown> | undefined;
+  try {
+    await holder.query('BEGIN');
+    await holder.query(`SELECT 1 FROM stories WHERE id = $1 ${mode}`, [storyId]);
+    running = write();
+    const first = await Promise.race([
+      running.then(() => 'done'),
+      new Promise((resolve) => setTimeout(() => resolve('waiting'), 2000)),
+    ]);
+    assert.equal(first, 'done');
+  } finally {
+    await holder.query('ROLLBACK').catch(() => undefined);
+    holder.release();
+    await running?.catch(() => undefined);
+  }
+}
+
+test('two item writes on one story do not wait on each other', async (t) => {
+  const pool = store(t);
+  const story = storyPost();
+  await putStory(pool, TEST_WRITER, story);
+  // FOR SHARE is what an item write holds on its story.
+  await doesNotWaitFor(pool, story.id, 'FOR SHARE', () => putEntry(pool, TEST_WRITER, dayEntry(story.id)));
+});
+
+test('a post takes no more on a link target than its links need', async (t) => {
+  const pool = store(t);
+  const target = storyPost();
+  const post = storyPost();
+  await putStory(pool, TEST_WRITER, target);
+  await putStory(pool, TEST_WRITER, post);
+  const linked = { ...post, links: [{ toStoryId: target.id, note: 'See also' }] };
+  // A new link takes only what its foreign key does, so it passes a write that keeps the key.
+  await doesNotWaitFor(pool, target.id, 'FOR NO KEY UPDATE', () => putStory(pool, TEST_WRITER, linked));
+  // A link already stored takes nothing on its target.
+  await doesNotWaitFor(pool, target.id, 'FOR UPDATE', () =>
+    putStory(pool, TEST_WRITER, { ...linked, title: 'Retitled' }),
+  );
 });

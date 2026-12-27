@@ -251,18 +251,53 @@ async function assertCanCorrect(
 }
 
 /**
+ * Lock the story rows a post will need, before it writes (NEWS-329), so two
+ * posts whose stories link each other cannot deadlock. The order, for every
+ * writer that holds more than one story: branches before hubs, then id by byte
+ * order (COLLATE "C"). reassign (dueChecks.ts) uses the same order. A stored story's role never changes,
+ * so the order holds between the read and the locks.
+ *
+ * Each row gets the strongest lock any later step takes on it, so none is
+ * upgraded: the post's own story FOR UPDATE, its hub FOR SHARE
+ * (checkPrivateStoryRules), and the target of a new link FOR KEY SHARE (the
+ * foreign key). A link already stored is not checked again and takes nothing;
+ * links are never deleted, so it is still there when the post writes it. A row
+ * that does not exist is skipped, and no lock refuses anything: the checks that
+ * follow answer for it.
+ */
+async function lockStoriesInOrder(
+  client: PoolClient,
+  id: string,
+  hubId: string | null,
+  linkTargets: string[],
+): Promise<void> {
+  const rows = await client.query<{ id: string }>(
+    `SELECT s.id FROM stories s
+      WHERE s.id = $1 OR s.id = $2
+         OR (s.id = ANY($3::text[])
+             AND NOT EXISTS (SELECT 1 FROM story_links l WHERE l.from_story_id = $1 AND l.to_story_id = s.id))
+      ORDER BY s.role = 'hub', s.id COLLATE "C"`,
+    [id, hubId, linkTargets],
+  );
+  // One statement per row: the strengths differ, and they are taken in this order.
+  for (const row of rows.rows) {
+    const strength = row.id === id ? 'UPDATE' : row.id === hubId ? 'SHARE' : 'KEY SHARE';
+    await client.query(`SELECT 1 FROM stories WHERE id = $1 FOR ${strength}`, [row.id]);
+  }
+}
+
+/**
  * Lock the story, then apply the private-story rules (NEWS-278).
  *
  * An entry or Breaking write takes FOR SHARE on that one story as its first
- * lock and never upgrades it. putStory takes FOR UPDATE on its own story as
- * its first lock. FOR SHARE does not conflict with FOR SHARE, so two item
- * writes do not wait on each other. It does conflict with FOR UPDATE, so one
- * of those waits, and the waiter holds nothing yet. putStory locks a hub or a
- * link target only after its own row, and an item write never locks a second
- * story, so the two cannot cycle. A batch runs each item in its own
- * transaction. A row that is not there yet locks nothing; the insert's foreign
- * key then holds FOR KEY SHARE, which blocks putStory's FOR UPDATE, and
- * recheckStoryVisible reads that stable row without taking a new lock.
+ * lock and never upgrades it. FOR SHARE does not conflict with FOR SHARE, so
+ * two item writes do not wait on each other. It does conflict with the FOR
+ * UPDATE that putStory takes on its own story, so one of those waits; an item
+ * write never locks a second story, so the two cannot cycle. A batch runs each
+ * item in its own transaction. A row that is not there yet locks nothing; the
+ * insert's foreign key then holds FOR KEY SHARE, which blocks putStory's FOR
+ * UPDATE, and recheckStoryVisible reads that stable row without taking a new
+ * lock.
  */
 async function lockStoryForShare(
   client: PoolClient,
@@ -371,6 +406,8 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
 
   try {
     return await inTransaction(pool, async (client) => {
+      await lockStoriesInOrder(client, id, record.hubId, links.map((link) => link.toStoryId));
+      // Read after the locks; the row is already held, when there is one.
       const existing = await client.query<StoryGuardRow>(`${STORY_GUARD_SQL} FOR UPDATE`, [id]);
       const before = existing.rows[0];
       // Another agent's private story: the id is taken, and nothing else is said about it.
