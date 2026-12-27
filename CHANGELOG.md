@@ -1,3 +1,9 @@
+## [0.142.3](https://github.com/philga7/informed-news/compare/v0.142.2...v0.142.3) (2026-12-27)
+
+### Bug Fixes
+
+* **NEWS-329:** lock stories in one order so linked posts can't deadlock ([#546](https://github.com/philga7/informed-news/issues/546)) ([faf0485](https://github.com/philga7/informed-news/commit/faf048569adead75c896cd3a1cbcbbc961b8695e))
+
 ## [0.142.2](https://github.com/philga7/informed-news/compare/v0.142.1...v0.142.2) (2026-12-27)
 
 ### Bug Fixes
