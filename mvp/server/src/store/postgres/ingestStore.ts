@@ -254,8 +254,7 @@ async function assertCanCorrect(
  * Lock the story rows a post will need, before it writes (NEWS-329), so two
  * posts whose stories link each other cannot deadlock. The order, for every
  * writer that holds more than one story: branches before hubs, then id by byte
- * order (COLLATE "C"). reassign (dueChecks.ts) takes a hub's branches and then
- * the hub, so id order alone would not do. A stored story's role never changes,
+ * order (COLLATE "C"). reassign (dueChecks.ts) uses the same order. A stored story's role never changes,
  * so the order holds between the read and the locks.
  *
  * Each row gets the strongest lock any later step takes on it, so none is

@@ -1094,6 +1094,41 @@ test('two stories re-posted at once, each now linking to the other, both succeed
   assert.equal(await linkCount(pool, second.id), 1);
 });
 
+test('of two stories that link each other, both posts take the lower id first', async (t) => {
+  const pool = await scratchStore(t);
+  const low = storyPost({ id: uid('a') });
+  const high = storyPost({ id: uid('b') });
+  await putStory(pool, TEST_WRITER, low);
+  await putStory(pool, TEST_WRITER, high);
+  // The lower post waits on its own row. A higher post that took its own row first would then hold what the lower one needs.
+  const results = await overlap(
+    pool,
+    'SELECT 1 FROM stories WHERE id = $1 FOR UPDATE',
+    [low.id],
+    () => putStory(pool, TEST_WRITER, { ...low, links: [{ toStoryId: high.id, note: 'See also' }] }),
+    () => putStory(pool, TEST_WRITER, { ...high, links: [{ toStoryId: low.id, note: 'See also' }] }),
+  );
+  assertAllDone(results);
+});
+
+test('re-posting a branch of a branch beside a reassign of its parent does not deadlock', async (t) => {
+  const pool = await scratchStore(t);
+  const to = await addAgent(pool, { name: `agent-${randomUUID()}`, tokenHash: hashAgentToken(randomUUID()) });
+  const hub = storyPost();
+  // Both are branches, so id order decides, and the parent's id sorts first.
+  const parent = storyPost({ id: uid('a'), role: 'branch', hubId: hub.id, title: 'Parent' });
+  const child = storyPost({ id: uid('b'), role: 'branch', hubId: parent.id, title: 'Child' });
+  for (const post of [hub, parent, child]) await putStory(pool, TEST_WRITER, post);
+  const results = await overlap(
+    pool,
+    'SELECT 1 FROM stories WHERE id = $1 FOR UPDATE',
+    [child.id],
+    () => reassignStory(pool, { storyId: parent.id, toAgent: to.agent.name }),
+    () => putStory(pool, TEST_WRITER, { ...child, title: 'Child, updated' }),
+  );
+  assertAllDone(results);
+});
+
 test('a branch re-post beside a reassign of its hub does not deadlock', async (t) => {
   const pool = await scratchStore(t);
   const to = await addAgent(pool, { name: `agent-${randomUUID()}`, tokenHash: hashAgentToken(randomUUID()) });

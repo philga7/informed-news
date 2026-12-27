@@ -261,11 +261,15 @@ async function reassignIn(
   client: PoolClient,
   request: { storyId: string; toAgent: string; reason?: string | null; dryRun?: boolean },
 ): Promise<ReassignOutcome> {
-  // Lock order, as ingest takes it (a branch post locks the branch, then its hub;
-  // ingestStore.ts putStory): the story's branches first, then the story. Taking
-  // the hub first could deadlock with an agent re-posting a branch. The branches
-  // are read again below, after the story's lock, which keeps new branches out.
-  await client.query('SELECT id FROM stories WHERE hub_id = $1 ORDER BY id COLLATE "C" FOR UPDATE', [request.storyId]);
+  // The one order for holding several stories (NEWS-329; ingestStore.ts
+  // lockStoriesInOrder): branches before hubs, then id by byte order. A branch may
+  // itself have branches, so the story is sorted with them, not always taken last.
+  // The branches are read again below, after the story's lock, which keeps new
+  // branches out.
+  await client.query(
+    `SELECT id FROM stories WHERE hub_id = $1 OR id = $1 ORDER BY role = 'hub', id COLLATE "C" FOR UPDATE`,
+    [request.storyId],
+  );
   const found = await client.query<OwnerRow>(
     `SELECT id, removed_at IS NOT NULL AS removed, next_check_at, created_by_agent_id, created_by_user_id
      FROM stories WHERE id = $1 FOR UPDATE`,
