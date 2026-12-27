@@ -5,7 +5,7 @@
  */
 import { apiUrl } from '$lib/api/apiUrl';
 import { writeSignedInHint } from '$lib/landing/signedInHint';
-import { parsePanelSettings, type PanelKind, type PanelSettings } from '$lib/dashboard/homePanels';
+import { panelOn, parsePanelSettings, type PanelKind, type PanelSettings } from '$lib/dashboard/homePanels';
 
 /** The new password's minimum length, as the server and the CLI count it. */
 export const MIN_PASSWORD_LENGTH = 12;
@@ -136,30 +136,27 @@ export type PanelRow = {
 	kind: PanelKind;
 	label: string;
 	note: string;
-	/** False for a panel that is always on (no toggle). */
-	settable: boolean;
 	on: boolean;
 };
 
-const ROWS: readonly { kind: PanelKind; label: string; note: string; settable: boolean }[] = [
-	{ kind: 'moving', label: "What's moving", note: 'Breaking and stories with news. Starts on "Yours".', settable: true },
-	{ kind: 'stories', label: 'Stories', note: "Always shown: it's where you follow.", settable: false },
-	{ kind: 'topics', label: 'Topics', note: 'The topics heatmap, last 2 days.', settable: true },
-	{ kind: 'cfp', label: 'CFP roundup', note: "Today's outside roundup, newest first.", settable: true },
-	{ kind: 'quiet', label: 'Quiet', note: 'Your stories with nothing new.', settable: true },
-	{ kind: 'morning', label: 'Morning', note: 'BLUF, weather, markets and OSINT. Only on your account.', settable: true },
+const ROWS: readonly { kind: PanelKind; label: string; note: string }[] = [
+	{ kind: 'moving', label: "What's moving", note: 'Breaking and stories with news. Starts on "Yours".' },
+	{ kind: 'stories', label: 'Stories', note: 'Open stories, the ones you follow first.' },
+	{ kind: 'topics', label: 'Topics', note: 'The topics heatmap, last 2 days.' },
+	{ kind: 'cfp', label: 'CFP roundup', note: "Today's outside roundup, newest first." },
+	{ kind: 'quiet', label: 'Quiet', note: 'Your stories with nothing new.' },
+	{ kind: 'morning', label: 'Morning', note: 'BLUF, weather, markets and OSINT. Only on your account.' },
 ];
 
 /**
  * The rows to draw. Morning is listed only when the settings list it (the server lists it for
- * the operator alone); every other row is always drawn, on unless the settings say false.
+ * the operator alone); every other row is always drawn, at its default when the settings do not say.
  */
 export function panelRows(settings: PanelSettings): PanelRow[] {
 	const rows: PanelRow[] = [];
 	for (const row of ROWS) {
-		const value = settings[row.kind];
-		if (row.kind === 'morning' && value === undefined) continue;
-		rows.push({ ...row, on: row.settable ? value !== false : true });
+		if (row.kind === 'morning' && settings.morning === undefined) continue;
+		rows.push({ ...row, on: panelOn(settings, row.kind) });
 	}
 	return rows;
 }

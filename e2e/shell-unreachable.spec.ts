@@ -112,7 +112,7 @@ for (const width of WIDTHS) {
 			await expect(page.getByText(UNREACHABLE)).toBeVisible();
 			up = true;
 			await page.getByRole('button', { name: 'Try again now' }).click();
-			await expect(page.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
+			await expect(page.getByRole('heading', { name: /^What's moving/ })).toBeVisible();
 			await expect(page.getByText(UNREACHABLE)).toHaveCount(0);
 		});
 
@@ -121,6 +121,7 @@ for (const width of WIDTHS) {
 			await page.route('**/api/**', async (route) => {
 				const url = route.request().url();
 				if (url.endsWith('/api/me')) return route.fulfill({ json: { ok: true, user: { id: 'r', email: 'r@example.com' } } });
+				if (url.endsWith('/api/me/settings')) return route.fulfill({ json: { ok: true, panels: { stories: true } } });
 				if (url.endsWith('/api/dashboard')) {
 					return up ? route.fulfill({ json: FOLLOWING_DASHBOARD }) : route.fulfill({ status: 503, json: { ok: false } });
 				}

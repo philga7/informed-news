@@ -58,11 +58,10 @@ for (const width of WIDTHS) {
 			await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 			await expect(page.getByText('riley.longer-address@example.com')).toBeVisible();
 			const toggles = page.getByRole('checkbox');
-			await expect(toggles).toHaveCount(4);
+			await expect(toggles).toHaveCount(5);
 			for (const label of await page.locator('label.show').all()) {
 				expect((await label.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 			}
-			await expect(page.getByText('always on')).toBeVisible();
 			const button = page.getByRole('button', { name: 'Change password' });
 			await expect(button).toBeVisible();
 			expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);

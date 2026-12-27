@@ -55,7 +55,7 @@ function toggleFor(label: string): HTMLInputElement {
 }
 
 describe('Settings page: Home panels (NEWS-460)', () => {
-	it('lists the panels in Home order with a Show toggle each and Stories always on', async () => {
+	it('lists the panels in Home order with a Show toggle each (NEWS-518)', async () => {
 		install({});
 		render(SettingsPage);
 		await screen.findByText('riley@example.com');
@@ -63,7 +63,8 @@ describe('Settings page: Home panels (NEWS-460)', () => {
 		const kinds = [...document.querySelectorAll('[data-panel-row]')].map((row) => row.getAttribute('data-panel-row'));
 		expect(kinds).toEqual(['moving', 'stories', 'topics', 'cfp', 'quiet']);
 		expect(toggleFor("What's moving").checked).toBe(true);
-		expect(screen.getByText('always on')).toBeInTheDocument();
+		expect(toggleFor('Stories').checked).toBe(true);
+		expect(screen.queryByText('always on')).toBeNull();
 		expect(screen.queryByText('Morning')).toBeNull();
 	});
 
@@ -77,6 +78,27 @@ describe('Settings page: Home panels (NEWS-460)', () => {
 		install({ panels: { ...READER_PANELS, cfp: false } });
 		render(SettingsPage);
 		await waitFor(() => expect(toggleFor('CFP roundup').checked).toBe(false));
+	});
+
+	it('turns Stories and Quiet on from their default of off, and puts one back when its save fails (NEWS-518)', async () => {
+		const mock = install({
+			panels: { ...READER_PANELS, stories: false, quiet: false },
+			put: ({ body }) => {
+				const sent = (body as { panels: Record<string, boolean> }).panels;
+				if ('quiet' in sent) return jsonResponse(503, { ok: false });
+				return jsonResponse(200, { ok: true, panels: { ...READER_PANELS, quiet: false, ...sent } });
+			},
+		});
+		render(SettingsPage);
+		const stories = await waitFor(() => toggleFor('Stories'));
+		expect(stories.checked).toBe(false);
+		await fireEvent.click(stories);
+		await waitFor(() => expect(toggleFor('Stories').getAttribute('aria-disabled')).toBeNull());
+		expect(mock.calls.find((c) => c.method === 'PUT')?.body).toEqual({ panels: { stories: true } });
+		expect(toggleFor('Stories').checked).toBe(true);
+		await fireEvent.click(toggleFor('Quiet'));
+		expect((await screen.findByRole('alert')).closest('[data-panel-row]')?.getAttribute('data-panel-row')).toBe('quiet');
+		expect(toggleFor('Quiet').checked).toBe(false);
 	});
 
 	it('saves a toggle when tapped, sending only that panel', async () => {
@@ -168,9 +190,10 @@ describe('Settings page: Home panels (NEWS-460)', () => {
 	it('names each toggle after its panel', async () => {
 		install({});
 		render(SettingsPage);
-		await waitFor(() => expect(screen.getAllByRole('checkbox')).toHaveLength(4));
+		await waitFor(() => expect(screen.getAllByRole('checkbox')).toHaveLength(5));
 		expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual([
 			"Show What's moving",
+			'Show Stories',
 			'Show Topics',
 			'Show CFP roundup',
 			'Show Quiet',
@@ -298,10 +321,9 @@ describe('settings client (NEWS-460)', () => {
 		expect(panelRows({ ...OPERATOR_PANELS, morning: false }).find((r) => r.kind === 'morning')?.on).toBe(false);
 	});
 
-	it('treats a missing toggle as on and Stories as always on', () => {
-		const rows = panelRows({});
-		expect(rows.find((r) => r.kind === 'topics')?.on).toBe(true);
-		expect(rows.find((r) => r.kind === 'stories')).toMatchObject({ settable: false, on: true });
+	it('gives a missing toggle its default: Stories and Quiet off, the rest on (NEWS-518)', () => {
+		const on = Object.fromEntries(panelRows({}).map((r) => [r.kind, r.on]));
+		expect(on).toEqual({ moving: true, stories: false, topics: true, cfp: true, quiet: false });
 	});
 
 	it('checks both password fields and the length', () => {

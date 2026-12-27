@@ -6,14 +6,18 @@ import { DashboardStoreError, asInstant, inTransaction, pgErrorCode, requiredTex
  * shows one panel kind. Defaults live here, in code, so a row exists only when
  * a reader changed something. See docs/decisions/2026-12-18-home-panel-settings.md.
  *
- * - `trackers` and `stories` are always on and cannot be hidden.
+ * - `trackers` is always on and cannot be hidden.
  * - `morning` is the operator's: on by default for the operator, and not a
  *   setting at all for any other account (it stays off and is never listed).
- * - `moving`, `topics`, `cfp` and `quiet` start on and any account may hide them.
+ * - `moving`, `topics` and `cfp` start on and any account may hide them.
+ * - `stories` and `quiet` start off and any account may turn them on (NEWS-518):
+ *   a followed story with news is already in the trackers line and What's moving.
  */
 
-export const ALWAYS_ON_PANELS = ['trackers', 'stories'] as const;
-export const TOGGLE_PANELS = ['moving', 'topics', 'cfp', 'quiet'] as const;
+export const ALWAYS_ON_PANELS = ['trackers'] as const;
+export const TOGGLE_PANELS = ['moving', 'stories', 'topics', 'cfp', 'quiet'] as const;
+/** The toggles that start off: a reader opts in to them. */
+const DEFAULT_OFF_PANELS: readonly PanelKind[] = ['stories', 'quiet'];
 export const OPERATOR_PANELS = ['morning'] as const;
 
 export type PanelKind =
@@ -39,7 +43,8 @@ export function panelKindsFor(admin: boolean): PanelKind[] {
 
 /** Whether a kind is shown with no saved row. */
 export function defaultVisible(kind: PanelKind, admin: boolean): boolean {
-  return kind === 'morning' ? admin : true;
+  if (kind === 'morning') return admin;
+  return !DEFAULT_OFF_PANELS.includes(kind);
 }
 
 /** Whether this account may change the kind at all. */

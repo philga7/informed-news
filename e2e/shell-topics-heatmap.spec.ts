@@ -121,6 +121,11 @@ for (const width of [1280, 390]) {
 		await serve(page, 2500);
 		await page.goto('/');
 		await expect(heatmap(page).locator('[data-skeleton="tile"]').first()).toBeVisible({ timeout: 4000 });
+		// Only the tiles landing is measured here. The page skeleton giving way to an empty Home comes first,
+		// and on a phone the heatmap is now high enough on the page to be in view for it (NEWS-518).
+		await page.waitForTimeout(300);
+		await page.evaluate(() => ((window as unknown as { __shifts: number[] }).__shifts.length = 0));
+		await expect(heatmap(page).locator('[data-skeleton="tile"]').first()).toBeVisible();
 		await expect(heatmap(page)).not.toContainText('Secret topic');
 		await expect(tiles(page)).toHaveCount(6);
 		await page.waitForTimeout(300);

@@ -64,8 +64,9 @@ describe('Home while it loads (NEWS-362)', () => {
 		expect(skeleton).not.toBeNull();
 		expect(skeleton).toHaveAttribute('aria-hidden', 'true');
 		const areas = [...(skeleton?.querySelectorAll<HTMLElement>('[data-area]') ?? [])].map((el) => el.dataset.area);
-		// NEWS-391: the same DOM order as the loaded Home, which is the phone's visual order.
-		expect(areas).toEqual(['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet']);
+		// NEWS-391: the same DOM order as the loaded Home, which is the phone's visual order. Quiet
+		// starts off (NEWS-518), so it has no placeholder.
+		expect(areas).toEqual(['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp']);
 		expect(skeleton?.querySelector('[data-column="left"]')).toBeNull();
 		expect(skeleton?.querySelector('[data-column="right"]')).not.toBeNull();
 		// Topic tiles are neutral: no names, so a hidden topic never flashes.

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { goto } from '$app/navigation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
+import { installBriefFetchMock, jsonResponse, optedInSettings } from '$lib/brief/fetchMock';
 import { resetSkippedForTests } from '$lib/firstRun/firstRun';
 import DashboardHome from './DashboardHome.svelte';
 
@@ -90,7 +90,7 @@ function serve(
 		if (url === '/api/brief/overview') return jsonResponse(200, overview);
 		if (url === '/api/topic-states') return jsonResponse(200, { ok: true, states });
 		if (url === '/api/stories?closed=1') return jsonResponse(200, stories);
-		if (url === '/api/me/settings') return jsonResponse(404, { ok: false });
+		if (url === '/api/me/settings') return optedInSettings();
 		if (url.endsWith('/follow-state') && method === 'PUT') return jsonResponse(200, { ok: true, state: 'follow' });
 		return jsonResponse(404, { ok: false });
 	});
@@ -338,6 +338,7 @@ describe('the first sign-in redirect (NEWS-458)', () => {
 		let reads = 0;
 		const mock = installBriefFetchMock(({ url, method }) => {
 			if (url === '/api/me') return jsonResponse(200, tester);
+			if (url === '/api/me/settings') return optedInSettings();
 			if (url === '/api/dashboard') {
 				reads += 1;
 				return jsonResponse(200, {

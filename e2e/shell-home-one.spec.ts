@@ -51,13 +51,13 @@ const dashboard = {
 
 const panels = { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true };
 
-async function serve(page: Page, as: 'operator' | 'tester') {
+async function serve(page: Page, as: 'operator' | 'tester', change: Record<string, boolean> = {}) {
 	const admin = as === 'operator';
 	await page.route('**/api/me', (route) =>
 		route.fulfill({ json: { ok: true, user: { id: `u-${as}`, email: `${as}@example.com` }, admin } }),
 	);
 	await page.route('**/api/me/settings', (route) =>
-		route.fulfill({ json: { ok: true, panels: admin ? { ...panels, morning: true } : panels } }),
+		route.fulfill({ json: { ok: true, panels: { ...panels, ...(admin ? { morning: true } : {}), ...change } } }),
 	);
 	await page.route('**/api/dashboard', (route) => route.fulfill({ json: dashboard }));
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { ok: true } }));
@@ -88,6 +88,28 @@ for (const width of [1280, 390, 375, 320]) {
 			expect(sideways).toBeLessThanOrEqual(0);
 		});
 	}
+}
+
+for (const width of [1280, 390, 320]) {
+	test(`Home at ${width}px with the panels an account starts with lists a followed story once in the feed (NEWS-518)`, async ({
+		page,
+	}) => {
+		await page.clock.install({ time: new Date('2026-12-18T16:00:00.000Z') });
+		await page.setViewportSize({ width, height: 900 });
+		await serve(page, 'operator', { stories: false, quiet: false });
+		await page.goto('/shell');
+		await expect(page.locator('[data-area="moving"]').getByRole('link', { name: followed.title })).toHaveCount(1);
+		await expect(page.locator('[data-area="trackers"]').getByRole('link', { name: followed.title })).toHaveCount(1);
+		await expect(page.getByRole('link', { name: followed.title })).toHaveCount(2);
+		await expect(page.getByRole('heading', { name: 'Stories · following first' })).toHaveCount(0);
+		await expect(page.getByRole('heading', { name: /^Quiet/ })).toHaveCount(0);
+
+		const link = page.getByRole('link', { name: 'Browse all stories ›' });
+		await expect(link).toHaveAttribute('href', '/shell/stories');
+		expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+		const sideways = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+		expect(sideways).toBeLessThanOrEqual(0);
+	});
 }
 
 test('a phone gives the Yours and All buttons 44px targets', async ({ page }) => {
