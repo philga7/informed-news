@@ -39,10 +39,12 @@
 		admin?: boolean;
 		/** NEWS-462: the page's own read can't reach the news service; the header says so and drops Search. */
 		cantReach?: boolean;
+		/** NEWS-512: the page shows its signed-out view, so the header drops Search, Settings and the status at once. */
+		signedOut?: boolean;
 		children?: Snippet;
 	}
 
-	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, live = null, pending = false, admin, cantReach = false, children }: Props = $props();
+	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, live = null, pending = false, admin, cantReach = false, signedOut = false, children }: Props = $props();
 
 	/** NEWS-445: Refresh is the admin's alone; hidden until /api/me says this reader is the admin. */
 	let readAdmin = $state(false);
@@ -60,7 +62,7 @@
 	const reserveStatus = $derived(!read || (view.status !== null && !active && pending));
 	// NEWS-403: while the page's own read is loading, Search waits with Refresh and the status, so
 	// it lands with them instead of sliding over when they join it. A page that fails still gets it.
-	const showSearch = $derived(view.status !== null && adminSettled && (active || !pending));
+	const showSearch = $derived(view.status !== null && adminSettled && !signedOut && (active || !pending));
 	const watch = createRefreshWatch({
 		onChange: (next) => {
 			view = next;
@@ -97,7 +99,7 @@
 
 <ShellHeader
 	{current}
-	status={active && adminSettled ? view.status : null}
+	status={active && adminSettled && !signedOut ? view.status : null}
 	updates={view.updates}
 	running={view.refreshing}
 	{canRefresh}

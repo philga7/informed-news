@@ -5,6 +5,7 @@
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
+	import { watchSession } from '$lib/shell/sessionRecheck';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import { readViewerAdmin } from '$lib/shell/viewerAdmin';
@@ -84,11 +85,18 @@
 
 	onMount(() => {
 		void (async () => {
-			data = await loadMyTopics();
+			const topics = await loadMyTopics();
+			// NEWS-512: a read from before the session ended does not bring the topics back.
+			if (loaded) return;
+			data = topics;
 			loaded = true;
 		})();
 		void readViewerAdmin().then((value) => {
 			admin = value;
+		});
+		return watchSession(() => {
+			data = SIGNED_OUT_TOPICS;
+			loaded = true;
 		});
 	});
 </script>
@@ -136,7 +144,7 @@
 	<title>{current ? `${current.name} · Topics · Informed News` : 'Topics · Informed News'}</title>
 </svelte:head>
 
-<ShellFrame current="topics">
+<ShellFrame current="topics" {signedOut}>
 	<div class="layout">
 		<div class="main">
 			{#if waiting}<LoadingStatus />{/if}

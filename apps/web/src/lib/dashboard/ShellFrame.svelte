@@ -6,13 +6,17 @@
 	/**
 	 * The shell page frame: dark page and the shared header (NEWS-340). The header's status,
 	 * times and Refresh come from the shared refresh watch (NEWS-345). Signed out, the header
-	 * has only the name, links and date line.
+	 * has only the name, links and date line; a page that knows it is signed out says so (NEWS-512).
 	 */
-	let { current = null, children }: { current?: ShellPage | null; children: Snippet } = $props();
+	let {
+		current = null,
+		signedOut = false,
+		children,
+	}: { current?: ShellPage | null; signedOut?: boolean; children: Snippet } = $props();
 </script>
 
 <div class="dash shell-frame">
-	<RefreshHeader {current} />
+	<RefreshHeader {current} {signedOut} />
 	{@render children()}
 </div>
 
