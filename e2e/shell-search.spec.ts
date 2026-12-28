@@ -32,6 +32,30 @@ const ANSWER = {
 			latestEntryPrecision: 'time',
 		},
 	],
+	updates: [
+		{
+			kind: 'entry',
+			label: 'Update',
+			id: 'e1',
+			title: 'IRGC Navy claims four oil tankers were hit near the Strait of Hormuz, a headline long enough to wrap on a phone',
+			at: ago(3 * 60),
+			precision: 'time',
+			storyId: 's1',
+			entryId: 'e1',
+			url: null,
+		},
+		{
+			kind: 'cfp_item',
+			label: 'CFP',
+			id: 'c1',
+			title: 'Iran warns shipping companies',
+			at: ago(5 * 60),
+			precision: 'time',
+			storyId: null,
+			entryId: null,
+			url: 'https://example.com/iran-warns',
+		},
+	],
 	topics: [{ topicId: 'iran-war', name: 'Iran war', shown: 9 }],
 	sources: [
 		{ name: 'Iran International', citations: 3 },
@@ -104,8 +128,7 @@ test('Ctrl-K opens search; arrows move across groups; Enter opens the story; Esc
 	await box(page).fill('iran');
 	await expect(dialog(page).getByRole('option', { name: /^Iran war Topic/ })).toBeVisible();
 	await expect(dialog(page).getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
-	await page.keyboard.press('ArrowDown');
-	await page.keyboard.press('ArrowDown');
+	for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');
 	await expect(dialog(page).getByRole('option', { name: /^Iran war Topic/ })).toHaveAttribute('aria-selected', 'true');
 	await page.keyboard.press('Escape');
 	await expect(dialog(page)).toHaveCount(0);
@@ -120,6 +143,23 @@ test('Ctrl-K opens search; arrows move across groups; Enter opens the story; Esc
 	await expect(dialog(page).getByRole('option').first()).toContainText('+1 new');
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(/\/shell\/story\/s1$/);
+});
+
+test('Updates: an entry opens its story at that entry, a CFP item its source in a new tab (NEWS-533)', async ({ page, context }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await serve(page);
+	await page.route('**/api/stories/s1/**', (route) => route.fulfill({ status: 404, json: { ok: false } }));
+	await context.route('https://example.com/**', (route) => route.fulfill({ body: 'source' }));
+	await page.goto('/');
+	await button(page).click();
+	await box(page).fill('iran');
+	await expect(dialog(page).getByText('Updates', { exact: true })).toBeVisible();
+	const opened = context.waitForEvent('page');
+	await dialog(page).getByRole('option', { name: /CFP · 5 h ago ↗/ }).click();
+	expect((await opened).url()).toBe('https://example.com/iran-warns');
+	await expect(dialog(page)).toBeVisible();
+	await dialog(page).getByRole('option', { name: /Update · 3 h ago/ }).click();
+	await expect(page).toHaveURL(/\/shell\/story\/s1\?entry=e1$/);
 });
 
 test('a failed read says Search failed. Try again. (NEWS-387)', async ({ page }) => {

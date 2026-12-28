@@ -68,7 +68,13 @@ function vectorsFrom(body: unknown, count: number): number[][] {
   return out;
 }
 
-export function createEmbedder(baseUrl: string, fetchFn: typeof fetch = fetch): Embedder {
+export type EmbedLimits = { checkMs: number; embedMs: number };
+
+export function createEmbedder(
+  baseUrl: string,
+  fetchFn: typeof fetch = fetch,
+  limits: EmbedLimits = { checkMs: CHECK_TIMEOUT_MS, embedMs: EMBED_TIMEOUT_MS },
+): Embedder {
   async function call(path: string, timeoutMs: number, body?: unknown): Promise<unknown> {
     let res: Response;
     let text: string;
@@ -101,7 +107,7 @@ export function createEmbedder(baseUrl: string, fetchFn: typeof fetch = fetch): 
     check: async () => {
       let body: unknown;
       try {
-        body = await call('/v1/models', CHECK_TIMEOUT_MS);
+        body = await call('/v1/models', limits.checkMs);
       } catch (error) {
         throw error instanceof EmbedRefusedError ? new EmbedUnavailableError(error.message) : error;
       }
@@ -111,7 +117,7 @@ export function createEmbedder(baseUrl: string, fetchFn: typeof fetch = fetch): 
     },
     embed: async (texts) => {
       if (texts.length === 0) return [];
-      return vectorsFrom(await call('/v1/embeddings', EMBED_TIMEOUT_MS, { model: SERVED_MODEL, input: texts }), texts.length);
+      return vectorsFrom(await call('/v1/embeddings', limits.embedMs, { model: SERVED_MODEL, input: texts }), texts.length);
     },
   };
 }

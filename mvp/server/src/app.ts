@@ -99,6 +99,7 @@ import { createAdminAgentsRouter } from './auth/adminAgentsRoutes.js';
 import { createAdminStoriesRouter } from './auth/adminStoriesRoutes.js';
 import { createPublicFeaturedRouter } from './dashboard/publicFeaturedRoutes.js';
 import { createSearchRouter } from './dashboard/searchRoutes.js';
+import type { QueryVector } from './embed/queryVector.js';
 import type { TopicSummary } from './services/topicSummaries.js';
 import { createIngestRouter } from './ingest/ingestRoutes.js';
 import { readAppVersion } from './appVersion.js';
@@ -138,6 +139,8 @@ export type CreateAppDeps = {
   readTopics?: typeof readTopics;
   /** The topic rows the search route matches (NEWS-387). Default: built from the Brief. */
   readTopicSummaries?: () => Promise<TopicSummary[]>;
+  /** Search by meaning (NEWS-533). Without it, search matches words only. */
+  queryVector?: QueryVector;
   createTopic?: typeof createTopic;
   updateTopic?: typeof updateTopic;
   removeTopic?: typeof removeTopic;
@@ -578,6 +581,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
       readTopicSummaries:
         deps.readTopicSummaries ??
         createTopicSummaryReader(briefDeps),
+      queryVector: deps.queryVector,
     }),
   );
   app.use(

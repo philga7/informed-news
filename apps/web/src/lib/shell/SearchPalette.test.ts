@@ -40,9 +40,13 @@ const ANSWER = {
 			latestEntryPrecision: 'time',
 		},
 	],
+	updates: [] as unknown[],
 	topics: [{ topicId: 'iran-war', name: 'Iran war', shown: 9 }],
 	sources: [{ name: 'Iran International', citations: 3 }],
 };
+
+const UPDATE = { kind: 'entry', label: 'Update', id: 'e 1', title: 'Talks stall', at: '2026-12-12T02:00:00.000Z', precision: 'time', storyId: 's1', entryId: 'e 1', url: null };
+const CFP = { ...UPDATE, kind: 'cfp_item', label: 'CFP', id: 'c1', title: 'Iran warns', storyId: null, entryId: null, url: 'https://cnn.com/iran' };
 
 let restore: (() => void) | null = null;
 let calls: { url: string; method: string }[] = [];
@@ -128,6 +132,54 @@ describe('searchClient (NEWS-387)', () => {
 		expect(parseSearchAnswer({ ok: false })).toBeNull();
 		expect(parseSearchAnswer({ ...ANSWER, stories: [{ id: 1 }] })).toBeNull();
 		expect(parseSearchAnswer({ ...ANSWER, topics: [{ topicId: 't', name: 'T', shown: -1 }] })).toBeNull();
+	});
+});
+
+describe('Updates in search (NEWS-533)', () => {
+	it('draws each update with its label and age, opening its entry, its story or its source', () => {
+		const filing = { ...UPDATE, kind: 'filing', label: 'Filing', entryId: null, precision: 'day' };
+		const answer = parseSearchAnswer({ ...ANSWER, updates: [UPDATE, filing, CFP] }) as SearchAnswer;
+		const rows = searchRows('iran', answer, NOW);
+		expect(rows.map((row) => row.group)).toEqual(['stories', 'stories', 'updates', 'updates', 'updates', 'topics', 'sources']);
+		expect(rows.slice(2, 5).map((row) => [row.title, row.meta, row.href, row.external])).toEqual([
+			['Talks stall', 'Update · 13 h ago', '/shell/story/s1?entry=e%201', undefined],
+			// A kind the shell has never heard of needs no change here.
+			['Talks stall', 'Filing · Sat Dec 12', '/shell/story/s1', undefined],
+			['Iran warns', 'CFP · 13 h ago ↗', 'https://cnn.com/iran', true],
+		]);
+	});
+
+	it('reads an older server with no updates, and leaves out only an update that opens nowhere or runs a script', () => {
+		const { updates: _updates, ...older } = ANSWER;
+		expect(parseSearchAnswer(older)?.updates).toEqual([]);
+		for (const url of [null, 'javascript:alert(1)', 'https://[bad/x']) {
+			const answer = parseSearchAnswer({ ...ANSWER, updates: [{ ...CFP, url }, UPDATE] });
+			expect(answer?.updates).toEqual([UPDATE]);
+			expect(answer?.stories).toEqual(ANSWER.stories);
+		}
+	});
+
+	it('Enter opens an update on the page, and another site in a new tab with search left open', async () => {
+		serve(() => jsonResponse(200, { ...ANSWER, stories: [], updates: [CFP, UPDATE] }));
+		const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+		render(ShellHeader, { props: { signedIn: true } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+		await typeQuery('iran');
+		expect(screen.getByText('Updates')).toBeInTheDocument();
+		const cfp = screen.getByRole('option', { name: /Iran warns/ });
+		expect(cfp).toHaveAttribute('target', '_blank');
+		expect(cfp).toHaveAttribute('rel', 'noopener noreferrer');
+		// A click is left to the link itself.
+		expect(await fireEvent.click(cfp)).toBe(true);
+		expect(box()).toHaveFocus();
+		await fireEvent.keyDown(box(), { key: 'Enter' });
+		expect(opened).toHaveBeenCalledWith('https://cnn.com/iran', '_blank', 'noopener,noreferrer');
+		expect(goto).not.toHaveBeenCalled();
+		expect(dialog()).not.toBeNull();
+		await fireEvent.keyDown(box(), { key: 'ArrowDown' });
+		await fireEvent.keyDown(box(), { key: 'Enter' });
+		expect(goto).toHaveBeenCalledWith('/shell/story/s1?entry=e%201');
+		expect(dialog()).toBeNull();
 	});
 });
 
@@ -349,9 +401,9 @@ describe('Cmd-K search overlay (NEWS-387)', () => {
 		expect(options).toHaveLength(1);
 		expect(options[0]).toHaveTextContent('Weather · Sat Dec 12 Morning page');
 		// By name, not by the "Page" label; "morning" finds the four Morning pages.
-		expect(searchRows('page', { stories: [], topics: [], sources: [] }, NOW)).toEqual([]);
-		expect(searchRows('ing', { stories: [], topics: [], sources: [] }, NOW)).toEqual([]);
-		expect(searchRows('morning', { stories: [], topics: [], sources: [] }, NOW).map((row) => row.key)).toEqual([
+		expect(searchRows('page', { stories: [], updates: [], topics: [], sources: [] }, NOW)).toEqual([]);
+		expect(searchRows('ing', { stories: [], updates: [], topics: [], sources: [] }, NOW)).toEqual([]);
+		expect(searchRows('morning', { stories: [], updates: [], topics: [], sources: [] }, NOW).map((row) => row.key)).toEqual([
 			'morning:bluf',
 			'morning:weather',
 			'morning:market',

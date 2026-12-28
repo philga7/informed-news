@@ -745,7 +745,7 @@ The `before-pgvector-…` and `before-alpine-…` dumps are outside the nightly 
 
 ## Embed worker (NEWS-481)
 
-It gives each story entry, Breaking item and CFP item a vector, for matching and search to use later ([how it works](decisions/2026-12-27-embed-worker-design.md)). Readers see no change. It has two parts:
+It gives each story entry, Breaking item and CFP item a vector ([how it works](decisions/2026-12-27-embed-worker-design.md)). The search box uses them to find updates by meaning (NEWS-533). It has two parts:
 
 - **The worker**, inside the app. It is off until `EMBED_URL` is set. Once a minute it looks for items with no vector and works through them, newest first.
 - **The model**, in a container of its own: Compose project `informed-news-embed`, file `compose.embed.yaml`. Live and QA share it. It has no published port and no internet access, and it is held to 1 CPU and 1 GB of memory.
@@ -792,7 +792,11 @@ docker compose -f compose.embed.yaml ps
 
 `status` shows how many items have a vector, how many wait and the oldest one waiting. An item posted in the last minute or two may be waiting. An outage is one log line, `Embed worker: waiting (…)`, then `Embed worker: working again`. A text the model refuses is skipped for an hour and logged by its id.
 
-**Switch it off.** Remove the `EMBED_URL` line and run the same `up`. The vectors stay. To stop only the model, run `docker compose -f compose.embed.yaml down`: posting and reading carry on, items wait, and they are caught up when it is back.
+**Search.** `docker compose logs app | grep 'Search by meaning'` shows when search could not use the model: one line, `word matches only (…)`, then `working again`. A few of these while the worker catches up are normal, since a search waits at most half a second. The words searched are never logged.
+
+**Add a kind of item.** The kinds are listed in `mvp/server/src/embed/itemKinds.ts`. Add the new table there, and the worker and search both cover it, with no change to this table or the shell.
+
+**Switch it off.** Remove the `EMBED_URL` line and run the same `up`. The vectors stay. To stop only the model, run `docker compose -f compose.embed.yaml down`: posting and reading carry on, the search box finds updates by their words only, items wait, and they are caught up when it is back.
 
 - `docker compose down` on a site while the model runs prints `Resource is still in use` for that site's embed network and leaves it there. That is fine. If a network was removed while the model was stopped, start the model with the command above plus `--force-recreate`, after the site is up.
 - A site release does not touch the model. Rebuild it only when `embed/Dockerfile` or `compose.embed.yaml` changes, with the same start command.

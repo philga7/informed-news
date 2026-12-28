@@ -1,6 +1,6 @@
-/** What the embed worker reads (NEWS-481): story entries, Breaking items and CFP items. */
-export type ItemKind = 'entry' | 'breaking' | 'cfp_item';
+import type { ItemKind } from './itemKinds.js';
 
+/** What the embed worker reads (NEWS-481); the kinds are listed in itemKinds.ts. */
 export type EmbedItem = {
   kind: ItemKind;
   id: string;

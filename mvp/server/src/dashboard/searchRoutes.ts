@@ -1,4 +1,6 @@
 import { Router, type Request, type Response } from 'express';
+import { createItemSearch, type ItemSearch } from '../embed/itemSearch.js';
+import type { QueryVector } from '../embed/queryVector.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { readSources, readStoryList, storiesNewestFirst } from '../store/postgres/dashboardRead.js';
 import { listFollowStates } from '../store/postgres/followStore.js';
@@ -8,17 +10,20 @@ import { viewerFrom } from './dashboardRoutes.js';
 
 /**
  * Cmd-K search (NEWS-387). Mounted on /api after the session guard.
- * GET /api/search?q= answers up to 5 matches in each of three groups:
+ * GET /api/search?q= answers up to 5 matches in each of four groups:
  * - stories the viewer may see (the Stories page's read, so the dashboard's private,
  *   hidden and removed rules), by title or NOW line, newest entry first;
  * - desired topics the viewer has not hidden, by name or keyword, followed first, then
  *   the Brief's order;
+ * - updates (NEWS-533): entries, Breaking and CFP items holding the words, then the closest
+ *   by meaning (embed/itemSearch.ts);
  * - cited outlets from the Sources page's 30-day read, by name, most citations first.
- * Matching is a case-insensitive substring test in memory over reads the pages already
- * make: no schema change and no full-text index. It writes nothing.
+ * The other three are a case-insensitive substring test in memory over reads the pages
+ * already make. It writes nothing, and q is never logged.
  * A missing, blank, repeated or over-100-character q is 400. A missing database, a
  * rejected ready() or a failed story or outlet read is 503. A failed topic read (the Brief
- * or the viewer's topic states) leaves the topic group empty.
+ * or the viewer's topic states) leaves the topic group empty, and a failed update read the
+ * update group.
  */
 
 const UNAVAILABLE = { ok: false, error: 'data unavailable' } as const;
@@ -57,10 +62,14 @@ export function createSearchRouter(deps: {
   ingest?: IngestConfig;
   operatorEmail?: string;
   readTopicSummaries: () => Promise<TopicSummary[]>;
+  /** Without it, updates are matched by their words only. */
+  queryVector?: QueryVector;
   now?: () => number;
 }): Router {
   const router = Router();
   const now = deps.now ?? Date.now;
+  const pool = deps.ingest?.pool;
+  const searchItems: ItemSearch | null = pool ? createItemSearch(pool, deps.queryVector) : null;
   let cached: { at: number; topics: Promise<TopicSummary[]> } | null = null;
 
   function topicSummaries(): Promise<TopicSummary[]> {
@@ -74,6 +83,16 @@ export function createSearchRouter(deps: {
       });
     }
     return cached.topics;
+  }
+
+  async function readUpdates(q: string, viewer: ReturnType<typeof viewerFrom>) {
+    try {
+      return (await searchItems?.(viewer, q, SEARCH_GROUP_LIMIT, new Date())) ?? [];
+    } catch (error: unknown) {
+      const name = error instanceof Error ? error.name : typeof error;
+      console.error(`Search update read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
+      return [];
+    }
   }
 
   router.get('/search', (req, res) => {
@@ -96,11 +115,12 @@ export function createSearchRouter(deps: {
     const viewer = viewerFrom(req, res, deps.operatorEmail);
     try {
       await config.ready();
-      const [list, outlets, topics] = await Promise.all([
+      const [list, outlets, topics, updates] = await Promise.all([
         // A closed story stays findable (NEWS-404).
         readStoryList(config.pool, viewer, new Date(), { includeClosed: true }),
         readSources(config.pool, viewer, '30d'),
         readTopics(config.pool),
+        readUpdates(q, viewer),
       ]);
       const stories: SearchStory[] = storiesNewestFirst(list)
         .filter((row) => row.removed === undefined && (has(row.title) || has(row.nowSummary)))
@@ -121,7 +141,7 @@ export function createSearchRouter(deps: {
         .slice(0, SEARCH_GROUP_LIMIT)
         .map((outlet) => ({ name: outlet.name, citations: outlet.citations }));
       res.set('Cache-Control', 'private, no-store');
-      if (!res.headersSent) res.json({ ok: true, q, stories, topics, sources });
+      if (!res.headersSent) res.json({ ok: true, q, stories, updates, topics, sources });
     } catch (error: unknown) {
       const name = error instanceof Error ? error.name : typeof error;
       console.error(`Search read failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);

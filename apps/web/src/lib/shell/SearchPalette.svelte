@@ -14,9 +14,10 @@
 
 	/**
 	 * The Cmd-K search overlay (NEWS-387; the Round 4 CmdK and PhoneCmdK artboards). A modal
-	 * dialog with a combobox box and one listbox of rows in four groups: Stories, Topics,
-	 * Sources and Go to. Typing waits 150 ms, then reads `/api/search`. ↑ ↓ move across the
-	 * groups, Enter opens, ⌘/Ctrl-Enter opens in a new tab, Esc closes. Tab stays inside.
+	 * dialog with a combobox box and one listbox of rows in five groups: Stories, Updates,
+	 * Topics, Sources and Go to. Typing waits 150 ms, then reads `/api/search`. ↑ ↓ move across the
+	 * groups, Enter opens, ⌘/Ctrl-Enter opens in a new tab (as a row on
+	 * another site always does), Esc closes. Tab stays inside.
 	 * Below 640px it is a full-width sheet from the top with 52px rows and a Close button.
 	 * The parent mounts it while open and puts focus back when `onClose` runs.
 	 */
@@ -99,8 +100,8 @@
 	}
 
 	function open(row: SearchRow, newTab: boolean): void {
-		if (newTab) {
-			window.open(row.href, '_blank', 'noopener');
+		if (newTab || row.external) {
+			window.open(row.href, '_blank', row.external ? 'noopener,noreferrer' : 'noopener');
 			return;
 		}
 		onClose();
@@ -156,6 +157,11 @@
 	function onRowClick(event: MouseEvent, row: SearchRow): void {
 		// A modified click keeps the browser's own new-tab or new-window behaviour.
 		if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+		// Another site: the link opens its own new tab, and typing goes on in the box.
+		if (row.external) {
+			input?.focus();
+			return;
+		}
 		event.preventDefault();
 		open(row, false);
 	}
@@ -211,6 +217,8 @@
 							class="res"
 							id={optionId(row)}
 							href={row.href}
+							target={row.external ? '_blank' : undefined}
+							rel={row.external ? 'noopener noreferrer' : undefined}
 							role="option"
 							aria-selected={row === activeRow ? 'true' : 'false'}
 							tabindex="-1"
@@ -233,8 +241,8 @@
 			{:else if none}
 				<p>No matches for “{trimmed}”</p>
 				<p class="hint">
-					Searches titles and NOW lines of stories you can see, topic names and keywords, and outlet names. Hidden
-					stories are never searched.
+					Searches titles and NOW lines of stories you can see, their updates, Breaking and CFP, topic names and
+					keywords, and outlet names. Hidden stories are never searched.
 				</p>
 			{/if}
 		</div>

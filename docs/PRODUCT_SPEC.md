@@ -823,17 +823,24 @@ When you are signed in, every shell page has a **Search** button in the header (
 An empty box lists **Go to**: Home, Stories, Topics, Sources, and today's BLUF, Weather, Market brief and OSINT brief pages ("today" in New York time; a card not posted yet opens its page's not-posted state). Those four are listed for every account for now; for an account without Morning on they open a page that says there is no such post. Type and, a moment after you stop, the box shows up to five matches in each group:
 
 - **Stories** you can see, by title or NOW line, newest first, each with its status (or "Branch"), "+N new" when you have unread entries, and how long ago its latest entry was. Hidden stories, removed stories and other people's private stories are never searched; the admin sees private stories, as everywhere.
+- **Updates**: story updates, Breaking items and CFP items. Those that contain what you typed come first, newest first. Any places left go to the closest in meaning, so "ships attacked near the Strait of Hormuz" can find updates that use other words, and a search in another language can find English ones. They are close matches, not answers, and nothing close enough means no row. One or two letters match by words only. Each says what it is ("Update", "Breaking" or "CFP") and how old it is. The rules for hidden, removed and private stories are the same as for Stories. What you type is not stored or logged and does not leave the server. If the part that compares meaning is off or busy, the group shows only items that contain your words.
 - **Topics** you have not hidden, by name or keyword, the ones you follow first, each with how many stories the Brief shows for it ("Topic · 9 shown").
 - **Sources**: cited outlets from the last 30 days, by name, with their citation count.
 - **Go to**: the pages above whose name matches.
 
-↑ and ↓ move through every group, Enter opens the row, ⌘-Enter or Ctrl-Enter opens it in a new tab, and Esc closes the box and puts you back where you were. A story opens its page, a topic its topic page, an outlet opens Sources with that outlet's row open, and a Morning row its Morning page. While a new search is being read the last results stay, but Enter waits for the new ones. With no matches it says "No matches for “…”" and what it searches; if the search can't be read it says "Search failed. Try again." It searches no entry text, CFP or Breaking, ranks nothing with AI and summarizes nothing. On a phone the box is a full-width sheet from the top with tall rows and a Close button. The box fades in quickly, and not at all if you have asked your device for reduced motion.
+↑ and ↓ move through every group, Enter opens the row, ⌘-Enter or Ctrl-Enter opens it in a new tab, and Esc closes the box and puts you back where you were. A story opens its page, an update opens its story at that entry, a topic its topic page, an outlet opens Sources with that outlet's row open, and a Morning row its Morning page. A CFP item, and a Breaking item with no story, is marked ↗ and opens its source in a new tab, with the search box left open. While a new search is being read the last results stay, but Enter waits for the new ones. With no matches it says "No matches for “…”" and what it searches; if the search can't be read it says "Search failed. Try again." It summarizes nothing. On a phone the box is a full-width sheet from the top with tall rows and a Close button. The box fades in quickly, and not at all if you have asked your device for reduced motion.
 
 **Scenario:** Given you are signed in on any shell page, when you press Ctrl-K (or ⌘K), then the search box opens with the cursor in it, listing Go to.
 
 **Scenario:** Given the search box, when you type "iran", then you see matching stories, topics and outlets, and Enter opens the first story's page.
 
-**Scenario:** Given you hid a story or a topic, when you search for it, then it is not listed.
+**Scenario:** Given a story update says "Navy escorts 17 tankers through Hormuz", when you search for "ships attacked near the Strait of Hormuz", then it can be listed under Updates, and Enter on it opens the story at that entry.
+
+**Scenario:** Given a CFP item matches your search, when you open it, then its source opens in a new tab and the search box stays open.
+
+**Scenario:** Given the part that compares meaning is not answering, when you search, then Updates lists only items that contain your words, and the other groups are as usual.
+
+**Scenario:** Given you hid a story or a topic, when you search for it, then it is not listed, and neither are the story's updates.
 
 **Scenario:** Given you are signed out, when you press Ctrl-K, then nothing opens and there is no Search button.
 
