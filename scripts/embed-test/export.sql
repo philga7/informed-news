@@ -1,9 +1,11 @@
 -- NEWS-479 sample: shared stories' entries and Breaking items, newest first, topped up
 -- with CFP headlines to 1,000. One JSON object per line. Read only.
--- Private stories (they have an owner), removed rows, and anything linked to either are left out,
+-- Private stories (they have an owner), removed rows, branches of either, and anything linked to either are left out,
 -- so the report can be read outside the VPS.
 WITH shared AS (
-  SELECT id, title FROM stories WHERE owner_user_id IS NULL AND removed_at IS NULL
+  SELECT s.id, s.title FROM stories s LEFT JOIN stories h ON h.id = s.hub_id
+   WHERE s.owner_user_id IS NULL AND s.removed_at IS NULL
+     AND h.owner_user_id IS NULL AND h.removed_at IS NULL
 ), items AS (
   SELECT 'entry' AS kind, e.id, e.story_id, s.title AS story_title, e.headline AS title,
          concat_ws(E'\n', e.body, array_to_string(e.changes, E'\n')) AS text,
