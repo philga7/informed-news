@@ -83,6 +83,8 @@ test('signing in on the shell sets the session on the API name; Home, live push 
 	await page.getByRole('checkbox', { name: storyTitle }).check();
 	await page.getByRole('button', { name: 'Follow 1 and go to Home' }).click();
 	await expect(page).toHaveURL(/\/shell$/);
+	// Wait for the stream: leaving while it opens cuts a call whose headers the last check reads.
+	await expect(chip(page)).toHaveAccessibleName('Live updates: LIVE');
 
 	// Home reads the dashboard across origins and opens the stream with the cookie.
 	await page.goto('/');
