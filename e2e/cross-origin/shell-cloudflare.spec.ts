@@ -77,6 +77,11 @@ test('signing in on the shell sets the session on the API name; Home, live push 
 	await page.getByLabel('Email').fill(email);
 	await page.getByLabel('Password').fill(password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
+	// A new account follows nothing, so Home sends it to the first-run picker (NEWS-458). Follow
+	// this run's story there: What's moving lists a story only for someone who follows it.
+	await expect(page).toHaveURL(/\/shell\/welcome$/);
+	await page.getByRole('checkbox', { name: storyTitle }).check();
+	await page.getByRole('button', { name: 'Follow 1 and go to Home' }).click();
 	await expect(page).toHaveURL(/\/shell$/);
 
 	// Home reads the dashboard across origins and opens the stream with the cookie.
@@ -84,6 +89,8 @@ test('signing in on the shell sets the session on the API name; Home, live push 
 	await expect(chip(page)).toHaveAccessibleName('Live updates: LIVE');
 	const feed = page.locator('[data-area="moving"]');
 	await expect(feed).toContainText(storyTitle);
+	// With a followed story the feed starts on Yours, which leaves out Breaking about no story.
+	await feed.getByRole('button', { name: 'All', exact: true }).click();
 
 	// Live push: an agent posts a Breaking item; Home hears it over the cross-origin stream.
 	const posted = await fetch(`${apiOrigin}/api/ingest`, {
@@ -111,7 +118,7 @@ test('signing in on the shell sets the session on the API name; Home, live push 
 	await page.goto(`/shell/story/${encodeURIComponent(storyId)}`);
 	expect((await marker).status()).toBeLessThan(300);
 	await expect(page.getByRole('heading', { name: storyTitle })).toBeVisible();
-	await expect(page.getByText('Harbour reopens after the storm')).toBeVisible();
+	await expect(page.getByRole('article').getByText('Harbour reopens after the storm')).toBeVisible();
 
 	// Every call went to the API's origin, and every one after sign-in carried the session.
 	expect(calls.map((call) => new URL(call.url()).origin)).toEqual(calls.map(() => apiOrigin));
