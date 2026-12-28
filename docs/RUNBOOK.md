@@ -889,7 +889,7 @@ It passes when `pg_restore` exits 0, the schema versions match, and each restore
 
 **Drill log**
 
-- Not yet run.
+- Dec 27, 2026 (ET): `informed-news-2026-12-28.dump` (named by the UTC date), passed.
 
 ## Uptime monitoring (NEWS-428)
 
