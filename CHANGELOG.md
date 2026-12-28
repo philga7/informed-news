@@ -1,3 +1,9 @@
+## [0.145.3](https://github.com/philga7/informed-news/compare/v0.145.2...v0.145.3) (2026-12-28)
+
+### Bug Fixes
+
+* **NEWS-527:** every signed-in page notices a sign-out or a different account on return ([#558](https://github.com/philga7/informed-news/issues/558)) ([23df9a7](https://github.com/philga7/informed-news/commit/23df9a743e14326b054e5e62171ff6d181f4c8f6))
+
 ## [0.145.2](https://github.com/philga7/informed-news/compare/v0.145.1...v0.145.2) (2026-12-28)
 
 ### Bug Fixes
