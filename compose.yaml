@@ -34,6 +34,7 @@ services:
     networks:
       - nanobot-mem0
       - informed-news-db
+      - embed
     restart: unless-stopped
     healthcheck:
       test:
@@ -62,3 +63,8 @@ networks:
   informed-news-db:
     name: informed-news-db
     external: true
+  # The way to the embed worker's model (NEWS-481, compose.embed.yaml), which joins it when it runs.
+  # One per project, made by this project's `up`. internal: nothing on it alone reaches the internet.
+  embed:
+    name: ${COMPOSE_PROJECT_NAME:-informed-news}-embed
+    internal: true
