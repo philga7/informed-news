@@ -233,21 +233,33 @@ test('signed out at 390: the reserved row becomes the date line without the head
 	expect(Math.abs((after?.height ?? 0) - (before?.height ?? 0))).toBeLessThan(0.5);
 });
 
-test('a Home that fails to load at 390 drops the reserved row, so no empty row stays (NEWS-403)', async ({ page }) => {
-	await page.setViewportSize({ width: 390, height: 900 });
-	await holdOverview(page);
-	await page.route('**/api/me', (route) =>
-		route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }),
-	);
-	await page.route('**/api/dashboard', (route) => route.fulfill({ status: 503, json: { ok: false } }));
-	await page.goto('/');
-	const header = page.locator('header.shell-header');
-	await page.waitForTimeout(HOLD_MS + 500);
-	await expect(header.locator('[data-status-reserve]')).toHaveCount(0);
-	await expect(header.locator('.date')).toBeVisible();
-	// Search waits for the page read only while it loads; a failed Home still offers it.
-	await expect(header.locator('.slot-search')).toBeVisible();
-});
+/**
+ * A Home that fails to load leaves no empty reserved row. Search depends on the failure
+ * (NEWS-462): an unreachable service takes it away, any other server error keeps it.
+ */
+const FAILED_HOME = [
+	{ status: 503, says: "The news service can't be reached right now.", cantReach: 1, search: 0, name: 'no Search' },
+	{ status: 500, says: 'Something went wrong on our side', cantReach: 0, search: 1, name: 'Search stays' },
+];
+for (const failed of FAILED_HOME) {
+	test(`a Home that fails to load with a ${failed.status} at 390 drops the reserved row: ${failed.name} (NEWS-403, NEWS-462)`, async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 900 });
+		await holdOverview(page);
+		await page.route('**/api/me', (route) =>
+			route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }),
+		);
+		await page.route('**/api/dashboard', (route) => route.fulfill({ status: failed.status, json: { ok: false } }));
+		await page.goto('/');
+		const header = page.locator('header.shell-header');
+		await page.waitForTimeout(HOLD_MS + 500);
+		await expect(page.locator('[data-unreachable]').getByText(failed.says)).toBeVisible();
+		await expect(header.locator('[data-status-reserve]')).toHaveCount(0);
+		await expect(header.locator('.date')).toBeVisible();
+		await expect(header.locator('[data-cant-reach]')).toHaveCount(failed.cantReach);
+		await expect(header.getByRole('button', { name: 'Search' })).toHaveCount(failed.search);
+		if (failed.search > 0) await expect(header.getByRole('button', { name: 'Search' })).toBeVisible();
+	});
+}
 
 /**
  * NEWS-403 round 2 (QA, signed-in reload): the overview lands before the page's own read, which
