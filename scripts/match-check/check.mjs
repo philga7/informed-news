@@ -99,7 +99,7 @@ async function main(client, embedder) {
     const list = of(kind);
     say(`  ${kind}: ${list.length}, ${list.filter((i) => i.story_id).length} with a story, ${list.filter((i) => now - i.at < 7 * DAY).length} dated in the last 7 days`);
   }
-  // Letters outside the Latin script, or common accented ones: a rough count of foreign-language items.
+  // Letters outside the Latin script, such as Persian or Russian. Spanish or French items are not counted.
   const foreign = items.filter((i) => /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(i.title));
   say(`  not in the Latin alphabet: ${foreign.length}`);
 

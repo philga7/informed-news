@@ -889,7 +889,7 @@ It passes when `pg_restore` exits 0, the schema versions match, and each restore
 
 **Drill log**
 
-- Dec 27, 2026: `informed-news-2026-12-28.dump`, passed.
+- Dec 27, 2026 (ET): `informed-news-2026-12-28.dump` (named by the UTC date), passed.
 
 ## Uptime monitoring (NEWS-428)
 

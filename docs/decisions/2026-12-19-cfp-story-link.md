@@ -1,5 +1,7 @@
 # A CFP item may name its story (NEWS-442)
 
+*Replaced in part on Dec 27, 2026: the site may now match items to stories itself ([matching and search by meaning](2026-12-27-matching-and-search-by-meaning.md)). The rest stands, and so does the feeder matching until NEWS-534 ships.*
+
 **Decision:** Phil, Dec 19, 2026 (the grill). The points marked *provisional* were built this way in PR #495 and are still open for Phil. A `cfp_item` takes an optional `storyId`, as a `breaking` item does. The change is additive: a nullable `story_id` column on the CFP items table (schema v14), and the story rail's associations gain a `cfp` list beside `breaking`.
 
 - **Contract.** The story must exist, with the same refusal Breaking gives for an unknown story. A private story of another agent answers as missing, and a new item on a removed story is refused, as for Breaking. The feeder matches only open, shared, unremoved stories (NEWS-490); the site accepts any existing story the writer may see that is not removed, with Breaking's refusals. *Provisional:* refusing a removed story.
