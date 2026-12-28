@@ -52,6 +52,7 @@ import {
   requiredPointer,
   requiredText,
   storeErrorFrom,
+  STORY_LOCK_ORDER,
   type JsonObject,
 } from './storeSupport.js';
 import {
@@ -252,10 +253,9 @@ async function assertCanCorrect(
 
 /**
  * Lock the story rows a post will need, before it writes (NEWS-329), so two
- * posts whose stories link each other cannot deadlock. The order, for every
- * writer that holds more than one story: branches before hubs, then id by byte
- * order (COLLATE "C"). reassign (dueChecks.ts) uses the same order. A stored story's role never changes,
- * so the order holds between the read and the locks.
+ * posts whose stories link each other cannot deadlock. Every writer that holds
+ * more than one story takes them in STORY_LOCK_ORDER. A stored story's role
+ * never changes, so the order holds between the read and the locks.
  *
  * Each row gets the strongest lock any later step takes on it, so none is
  * upgraded: the post's own story FOR UPDATE, its hub FOR SHARE
@@ -276,7 +276,7 @@ async function lockStoriesInOrder(
       WHERE s.id = $1 OR s.id = $2
          OR (s.id = ANY($3::text[])
              AND NOT EXISTS (SELECT 1 FROM story_links l WHERE l.from_story_id = $1 AND l.to_story_id = s.id))
-      ORDER BY s.role = 'hub', s.id COLLATE "C"`,
+      ORDER BY ${STORY_LOCK_ORDER}`,
     [id, hubId, linkTargets],
   );
   // One statement per row: the strengths differ, and they are taken in this order.

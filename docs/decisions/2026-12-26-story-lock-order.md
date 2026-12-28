@@ -4,4 +4,6 @@
 
 **Why:** Two agents re-posting stories that link each other each held their own row and waited on the other's, and Postgres failed one of them. Id order alone is not enough, because a reassign has always taken a hub's branches and then the hub. The reassign now sorts by the same rule, which matters when a branch has branches of its own.
 
-**What it rules out:** A new writer that locks a hub before one of its branches, or several stories in any other order. It does not cover the admin's feature action, which still takes the story being featured and then the one featured before, or the one-off claim of unattributed rows.
+**What it rules out:** A new writer that locks a hub before one of its branches, or several stories in any other order.
+
+**Since NEWS-529** (Phil filed it on Dec 27, 2026), the admin's feature action and the one-off claim of unattributed rows follow the same order. The feature action locks the story being featured (`FOR UPDATE`) and the one featured before (`FOR NO KEY UPDATE`). It still takes its own advisory lock first, so no other story can become featured between its read and its locks. The claim locks every unattributed story `FOR NO KEY UPDATE` before it updates them.
