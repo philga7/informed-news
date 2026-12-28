@@ -409,9 +409,9 @@ export async function isSignedInSession(session: Request['session'], accounts?: 
  * Protect every /api/* path except login and logout. A session that is too old
  * or was signed out is refused (401, NEWS-371). A session that names a
  * user is checked against the database on each request: a disabled or deleted
- * account, or one whose password changed since this sign-in, is signed out
+ * account, or one whose password changed since this sign-in, is refused
  * (401). A password-only session made while the operator lookup failed is
- * looked up again: it becomes the operator's session, or is signed out when
+ * looked up again: it becomes the operator's session, or is refused when
  * that account is missing or disabled. When the database cannot be reached,
  * the signed cookie is trusted for that request, unless it is too old.
  */
