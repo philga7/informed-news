@@ -69,7 +69,7 @@ function setSessionAccount(session: NonNullable<Request['session']>, signedIn: S
  * changes or the guard completes an operator session.
  * `operatorPending` marks a password-only session made while the operator
  * account could not be looked up. The guard looks it up again on later
- * requests and turns the session into the operator's, or signs it out.
+ * requests and turns the session into the operator's, or refuses it.
  * `emailSignIn` marks a session made with an email and password. Only such a
  * session writes a private story (NEWS-343): the password-only sign-in reads but
  * does not write, even when it resolved to the operator's account. A session
@@ -285,7 +285,7 @@ export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions
         return;
       }
       if (changed === null) {
-        req.session = null;
+        // As in the guard, a refusal leaves the cookie alone (NEWS-528).
         res.status(401).json({ ok: false, error: 'Unauthorized' });
         return;
       }
@@ -352,11 +352,14 @@ type SessionCheck =
   | { state: 'none' }
   /**
    * Signed out, too old or made before sessions had an id (NEWS-371); or the account is
-   * disabled, deleted or missing, or its stamp changed since this sign-in.
+   * disabled, deleted or missing, or its stamp changed since this sign-in. `end` is the id of a
+   * pending operator session: it has no stamp to go stale, so the guard must record its end.
    */
-  | { state: 'refused' }
-  /** Signed in with no account: accounts off, no account named, or the database is down. */
+  | { state: 'refused'; end?: string }
+  /** Signed in with no account: accounts off, or no account named. */
   | { state: 'trusted' }
+  /** The check failed (the database is down, or failed less than PREPARE_RETRY_MS ago): only the cookie says so. */
+  | { state: 'unchecked' }
   | { state: 'active'; user: SessionUser }
   /** A session made while the operator lookup failed, now resolved to the operator's account. */
   | { state: 'operator'; signedIn: SignedIn };
@@ -372,9 +375,9 @@ function checkSession(session: Request['session'], accounts?: Accounts): Session
   const sid = currentSessionId(session);
   if (sid === null) return { state: 'refused' };
   if (!accounts) return { state: 'trusted' };
-  const trust = (err: unknown): SessionCheck => {
-    console.error('Account check failed; trusting the session:', errorMessage(err));
-    return { state: 'trusted' };
+  const unchecked = (err: unknown): SessionCheck => {
+    console.error('Account check failed; trusting the session for topics and the Brief:', errorMessage(err));
+    return { state: 'unchecked' };
   };
   const userId = text(session.userId);
   if (!userId) {
@@ -386,20 +389,19 @@ function checkSession(session: Request['session'], accounts?: Accounts): Session
         if (!pending) return { state: 'trusted' };
         // Made while the operator lookup failed: look again now.
         const signedIn = await accounts.operator();
-        return signedIn ? { state: 'operator', signedIn } : { state: 'refused' };
+        return signedIn ? { state: 'operator', signedIn } : { state: 'refused', end: sid };
       })
-      .catch(trust);
+      .catch(unchecked);
   }
   return accounts
     .activeUser(userId, text(session.stamp), sid)
-    .then((user): SessionCheck => (user ? { state: 'active', user } : { state: 'refused' }), trust);
+    .then((user): SessionCheck => (user ? { state: 'active', user } : { state: 'refused' }), unchecked);
 }
 
 /**
  * Whether requireApiSession would let this session through, for a public route
- * that answers either way (NEWS-256). It never changes the session: a refused
- * one is ended, and an operator one completed, by the guard on the next request
- * that needs a sign-in.
+ * that answers either way (NEWS-256). It never changes the session: an operator
+ * one is completed by the guard on the next request that needs a sign-in.
  */
 export async function isSignedInSession(session: Request['session'], accounts?: Accounts): Promise<boolean> {
   const { state } = await checkSession(session, accounts);
@@ -410,11 +412,14 @@ export async function isSignedInSession(session: Request['session'], accounts?: 
  * Protect every /api/* path except login and logout. A session that is too old
  * or was signed out is refused (401, NEWS-371). A session that names a
  * user is checked against the database on each request: a disabled or deleted
- * account, or one whose password changed since this sign-in, is signed out
+ * account, or one whose password changed since this sign-in, is refused
  * (401). A password-only session made while the operator lookup failed is
- * looked up again: it becomes the operator's session, or is signed out when
- * that account is missing or disabled. When the database cannot be reached,
- * the signed cookie is trusted for that request, unless it is too old.
+ * looked up again: it becomes the operator's session, or is refused when
+ * that account is missing or disabled. That refusal is recorded as a sign-out,
+ * so re-enabling the account does not bring the session back (NEWS-528). When
+ * the database cannot be reached, the signed cookie is trusted for that
+ * request, unless it is too old, and the request is marked for
+ * requireCheckedSession.
  */
 export function requireApiSession(accounts?: Accounts): RequestHandler {
   return (req, res, next) => {
@@ -422,9 +427,18 @@ export function requireApiSession(accounts?: Accounts): RequestHandler {
       next();
       return;
     }
-    const decide = (check: SessionCheck) => {
+    const decide = async (check: SessionCheck) => {
+      if (accounts && check.state === 'refused' && check.end !== undefined) {
+        try {
+          await accounts.revokeSession(check.end);
+        } catch (err) {
+          // Still refused now; the next request tries to record it again.
+          console.error(`A refused session was not recorded as ended (${pgErrorCode(err) ?? 'no code'})`);
+        }
+      }
       if (check.state === 'none' || check.state === 'refused') {
-        if (check.state === 'refused') req.session = null;
+        // The cookie stays (NEWS-528): the browser would delete the one it holds when this
+        // answer arrives, which can be newer than the one refused here.
         res.status(401).json({ ok: false, error: 'Unauthorized' });
         return;
       }
@@ -437,11 +451,26 @@ export function requireApiSession(accounts?: Accounts): RequestHandler {
         res.locals.checkedUser = { user: check.signedIn.user } satisfies CheckedUser;
       } else if (check.state === 'active') {
         res.locals.checkedUser = { user: check.user } satisfies CheckedUser;
+      } else if (check.state === 'unchecked') {
+        res.locals.sessionUnchecked = true;
       }
       next();
     };
     const check = checkSession(req.session, accounts);
     if (check instanceof Promise) void check.then(decide);
-    else decide(check);
+    else void decide(check);
   };
 }
+
+/**
+ * For routes that need the database (NEWS-526): 503 when requireApiSession, which
+ * runs first, could not check this session. Never 401, and the cookie is left alone:
+ * the session may be fine, and the next check decides.
+ */
+export const requireCheckedSession: RequestHandler = (_req, res, next) => {
+  if (res.locals.sessionUnchecked === true) {
+    res.status(503).json({ ok: false, error: 'data unavailable' });
+    return;
+  }
+  next();
+};

@@ -1,3 +1,9 @@
+## [0.145.1](https://github.com/philga7/informed-news/compare/v0.145.0...v0.145.1) (2026-12-28)
+
+### Bug Fixes
+
+* **NEWS-526:** routes that need the database refuse a session that could not be checked ([#556](https://github.com/philga7/informed-news/issues/556)) ([705634b](https://github.com/philga7/informed-news/commit/705634bba0a55c7f13ff1262e0f277191c06f4d4))
+
 ## [0.145.0](https://github.com/philga7/informed-news/compare/v0.144.0...v0.145.0) (2026-12-28)
 
 ### Features

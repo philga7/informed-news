@@ -32,7 +32,7 @@ The shell (`apps/web`) is the only UI. The server serves the built shell when `W
 
 ```
 apps/
-└── web/             # Shell UI: Brief at / and /latest/…, /shell dashboard, Topics, Filtered
+└── web/             # Shell UI: dashboard at / and /shell, Brief at /shell/topics, Topics, Filtered
 mvp/
 ├── server/          # Express API (auth, fetch, classify, articles) — keep
 ├── data/            # Runtime JSON (gitignored)
@@ -90,7 +90,7 @@ Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product
 - Prefer `MVP_PASSWORD_HASH` over plaintext password in shared environments
 - Keep MIT attribution (`NOTICE`, `THIRD_PARTY.md`); do not ship Kagi trademarks as product chrome (NEWS-45)
 - Default brief API is owned `mvp/server` adapter ([docs/OWNED_BRIEF.md](docs/OWNED_BRIEF.md)); `kite.kagi.com` is opt-in CC BY-NC only
-- Product routes: Brief `/` + Transparency `/transparency` + Topics `/topics` (session) + Filtered out `/filtered` (session); Finance/Situation/Listen reserved in docs only ([docs/ROUTE_MAP.md](docs/ROUTE_MAP.md), NEWS-42)
+- Product routes: dashboard `/` and `/shell`; Brief on All topics `/shell/topics` and topic pages `/shell/topics/<id>` (`/brief` and `/latest/…` redirect there); Edit topics `/shell/topics/edit`; Filtered `/shell/filtered`. Finance/Situation/Listen reserved in docs only ([docs/ROUTE_MAP.md](docs/ROUTE_MAP.md), NEWS-42)
 - Leftover Kagi Maps / Translate / account-sync UX stays gated off ([docs/KAGI_SERVICE_CLEANUP.md](docs/KAGI_SERVICE_CLEANUP.md), NEWS-47)
 
 ## When adding features
