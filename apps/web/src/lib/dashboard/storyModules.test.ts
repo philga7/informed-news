@@ -155,6 +155,12 @@ describe('module rules (NEWS-456)', () => {
 		expect(figureStale('2026-10-26', NOW)).toBe(true);
 	});
 
+	it("uses a figure's own limit when it has one (NEWS-532)", () => {
+		expect(figureStale('2026-11-12', NOW, 14)).toBe(false);
+		expect(figureStale('2026-11-11', NOW, 14)).toBe(true);
+		expect(figureStale('2026-10-01', NOW, 90)).toBe(false);
+	});
+
 	it('matches a front to a tag by name or slug, in any case', () => {
 		const entries = [
 			{
@@ -262,6 +268,31 @@ describe('StoryModule (NEWS-456)', () => {
 		expect(screen.getByRole('rowheader', { name: 'US cost' })).toBeVisible();
 		expect(document.querySelectorAll('[data-stale="true"]')).toHaveLength(1);
 		expect(within(screen.getByRole('row', { name: /Iran/ })).getByText('stale')).toBeVisible();
+	});
+
+	it('links the source of a figure that has a link, and marks it stale by its own limit (NEWS-532)', () => {
+		render(StoryModule, {
+			props: {
+				module: {
+					id: 'f',
+					kind: 'figures',
+					title: 'Official figures',
+					rows: [
+						{ row: 'Crude stocks', value: '423.3M', source: 'EIA', asOf: '2026-11-06', url: 'https://www.example.gov/report', staleAfterDays: 14 },
+						{ row: 'US cost', value: '$47B+', source: 'Pentagon', asOf: '2026-11-06' },
+					],
+				},
+				storyId: 's',
+				now: NOW,
+			},
+		});
+		const link = screen.getByRole('link', { name: 'EIA' });
+		expect(link).toHaveAttribute('href', 'https://www.example.gov/report');
+		expect(link).toHaveAttribute('target', '_blank');
+		expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+		expect(screen.getAllByRole('link')).toHaveLength(1);
+		expect(within(screen.getByRole('row', { name: /Crude/ })).getByText('stale')).toBeVisible();
+		expect(within(screen.getByRole('row', { name: /US cost/ })).queryByText('stale')).toBeNull();
 	});
 
 	it('draws actors as groups with names', () => {

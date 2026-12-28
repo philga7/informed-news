@@ -117,6 +117,23 @@ test('shape: missing fields, unknown fields, non-dates and a payload key named l
   await invalid(send(panel('watch', { items: ['ok', ''] })), /payload\.items\[1\] must be text/);
 });
 
+test('figures: a link and a freshness limit are optional, kept as sent, and checked (NEWS-532)', async (t) => {
+  const pool = store(t);
+  const row = { row: 'r', value: 'v', source: 's', asOf: '2026-01-01' };
+  const rows = [row, { ...row, row: 'q', url: 'https://www.example.gov/report', staleAfterDays: 14 }];
+  const post = hub({ panels: [panel('figures', { rows })] });
+  assert.equal((await putStory(pool, TEST_WRITER, post)).outcome, 'created');
+  assert.equal((await putStory(pool, TEST_WRITER, post)).outcome, 'unchanged');
+  const read = (await readIngested(pool, 'story', post.id, { agentId: TEST_AGENT_ID })) as IngestedStory;
+  assert.deepEqual(read.panels[0]?.payload, { rows });
+  const send = (extra: Record<string, unknown>) =>
+    putStory(pool, TEST_WRITER, hub({ panels: [panel('figures', { rows: [{ ...row, ...extra }] })] }));
+  await invalid(send({ url: 'ftp://x' }), /payload\.rows\[0\]\.url must start with http:\/\/ or https:\/\//);
+  await invalid(send({ url: `https://${text(500)}` }), /payload\.rows\[0\]\.url is longer than 500/);
+  await invalid(send({ staleAfterDays: 0 }), /payload\.rows\[0\]\.staleAfterDays must be a whole number from 1 to 730/);
+  await invalid(send({ staleAfterDays: 2.5 }), /payload\.rows\[0\]\.staleAfterDays must be a whole number from 1 to 730/);
+});
+
 test('claims: a label outside the eight is 422; each of the eight is accepted', async (t) => {
   const pool = store(t);
   const labels = ['official_ruling', 'official', 'on_record', 'reported', 'working', 'single_outlet', 'claim_no_new_evidence', 'claim_no_evidence_shown'];

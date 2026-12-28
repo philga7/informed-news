@@ -354,8 +354,8 @@ All three follow the Home rules: a private story is for its owner and the operat
 - **Rows.** A module shows at most five rows, then "All N ›", which shows the rest ("Fewer" folds them again).
 - **Fronts.** Each row shows the front's name and its summary. A row that names a branch shows that branch's NOW line in place of the summary (the summary when the branch has none), "from branch:" with the row's label or else the branch's title, and a "Branch ›" link. A row whose name matches a tag on the story's entries (by name or slug, in any case) is a button: a tap turns New only off, picks that tag's timeline chip and brings the timeline into view. Any other row is plain text.
 - **Claims.** Each claim shows its label chip (the eight entry labels), the claim, who said it and the date, and "entry ›" to that entry when the row names one.
-- **Figures.** Each row shows the figure, its value, its source and date, and a "stale" mark when the date is more than 30 days before today in New York.
-- **Official figures (NEWS-34).** A figures card of its own, titled "Official figures", for numbers taken straight from the agency that publishes them. Only a feeder writes it, so the agents that check a story can't change it. The first, for the Iran hub, is US commercial crude oil stocks: the level in millions of barrels with the change on the week, "EIA" with the day it was published, and the Friday the week ended. It changes about once a week, and adds nothing to the timeline. If the feed stops, the last number stays with its date and is marked stale after 30 days.
+- **Figures.** Each row shows the figure, its value, its source and date, and a "stale" mark when the date is more than 30 days before today in New York, or more than the figure's own limit when it has one. When the figure has a link, its source name opens the page it comes from in a new tab (NEWS-532).
+- **Official figures (NEWS-34).** A figures card of its own, titled "Official figures", for numbers taken straight from the agency that publishes them. Only a feeder writes it, so the agents that check a story can't change it. The first, for the Iran hub, is US commercial crude oil stocks: the level in millions of barrels with the change on the week, "EIA" with the day it was published, and the Friday the week ended. It changes about once a week, and adds nothing to the timeline. Its source opens EIA's weekly report. If the feed stops, the last number stays with its date and is marked stale once the week ended more than 14 days ago. Only feeders add links and limits: the agents that check a story add none, and when one changes a linked figure's value, source or date, the link comes off.
 - **Actors.** Each group in bold, then its names. **Watch.** A numbered list.
 - **Breaking about this story.** A rail card listing `breaking`: the date, the label chip and the headline, linked to its entry when it has one.
 - **Also in.** A rail card listing each shared tag and up to five of the other stories that carry it, linked. A tag whose every entry is removed or dated ahead is left out.
@@ -367,6 +367,8 @@ All three follow the Home rules: a private story is for its owner and the operat
 **Scenario:** Given a front that names a branch whose NOW line is "Two carriers remain", when you open the hub, then that row shows "Two carriers remain", "from branch:" with the branch's title, and "Branch ›" to the branch.
 
 **Scenario:** Given a figures row dated more than 30 days ago, when you open the story page, then that row is marked stale.
+
+**Scenario:** Given a figure with a limit of 14 days and a link, dated 15 days ago, when you open the story page, then the row is marked stale and its source name opens the linked page.
 
 **Scenario:** Given a story with both a "Casualties and costs" card and an "Official figures" card, when an automatic check updates the story's figures, then only "Casualties and costs" changes.
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { isOfficialPanel } from '../lib/panels.mjs';
 import { etIso } from '../lib/time.mjs';
 import { LABELS } from './labels.mjs';
-import { PANEL_KINDS } from './panels.mjs';
+import { PANEL_KINDS, figuresShown } from './panels.mjs';
 import { ARTIFACT_TYPES, MAX_ARTIFACTS, MAX_ENTRY_TAGS, MAX_NEW_LINKS } from './parts.mjs';
 import { STATUSES, MAX_ENTRIES } from './reply.mjs';
 
@@ -42,7 +42,7 @@ Artifact: { "id": "…" } for one the story already has, or { "type", "title", "
 
 Panel: { "kind", the rows that are new or changed, "drop": ["name of a stored row that no longer holds"] }. Stored rows you leave out stay as they are, so never send a row again just to keep it. A sent row replaces the stored row with the same name. By kind:
 ${Object.entries(PANEL_KINDS)
-	.map(([kind, p]) => `- ${kind}: "${p.list}", ${p.key === null ? 'a list of text; new items go on top. To reword one, drop it and send the new text' : `each with ${p.fields.map((f) => `"${f}"`).join(', ')}, named by "${p.key}"`}${p.extras ? `; beside them ${p.extras.map((f) => `"${f}"`).join(', ')}` : ''}`)
+	.map(([kind, p]) => `- ${kind}: "${p.list}", ${p.key === null ? 'a list of text; new items go on top. To reword one, drop it and send the new text' : `each with ${p.fields.filter((f) => !p.feederOnly?.includes(f)).map((f) => `"${f}"`).join(', ')}, named by "${p.key}"`}${p.extras ? `; beside them ${p.extras.map((f) => `"${f}"`).join(', ')}` : ''}`)
 	.join('\n')}
 A claims row's "entryId" is the id of a listed entry, or "new:1" for the first entry of this reply, "new:2" for the second. A fronts row's "branchId" is one of the story's listed branches. Leave either out when there is none. Add "id" only when the story has two panels of one kind. "officialFigures" are kept current by their own feeder: never send one as a figures row.
 
@@ -61,6 +61,12 @@ function knownBranches(payload, context) {
 	return { ...payload, rows: (payload.rows ?? []).map(({ branchId, ...row }) => (known.has(branchId) ? { ...row, branchId } : row)) };
 }
 
+/** A panel's payload as the check is shown it. */
+function shownPayload(kind, payload, context) {
+	if (kind === 'fronts') return knownBranches(payload, context);
+	return kind === 'figures' ? { ...payload, rows: figuresShown(payload?.rows ?? []) } : payload;
+}
+
 const artifactLine = ({ id, type, title, issuer, url, date, reference }) => ({ id, type, title, issuer, url, date: date ?? undefined, reference: reference ?? undefined });
 
 /**
@@ -77,8 +83,8 @@ export function buildPrompt({ story, recent, now, context }) {
 	if (context?.branches.length) state.branches = context.branches.map(({ id, title }) => ({ id, title }));
 	if (context?.artifacts.length) state.artifacts = context.artifacts.map(artifactLine);
 	const panels = (story.panels ?? []).filter((p) => Object.hasOwn(PANEL_KINDS, p.kind) && !isOfficialPanel(p));
-	if (panels.length) state.panels = panels.map(({ id, kind, title, payload }) => ({ id, kind, title, ...(kind === 'fronts' ? knownBranches(payload, context) : payload) }));
-	const official = (story.panels ?? []).filter(isOfficialPanel).flatMap((p) => p.payload?.rows ?? []);
+	if (panels.length) state.panels = panels.map(({ id, kind, title, payload }) => ({ id, kind, title, ...shownPayload(kind, payload, context) }));
+	const official = (story.panels ?? []).filter(isOfficialPanel).flatMap((p) => figuresShown(p.payload?.rows ?? []));
 	if (official.length) state.officialFigures = official;
 	if (story.sources?.length) state.knownSources = story.sources.slice(0, 30).map((s) => s.outlet);
 	// The story list's latest entry carries no label; JSON leaves an undefined label out.
