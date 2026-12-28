@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { apiUrl } from '$lib/api/apiUrl';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
 	import { storyEntryPath } from '$lib/dashboard/storyEntryLink';
+	import { watchSession } from '$lib/shell/sessionRecheck';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import {
 		CARD_PILL,
@@ -46,6 +48,8 @@
 
 	let view = $state<View>({ kind: 'loading' });
 	let others = $state<Other[]>([]);
+	/** The newest read; an older one that lands later is dropped. */
+	let newest = 0;
 
 	const cardParam = $derived(typeof page.params.card === 'string' ? page.params.card : '');
 	const dateParam = $derived(typeof page.params.date === 'string' ? page.params.date : '');
@@ -60,7 +64,7 @@
 	$effect(() => {
 		const card = cardParam;
 		const date = dateParam;
-		let alive = true;
+		const mine = ++newest;
 		view = { kind: 'loading' };
 		others = [];
 		if (!isMorningCard(card)) {
@@ -74,7 +78,7 @@
 		void (async () => {
 			try {
 				const { status, data } = await read(card, date);
-				if (!alive) return;
+				if (mine !== newest) return;
 				if (status === 401) view = { kind: 'signed-out' };
 				else if (status === 404 || status === 400) view = { kind: 'missing', card, date };
 				else if (data === null) view = { kind: 'unavailable' };
@@ -89,17 +93,26 @@
 							}
 						});
 						const loaded = await Promise.all(rest);
-						if (alive) others = loaded;
+						if (mine === newest) others = loaded;
 					}
 				}
 			} catch {
-				if (alive) view = { kind: 'unavailable' };
+				if (mine === newest) view = { kind: 'unavailable' };
 			}
 		})();
 		return () => {
-			alive = false;
+			newest += 1;
 		};
 	});
+
+	onMount(() =>
+		watchSession(() => {
+			// The post, or the other cards, still on their way do not bring the page back.
+			newest += 1;
+			view = { kind: 'signed-out' };
+			others = [];
+		}),
+	);
 
 	function breakingHref(row: BreakingRow): string | null {
 		if (row.storyId === null) return null;
@@ -117,7 +130,7 @@
 	<title>{view.kind === 'ready' ? `${CARD_TITLE[view.data.card]} · ${dayLabel(view.data.date)}` : 'Morning'} · Informed News</title>
 </svelte:head>
 
-<ShellFrame current={null}>
+<ShellFrame current={null} signedOut={view.kind === 'signed-out'}>
 	<div class="morning-page">
 		<p class="crumbs">
 			<a class="home" href="/shell">← Home</a>

@@ -25,6 +25,7 @@
 	import CfpList, { isCfpBlock, type CfpBlock } from './CfpList.svelte';
 	import MorningCards, { type MorningDeck } from './MorningCards.svelte';
 	import { parseMarketSeries, type MarketSeriesView } from './sparkline';
+	import { accountOf, createPageAccount } from '$lib/shell/pageAccount';
 	import RefreshHeader from '$lib/shell/RefreshHeader.svelte';
 	import { isHeaderUpdates, type HeaderUpdates } from '$lib/shell/headerTimes';
 	import TrackersLine, { type Trackers } from './TrackersLine.svelte';
@@ -264,6 +265,8 @@
 		}
 	}
 
+	/** NEWS-527: whose Home this is. Every load reads `/api/me`, so each one checks it. */
+	const pageAccount = createPageAccount();
 	/** A newer load drops an older one that is still in flight. */
 	let loadGeneration = 0;
 	/** False after unmount. */
@@ -344,7 +347,8 @@
 				return;
 			}
 			const meBody: unknown = await me.json().catch(() => null);
-			if (generation !== loadGeneration) return;
+			if (generation !== loadGeneration || !alive) return;
+			if (pageAccount.changed(accountOf(meBody))) return;
 			const account = isRecord(meBody) && isRecord(meBody.user);
 			// NEWS-445: the header shows Refresh to the admin only.
 			admin = isRecord(meBody) && meBody.admin === true;

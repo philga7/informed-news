@@ -1,5 +1,6 @@
 import { apiUrl } from '$lib/api/apiUrl';
 import { writeSignedInHint } from '$lib/landing/signedInHint';
+import { accountOf, type ViewerAccount } from './pageAccount';
 
 /**
  * NEWS-445: whether the signed-in reader is the admin, from `GET /api/me` (`admin`).
@@ -11,27 +12,38 @@ import { writeSignedInHint } from '$lib/landing/signedInHint';
  * asks once. A settled answer is not kept: the next call reads again, so a sign-in or
  * sign-out is seen on the next page.
  */
-let inFlight: Promise<boolean> | null = null;
+let inFlight: Promise<Viewer> | null = null;
 
-async function readOnce(): Promise<boolean> {
+/** `account` is undefined when the read failed or did not say (NEWS-527). */
+export type Viewer = { admin: boolean; account: ViewerAccount | undefined };
+
+const UNKNOWN: Viewer = { admin: false, account: undefined };
+
+async function readOnce(): Promise<Viewer> {
 	try {
 		const response = await fetch(apiUrl('/api/me'), { credentials: 'include', cache: 'no-store' });
 		// NEWS-457: keep the landing page's signed-in hint current from the read every page already makes.
 		if (response.status === 401) writeSignedInHint(false);
-		if (!response.ok) return false;
+		if (!response.ok) return UNKNOWN;
 		writeSignedInHint(true);
 		const body: unknown = await response.json().catch(() => null);
-		return typeof body === 'object' && body !== null && (body as { admin?: unknown }).admin === true;
+		const admin = typeof body === 'object' && body !== null && (body as { admin?: unknown }).admin === true;
+		return { admin, account: accountOf(body) };
 	} catch {
-		return false;
+		return UNKNOWN;
 	}
 }
 
-export function readViewerAdmin(): Promise<boolean> {
+/** The same shared read, with whose session it is. */
+export function readViewerOnce(): Promise<Viewer> {
 	if (inFlight) return inFlight;
 	const read = readOnce().finally(() => {
 		if (inFlight === read) inFlight = null;
 	});
 	inFlight = read;
 	return read;
+}
+
+export async function readViewerAdmin(): Promise<boolean> {
+	return (await readViewerOnce()).admin;
 }

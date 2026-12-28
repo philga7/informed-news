@@ -347,9 +347,9 @@ describe('settings client (NEWS-460)', () => {
 
 	it('reads the viewer: account, email sign-in or not, no account, signed out', async () => {
 		installBriefFetchMock(() => jsonResponse(200, ME));
-		expect(await readViewer()).toEqual({ kind: 'account', email: 'riley@example.com', emailSignIn: true });
+		expect(await readViewer()).toEqual({ kind: 'account', id: 'u1', email: 'riley@example.com', emailSignIn: true });
 		installBriefFetchMock(() => jsonResponse(200, { ...ME, passwordOnly: true }));
-		expect(await readViewer()).toEqual({ kind: 'account', email: 'riley@example.com', emailSignIn: false });
+		expect(await readViewer()).toEqual({ kind: 'account', id: 'u1', email: 'riley@example.com', emailSignIn: false });
 		installBriefFetchMock(() => jsonResponse(200, { ok: true, user: null, admin: false }));
 		expect(await readViewer()).toEqual({ kind: 'no-account' });
 		installBriefFetchMock(() => jsonResponse(401, { ok: false }));

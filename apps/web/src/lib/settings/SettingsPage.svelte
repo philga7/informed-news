@@ -4,6 +4,7 @@
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
+	import { createPageAccount } from '$lib/shell/pageAccount';
 	import { watchSession } from '$lib/shell/sessionRecheck';
 	import { SIGN_IN_PATH, signInHref } from '$lib/shell/signInReturn';
 	import { panelOn, type PanelKind, type PanelSettings } from '$lib/dashboard/homePanels';
@@ -53,6 +54,9 @@
 
 	let signOutFailed = $state(false);
 	let signingOut = $state(false);
+
+	const account = createPageAccount();
+	const signedOut = (): boolean => view.kind === 'signed-out';
 
 	const signIn = $derived(signInHref(`${page.url.pathname}${page.url.search}`));
 	const rows = $derived(panels === null ? [] : panelRows(panels));
@@ -131,13 +135,16 @@
 	async function load(): Promise<void> {
 		const viewer: SettingsViewer = await readViewer();
 		// NEWS-512: the session ended while this read was out.
-		if (view.kind === 'signed-out') return;
+		if (signedOut()) return;
+		if (viewer.kind === 'account' && account.changed(viewer.id)) return;
+		if (viewer.kind === 'no-account' && account.changed(null)) return;
 		if (viewer.kind !== 'account') {
 			view = viewer;
 			return;
 		}
 		view = { kind: 'ready', email: viewer.email, emailSignIn: viewer.emailSignIn };
 		const read = await readSettings();
+		if (signedOut()) return;
 		if (read.kind === 'signed-out') {
 			view = { kind: 'signed-out' };
 		} else if (read.kind === 'ready') {
@@ -154,7 +161,7 @@
 			currentPassword = '';
 			newPassword = '';
 			signOutFailed = false;
-		});
+		}, account);
 	});
 </script>
 

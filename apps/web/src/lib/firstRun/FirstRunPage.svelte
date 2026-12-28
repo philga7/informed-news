@@ -8,6 +8,9 @@
 	} from '$lib/dashboard/DevelopingList.svelte';
 	import { relativePhrase } from '$lib/dashboard/relativeTime';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import { accountOf, createPageAccount } from '$lib/shell/pageAccount';
+	import { beginWrite, endWrite } from '$lib/shell/pendingWrites';
+	import { watchSession } from '$lib/shell/sessionRecheck';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import { loadMyTopics, writeTopicState, type TopicSummary } from '$lib/topics/myTopics';
 	import {
@@ -48,6 +51,9 @@
 	let pickedTopics = $state<Set<string>>(new Set());
 	let saving = $state(false);
 	let failure = $state<string | null>(null);
+	const account = createPageAccount();
+	/** The session check said signed out, or the page is closed: a load still on its way changes nothing. */
+	let ended = false;
 
 	const filters = $derived(categoryFilters(rows));
 	const filtered = $derived(inCategory(rows, category));
@@ -68,6 +74,7 @@
 				return;
 			}
 			const meBody: unknown = await me.json().catch(() => null);
+			if (ended || account.changed(accountOf(meBody))) return;
 			const hasAccount = isRecord(meBody) && isRecord(meBody.user);
 			// The operator and a password-only sign-in have no picker; Home is theirs.
 			if (!hasAccount || (isRecord(meBody) && meBody.admin === true)) {
@@ -83,6 +90,7 @@
 				return;
 			}
 			const body: unknown = await dashboard.json().catch(() => null);
+			if (ended) return;
 			if (
 				!dashboard.ok ||
 				!isRecord(body) ||
@@ -100,6 +108,7 @@
 			topics = topicData?.canFollow ? topicData.summaries.filter((t) => !topicData.states.has(t.topicId)) : [];
 			view = { kind: 'ready' };
 		} catch {
+			if (ended) return;
 			view = { kind: 'unavailable' };
 		}
 	}
@@ -130,10 +139,12 @@
 		failure = null;
 		const stories = [...pickedStories];
 		const topicIds = [...pickedTopics];
+		// No session check while the follows are saving, as for every Follow (NEWS-374).
+		beginWrite();
 		const results = await Promise.all([
 			...stories.map(async (id) => ({ kind: 'story' as const, id, ok: await followStory(id) })),
 			...topicIds.map(async (id) => ({ kind: 'topic' as const, id, ok: await writeTopicState(id, 'follow') })),
-		]);
+		]).finally(endWrite);
 		// What the server took is done; a retry sends only what failed.
 		const nextStories = new Set(pickedStories);
 		const nextTopics = new Set(pickedTopics);
@@ -155,6 +166,14 @@
 
 	onMount(() => {
 		void load();
+		const stopWatching = watchSession(() => {
+			ended = true;
+			view = { kind: 'signed-out' };
+		}, account);
+		return () => {
+			ended = true;
+			stopWatching();
+		};
 	});
 </script>
 
