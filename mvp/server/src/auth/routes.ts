@@ -69,7 +69,7 @@ function setSessionAccount(session: NonNullable<Request['session']>, signedIn: S
  * changes or the guard completes an operator session.
  * `operatorPending` marks a password-only session made while the operator
  * account could not be looked up. The guard looks it up again on later
- * requests and turns the session into the operator's, or signs it out.
+ * requests and turns the session into the operator's, or refuses it.
  * `emailSignIn` marks a session made with an email and password. Only such a
  * session writes a private story (NEWS-343): the password-only sign-in reads but
  * does not write, even when it resolved to the operator's account. A session
