@@ -683,14 +683,14 @@ echo "MOVED: Postgres is on $image"
 
 It passes when the last line is `MOVED: …`. The `indexes checked` and `pgvector 1.0.0` lines appear for both databases, and the before and after lines (database, schema version, stories, entries, users) are the same. Then check `curl -fsS http://127.0.0.1:3001/healthz` and the same on port `3002`, and open a story on live and on QA.
 
-- The `vector` extension stays created in both databases. Only a superuser can create it, and the QA role is not one, so the app never does. No table uses it yet.
+- The `vector` extension stays created in both databases. Only a superuser can create it, and the QA role is not one, so the app never does. The [embed worker](#embed-worker-news-481) keeps its vectors in `item_vectors`, which it makes itself.
 - `ALTER DATABASE … REFRESH COLLATION VERSION` does not work on these databases (`invalid collation version change`, because Alpine recorded no version). Skip it. It also means Postgres will not warn if a later image sorts text differently, so **any change of the Debian release in the tag needs the same stop, `REINDEX` and check**.
 - A dump made after the move contains `CREATE EXTENSION vector`, so it restores only into this image. The [restore drill](#restore-drill) runs there already.
 - A laptop volume made by the Alpine image needs the same `REINDEX`.
 
-**If it stops.** Before the `up`, the database has not changed: run `docker compose start app` and the QA `start app`. The new image may already be on the server by then, which removes the guard above, so run `docker image rm pgvector/pgvector:1.0.0-pg16-trixie` if the move will wait. After the `up`, leave both apps stopped, fix the cause and paste the block again. It is safe to repeat: it makes new dumps with a new time in the name and never deletes the first ones.
+**If it stops.** Before the `up`, the database has not changed (going back to Alpine has also dropped the vectors and the extension by then; the site does not need them, and a superuser's `create extension if not exists vector` in each database lets the embed worker make them again): run `docker compose start app` and the QA `start app`. The new image may already be on the server by then, which removes the guard above, so run `docker image rm pgvector/pgvector:1.0.0-pg16-trixie` if the move will wait. After the `up`, leave both apps stopped, fix the cause and paste the block again. It is safe to repeat: it makes new dumps with a new time in the name and never deletes the first ones.
 
-**Going back to Alpine** needs the same rebuild, and it works only while no table has a `vector` column. Once the embed worker's tables exist (NEWS-481), drop them first. Add `INFORMED_NEWS_POSTGRES_IMAGE=postgres:16-alpine` to `/opt/informed-news/.env`, then:
+**Going back to Alpine** needs the same rebuild, and it drops the embed worker's vectors (NEWS-481), which are made again if you move back. With no pgvector the worker only waits, and says so in the log; the site is not affected. Add `INFORMED_NEWS_POSTGRES_IMAGE=postgres:16-alpine` to `/opt/informed-news/.env`, then:
 
 ```bash
 (
@@ -719,6 +719,7 @@ for db in informed_news informed_news_qa; do
 done
 
 for db in informed_news informed_news_qa; do
+  sql "$db" -c "drop table if exists item_vectors"
   sql "$db" -c "drop extension if exists vector"
 done
 docker compose up -d --no-build --pull never --no-deps --wait postgres
@@ -741,6 +742,60 @@ echo "BACK: Postgres is on postgres:16-alpine"
 ```
 
 The `before-pgvector-…` and `before-alpine-…` dumps are outside the nightly retention, so nothing deletes them. Remove them by hand once live and QA have been fine for a couple of weeks.
+
+## Embed worker (NEWS-481)
+
+It gives each story entry, Breaking item and CFP item a vector, for matching and search to use later ([how it works](decisions/2026-12-27-embed-worker-design.md)). Readers see no change. It has two parts:
+
+- **The worker**, inside the app. It is off until `EMBED_URL` is set. Once a minute it looks for items with no vector and works through them, newest first.
+- **The model**, in a container of its own: Compose project `informed-news-embed`, file `compose.embed.yaml`. Live and QA share it. It has no published port and no internet access, and it is held to 1 CPU and 1 GB of memory.
+
+Phil approves switching it on. Postgres must be on the [pgvector image](#move-postgres-to-the-pgvector-image-news-480) first. Run everything from `/opt/informed-news` in a root shell (`sudo -i`), with no `COMPOSE_*` or `INFORMED_NEWS_*` variable exported.
+
+**Start the model.** Both sites must already run a release with NEWS-481, because each site's own `up` makes the private network the model joins. The first build downloads the model (about 310 MB) and checks it against a fixed checksum.
+
+```bash
+docker network inspect --format '{{.Name}} internal={{.Internal}}' informed-news-embed informed-news-qa-embed
+docker compose -f compose.embed.yaml up -d --build --wait
+```
+
+The first command must print both networks with `internal=true`. The second ends with the container `Healthy`. Nothing uses it yet.
+
+**Switch on QA.** Add the line `EMBED_URL=http://embed:8080` to `/opt/informed-news/qa.env`, then [recreate without a build](#recreate-without-a-build). The QA log says `Embed worker on`. Wait until the status command below says `Nothing is waiting.`
+
+**Switch on live, after 8:05 AM ET**, clear of the morning cards. Add the same line to `/opt/informed-news/.env`, then:
+
+```bash
+docker compose up -d --no-build --pull never
+```
+
+It catches up on older items at once, which takes minutes, not hours. While it does, watch the response times. This prints one line every 5 seconds for 5 minutes:
+
+```bash
+for i in $(seq 60); do
+  curl -s -o /dev/null -w 'live %{http_code} %{time_total}s  ' http://127.0.0.1:3001/healthz
+  curl -s -o /dev/null -w 'qa %{http_code} %{time_total}s\n' http://127.0.0.1:3002/healthz
+  sleep 5
+done
+```
+
+Open a few stories on live as well. If the site gets slower, switch the worker off.
+
+**Check it.** The first command is live, the second QA:
+
+```bash
+docker exec -w /app informed-news-app-1 npm run vectors --prefix mvp/server -- status
+docker exec -w /app informed-news-qa-app-1 npm run vectors --prefix mvp/server -- status
+docker compose logs app | grep 'Embed worker'
+docker compose -f compose.embed.yaml ps
+```
+
+`status` shows how many items have a vector, how many wait and the oldest one waiting. An item posted in the last minute or two may be waiting. An outage is one log line, `Embed worker: waiting (…)`, then `Embed worker: working again`. A text the model refuses is skipped for an hour and logged by its id.
+
+**Switch it off.** Remove the `EMBED_URL` line and run the same `up`. The vectors stay. To stop only the model, run `docker compose -f compose.embed.yaml down`: posting and reading carry on, items wait, and they are caught up when it is back.
+
+- `docker compose down` on a site while the model runs prints `Resource is still in use` for that site's embed network and leaves it there. That is fine. If a network was removed while the model was stopped, start the model with the command above plus `--force-recreate`, after the site is up.
+- A site release does not touch the model. Rebuild it only when `embed/Dockerfile` or `compose.embed.yaml` changes, with the same start command.
 
 ## Postgres backups (NEWS-428)
 

@@ -11,7 +11,7 @@
 7. **Each vector records its model.** When the model changes, the worker replaces old vectors, and only vectors from the same model are compared.
 8. **A status command** shows how many items have a vector, how many wait and the oldest one waiting. Alerts come with the first feature that depends on vectors.
 
-Private stories get vectors too. The table holds only the item's id, so every later read checks the story's current private and removed state. No page or API returns vectors in this step. The worker runs only when the model's address is set in the env file; QA uses the same model container with its own database.
+Private stories get vectors too. The table holds the item's kind and id, its model, its vector and the time it was made, never its text, so every later read checks the story's current private and removed state. No page or API returns vectors in this step. The worker runs only when the model's address is set in the env file; QA uses the same model container with its own database.
 
 **Why:** the text of these items never changes after posting, so a missing vector is signal enough. The live site had 884 shared entries on Dec 27, about 7 minutes of work at the speed measured in NEWS-479, plus the CFP items, so a backfill command with its own stop time is not worth building. In that test, 256 values matched 92% of same-story items against 93% for 768, at a third of the size.
 

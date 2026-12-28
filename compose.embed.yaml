@@ -1,0 +1,57 @@
+# The embed worker's model (NEWS-481), a Compose project of its own: starting, stopping or
+# rebuilding it never touches the site, and the site starts without it. Live and QA share it.
+# Start and stop: docs/RUNBOOK.md "Embed worker".
+#   docker compose -f compose.embed.yaml up -d --build --wait
+name: informed-news-embed
+
+services:
+  embed:
+    build: embed
+    image: informed-news-embed:b13368-q8_0
+    pull_policy: never
+    # Private stories' text comes here, so it has no published port and only internal networks:
+    # nothing outside the two apps can reach it, and it can't reach the internet.
+    networks:
+      - live
+      - qa
+    # Everything else on the VPS comes first: at most 1 CPU, a small share of a busy one, and the
+    # first to be ended if memory runs out.
+    cpus: 1
+    cpu_shares: 102
+    mem_limit: 1g
+    memswap_limit: 1g
+    oom_score_adj: 1000
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+    healthcheck:
+      # The image has no curl.
+      test:
+        [
+          "CMD",
+          "bash",
+          "-c",
+          "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 200 ' <&3",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+networks:
+  # Made by each site's own `up` (compose.yaml), so both must have run once on a release with NEWS-481.
+  live:
+    external: true
+    name: informed-news-embed
+  qa:
+    external: true
+    name: informed-news-qa-embed

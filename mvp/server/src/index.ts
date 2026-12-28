@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { RequestHandler } from 'express';
 import { createApp } from './app.js';
 import { openAccounts } from './auth/openAccounts.js';
+import { startEmbedWorker } from './embed/embedWorker.js';
 import { openIngest } from './ingest/openIngest.js';
 import { REFRESH_CHECK_MINUTES } from './services/briefConfig.js';
 import { exitIfRadarConfigInvalid } from './services/loadRadarSources.js';
@@ -59,4 +60,5 @@ app.listen(port, '0.0.0.0', () => {
       ? `Auto-refresh every ${scheduler.intervalHours}h (checked every ${REFRESH_CHECK_MINUTES} min)`
       : 'Auto-refresh disabled (REFRESH_INTERVAL_HOURS); manual refresh still works',
   );
+  startEmbedWorker(process.env, ingest);
 });
