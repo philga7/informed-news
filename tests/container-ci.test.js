@@ -118,14 +118,14 @@ describe('NEWS-109 CI builds and starts the container', () => {
 });
 
 describe('CI Postgres service image comes from a mirror', () => {
-	it('pulls postgres:16-alpine from mirror.gcr.io in CI', () => {
+	it('pulls Postgres with pgvector from mirror.gcr.io in CI', () => {
 		// NEWS-475: Pre-Release Validation is retired; CI is the only workflow with a Postgres service.
 		for (const file of ['.github/workflows/ci.yml']) {
 			const contents = readFileSync(join(root, file), 'utf8');
-			assert.match(contents, /^ {8}image: mirror\.gcr\.io\/library\/postgres:16-alpine$/m, file);
+			assert.match(contents, /^ {8}image: mirror\.gcr\.io\/pgvector\/pgvector:1\.0\.0-pg16-trixie$/m, file);
 			assert.doesNotMatch(
 				contents,
-				/^\s*image:\s*["']?(docker\.io\/)?(library\/)?postgres:/m,
+				/^\s*image:\s*["']?(docker\.io\/)?(library\/postgres|postgres|pgvector\/pgvector):/m,
 				`${file} pulls from Docker Hub`
 			);
 		}
@@ -148,7 +148,7 @@ describe('Dockerfile base images come from a mirror', () => {
 describe('CI container start pulls Postgres from a mirror', () => {
 	it('sets INFORMED_NEWS_POSTGRES_IMAGE to mirror.gcr.io in the container-start step', () => {
 		const contents = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
-		assert.match(configureAndStartStep(contents), /export INFORMED_NEWS_POSTGRES_IMAGE=mirror\.gcr\.io\/library\/postgres:16-alpine\n/);
-		assert.match(configureAndStartStep(contents), /grep -q 'image: mirror\.gcr\.io\/library\/postgres:16-alpine'/);
+		assert.match(configureAndStartStep(contents), /export INFORMED_NEWS_POSTGRES_IMAGE=mirror\.gcr\.io\/pgvector\/pgvector:1\.0\.0-pg16-trixie\n/);
+		assert.match(configureAndStartStep(contents), /grep -q 'image: mirror\.gcr\.io\/pgvector\/pgvector:1\.0\.0-pg16-trixie'/);
 	});
 });

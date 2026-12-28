@@ -80,7 +80,7 @@ jobs:
     services:
       postgres:
         # Google's mirror of Docker Hub: anonymous Docker Hub pulls from shared runners hit 429s (Dec 16, 2026).
-        image: mirror.gcr.io/library/postgres:16-alpine
+        image: mirror.gcr.io/pgvector/pgvector:1.0.0-pg16-trixie
         env:
           POSTGRES_PASSWORD: ci-dummy
           POSTGRES_USER: informed_news
@@ -128,6 +128,12 @@ jobs:
           else
             sudo apt-get update && sudo apt-get install -y postgresql-client
           fi
+
+      # NEWS-480: the embed worker (NEWS-481) needs pgvector. Rolled back, so the tests start clean.
+      - name: Postgres has pgvector
+        run: |
+          psql "$INFORMED_NEWS_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
+            -c "BEGIN; CREATE EXTENSION vector; SELECT '[1,2,3]'::vector <-> '[3,2,1]'; ROLLBACK"
 
       - name: Test
         run: npm test
@@ -189,9 +195,9 @@ jobs:
           export INFORMED_NEWS_POSTGRES_ENV_FILE="$postgres_env_file"
           export COMPOSE_PROFILES=informed-news-postgres
           export INFORMED_NEWS_IMAGE=informed-news:ci
-          export INFORMED_NEWS_POSTGRES_IMAGE=mirror.gcr.io/library/postgres:16-alpine
+          export INFORMED_NEWS_POSTGRES_IMAGE=mirror.gcr.io/pgvector/pgvector:1.0.0-pg16-trixie
           rendered=$(docker compose config)
-          echo "$rendered" | grep -q 'image: mirror.gcr.io/library/postgres:16-alpine'
+          echo "$rendered" | grep -q 'image: mirror.gcr.io/pgvector/pgvector:1.0.0-pg16-trixie'
           echo "$rendered" | grep -q 'http://searxng:8080'
           echo "$rendered" | grep -q 'TOPIC_SEARCH_ENABLED'
           start=$(date +%s)
