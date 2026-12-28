@@ -252,7 +252,7 @@ for (const failed of FAILED_HOME) {
 		await page.goto('/');
 		const header = page.locator('header.shell-header');
 		await page.waitForTimeout(HOLD_MS + 500);
-		await expect(page.getByText(failed.says)).toBeVisible();
+		await expect(page.locator('[data-unreachable]').getByText(failed.says)).toBeVisible();
 		await expect(header.locator('[data-status-reserve]')).toHaveCount(0);
 		await expect(header.locator('.date')).toBeVisible();
 		await expect(header.locator('[data-cant-reach]')).toHaveCount(failed.cantReach);
