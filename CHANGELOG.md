@@ -1,3 +1,9 @@
+## [0.145.2](https://github.com/philga7/informed-news/compare/v0.145.1...v0.145.2) (2026-12-28)
+
+### Bug Fixes
+
+* **NEWS-528:** refusing an old session no longer clears a newer session's cookie ([#557](https://github.com/philga7/informed-news/issues/557)) ([1cabe08](https://github.com/philga7/informed-news/commit/1cabe08227b23e7324e39bf3c3a7b36d2d1d1481))
+
 ## [0.145.1](https://github.com/philga7/informed-news/compare/v0.145.0...v0.145.1) (2026-12-28)
 
 ### Bug Fixes
