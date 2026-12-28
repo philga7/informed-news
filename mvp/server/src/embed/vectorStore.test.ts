@@ -37,6 +37,23 @@ test('every kind of item waits, newest first, private stories too, and removed o
   assert.deepEqual((await store.waiting(2, ['entry:e2'])).map(itemKey), ['breaking:b1', 'cfp_item:c1']);
 });
 
+test('a table from before NEWS-533 loses its list of kinds, and a busy table is left for the next pass', async (t) => {
+  const { pool } = await open(t);
+  await pool.query("ALTER TABLE item_vectors ADD CONSTRAINT item_vectors_kind_check CHECK (kind IN ('entry', 'breaking', 'cfp_item'))");
+  const reader = await pool.connect();
+  try {
+    await reader.query('BEGIN');
+    await reader.query('SELECT 1 FROM item_vectors');
+    await assert.rejects(openVectorStore(pool), { code: '55P03' });
+  } finally {
+    await reader.query('ROLLBACK');
+    reader.release();
+  }
+  assert.ok(await openVectorStore(pool));
+  const left = await pool.query(`SELECT 1 FROM pg_constraint WHERE conrelid = 'item_vectors'::regclass AND contype = 'c'`);
+  assert.equal(left.rows.length, 0);
+});
+
 test('a saved item stops waiting, and the vector holds no text', async (t) => {
   const { pool, store } = await open(t);
   await addStory(pool, 's');

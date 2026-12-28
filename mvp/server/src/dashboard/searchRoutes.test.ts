@@ -11,6 +11,9 @@ import { setFollowState } from '../store/postgres/followStore.js';
 import { softRemove } from '../store/postgres/softRemove.js';
 import { createUser, type UserRecord } from '../store/postgres/userStore.js';
 import type { TopicSummary } from '../services/topicSummaries.js';
+import { EMBED_DIMS } from '../embed/embedClient.js';
+import { openVectorStore } from '../embed/vectorStore.js';
+import { scratchVectorPool } from '../testing/vectorTestDb.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_WRITER, testPool } from '../testing/dashboardTestDb.js';
 
 /** Cmd-K search (NEWS-387): GET /api/search?q= over stories, topics and outlets. */
@@ -300,4 +303,52 @@ test('GET /api/search: stories stay newest first; following does not reorder sea
   const { status, body } = await getJson(base, '/api/search?q=ceasefire', cookie);
   assert.equal(status, 200);
   assert.deepEqual(body.stories.map((row: { title: string }) => row.title), ['Newer ceasefire', 'Older ceasefire']);
+});
+
+test('GET /api/search: updates by word, then by meaning, under the private rule (NEWS-533)', async (t) => {
+  const { pool, drop } = await scratchVectorPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
+  t.after(drop);
+  const reader = await user(pool, 'reader');
+  const owner = await user(pool, 'owner');
+  const shared = await story(pool, 'Rates');
+  const mine = await story(pool, 'Notes', { ownerUserId: owner.id });
+  const open = await entry(pool, shared.id, hoursAgo(2));
+  const secret = await entry(pool, mine.id, hoursAgo(1));
+  const store = await openVectorStore(pool);
+  assert.ok(store);
+  const vector = [1, ...Array<number>(EMBED_DIMS - 1).fill(0)];
+  await store.save(await store.waiting(10, []), [vector, vector]);
+  const asked: string[] = [];
+  const base = await serve(t, {
+    ingest: ingest(pool),
+    accounts: createAccounts(pool, {}),
+    readTopicSummaries: async () => [],
+    queryVector: async (query) => {
+      asked.push(query);
+      return vector;
+    },
+  });
+  const search = async (who: UserRecord, q: string) =>
+    (await getJson(base, `/api/search?q=${q}`, await login(base, { email: who.email, password: 'secret' }))).body;
+  const asReader = await search(reader, 'headline');
+  assert.deepEqual(asReader.updates.map((row: { id: string }) => row.id), [open.id]);
+  assert.equal(asReader.updates[0].storyId, shared.id);
+  assert.deepEqual((await search(owner, 'headline')).updates.map((row: { id: string }) => row.id), [secret.id, open.id]);
+  // No item holds "zebra": this one is found by its vector.
+  assert.deepEqual((await search(reader, 'zebra')).updates.map((row: { id: string }) => row.id), [open.id]);
+  assert.deepEqual(asked, ['headline', 'headline', 'zebra']);
+});
+
+test('GET /api/search: a failed update read leaves updates empty and still answers (NEWS-533)', async (t) => {
+  const pool = await scratch(t);
+  await story(pool, 'Iran story');
+  await pool.query('ALTER TABLE cfp_roundup_items RENAME COLUMN title TO name');
+  const lines: string[] = [];
+  t.mock.method(console, 'error', (line: string) => lines.push(line));
+  const base = await serve(t, { ingest: ingest(pool), readTopicSummaries: async () => [] });
+  const { status, body } = await getJson(base, '/api/search?q=iran', await login(base, { password: 'pw' }));
+  assert.equal(status, 200);
+  assert.deepEqual(body.updates, []);
+  assert.equal(body.stories.length, 1);
+  assert.deepEqual(lines, ['Search update read failed (error, 42703)']);
 });

@@ -8,6 +8,7 @@
 4. **Search by meaning goes in the existing search box**, as a group named Updates with up to five results. Results that contain the exact words come first, then the closest by meaning, down to a distance of 0.30. The words searched are not stored, logged or sent off the VPS. With the model off or busy, the group shows word matches only.
 5. **CFP items are included in search**, marked as CFP.
 6. **Search is built before matching.** It worked better on the live data and does not depend on matching.
+7. **Both work for any kind of feed item, not CFP alone** (added by Phil on Dec 28, 2026). The kinds are one list in the code (`mvp/server/src/embed/itemKinds.ts`), and a new kind joins search by being added there. The rules for private, hidden and removed items are written once, around every kind.
 
 **Why:** a read-only check of the live vectors on Dec 27 (890 shared entries, 812 CFP items, no Breaking items; `scripts/match-check/check.mjs`), with its samples read by eye.
 

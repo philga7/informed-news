@@ -1,6 +1,8 @@
 import type { Pool } from 'pg';
+import { inTransaction } from '../store/postgres/storeSupport.js';
 import { EMBED_DIMS, SERVED_MODEL } from './embedClient.js';
-import type { EmbedItem, ItemKind } from './embedText.js';
+import type { EmbedItem } from './embedText.js';
+import { ITEM_KIND_NAMES, ITEM_KINDS, type ItemKind, type KindSpecs, storedItemsSql } from './itemKinds.js';
 
 /**
  * Vectors of story entries, Breaking items and CFP items (NEWS-481), in one table set up
@@ -13,28 +15,8 @@ import type { EmbedItem, ItemKind } from './embedText.js';
 /** What made a vector: the model, the prompt (embedText.ts) and the length. Compare only equal ones. */
 export const EMBED_MODEL = `${SERVED_MODEL}/document/${EMBED_DIMS}`;
 
-export const ITEM_KINDS: readonly ItemKind[] = ['entry', 'breaking', 'cfp_item'];
-
-/**
- * Every item that should have a vector. A removed item, or one of a removed story, should not.
- * Private stories' items should: the vectors stay in this database.
- */
-const ITEMS_SQL = `
-  SELECT 'entry' AS kind, e.id, e.occurred_at AS at, e.headline AS title,
-         concat_ws(E'\\n', e.body, array_to_string(e.changes, E'\\n')) AS text
-    FROM story_entries e JOIN stories s ON s.id = e.story_id
-   WHERE e.removed_at IS NULL AND s.removed_at IS NULL
-  UNION ALL
-  SELECT 'breaking', b.id, b.occurred_at, b.headline, ''
-    FROM breaking_items b LEFT JOIN stories s ON s.id = b.story_id
-   WHERE b.removed_at IS NULL AND s.removed_at IS NULL
-  UNION ALL
-  SELECT 'cfp_item', c.id, c.roundup_at, c.title, ''
-    FROM cfp_roundup_items c LEFT JOIN stories s ON s.id = c.story_id
-   WHERE c.removed_at IS NULL AND s.removed_at IS NULL`;
-
 /** The schema pgvector is installed in, quoted for SQL, or null when the extension is missing. */
-async function vectorSchema(pool: Pool): Promise<string | null> {
+export async function vectorSchema(pool: Pool): Promise<string | null> {
   const found = await pool.query<{ schema: string }>(
     `SELECT quote_ident(n.nspname) AS schema
        FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'`,
@@ -54,12 +36,12 @@ export function itemKey(item: Pick<EmbedItem, 'kind' | 'id'>): string {
 }
 
 /** Makes the table if needed. Null when pgvector is missing: only a superuser can create it (RUNBOOK). */
-export async function openVectorStore(pool: Pool): Promise<VectorStore | null> {
+export async function openVectorStore(pool: Pool, kinds: KindSpecs = ITEM_KINDS): Promise<VectorStore | null> {
   const schema = await vectorSchema(pool);
   if (schema === null) return null;
   await pool.query(
     `CREATE TABLE IF NOT EXISTS item_vectors (
-       kind text NOT NULL CHECK (kind IN ('entry', 'breaking', 'cfp_item')),
+       kind text NOT NULL,
        item_id text NOT NULL,
        model text NOT NULL,
        embedding ${schema}.vector(${EMBED_DIMS}) NOT NULL,
@@ -67,11 +49,22 @@ export async function openVectorStore(pool: Pool): Promise<VectorStore | null> {
        PRIMARY KEY (kind, item_id)
      )`,
   );
+  // Tables made before NEWS-533 list the kinds themselves, which would refuse a new one (itemKinds.ts).
+  // Looked for first, and given up after a second until the next pass: searches wait behind this lock.
+  const check = await pool.query(
+    `SELECT 1 FROM pg_constraint WHERE conrelid = 'item_vectors'::regclass AND conname = 'item_vectors_kind_check'`,
+  );
+  if (check.rows.length > 0) {
+    await inTransaction(pool, async (client) => {
+      await client.query("SET LOCAL lock_timeout = '1s'");
+      await client.query('ALTER TABLE item_vectors DROP CONSTRAINT IF EXISTS item_vectors_kind_check');
+    });
+  }
   return {
     waiting: async (limit, skip) => {
       const found = await pool.query<EmbedItem>(
         `SELECT i.kind, i.id, i.title, i.text
-           FROM (${ITEMS_SQL}) i
+           FROM (${storedItemsSql(kinds)}) i
           WHERE NOT EXISTS (
                   SELECT 1 FROM item_vectors v WHERE v.kind = i.kind AND v.item_id = i.id AND v.model = $1)
             AND (i.kind || ':' || i.id) <> ALL ($2::text[])
@@ -109,7 +102,7 @@ export async function readVectorStatus(pool: Pool): Promise<VectorStatus> {
   const hasVector = table.rows[0]?.found
     ? 'EXISTS (SELECT 1 FROM item_vectors v WHERE v.kind = i.kind AND v.item_id = i.id AND v.model = $1)'
     : '($1::text IS NULL)';
-  const items = `WITH items AS (SELECT i.kind, i.id, i.at, ${hasVector} AS done FROM (${ITEMS_SQL}) i)`;
+  const items = `WITH items AS (SELECT i.kind, i.id, i.at, ${hasVector} AS done FROM (${storedItemsSql()}) i)`;
   const counts = await pool.query<{ kind: ItemKind; done: number; waiting: number }>(
     `${items} SELECT kind, count(*) FILTER (WHERE done)::int AS done, count(*) FILTER (WHERE NOT done)::int AS waiting
        FROM items GROUP BY kind`,
@@ -122,7 +115,7 @@ export async function readVectorStatus(pool: Pool): Promise<VectorStatus> {
   const first = oldest.rows[0];
   return {
     pgvector: (await vectorSchema(pool)) !== null,
-    kinds: ITEM_KINDS.map((kind) => counts.rows.find((row) => row.kind === kind) ?? { kind, done: 0, waiting: 0 }),
+    kinds: ITEM_KIND_NAMES.map((kind) => counts.rows.find((row) => row.kind === kind) ?? { kind, done: 0, waiting: 0 }),
     oldest: first ? { kind: first.kind, id: first.id, at: first.at.toISOString() } : null,
   };
 }
