@@ -21,6 +21,6 @@
 - Restoring a database backup loses the sign-outs recorded after it was made.
 - Sessions from before this change have no id, so everyone signs in once more after the deploy.
 - A browser keeps a refused cookie until it signs in again, signs out or the cookie expires. During a database outage, and for up to 10 seconds after a failed check, that browser gets what a copy of the session gets, routes that change shared Brief state included (NEWS-528).
-- A site-password session made while the operator account could not be looked up has no stamp. If the account is disabled before that session is looked up, and later re-enabled, the session becomes the operator's again within its 7 days. Before NEWS-528 only a saved copy, or a browser that sent nothing in between, could do this.
+- A site-password session made while the operator account could not be looked up has no stamp. When it is refused because that account is disabled or missing, the server records it as signed out, so a re-enable does not bring it back (Phil, Dec 28, 2026; NEWS-528). If it sends nothing that needs a sign-in while the account is disabled, or the record cannot be written on any of its requests, it still becomes the operator's after the re-enable, within its 7 days.
 
 **What it rules out:** refusing every session while the database is down; a sign-out that ends the account's other sessions; renewing a session as it is used; a timer that cleans the table; a full session table.

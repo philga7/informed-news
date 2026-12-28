@@ -352,9 +352,10 @@ type SessionCheck =
   | { state: 'none' }
   /**
    * Signed out, too old or made before sessions had an id (NEWS-371); or the account is
-   * disabled, deleted or missing, or its stamp changed since this sign-in.
+   * disabled, deleted or missing, or its stamp changed since this sign-in. `end` is the id of a
+   * pending operator session: it has no stamp to go stale, so the guard must record its end.
    */
-  | { state: 'refused' }
+  | { state: 'refused'; end?: string }
   /** Signed in with no account: accounts off, no account named, or the database is down. */
   | { state: 'trusted' }
   | { state: 'active'; user: SessionUser }
@@ -386,7 +387,7 @@ function checkSession(session: Request['session'], accounts?: Accounts): Session
         if (!pending) return { state: 'trusted' };
         // Made while the operator lookup failed: look again now.
         const signedIn = await accounts.operator();
-        return signedIn ? { state: 'operator', signedIn } : { state: 'refused' };
+        return signedIn ? { state: 'operator', signedIn } : { state: 'refused', end: sid };
       })
       .catch(trust);
   }
@@ -412,8 +413,10 @@ export async function isSignedInSession(session: Request['session'], accounts?: 
  * account, or one whose password changed since this sign-in, is refused
  * (401). A password-only session made while the operator lookup failed is
  * looked up again: it becomes the operator's session, or is refused when
- * that account is missing or disabled. When the database cannot be reached,
- * the signed cookie is trusted for that request, unless it is too old.
+ * that account is missing or disabled. That refusal is recorded as a sign-out,
+ * so re-enabling the account does not bring the session back (NEWS-528). When
+ * the database cannot be reached, the signed cookie is trusted for that
+ * request, unless it is too old.
  */
 export function requireApiSession(accounts?: Accounts): RequestHandler {
   return (req, res, next) => {
@@ -421,7 +424,15 @@ export function requireApiSession(accounts?: Accounts): RequestHandler {
       next();
       return;
     }
-    const decide = (check: SessionCheck) => {
+    const decide = async (check: SessionCheck) => {
+      if (accounts && check.state === 'refused' && check.end !== undefined) {
+        try {
+          await accounts.revokeSession(check.end);
+        } catch (err) {
+          // Still refused now; the next request tries to record it again.
+          console.error(`A refused session was not recorded as ended (${pgErrorCode(err) ?? 'no code'})`);
+        }
+      }
       if (check.state === 'none' || check.state === 'refused') {
         // The cookie stays (NEWS-528): the browser would delete the one it holds when this
         // answer arrives, which can be newer than the one refused here.
@@ -442,6 +453,6 @@ export function requireApiSession(accounts?: Accounts): RequestHandler {
     };
     const check = checkSession(req.session, accounts);
     if (check instanceof Promise) void check.then(decide);
-    else decide(check);
+    else void decide(check);
   };
 }

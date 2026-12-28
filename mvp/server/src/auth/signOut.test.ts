@@ -6,7 +6,7 @@ import { Pool } from 'pg';
 import { createApp, type CreateAppDeps } from '../app.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
-import { createUser, disableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
+import { createUser, disableUser, enableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
 import { scratchSchemaPool } from '../testing/dashboardTestDb.js';
 import { createAccounts, hashPassword, PREPARE_RETRY_MS, type Accounts } from './accounts.js';
 
@@ -342,6 +342,62 @@ test('a refused session gets 401 with no Set-Cookie on every request; then signi
     assert.equal(await status(base, '/api/me', cookieOf(again)), 200, name);
     assertCleared(await signOut(base, cookie));
   }
+});
+
+/** A site-password session whose operator lookup failed, and the server once its database is back. */
+async function pendingOperator(t: TestContext) {
+  const pool = await scratch(t);
+  const { id, email } = await newReader(pool);
+  const { db, pool: flaky } = switchable(pool);
+  const errors = captureErrors(t);
+  let clock = 1_000_000;
+  const accounts = createAccounts(flaky, { OPERATOR_EMAIL: email }, () => clock);
+  const recording = { down: false };
+  const base = await serve(t, pool, {
+    ...accounts,
+    async revokeSession(sid) {
+      if (recording.down) throw Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:5432'), { code: 'ECONNREFUSED' });
+      await accounts.revokeSession(sid);
+    },
+  });
+  db.down = true;
+  const pending = await signIn(base, { password: 'pw' });
+  assert.equal(payloadOf(pending).operatorPending, true);
+  db.down = false;
+  clock += PREPARE_RETRY_MS;
+  errors.length = 0;
+  return { pool, id, base, pending, recording, errors };
+}
+
+test('a pending operator session refused while the account is disabled stays refused after the re-enable (NEWS-528)', async (t) => {
+  const { pool, id, base, pending } = await pendingOperator(t);
+  await disableUser(pool, id);
+  const refused = await fetch(`${base}/api/me`, { headers: { cookie: pending } });
+  assert.equal(refused.status, 401);
+  assert.deepEqual(refused.headers.getSetCookie(), []);
+  assert.deepEqual(await rows(pool), [payloadOf(pending).sid]);
+
+  await enableUser(pool, id);
+  assert.equal(await status(base, '/api/me', pending), 401);
+  assert.equal(await status(base, '/api/topics', pending), 401);
+  assert.equal(await overviewSignedIn(base, pending), false);
+  const again = await signIn(base, { password: 'pw' });
+  assert.equal(await status(base, '/api/me', again), 200, 'a new sign-in works');
+});
+
+test('a refused pending operator session that could not be recorded is still refused, and recorded on the next request (NEWS-528)', async (t) => {
+  const { pool, id, base, pending, recording, errors } = await pendingOperator(t);
+  await disableUser(pool, id);
+  recording.down = true;
+  assert.equal(await status(base, '/api/me', pending), 401);
+  assert.deepEqual(await rows(pool), []);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0] ?? '', /^A refused session was not recorded.*\(ECONNREFUSED\)$/);
+
+  recording.down = false;
+  assert.equal(await status(base, '/api/me', pending), 401);
+  await enableUser(pool, id);
+  assert.equal(await status(base, '/api/me', pending), 401);
 });
 
 test('a password change refused because the account was just disabled leaves the cookie alone (NEWS-528)', async (t) => {
