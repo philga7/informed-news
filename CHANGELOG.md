@@ -1,3 +1,9 @@
+## [0.145.4](https://github.com/philga7/informed-news/compare/v0.145.3...v0.145.4) (2026-12-28)
+
+### Bug Fixes
+
+* **NEWS-529:** featuring a story and claiming unattributed rows follow the story lock order ([#559](https://github.com/philga7/informed-news/issues/559)) ([cedb292](https://github.com/philga7/informed-news/commit/cedb292fa89f80de921c01f2515de0f286318143))
+
 ## [0.145.3](https://github.com/philga7/informed-news/compare/v0.145.2...v0.145.3) (2026-12-28)
 
 ### Bug Fixes
