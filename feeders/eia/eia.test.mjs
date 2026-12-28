@@ -12,7 +12,7 @@ const CSV = readFileSync(new URL('./fixtures/psw00.csv', import.meta.url), 'utf8
 const NOW = new Date('2026-12-28T18:00:00Z');
 const ID = 'desk:story:iran';
 const PANEL_ID = `${ID}:p-official`;
-const ROW = { row: 'US commercial crude oil stocks', value: '423.3M barrels, up 0.8M on the week', source: 'EIA, published Dec 23, 2026', asOf: '2026-12-18' };
+const ROW = { row: 'US commercial crude oil stocks', value: '423.3M barrels, up 0.8M on the week', source: 'EIA, published Dec 23, 2026', asOf: '2026-12-18', url: 'https://www.eia.gov/petroleum/supply/weekly/', staleAfterDays: 14 };
 const FIGURES = { id: 'iran:p-figures', kind: 'figures', title: 'Casualties and costs', sort: 4, payload: { rows: [{ row: 'Ships', value: '14', source: 'Port', asOf: '2026-12-17' }] } };
 
 const STORY = () => ({
@@ -89,6 +89,11 @@ test('posts nothing when the story already shows this week, or a later one', asy
 	// EIA revised the same week: the new number goes up.
 	const revised = await run({ story: { ...STORY(), panels: [panel({ ...ROW, value: '420.0M barrels, down 2.5M on the week' })] } });
 	assert.equal(revised.posts.length, 1);
+	// A row stored before NEWS-532 has no link and no limit: the same week is posted once more to add them.
+	const { url, staleAfterDays, ...plain } = ROW;
+	const upgraded = await run({ story: { ...STORY(), panels: [panel(plain)] } });
+	assert.equal(upgraded.code, EXIT.OK, upgraded.out);
+	assert.deepEqual(upgraded.posts[0].panels[0].payload.rows, [ROW]);
 });
 
 test('an empty, blocked, cut or changed file is a failure with an alert, never a post', async () => {

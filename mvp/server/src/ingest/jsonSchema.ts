@@ -3,6 +3,7 @@ import { INGEST_KINDS } from '../store/postgres/ingestStore.js';
 import {
   ACTOR_NAMES_MAX,
   DATA_FIELDS,
+  FIGURE_STALE_DAYS_MAX,
   HTTP_URL,
   MARKET_NOTES_MAX,
   MODULE_ROWS_MAX,
@@ -356,9 +357,11 @@ const artifact = object(
   ['kind', 'id', 'type', 'title', 'issuer', 'url'],
 );
 
+const sourceUrl: Schema = { type: 'string', pattern: source(HTTP_URL), maxLength: SOURCE_URL_MAX };
+
 const sectionSource = object(
   DATA_FIELDS.sectionSource,
-  { label: text(SOURCE_LABEL_MAX), url: { type: 'string', pattern: source(HTTP_URL), maxLength: SOURCE_URL_MAX } },
+  { label: text(SOURCE_LABEL_MAX), url: sourceUrl },
   ['label'],
 );
 
@@ -494,12 +497,18 @@ const claimsPayload = rows(
 );
 
 const figuresPayload = rows(
-  object(DATA_FIELDS.figures, { row: text(), value: text(), source: text(), asOf: dataDate }, [
-    'row',
-    'value',
-    'source',
-    'asOf',
-  ]),
+  object(
+    DATA_FIELDS.figures,
+    {
+      row: text(),
+      value: text(),
+      source: text(),
+      asOf: dataDate,
+      url: nullable(sourceUrl),
+      staleAfterDays: nullable({ type: 'integer', minimum: 1, maximum: FIGURE_STALE_DAYS_MAX }),
+    },
+    ['row', 'value', 'source', 'asOf'],
+  ),
 );
 
 const actorsPayload = rows(

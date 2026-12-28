@@ -122,10 +122,15 @@ export const DATA_FIELDS = {
   rows: ['rows'],
   fronts: ['front', 'summary', 'branchId', 'label'],
   claims: ['claim', 'who', 'date', 'label', 'entryId'],
-  figures: ['row', 'value', 'source', 'asOf'],
+  figures: ['row', 'value', 'source', 'asOf', 'url', 'staleAfterDays'],
   actors: ['group', 'names'],
   watch: ['items'],
 } as const;
+
+function checkSourceUrl(s: Shape, url: JsonValue, path: string): void {
+  if (typeof url !== 'string' || !HTTP_URL.test(url)) s.fail(`${path} must start with http:// or https://`);
+  if (url.length > SOURCE_URL_MAX) s.fail(`${path} is longer than ${SOURCE_URL_MAX} characters`);
+}
 
 function checkSections(s: Shape, value: JsonValue | undefined): void {
   const list = s.array(value, 'data.sections', 1, SECTIONS_MAX);
@@ -143,10 +148,7 @@ function checkSections(s: Shape, value: JsonValue | undefined): void {
       s.only(source, sourcePath, DATA_FIELDS.sectionSource);
       s.text(source.label, `${sourcePath}.label`, SOURCE_LABEL_MAX);
       if (source.url === undefined) return;
-      if (typeof source.url !== 'string' || !HTTP_URL.test(source.url)) {
-        s.fail(`${sourcePath}.url must start with http:// or https://`);
-      }
-      if (source.url.length > SOURCE_URL_MAX) s.fail(`${sourcePath}.url is longer than ${SOURCE_URL_MAX} characters`);
+      checkSourceUrl(s, source.url, `${sourcePath}.url`);
     });
   });
 }
@@ -366,6 +368,8 @@ export function checkPanelPayload(kind: string, payload: JsonObject): void {
 export const MODULE_ROWS_MAX = 30;
 export const WATCH_ITEMS_MAX = 20;
 export const ACTOR_NAMES_MAX = 30;
+/** The longest freshness limit a figure may set, in days: about two years, for a figure published once a year. */
+export const FIGURE_STALE_DAYS_MAX = 730;
 
 function moduleRows(s: Shape, payload: JsonObject, fields: readonly string[]): JsonObject[] {
   s.only(payload, 'payload', DATA_FIELDS.rows);
@@ -420,6 +424,14 @@ function checkFigures(payload: JsonObject): void {
     s.text(row.value, `${path}.value`);
     s.text(row.source, `${path}.source`);
     checkDate(s, row.asOf, `${path}.asOf`);
+    // Optional (NEWS-532): the page the figure comes from, and the days after which it is stale.
+    const { url, staleAfterDays: days } = row;
+    if (url !== undefined && url !== null) checkSourceUrl(s, url, `${path}.url`);
+    if (days !== undefined && days !== null) {
+      if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > FIGURE_STALE_DAYS_MAX) {
+        s.fail(`${path}.staleAfterDays must be a whole number from 1 to ${FIGURE_STALE_DAYS_MAX}`);
+      }
+    }
   });
 }
 
