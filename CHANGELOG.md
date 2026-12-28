@@ -1,3 +1,9 @@
+## [0.144.0](https://github.com/philga7/informed-news/compare/v0.143.0...v0.144.0) (2026-12-28)
+
+### Features
+
+* **NEWS-481:** give entries, Breaking and CFP items a vector ([#551](https://github.com/philga7/informed-news/issues/551)) ([60e6e4d](https://github.com/philga7/informed-news/commit/60e6e4ddfd5d56f02eb81808c0c50925756a1d3a))
+
 ## [0.143.0](https://github.com/philga7/informed-news/compare/v0.142.3...v0.143.0) (2026-12-27)
 
 ### Features
