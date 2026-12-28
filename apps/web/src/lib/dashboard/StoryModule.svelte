@@ -91,12 +91,12 @@
 		<table class="figures">
 			<tbody>
 				{#each module.rows.slice(0, shown) as row, index (index)}
-					{@const stale = figureStale(row.asOf, now)}
+					{@const stale = figureStale(row.asOf, now, row.staleAfterDays)}
 					<tr>
 						<th scope="row">{row.row}</th>
 						<td class="value">{row.value}</td>
 						<td class="source">
-							{row.source} · {formatModuleDate(row.asOf, now)}{#if stale}{' '}<span class="stale" data-stale="true">stale</span>{/if}
+							{#if row.url !== undefined}<a href={row.url} target="_blank" rel="noopener noreferrer"><span>{row.source} <span aria-hidden="true">↗</span></span></a>{:else}{row.source}{/if} · {formatModuleDate(row.asOf, now)}{#if stale}{' '}<span class="stale" data-stale="true">stale</span>{/if}
 						</td>
 					</tr>
 				{/each}
@@ -215,6 +215,7 @@
 	}
 
 	.sub a,
+	.figures .source a,
 	.branch-link,
 	.all {
 		color: var(--tl-blue, #8fb0ff);
@@ -309,7 +310,8 @@
 
 		.branch-link,
 		.all,
-		.sub a {
+		.sub a,
+		.figures .source a {
 			display: inline-flex;
 			align-items: center;
 			min-height: 44px;

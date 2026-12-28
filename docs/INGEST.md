@@ -323,7 +323,7 @@ A story panel's `payload` is checked by its `kind`:
 |---|---|---|
 | `fronts` | `front`, `summary`, optional `branchId`, optional `label` | `branchId` must be an unremoved branch of this story, or the post is 422. The site shows that branch's title unless `label` is sent |
 | `claims` | `claim`, `who`, `date`, `label`, optional `entryId` | `label` is one of the eight entry labels (`official_ruling`, `official`, `on_record`, `reported`, `working`, `single_outlet`, `claim_no_new_evidence`, `claim_no_evidence_shown`). `entryId` must be an unremoved entry of this story, or the post is 422 |
-| `figures` | `row`, `value`, `source`, `asOf` | `value` is text, so a unit or a range fits |
+| `figures` | `row`, `value`, `source`, `asOf`, optional `url`, optional `staleAfterDays` | `value` is text, so a unit or a range fits. `url` is the page the figure comes from: `http://` or `https://`, up to 500 characters; the site links the source name to it. `staleAfterDays` is a whole number from 1 to 730: the site marks the figure stale once `asOf` is more days ago than that, or than 30 without it. Only the feeders set these two ([NEWS-532](https://informedcrew.atlassian.net/browse/NEWS-532)). The site does not enforce that; the Claude runner does for its own posts |
 | `actors` | `group`, `names` | `names` is 1 to 30 texts |
 | `watch` | `items` (a list of text) | An ordered list; the site shows the top 5, then all |
 

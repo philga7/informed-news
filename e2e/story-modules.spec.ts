@@ -87,7 +87,12 @@ const rail = {
 			id: 'm-figures',
 			kind: 'figures',
 			title: 'Casualties and costs',
-			payload: { rows: [{ row: LONG, value: '3,468+', source: LONG, asOf: '2026-05-01' }] },
+			payload: {
+				rows: [
+					{ row: LONG, value: '3,468+', source: LONG, asOf: '2026-05-01' },
+					{ row: 'Crude oil stocks', value: '423.3M barrels', source: 'EIA', asOf: '2026-05-01', url: 'https://www.example.gov/report', staleAfterDays: 14 },
+				],
+			},
 		},
 		{ id: 'm-actors', kind: 'actors', title: 'Key actors', payload: { rows: [{ group: 'Iran', names: [LONG] }] } },
 	],

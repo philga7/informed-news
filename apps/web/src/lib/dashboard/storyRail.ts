@@ -3,6 +3,7 @@
  * same in every process timezone. The chart uses the day the entry row shows.
  */
 
+import { isHttpUrl } from './cfpFormat';
 import { isEntryLabel, type EntryLabel } from './entryLabels';
 
 export type RailSeat = {
@@ -46,7 +47,8 @@ export type StoryRail = {
 
 export type FrontRow = { front: string; summary: string; branchId?: string; label?: string };
 export type ClaimRow = { claim: string; who: string; date: string; label: EntryLabel; entryId?: string };
-export type FigureRow = { row: string; value: string; source: string; asOf: string };
+/** `url` is the page the figure comes from, and `staleAfterDays` its own freshness limit (NEWS-532). */
+export type FigureRow = { row: string; value: string; source: string; asOf: string; url?: string; staleAfterDays?: number };
 export type ActorRow = { group: string; names: string[] };
 
 type ModuleBase = { id: string; title: string; lead?: boolean };
@@ -209,6 +211,15 @@ function claimRow(row: Record<string, unknown>): ClaimRow {
 	return out;
 }
 
+/** A link or limit the page can't use is left out, and the figure still shows. */
+function figureRow(row: Record<string, unknown>): FigureRow {
+	const out: FigureRow = { row: row.row as string, value: row.value as string, source: row.source as string, asOf: row.asOf as string };
+	const url = textOrAbsent(row.url);
+	if (url !== undefined && isHttpUrl(url)) out.url = url;
+	if (Number.isInteger(row.staleAfterDays) && (row.staleAfterDays as number) > 0) out.staleAfterDays = row.staleAfterDays as number;
+	return out;
+}
+
 function moduleFrom(value: unknown): RailModule | null {
 	if (!isRecord(value) || !isText(value.id) || !isText(value.title) || !isRecord(value.payload)) return null;
 	const base: ModuleBase = { id: value.id, title: value.title };
@@ -236,7 +247,7 @@ function moduleFrom(value: unknown): RailModule | null {
 			return { ...base, kind: 'claims', rows: rows.map(claimRow) };
 		case 'figures':
 			if (!rows.every((row) => isText(row.row) && isText(row.value) && isText(row.source) && isText(row.asOf))) return null;
-			return { ...base, kind: 'figures', rows: rows as FigureRow[] };
+			return { ...base, kind: 'figures', rows: rows.map(figureRow) };
 		case 'actors':
 			if (!rows.every((row) => isText(row.group) && Array.isArray(row.names) && row.names.every(isText))) return null;
 			return { ...base, kind: 'actors', rows: rows as ActorRow[] };
@@ -543,7 +554,7 @@ export function railPanels(rail: StoryRail | null): { seats: RailSeat[]; modules
 
 /** Module rows shown before "All ›" (NEWS-456). */
 export const MODULE_ROWS_SHOWN = 5;
-/** A figure older than this many days is marked stale (drawing SDPHub). */
+/** A figure with no limit of its own is marked stale after this many days (drawing SDPHub). */
 export const FIGURE_STALE_DAYS = 30;
 
 /** An instant's calendar day in New York, YYYY-MM-DD. */
@@ -556,9 +567,9 @@ export function newYorkDay(instant: Date): string {
 	}).format(instant);
 }
 
-/** True when a figure's `asOf` date is more than 30 days before today in New York. */
-export function figureStale(asOf: string, now: Date): boolean {
-	return dayNumber(newYorkDay(now)) - dayNumber(asOf) > FIGURE_STALE_DAYS;
+/** True when a figure's `asOf` date is more than its limit in days (30 without one) before today in New York. */
+export function figureStale(asOf: string, now: Date, limitDays: number = FIGURE_STALE_DAYS): boolean {
+	return dayNumber(newYorkDay(now)) - dayNumber(asOf) > limitDays;
 }
 
 /** "Nov 19", with the year when it is not the current year in New York. */

@@ -10,6 +10,10 @@ import { siteClient } from '../runner/site.mjs';
 
 /** Table 0 of the Weekly Petroleum Status Report: commercial crude stocks (excluding SPR), about 6 years by week. */
 export const SOURCE_URL = 'https://ir.eia.gov/wpsr/psw00.csv';
+/** The report's own page, for a reader to open. */
+const REPORT_URL = 'https://www.eia.gov/petroleum/supply/weekly/';
+/** The next week is out 12 days after a week ends, a day or two later around most holidays. Past this the row is stale. */
+const STALE_AFTER_DAYS = 14;
 const HEADER = 'Release_Date,Date,Region,Sourcekey,Value,Suppression_Flag';
 const SERIES = 'WCESTUS1';
 /** The file holds about 314 US weeks. Fewer than a year of them means it was cut or changed. */
@@ -54,7 +58,7 @@ export function readStocks(csv, now) {
 export function buildRow({ releasedOn, week, barrels, change }) {
 	const millions = (thousands) => (Math.abs(thousands) / 1000).toFixed(1);
 	const moved = millions(change) === '0.0' ? 'little changed' : `${change > 0 ? 'up' : 'down'} ${millions(change)}M`;
-	return { row: 'US commercial crude oil stocks', value: `${millions(barrels)}M barrels, ${moved} on the week`, source: `EIA, published ${longDate(releasedOn)}`, asOf: week };
+	return { row: 'US commercial crude oil stocks', value: `${millions(barrels)}M barrels, ${moved} on the week`, source: `EIA, published ${longDate(releasedOn)}`, asOf: week, url: REPORT_URL, staleAfterDays: STALE_AFTER_DAYS };
 }
 
 /** A post replaces the story's own fields, so every one it has is sent again as it was read. */
@@ -91,7 +95,8 @@ export const eiaSpec = {
 	validate(item) {
 		const [panel] = item.panels;
 		if (!isId(panel.id)) return 'the story id is too long for a panel id';
-		return Object.values(panel.payload.rows[0]).every((v) => isText(v, 500)) ? null : 'every field of the row must be 1 to 500 characters';
+		const { staleAfterDays, ...texts } = panel.payload.rows[0];
+		return Object.values(texts).every((v) => isText(v, 500)) ? null : 'every text of the row must be 1 to 500 characters';
 	},
 
 	async onPosted([result], ctx) {
