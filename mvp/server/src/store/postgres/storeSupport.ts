@@ -18,6 +18,13 @@ export class DashboardStoreError extends Error {
   }
 }
 
+/**
+ * The `ORDER BY` for locking more than one story row (NEWS-329): branches before
+ * hubs, then id by byte order. A stored story's role never changes.
+ * docs/decisions/2026-12-26-story-lock-order.md
+ */
+export const STORY_LOCK_ORDER = `role = 'hub', id COLLATE "C"`;
+
 const FOREIGN_KEY_VIOLATION = '23503';
 const UNIQUE_VIOLATION = '23505';
 /** A value too large to store, such as one past what an index row holds. */

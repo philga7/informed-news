@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient, QueryConfig } from 'pg';
-import { DashboardStoreError, inTransaction, pgErrorCode, requiredText } from './storeSupport.js';
+import { DashboardStoreError, inTransaction, pgErrorCode, requiredText, STORY_LOCK_ORDER } from './storeSupport.js';
 
 /**
  * Agents (NEWS-263): each program that posts through the ingest contract has
@@ -168,6 +168,12 @@ export type ClaimCounts = Record<(typeof WRITTEN_TABLES)[number], number>;
  */
 export async function claimUnattributed(client: PoolClient, agentId: string): Promise<ClaimCounts> {
   const counts = {} as ClaimCounts;
+  // Lock the unclaimed stories in the shared order first, so the update cannot
+  // deadlock with a post or a reassign (NEWS-529).
+  await client.query(
+    `SELECT id FROM stories WHERE written_by_agent_id IS NULL AND written_by_user_id IS NULL
+     ORDER BY ${STORY_LOCK_ORDER} FOR NO KEY UPDATE`,
+  );
   for (const table of WRITTEN_TABLES) {
     const creator = table === 'stories' ? ', created_by_agent_id = $1' : '';
     const result = await client.query(

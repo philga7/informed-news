@@ -1,6 +1,6 @@
 import type { Pool } from 'pg';
 import { checkPrivateStoryRules } from './dashboardStore.js';
-import { DashboardStoreError, inTransaction } from './storeSupport.js';
+import { DashboardStoreError, inTransaction, STORY_LOCK_ORDER } from './storeSupport.js';
 import { storyRole, storyStatus, type StoryRole, type StoryStatus } from './vocabulary.js';
 
 /**
@@ -238,11 +238,25 @@ export async function featureStory(pool: Pool, id: string, now?: Date): Promise<
   return inTransaction(pool, async (client) => {
     // One setter at a time, so two at once cannot both pass the clear and trip the unique index.
     await client.query('SELECT pg_advisory_xact_lock($1)', [FEATURE_LOCK_KEY]);
-    const found = await client.query<{ owner_user_id: string | null; removed: boolean }>(
-      'SELECT owner_user_id, removed_at IS NOT NULL AS removed FROM stories WHERE id = $1 FOR UPDATE',
+    // Lock this story and the featured one in the shared order, before any update
+    // (NEWS-529). Read after the advisory lock: no other story can become featured.
+    const rows = await client.query<{ id: string }>(
+      `SELECT id FROM stories WHERE id = $1 OR featured_at IS NOT NULL ORDER BY ${STORY_LOCK_ORDER}`,
       [id],
     );
-    const story = found.rows[0];
+    let story: { owner_user_id: string | null; removed: boolean } | undefined;
+    for (const row of rows.rows) {
+      if (row.id !== id) {
+        // Clearing the mark keeps the key, so a new link or entry on that story need not wait.
+        await client.query('SELECT 1 FROM stories WHERE id = $1 FOR NO KEY UPDATE', [row.id]);
+        continue;
+      }
+      const found = await client.query<{ owner_user_id: string | null; removed: boolean }>(
+        'SELECT owner_user_id, removed_at IS NOT NULL AS removed FROM stories WHERE id = $1 FOR UPDATE',
+        [id],
+      );
+      story = found.rows[0];
+    }
     if (story === undefined) return { result: 'missing' };
     if (story.removed) return { result: 'removed' };
     if (story.owner_user_id !== null) return { result: 'private' };
