@@ -6,8 +6,14 @@ import { Pool } from 'pg';
 import { createApp, type CreateAppDeps } from '../app.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
+<<<<<<< HEAD
 import { createUser, disableUser, enableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
+=======
+import { createUser, disableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
+import type { ChangeFeed } from '../stream/changeFeed.js';
+>>>>>>> origin/main
 import { scratchSchemaPool } from '../testing/dashboardTestDb.js';
+import type { Topic } from '../types/topic.js';
 import { createAccounts, hashPassword, PREPARE_RETRY_MS, type Accounts } from './accounts.js';
 
 /** Signing out ends the session on the server, and a session lasts 7 days (NEWS-371). */
@@ -15,6 +21,20 @@ import { createAccounts, hashPassword, PREPARE_RETRY_MS, type Accounts } from '.
 const SECRET = 'test-secret';
 const PASSWORD = 'old password 1';
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+const TOPIC: Topic = {
+  id: 'space',
+  name: 'Space',
+  kind: 'desired',
+  level: 'core',
+  description: '',
+  keywords: ['space'],
+  searchQuery: 'space',
+  sections: [],
+  notes: '',
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+};
 
 const saved = {
   SESSION_SECRET: process.env.SESSION_SECRET,
@@ -52,14 +72,32 @@ async function newReader(pool: Pool): Promise<{ id: string; email: string }> {
   return createUser(pool, { email: `reader-${randomUUID()}@example.com`, displayName: 'Reader', passwordHash });
 }
 
-/** The whole app. Topics and the Brief come from (empty) files, stories from the pool. */
-async function serve(t: TestContext, pool: Pool | null, accounts?: Accounts): Promise<string> {
-  const deps: CreateAppDeps = {
+/** The whole app. Topics and the Brief come from (almost empty) files, stories from the pool. */
+async function serve(
+  t: TestContext,
+  pool: Pool | null,
+  accounts?: Accounts,
+  extra: Pick<CreateAppDeps, 'operatorEmail' | 'stream'> = {},
+): Promise<string> {
+  const server = createApp({ ...appDeps(pool, accounts), ...extra }).listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(
+    () =>
+      new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections(); // A live stream left open would hold the server open.
+      }),
+  );
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+function appDeps(pool: Pool | null, accounts?: Accounts): CreateAppDeps {
+  return {
     accounts,
     ingest: pool ? ({ pool, ready: async () => undefined } as unknown as IngestConfig) : undefined,
     readArticles: async () => [],
     readTriage: async () => ({ records: {}, updatedAt: null }),
-    readTopics: async () => ({ topics: [], updatedAt: null }),
+    readTopics: async () => ({ topics: [TOPIC], updatedAt: null }),
     readMuteRules: async () => ({ rules: [], updatedAt: null }),
     readBriefSeen: async () => ({ seen: {}, updatedAt: null }),
     readBriefSummaries: async () => ({ summaries: {}, updatedAt: null }),
@@ -67,10 +105,6 @@ async function serve(t: TestContext, pool: Pool | null, accounts?: Accounts): Pr
     readMeta: async () => ({ lastFetchAt: null, lastError: null }),
     readBriefMembership: async () => ({ acceptedClusterIds: [], updatedAt: null }),
   };
-  const server = createApp(deps).listen(0, '127.0.0.1');
-  await new Promise((resolve) => server.once('listening', resolve));
-  t.after(() => new Promise((resolve) => server.close(resolve)));
-  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
 function cookieOf(resp: Response): string {
@@ -633,4 +667,202 @@ test('with accounts off, sign-in, the guarded routes and signing out work as bef
   const errors = captureErrors(t);
   assertCleared(await signOut(base, cookie));
   assert.deepEqual(errors, []);
+});
+
+/**
+ * Routes that need the database refuse a session that could not be checked (NEWS-526).
+ * The tests below make one check fail and bring the database back: for PREPARE_RETRY_MS no session is
+ * checked, while stories can be read and written again.
+ */
+
+type Call = { method: string; path: string; body?: unknown; ok: number };
+
+/** One of each kind of route that needs the database, with what a checked session gets. */
+const DATABASE_CALLS: Call[] = [
+  { method: 'GET', path: '/api/dashboard', ok: 200 },
+  { method: 'GET', path: '/api/stories', ok: 200 },
+  { method: 'GET', path: '/api/search?q=space', ok: 200 },
+  { method: 'POST', path: '/api/my-stories', body: { title: 'Mine', status: 'developing' }, ok: 201 },
+  { method: 'GET', path: '/api/topic-states', ok: 200 },
+  { method: 'PUT', path: '/api/topics/space/follow-state', body: { state: 'follow' }, ok: 200 },
+  { method: 'GET', path: '/api/me/settings', ok: 200 },
+  { method: 'PUT', path: '/api/me/settings', body: { panels: { cfp: false } }, ok: 200 },
+];
+
+/** Topics and the Brief are files: they answer whether or not the session could be checked. */
+const FILE_PATHS = ['/api/topics', '/api/batches/latest', '/api/articles', '/api/brief/mutes'];
+
+function send(base: string, cookie: string, { method, path, body }: Omit<Call, 'ok'>): Promise<Response> {
+  return fetch(`${base}${path}`, {
+    method,
+    headers: { cookie, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+/** `503` with the answer of an unreachable database, and the cookie left as it was. */
+async function assertUnavailable(resp: Response, what: string): Promise<void> {
+  assert.equal(resp.status, 503, what);
+  assert.deepEqual(await resp.json(), { ok: false, error: 'data unavailable' }, what);
+  assert.deepEqual(resp.headers.getSetCookie(), [], `${what}: the cookie is unchanged`);
+}
+
+/** An app with a database that can fail for the session check alone, and its breaker's clock. */
+async function withWindow(t: TestContext, extra: Pick<CreateAppDeps, 'operatorEmail' | 'stream'> = {}) {
+  const pool = await scratch(t);
+  const { id, email } = await newReader(pool);
+  const { db, pool: flaky } = switchable(pool);
+  const clock = { now: 1_000_000 };
+  const base = await serve(t, pool, createAccounts(flaky, {}, () => clock.now), extra);
+  captureErrors(t);
+  return {
+    pool,
+    id,
+    email,
+    base,
+    /** One check fails, then the database is back; the wait has begun. */
+    async failOneCheck(cookie: string): Promise<void> {
+      db.down = true;
+      assert.equal(await status(base, '/api/topics', cookie), 200);
+      db.down = false;
+    },
+    endWait(): void {
+      clock.now += PREPARE_RETRY_MS;
+    },
+  };
+}
+
+test('after a failed check, a signed-out or disabled session gets 503 from the database routes, and the files answer', async (t) => {
+  const { pool, id, email, base, failOneCheck, endWait } = await withWindow(t);
+  const signedOut = await signIn(base, { email, password: PASSWORD });
+  const passwordOnly = await signIn(base, { password: 'pw' });
+  await signOut(base, signedOut);
+  await signOut(base, passwordOnly);
+  const disabled = await signIn(base, { email, password: PASSWORD });
+  await disableUser(pool, id);
+
+  const copies: [string, string][] = [
+    ['signed out', signedOut],
+    ['signed out, password only', passwordOnly],
+    ['disabled', disabled],
+  ];
+  await failOneCheck(disabled);
+  for (const [name, cookie] of copies) {
+    for (const call of DATABASE_CALLS) {
+      await assertUnavailable(await send(base, cookie, call), `${name}: ${call.method} ${call.path}`);
+    }
+    for (const path of FILE_PATHS) assert.equal(await status(base, path, cookie), 200, `${name}: ${path}`);
+    assert.equal(await overviewSignedIn(base, cookie), true, name);
+  }
+  const written = await pool.query('SELECT 1 FROM stories WHERE owner_user_id = $1', [id]);
+  assert.equal(written.rowCount, 0, 'nothing was written');
+
+  endWait();
+  for (const [name, cookie] of copies) assert.equal(await status(base, '/api/stories', cookie), 401, name);
+});
+
+test('after a failed check, a good session gets 503 from the database routes and works after the wait', async (t) => {
+  const { email, base, failOneCheck, endWait } = await withWindow(t);
+  const cookie = await signIn(base, { email, password: PASSWORD });
+  const passwordOnly = await signIn(base, { password: 'pw' });
+
+  await failOneCheck(cookie);
+  for (const call of DATABASE_CALLS) {
+    await assertUnavailable(await send(base, cookie, call), `${call.method} ${call.path}`);
+  }
+  await assertUnavailable(await send(base, passwordOnly, { method: 'GET', path: '/api/stories' }), 'password only');
+  for (const path of FILE_PATHS) assert.equal(await status(base, path, cookie), 200, path);
+
+  endWait();
+  for (const call of DATABASE_CALLS) {
+    const resp = await send(base, cookie, call);
+    await resp.body?.cancel();
+    assert.equal(resp.status, call.ok, `${call.method} ${call.path}`);
+    assert.deepEqual(resp.headers.getSetCookie(), [], 'the same sign-in');
+  }
+  assert.equal(await status(base, '/api/stories', passwordOnly), 200);
+});
+
+test('a password-only session whose operator lookup failed gets 503 from the database routes until it is looked up', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  const { db, pool: flaky } = switchable(pool);
+  let clock = 1_000_000;
+  const base = await serve(t, pool, createAccounts(flaky, { OPERATOR_EMAIL: email }, () => clock));
+  captureErrors(t);
+  db.down = true;
+  const pending = await signIn(base, { password: 'pw' });
+  db.down = false;
+  await assertUnavailable(await send(base, pending, { method: 'GET', path: '/api/stories' }), 'pending');
+  assert.equal(await status(base, '/api/topics', pending), 200);
+  clock += PREPARE_RETRY_MS;
+  assert.equal(await status(base, '/api/stories', pending), 200);
+});
+
+test('the live stream does not open for a session that could not be checked, also when it reconnects', async (t) => {
+  const feed = { subscribe: () => () => undefined } as unknown as ChangeFeed;
+  const { email, base, failOneCheck, endWait } = await withWindow(t, { stream: { feed, maxAgeMs: 200 } });
+  const cookie = await signIn(base, { email, password: PASSWORD });
+  const copy = await signIn(base, { email, password: PASSWORD });
+
+  const open = await fetch(`${base}/api/stream`, { headers: { cookie: copy } });
+  assert.equal(open.status, 200);
+  await signOut(base, copy);
+  await failOneCheck(cookie);
+  assert.match(await open.text(), /event: bye/, 'the open stream ends at its age');
+  for (const session of [copy, cookie]) {
+    await assertUnavailable(await send(base, session, { method: 'GET', path: '/api/stream' }), 'stream');
+  }
+
+  endWait();
+  assert.equal(await status(base, '/api/stream', copy), 401);
+  assert.equal(await status(base, '/api/stream', cookie), 200);
+});
+
+type Layer = {
+  name: string;
+  regexp: RegExp;
+  route?: { path: string; methods: Record<string, boolean> };
+  handle: { stack?: Layer[] };
+};
+
+/** Every route in a router mounted on /api (routes set on the app itself in app.ts read files only). */
+function routesInRouters(deps: CreateAppDeps): { method: string; path: string }[] {
+  const app = createApp(deps) as unknown as { _router: { stack: Layer[] } };
+  return app._router.stack
+    .filter((layer) => layer.name === 'router' && layer.regexp.test('/api/x'))
+    .flatMap((layer) => layer.handle.stack ?? [])
+    .flatMap(({ route }) =>
+      route ? Object.keys(route.methods).map((method) => ({ method: method.toUpperCase(), path: route.path })) : [],
+    );
+}
+
+test('every route in a router is refused to an unchecked session, or is known to need no check here', async (t) => {
+  const { email, base, failOneCheck } = await withWindow(t);
+  const cookie = await signIn(base, { email, password: PASSWORD });
+  // The Brief's files; sign-in, sign-out and the account, which decide for themselves; admin, which fails closed.
+  const elsewhere = /^\/(batches|categories|chaos|brief|admin)(\/|$)|^\/(login|logout|me|me\/password)$/;
+  const routes = routesInRouters(appDeps(null)).filter(({ path }) => !elsewhere.test(path));
+  assert.ok(routes.length >= 25, `found ${routes.length} routes`);
+  await failOneCheck(cookie);
+  for (const { method, path } of routes) {
+    const url = `/api${path.replace(/:\w+/g, 'x')}`;
+    await assertUnavailable(await send(base, cookie, { method, path: url }), `${method} ${path}`);
+    // Express matches a route in any letter case; so must the guard.
+    await assertUnavailable(await send(base, cookie, { method, path: url.toUpperCase() }), `${method} ${path}, upper case`);
+    // Express lets a second slash after the mount through to the router; the guard must see it too.
+    await assertUnavailable(await send(base, cookie, { method, path: url.replace('/api/', '/api//') }), `${method} ${path}, double slash`);
+  }
+});
+
+test('with accounts off, the database routes answer as before', async (t) => {
+  const pool = await scratch(t);
+  const base = await serve(t, pool);
+  const cookie = await signIn(base, { password: 'pw' });
+  for (const path of ['/api/stories', '/api/dashboard', '/api/sources', ...FILE_PATHS]) {
+    assert.equal(await status(base, path, cookie), 200, path);
+  }
+  for (const path of ['/api/topic-states', '/api/me/settings']) {
+    assert.equal(await status(base, path, cookie), 403, `${path} needs an account`);
+  }
 });

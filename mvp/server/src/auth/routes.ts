@@ -355,9 +355,16 @@ type SessionCheck =
    * disabled, deleted or missing, or its stamp changed since this sign-in. `end` is the id of a
    * pending operator session: it has no stamp to go stale, so the guard must record its end.
    */
+<<<<<<< HEAD
   | { state: 'refused'; end?: string }
   /** Signed in with no account: accounts off, no account named, or the database is down. */
+=======
+  | { state: 'refused' }
+  /** Signed in with no account: accounts off, or no account named. */
+>>>>>>> origin/main
   | { state: 'trusted' }
+  /** The check failed (the database is down, or failed less than PREPARE_RETRY_MS ago): only the cookie says so. */
+  | { state: 'unchecked' }
   | { state: 'active'; user: SessionUser }
   /** A session made while the operator lookup failed, now resolved to the operator's account. */
   | { state: 'operator'; signedIn: SignedIn };
@@ -373,9 +380,9 @@ function checkSession(session: Request['session'], accounts?: Accounts): Session
   const sid = currentSessionId(session);
   if (sid === null) return { state: 'refused' };
   if (!accounts) return { state: 'trusted' };
-  const trust = (err: unknown): SessionCheck => {
-    console.error('Account check failed; trusting the session:', errorMessage(err));
-    return { state: 'trusted' };
+  const unchecked = (err: unknown): SessionCheck => {
+    console.error('Account check failed; trusting the session for topics and the Brief:', errorMessage(err));
+    return { state: 'unchecked' };
   };
   const userId = text(session.userId);
   if (!userId) {
@@ -389,11 +396,11 @@ function checkSession(session: Request['session'], accounts?: Accounts): Session
         const signedIn = await accounts.operator();
         return signedIn ? { state: 'operator', signedIn } : { state: 'refused', end: sid };
       })
-      .catch(trust);
+      .catch(unchecked);
   }
   return accounts
     .activeUser(userId, text(session.stamp), sid)
-    .then((user): SessionCheck => (user ? { state: 'active', user } : { state: 'refused' }), trust);
+    .then((user): SessionCheck => (user ? { state: 'active', user } : { state: 'refused' }), unchecked);
 }
 
 /**
@@ -412,11 +419,18 @@ export async function isSignedInSession(session: Request['session'], accounts?: 
  * user is checked against the database on each request: a disabled or deleted
  * account, or one whose password changed since this sign-in, is refused
  * (401). A password-only session made while the operator lookup failed is
+<<<<<<< HEAD
  * looked up again: it becomes the operator's session, or is refused when
  * that account is missing or disabled. That refusal is recorded as a sign-out,
  * so re-enabling the account does not bring the session back (NEWS-528). When
  * the database cannot be reached, the signed cookie is trusted for that
  * request, unless it is too old.
+=======
+ * looked up again: it becomes the operator's session, or is signed out when
+ * that account is missing or disabled. When the database cannot be reached,
+ * the signed cookie is trusted for that request, unless it is too old, and
+ * the request is marked for requireCheckedSession.
+>>>>>>> origin/main
  */
 export function requireApiSession(accounts?: Accounts): RequestHandler {
   return (req, res, next) => {
@@ -448,6 +462,8 @@ export function requireApiSession(accounts?: Accounts): RequestHandler {
         res.locals.checkedUser = { user: check.signedIn.user } satisfies CheckedUser;
       } else if (check.state === 'active') {
         res.locals.checkedUser = { user: check.user } satisfies CheckedUser;
+      } else if (check.state === 'unchecked') {
+        res.locals.sessionUnchecked = true;
       }
       next();
     };
@@ -456,3 +472,16 @@ export function requireApiSession(accounts?: Accounts): RequestHandler {
     else void decide(check);
   };
 }
+
+/**
+ * For routes that need the database (NEWS-526): 503 when requireApiSession, which
+ * runs first, could not check this session. Never 401, and the cookie is left alone:
+ * the session may be fine, and the next check decides.
+ */
+export const requireCheckedSession: RequestHandler = (_req, res, next) => {
+  if (res.locals.sessionUnchecked === true) {
+    res.status(503).json({ ok: false, error: 'data unavailable' });
+    return;
+  }
+  next();
+};

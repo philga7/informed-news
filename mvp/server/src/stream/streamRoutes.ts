@@ -9,7 +9,7 @@ import { createChangeFeed, type ChangeFeed, type ChangeKind } from './changeFeed
 /**
  * `GET /api/stream` (NEWS-384): server-sent events for Home. Mounted after the API session
  * guard, so a signed-out request gets 401 and the session (and the account behind it) is
- * checked on connect. Each event names only the kinds that changed; the page re-reads
+ * checked on connect; one that could not be checked gets 503 (NEWS-526). Each event names only the kinds that changed; the page re-reads
  * `/api/dashboard`. A keep-alive comment goes out every 25 s, so a proxy idle timeout longer
  * than that never closes the stream (NEWS-381). After `maxAgeMs` the server says `bye` and
  * closes; the page reconnects at once, which checks the session again, so a stream left open
