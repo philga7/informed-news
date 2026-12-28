@@ -355,13 +355,8 @@ type SessionCheck =
    * disabled, deleted or missing, or its stamp changed since this sign-in. `end` is the id of a
    * pending operator session: it has no stamp to go stale, so the guard must record its end.
    */
-<<<<<<< HEAD
   | { state: 'refused'; end?: string }
-  /** Signed in with no account: accounts off, no account named, or the database is down. */
-=======
-  | { state: 'refused' }
   /** Signed in with no account: accounts off, or no account named. */
->>>>>>> origin/main
   | { state: 'trusted' }
   /** The check failed (the database is down, or failed less than PREPARE_RETRY_MS ago): only the cookie says so. */
   | { state: 'unchecked' }
@@ -419,18 +414,12 @@ export async function isSignedInSession(session: Request['session'], accounts?: 
  * user is checked against the database on each request: a disabled or deleted
  * account, or one whose password changed since this sign-in, is refused
  * (401). A password-only session made while the operator lookup failed is
-<<<<<<< HEAD
  * looked up again: it becomes the operator's session, or is refused when
  * that account is missing or disabled. That refusal is recorded as a sign-out,
  * so re-enabling the account does not bring the session back (NEWS-528). When
  * the database cannot be reached, the signed cookie is trusted for that
- * request, unless it is too old.
-=======
- * looked up again: it becomes the operator's session, or is signed out when
- * that account is missing or disabled. When the database cannot be reached,
- * the signed cookie is trusted for that request, unless it is too old, and
- * the request is marked for requireCheckedSession.
->>>>>>> origin/main
+ * request, unless it is too old, and the request is marked for
+ * requireCheckedSession.
  */
 export function requireApiSession(accounts?: Accounts): RequestHandler {
   return (req, res, next) => {

@@ -6,12 +6,8 @@ import { Pool } from 'pg';
 import { createApp, type CreateAppDeps } from '../app.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
-<<<<<<< HEAD
 import { createUser, disableUser, enableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
-=======
-import { createUser, disableUser, setUserPasswordHash } from '../store/postgres/userStore.js';
 import type { ChangeFeed } from '../stream/changeFeed.js';
->>>>>>> origin/main
 import { scratchSchemaPool } from '../testing/dashboardTestDb.js';
 import type { Topic } from '../types/topic.js';
 import { createAccounts, hashPassword, PREPARE_RETRY_MS, type Accounts } from './accounts.js';
