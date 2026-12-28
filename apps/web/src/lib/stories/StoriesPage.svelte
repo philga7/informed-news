@@ -14,6 +14,7 @@
 		type StoryStatus,
 	} from '$lib/dashboard/DevelopingList.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import { accountOf, createPageAccount } from '$lib/shell/pageAccount';
 	import { watchSession } from '$lib/shell/sessionRecheck';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import { signInHref } from '$lib/shell/signInReturn';
@@ -58,6 +59,7 @@
 	let appliedSearch: string | null = null;
 	let loadGeneration = 0;
 	let alive = true;
+	const account = createPageAccount();
 
 	const signIn = $derived(signInHref(`${page.url.pathname}${page.url.search}`));
 
@@ -90,6 +92,8 @@
 				return;
 			}
 			const meBody: unknown = await me.json().catch(() => null);
+			if (generation !== loadGeneration || !alive) return;
+			if (account.changed(accountOf(meBody))) return;
 			const hasAccount = isRecord(meBody) && isRecord(meBody.user);
 			const res = await fetch(includeClosed ? apiUrl('/api/stories?closed=1') : apiUrl('/api/stories'), {
 				credentials: 'include',
@@ -160,7 +164,7 @@
 			// A list read still on its way does not bring the stories back.
 			loadGeneration += 1;
 			view = { kind: 'signed-out' };
-		});
+		}, account);
 		return () => {
 			stopWatching();
 			alive = false;

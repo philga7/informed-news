@@ -1,5 +1,6 @@
 /**
- * Follow/Hide writes in flight on this page (NEWS-374). The shell's re-check (interval and
+ * Follow/Hide writes in flight on this page (NEWS-374). A password change counts as a write too:
+ * it ends one session and starts another (NEWS-512). The shell's re-check (interval and
  * tab return) skips while any is pending, so it cannot read what the write is about to change
  * or run twice beside the post-write reload. A skipped re-check is not queued: the next tick
  * or tab return runs it.

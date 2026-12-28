@@ -3,12 +3,18 @@
  * the address changing under it (NEWS-356). `visit` is a navigation: a new URL object.
  */
 let url = $state.raw(new URL('http://localhost/'));
+let params = $state.raw<Record<string, string>>({});
 
 export const page = {
 	get url() {
 		return url;
 	},
-	params: {} as Record<string, string>,
+	get params() {
+		return params;
+	},
+	set params(next) {
+		params = next;
+	},
 	state: {},
 };
 

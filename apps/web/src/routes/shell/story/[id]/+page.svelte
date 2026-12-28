@@ -11,6 +11,7 @@
 	import StoryTimeline, { isTimeline, type Timeline } from '$lib/dashboard/StoryTimeline.svelte';
 	import { isRemovedStory } from '$lib/dashboard/removal';
 	import { entryHighlightId, fromTelegramLink } from '$lib/dashboard/storyEntryLink';
+	import { accountOf, createPageAccount } from '$lib/shell/pageAccount';
 	import { watchSession } from '$lib/shell/sessionRecheck';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import { readStoryRail, type StoryRail } from '$lib/dashboard/storyRail';
@@ -35,6 +36,7 @@
 	let loadGeneration = 0;
 	/** False after unmount. */
 	let refreshWatchAlive = true;
+	const account = createPageAccount();
 	/** The header and its shared refresh watch (NEWS-345). */
 	let header = $state<{ reload: () => Promise<void> } | null>(null);
 	/** True once a story has been shown, so a later story reads the overview again. */
@@ -104,6 +106,7 @@
 			// NEWS-445: the header shows Refresh to the admin only.
 			const meBody: unknown = await me.json().catch(() => null);
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
+			if (account.changed(accountOf(meBody))) return;
 			admin = typeof meBody === 'object' && meBody !== null && (meBody as { admin?: unknown }).admin === true;
 			if (id === '') {
 				unavailable({ status: 500, unparsable: true });
@@ -166,7 +169,7 @@
 			loadGeneration += 1;
 			admin = false;
 			view = { kind: 'signed-out' };
-		});
+		}, account);
 		return () => {
 			stopWatching();
 			refreshWatchAlive = false;
