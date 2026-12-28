@@ -9,13 +9,13 @@ Claims spine plan: [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](../.
 
 ## Current next
 
-As of Dec 26, 2026.
+As of Dec 27, 2026.
 
 **Live baseline:** `v0.139.0` on live, QA and the shell, Postgres schema v17. The shell is served from Cloudflare Workers Static Assets at `news.informedcrew.com`. The API is at `news-api.informedcrew.com`, and ingest answers only on the tailnet.
 
 **Merged since, not part of that baseline:** `v0.140.0` ([NEWS-516](https://informedcrew.atlassian.net/browse/NEWS-516), PR #540) changes only the Claude runner, which runs from the VPS checkout, and that checkout is on `v0.140.0`. [NEWS-518](https://informedcrew.atlassian.net/browse/NEWS-518) (PR #541, Home's Stories and Quiet panels off by default) merged on Dec 26 as `v0.141.0` and waits for its deploy.
 
-**Infrastructure pause:** new feature builds are held through about Dec 31, 2026, except daily-use bugs and doc-only updates ([decision](decisions/2026-12-16-infrastructure-pause.md)). The date is an estimate, not a trigger: Phil lifts the pause. Orders 1 to 3 below come before it lifts: Phil, Dec 26, 2026, wants the Artifacts and associations work done before infrastructure work ([decision](decisions/2026-12-26-artifacts-before-infrastructure.md)).
+**Infrastructure pause:** lifted by Phil on Dec 27, 2026 ([the pause](decisions/2026-12-16-infrastructure-pause.md)). Each step below still starts on his go. Orders 1 to 3 below came before it lifted: Phil, Dec 26, 2026, wants the Artifacts and associations work done before infrastructure work ([decision](decisions/2026-12-26-artifacts-before-infrastructure.md)).
 
 **Post-pause build order** (confirmed by Phil, Dec 26, 2026). Orders 1 to 3 moved ahead of the pause the same day. Each step starts on Phil's go.
 
@@ -25,7 +25,7 @@ As of Dec 26, 2026.
 | 2 | **Done** | Reusable many-to-many **Artifacts** model (primary records shared across entries and stories), and its display on the story rail ([decision](decisions/2026-12-26-artifacts-model.md)). Built ahead of the pause on Phil's go | [NEWS-515](https://informedcrew.atlassian.net/browse/NEWS-515) |
 | 3 | **Done** | **VPS runner upgrade:** due checks emit `tags`, `links`, `artifacts` and `panels`, verified with the `--story` dry run from step 1 ([decision](decisions/2026-12-26-runner-check-parts.md)) | [NEWS-516](https://informedcrew.atlassian.net/browse/NEWS-516) |
 | 4 | In Progress (slice 1: one EIA figure on the Iran hub) | B. Signals: official figures on followed stories ([decision](decisions/2026-12-27-official-figures-panel.md)) | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) |
-| 4 | To Do | OSINT model split: local EmbeddingGemma 2 with pgvector on the VPS, Opus briefs ([decision](decisions/2026-12-18-local-embeddings.md)) | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478), children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) to [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |
+| 4 | In Progress | OSINT model split: local EmbeddingGemma 2 with pgvector on the VPS, Opus briefs ([decision](decisions/2026-12-18-local-embeddings.md)) | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478), children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) (**Done**: the VPS speed test passed, [result](decisions/2026-12-27-embedding-test-result.md)), [NEWS-480](https://informedcrew.atlassian.net/browse/NEWS-480) (**Done**: Postgres runs pgvector on the VPS and in CI), [NEWS-481](https://informedcrew.atlassian.net/browse/NEWS-481) (In Progress: embed worker, [design](decisions/2026-12-27-embed-worker-design.md)) and [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) (To Do) |
 | 5 | To Do | N. Read-only MCP server for AI assistants and other tools | [NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509) |
 | 6 | Needs Phil (slice 1 scope) | C. Places: dated events with a source, list first, map optional | [NEWS-35](https://informedcrew.atlassian.net/browse/NEWS-35) |
 
@@ -42,8 +42,8 @@ As of Dec 26, 2026.
 **Other open items:**
 
 - [NEWS-426](https://informedcrew.atlassian.net/browse/NEWS-426) (In Progress): feature audit before the site goes public.
-- [NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424) (To Do): Supabase Auth for sign-in, with users and data kept in the VPS Postgres. Held by the pause.
-- [NEWS-434](https://informedcrew.atlassian.net/browse/NEWS-434) (To Do): encrypted copies of the nightly Postgres dumps off the VPS, in Cloudflare R2. Held by the pause.
+- [NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424) (To Do): Supabase Auth for sign-in, with users and data kept in the VPS Postgres. The pause that held it is lifted; it waits for Phil's go.
+- [NEWS-434](https://informedcrew.atlassian.net/browse/NEWS-434) (To Do): encrypted copies of the nightly Postgres dumps off the VPS, in Cloudflare R2. The pause that held it is lifted; it waits for Phil's go.
 - [NEWS-444](https://informedcrew.atlassian.net/browse/NEWS-444) (To Do): Round 5, readers beyond Phil. Not pushed yet, and no external testers are expected yet.
 
 **Paused since 2026-11-12:** the next-wave note still holds for [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) and [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222). They stay To Do in Jira on purpose. This note overrides the Jira-wins rule for them: do not start them from To Do, and do not rewrite this note to match Jira. [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) is absorbed, and [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded, as already recorded.
@@ -68,7 +68,7 @@ Product direction is in [VISION.md](VISION.md), and binding choices are in [DECI
 | Parked | F. Phase 1 TTS | [NEWS-38](https://informedcrew.atlassian.net/browse/NEWS-38) | build-order-6 |
 | Parked | G. Phase 2 voice desk | [NEWS-39](https://informedcrew.atlassian.net/browse/NEWS-39) | build-order-7 |
 | To Do | N. Read-only MCP access for AI assistants | [NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509) | Post-pause order 5. Read-only, one reader's own view, every answer with its label and source link |
-| To Do | OSINT model split | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478) | Post-pause order 4, beside B. Local embeddings on the VPS, Opus briefs; children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) to [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |
+| In Progress | OSINT model split | [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478) | Post-pause order 4, beside B. Local embeddings on the VPS, Opus briefs; children [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) (**Done**: the VPS speed test passed, [result](decisions/2026-12-27-embedding-test-result.md)), [NEWS-480](https://informedcrew.atlassian.net/browse/NEWS-480) (**Done**: Postgres runs pgvector on the VPS and in CI), [NEWS-481](https://informedcrew.atlassian.net/browse/NEWS-481) (In Progress: embed worker, [design](decisions/2026-12-27-embed-worker-design.md)) and [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) (To Do) |
 | Done | Runner dry-run flag (task, no epic) | [NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510) | Order 1 |
 
 ## Agent rules of thumb
@@ -215,7 +215,7 @@ On Phil's go of Mon Dec 14, 2026 (about 5:59 PM ET): the site's feeds move from 
 
 After the cutover (first runs Dec 18, 2026): **Done** (#468, v0.112.2) [NEWS-470](https://informedcrew.atlassian.net/browse/NEWS-470) (a failed Claude call's line carries Anthropic's redacted error message) and [NEWS-471](https://informedcrew.atlassian.net/browse/NEWS-471) (the BLUF retries a refused reply once in the same run and alerts only when the window ends with nothing posted). NEWS-470's message showed the OSINT job's 400: web search can't read reuters.com or apnews.com. **Done**: [NEWS-474](https://informedcrew.atlassian.net/browse/NEWS-474) drops both from `feeders/osint/sources.json` ([decision](decisions/2026-12-18-osint-sources-drop-reuters-and-ap.md)).
 
-OSINT model split (decided 2026-12-18): [NEWS-477](https://informedcrew.atlassian.net/browse/NEWS-477) records it ([decision](decisions/2026-12-18-local-embeddings.md)): EmbeddingGemma 2 embeddings on the VPS in pgvector, briefs from Claude Opus through the runner. The build lives in epic [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478): [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) speed test, then [NEWS-480](https://informedcrew.atlassian.net/browse/NEWS-480) pgvector image, then [NEWS-481](https://informedcrew.atlassian.net/browse/NEWS-481) embed worker. It is later work, held until the [infrastructure pause](decisions/2026-12-16-infrastructure-pause.md) lifts (about Dec 31). It does not change current next, and none of it is for the overnight build.
+OSINT model split (decided 2026-12-18): [NEWS-477](https://informedcrew.atlassian.net/browse/NEWS-477) records it ([decision](decisions/2026-12-18-local-embeddings.md)): EmbeddingGemma 2 embeddings on the VPS in pgvector, briefs from Claude Opus through the runner. The build lives in epic [NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478): [NEWS-479](https://informedcrew.atlassian.net/browse/NEWS-479) speed test, then [NEWS-480](https://informedcrew.atlassian.net/browse/NEWS-480) pgvector image, then [NEWS-481](https://informedcrew.atlassian.net/browse/NEWS-481) embed worker. Phil lifted the [infrastructure pause](decisions/2026-12-16-infrastructure-pause.md) on Dec 27, 2026, and that day the speed test passed ([result](decisions/2026-12-27-embedding-test-result.md)) and Postgres moved to pgvector. The embed worker is being built. Later steps wait for Phil's go. It does not change current next, and none of it is for the overnight build.
 
 ### Cloudflare + Supabase Auth (2026-12-14, shell host changed 2026-12-15)
 
