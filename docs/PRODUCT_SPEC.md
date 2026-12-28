@@ -48,7 +48,9 @@ All topics, a topic page, Filtered out, Stories, a story page and Settings check
 
 **Scenario:** Given you signed in more than 7 days ago, when you next do something that needs a sign-in, then you are signed out, even if you used the site every day.
 
-**Scenario:** Given the accounts database is not answering, when you sign out, then you are signed out on that device as usual, after a wait of at most a few seconds. The server could not record it, so a copy of that session works until its 7 days are up. A copy of a session that was signed out earlier can open topics and the Brief again while the database is not answering. For up to 10 seconds after a failed check it can do anything else that sign-in could, stories included, if the database is answering again by then, except admin actions and a password change.
+**Scenario:** Given the accounts database is not answering, when you sign out, then you are signed out on that device as usual, after a wait of at most a few seconds. The server could not record it, so a copy of that session works until its 7 days are up. A copy of a session that was signed out earlier can use topics and the Brief again while the database is not answering, and for up to 10 seconds after a failed check. It gets nothing else in that time: not Home, stories, search, follows, settings or live updates.
+
+**Scenario:** Given the server has just failed to check a sign-in, when you open Home or a story page within the next 10 seconds, then it says the news service can't be reached, and Stories and Settings say "data unavailable", even if the database is already back. All topics still lists its topics, without Follow and Hide. After that the pages work again, and you are still signed in.
 
 **Scenario:** Given the operator re-enables your disabled account, when you sign in with the password you had, then you are signed in again. Your follows and read places are as you left them. A device that was signed in before the account was disabled stays signed out and must sign in again.
 
