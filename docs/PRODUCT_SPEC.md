@@ -48,7 +48,9 @@ All topics, a topic page, Filtered out, Stories, a story page and Settings check
 
 **Scenario:** Given you signed in more than 7 days ago, when you next do something that needs a sign-in, then you are signed out, even if you used the site every day.
 
-**Scenario:** Given the accounts database is not answering, when you sign out, then you are signed out on that device as usual, after a wait of at most a few seconds. The server could not record it, so a copy of that session works until its 7 days are up. A copy of a session that was signed out earlier can open topics and the Brief again while the database is not answering. For up to 10 seconds after a failed check it can do anything else that sign-in could, stories included, if the database is answering again by then, except admin actions and a password change.
+**Scenario:** Given the accounts database is not answering, when you sign out, then you are signed out on that device as usual, after a wait of at most a few seconds. The server could not record it, so a copy of that session works until its 7 days are up. A copy of a session that was signed out earlier can use topics and the Brief again while the database is not answering, and for up to 10 seconds after a failed check. It gets nothing else in that time: not Home, stories, search, follows, settings or live updates.
+
+**Scenario:** Given the server has just failed to check a sign-in, when you open Home or a story page within the next 10 seconds, then it says the news service can't be reached, and Stories and Settings say "data unavailable", even if the database is already back. All topics still lists its topics, without Follow and Hide. After that the pages work again when you reload them or press "Try again now". Home and story pages also try again by themselves after about 30 seconds. You are still signed in.
 
 **Scenario:** Given the operator re-enables your disabled account, when you sign in with the password you had, then you are signed in again. Your follows and read places are as you left them. A device that was signed in before the account was disabled stays signed out and must sign in again.
 
@@ -58,7 +60,7 @@ You can change your own password (`POST /api/me/password` with your current and 
 
 **Scenario:** Given you give the wrong current password, or a new one under 12 characters, then nothing changes and you stay signed in.
 
-**Scenario:** Given you are signed in and the accounts database stops answering, when you open All topics or a topic page, then the account check gives up after 3 seconds and the page loads as signed in. For the next 10 seconds pages do not wait on that check at all. Once the database answers again, a disabled account, a session from before a password change or one that was signed out is refused as before. Home, Stories and story pages read their stories from that database, so they can still wait for it.
+**Scenario:** Given you are signed in and the accounts database stops answering, when you open All topics or a topic page, then the account check gives up after 3 seconds and the page loads as signed in. For the next 10 seconds pages do not wait on that check at all. Once the database answers again, a disabled account, a session from before a password change or one that was signed out is refused as before. Home, Stories and story pages read their stories from that database, so they stay unavailable until the check works again.
 
 **Scenario:** Given the server has no database, when you sign in with an email, then it says accounts are not set up; when you leave the email blank and enter the site password, then you are signed in as the admin.
 
