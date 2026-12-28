@@ -7,6 +7,7 @@
 3. **When the database is down, topics and the Brief stay up.** A session the server cannot check is trusted for that request, as decided on Nov 20. What needs the database (stories, admin actions, a password change) still refuses while it is down. The checks that need no database always apply, also with accounts off: a session with no id or time, or older than 7 days, gets `401`.
 4. **Sign-out always clears the cookie and answers `{ ok: true }`.** If the record cannot be written, the failure is logged by its code only.
 5. **The record is tried even just after a failed check.** The 10-second wait that spares pages a dead database does not apply to it, and a write that fails does not start that wait. Otherwise a short database fault would leave a sign-out unrecorded, and a failed write would switch the session checks off for everyone.
+6. **Only signing out clears the cookie (NEWS-528, Dec 28, 2026).** A refused session gets `401` and the cookie stays. That answer can arrive after a new sign-in or a password change has set a newer cookie, and the browser would delete the newer one.
 
 **Why:** the session is a signed cookie and the server kept nothing about it, so a copied cookie worked after its owner signed out, with no end date. Topics and the Brief are flat files, so refusing every session in an outage would take down pages that do not need the database.
 
@@ -19,5 +20,6 @@
 - An open live stream is not cut at once. It checks the session again when it reconnects, within 10 minutes.
 - Restoring a database backup loses the sign-outs recorded after it was made.
 - Sessions from before this change have no id, so everyone signs in once more after the deploy.
+- A browser keeps a refused cookie until it signs in again, signs out or the cookie expires. During a database outage that browser gets what a copy of the session gets (NEWS-528).
 
 **What it rules out:** refusing every session while the database is down; a sign-out that ends the account's other sessions; renewing a session as it is used; a timer that cleans the table; a full session table.

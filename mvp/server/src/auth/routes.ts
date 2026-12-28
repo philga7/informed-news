@@ -285,7 +285,7 @@ export function createAuthRouter(accounts?: Accounts, options: AuthRouterOptions
         return;
       }
       if (changed === null) {
-        req.session = null;
+        // As in the guard, a refusal leaves the cookie alone (NEWS-528).
         res.status(401).json({ ok: false, error: 'Unauthorized' });
         return;
       }
@@ -397,9 +397,8 @@ function checkSession(session: Request['session'], accounts?: Accounts): Session
 
 /**
  * Whether requireApiSession would let this session through, for a public route
- * that answers either way (NEWS-256). It never changes the session: a refused
- * one is ended, and an operator one completed, by the guard on the next request
- * that needs a sign-in.
+ * that answers either way (NEWS-256). It never changes the session: an operator
+ * one is completed by the guard on the next request that needs a sign-in.
  */
 export async function isSignedInSession(session: Request['session'], accounts?: Accounts): Promise<boolean> {
   const { state } = await checkSession(session, accounts);
@@ -424,7 +423,8 @@ export function requireApiSession(accounts?: Accounts): RequestHandler {
     }
     const decide = (check: SessionCheck) => {
       if (check.state === 'none' || check.state === 'refused') {
-        if (check.state === 'refused') req.session = null;
+        // The cookie stays (NEWS-528): the browser would delete the one it holds when this
+        // answer arrives, which can be newer than the one refused here.
         res.status(401).json({ ok: false, error: 'Unauthorized' });
         return;
       }
