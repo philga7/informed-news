@@ -18,7 +18,8 @@ import {
   type IngestedStory,
   type StoryPost,
 } from './ingestStore.js';
-import { addAgent } from './agentStore.js';
+import { featureStory } from './adminStories.js';
+import { addAgent, claimForAgent } from './agentStore.js';
 import { reassignStory } from './dueChecks.js';
 import { RemoveForbiddenError, removedOnText, softRemove } from './softRemove.js';
 import { DashboardStoreError, type StoreErrorReason } from './storeSupport.js';
@@ -1208,4 +1209,168 @@ test('a post takes no more on a link target than its links need', async (t) => {
   await doesNotWaitFor(pool, target.id, 'FOR UPDATE', () =>
     putStory(pool, TEST_WRITER, { ...linked, title: 'Retitled' }),
   );
+});
+
+// NEWS-529: the admin's feature action and the claim of unattributed rows lock stories in the same order.
+
+async function featuredIds(pool: Pool): Promise<string[]> {
+  const found = await pool.query<{ id: string }>('SELECT id FROM stories WHERE featured_at IS NOT NULL');
+  return found.rows.map((row) => row.id);
+}
+
+const HOLD_STORY = 'SELECT 1 FROM stories WHERE id = $1 FOR UPDATE';
+
+/** A hub and its branch. The hub's id sorts first, so an order by id alone would take it first. */
+async function hubAndBranch(pool: Pool): Promise<{ hub: StoryPost; branch: StoryPost }> {
+  const hub = storyPost({ id: uid('a') });
+  const branch = storyPost({ id: uid('b'), role: 'branch', hubId: hub.id, title: 'Branch' });
+  await putStory(pool, TEST_WRITER, hub);
+  await putStory(pool, TEST_WRITER, branch);
+  return { hub, branch };
+}
+
+for (const [from, to] of [
+  ['branch', 'hub'],
+  ['hub', 'branch'],
+] as const) {
+  test(`featuring a ${to} while its ${from} is featured does not deadlock with a branch re-post`, async (t) => {
+    const pool = await scratchStore(t);
+    const pair = await hubAndBranch(pool);
+    await featureStory(pool, pair[from].id);
+    const results = await overlap(
+      pool,
+      HOLD_STORY,
+      [pair.branch.id],
+      () => putStory(pool, TEST_WRITER, { ...pair.branch, title: 'Branch, updated' }),
+      () => featureStory(pool, pair[to].id),
+    );
+    assertAllDone(results);
+    assert.deepEqual(await featuredIds(pool), [pair[to].id]);
+  });
+}
+
+test('featuring a story does not deadlock with a post linking the featured one to it', async (t) => {
+  const pool = await scratchStore(t);
+  const low = storyPost({ id: uid('a') });
+  const high = storyPost({ id: uid('b') });
+  await putStory(pool, TEST_WRITER, low);
+  await putStory(pool, TEST_WRITER, high);
+  await featureStory(pool, low.id);
+  const results = await overlap(
+    pool,
+    HOLD_STORY,
+    [low.id],
+    () => putStory(pool, TEST_WRITER, { ...low, links: [{ toStoryId: high.id, note: 'See also' }] }),
+    () => featureStory(pool, high.id),
+  );
+  assertAllDone(results);
+  assert.deepEqual(await featuredIds(pool), [high.id]);
+});
+
+test('featuring does not wait on a key lock on the story featured before', async (t) => {
+  const pool = await scratchStore(t);
+  const { hub, branch } = await hubAndBranch(pool);
+  await featureStory(pool, hub.id);
+  // What a new link or entry holds on its story. Clearing the mark keeps the key.
+  await doesNotWaitFor(pool, hub.id, 'FOR KEY SHARE', () => featureStory(pool, branch.id));
+});
+
+test('a feature that waited for another setter locks what that one featured, in order', async (t) => {
+  const pool = await scratchStore(t);
+  const { hub, branch } = await hubAndBranch(pool);
+  const setter = await pool.connect();
+  const poster = await pool.connect();
+  let running: Promise<unknown> | undefined;
+  try {
+    // Another setter, part way through featuring the branch.
+    await setter.query('BEGIN');
+    await setter.query('SELECT pg_advisory_xact_lock(486486)');
+    await setter.query('UPDATE stories SET featured_at = now() WHERE id = $1', [branch.id]);
+    const setterPid = Number((await setter.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]?.pid);
+    running = featureStory(pool, hub.id);
+    running.catch(() => undefined);
+    await waitForWaiters(pool, setterPid, 1);
+    // Queued on the branch before the waiting feature can ask for it.
+    await poster.query('BEGIN');
+    const posterPid = Number((await poster.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]?.pid);
+    const held = poster.query(HOLD_STORY, [branch.id]);
+    await waitForWaiters(pool, setterPid, 2);
+    await setter.query('COMMIT');
+    await held;
+    await waitForWaiters(pool, posterPid, 1);
+    // The branch comes first in the order, so the hub is not taken yet.
+    await pool.query(`${HOLD_STORY} NOWAIT`, [hub.id]);
+    await poster.query('COMMIT');
+    assert.deepEqual(await running, { result: 'set' });
+    assert.deepEqual(await featuredIds(pool), [hub.id]);
+  } finally {
+    await setter.query('ROLLBACK').catch(() => undefined);
+    await poster.query('ROLLBACK').catch(() => undefined);
+    setter.release();
+    poster.release();
+    await running?.catch(() => undefined);
+  }
+});
+
+/** A story as the pre-v5 server stored it: no creator and no writer. */
+async function unclaimed(pool: Pool, post: StoryPost): Promise<void> {
+  await pool.query('INSERT INTO stories (id, role, hub_id, title, status) VALUES ($1, $2, $3, $4, $5)', [
+    post.id,
+    post.role,
+    post.hubId ?? null,
+    post.title,
+    post.status,
+  ]);
+}
+
+test('a claim of unattributed stories beside a branch re-post does not deadlock', async (t) => {
+  const pool = await scratchStore(t);
+  const hub = storyPost({ id: uid('a') });
+  const branch = storyPost({ id: uid('b'), role: 'branch', hubId: hub.id, title: 'Branch' });
+  // Stored hub first, so an update in no set order takes the hub first.
+  await unclaimed(pool, hub);
+  await unclaimed(pool, branch);
+  // The same content as stored: before or after the claim, the post writes nothing.
+  const results = await overlap(
+    pool,
+    HOLD_STORY,
+    [branch.id],
+    () => putStory(pool, TEST_WRITER, branch),
+    () => claimForAgent(pool, TEST_AGENT_ID),
+  );
+  assertAllDone(results);
+  const claim = results[1] as PromiseFulfilledResult<{ stories: number }>;
+  assert.equal(claim.value.stories, 2);
+});
+
+test('a claim locks unattributed stories by id in byte order', async (t) => {
+  const pool = await scratchStore(t);
+  // A column collation that puts "a" before "Z", as a server locale may.
+  await pool.query('ALTER TABLE stories ALTER COLUMN id TYPE text COLLATE "en-US-x-icu"');
+  const first = storyPost({ id: uid('Z') });
+  const second = storyPost({ id: uid('a') });
+  await unclaimed(pool, second);
+  await unclaimed(pool, first);
+  const holder = await pool.connect();
+  let running: Promise<unknown> | undefined;
+  try {
+    await holder.query('BEGIN');
+    await holder.query(HOLD_STORY, [first.id]);
+    const pid = Number((await holder.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]?.pid);
+    running = claimForAgent(pool, TEST_AGENT_ID);
+    running.catch(() => undefined);
+    await waitForWaiters(pool, pid, 1);
+    await pool.query(`${HOLD_STORY} NOWAIT`, [second.id]);
+  } finally {
+    await holder.query('ROLLBACK').catch(() => undefined);
+    holder.release();
+    await running?.catch(() => undefined);
+  }
+});
+
+test('a claim does not wait on a key lock on an unattributed story', async (t) => {
+  const pool = await scratchStore(t);
+  const story = storyPost();
+  await unclaimed(pool, story);
+  await doesNotWaitFor(pool, story.id, 'FOR KEY SHARE', () => claimForAgent(pool, TEST_AGENT_ID));
 });

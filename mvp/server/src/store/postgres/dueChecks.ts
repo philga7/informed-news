@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { STORY_LOCK_ORDER } from './storeSupport.js';
 import { storyRole, storyStatus, type StoryRole, type StoryStatus } from './vocabulary.js';
 
 /**
@@ -261,13 +262,12 @@ async function reassignIn(
   client: PoolClient,
   request: { storyId: string; toAgent: string; reason?: string | null; dryRun?: boolean },
 ): Promise<ReassignOutcome> {
-  // The one order for holding several stories (NEWS-329; ingestStore.ts
-  // lockStoriesInOrder): branches before hubs, then id by byte order. A branch may
+  // The one order for holding several stories (NEWS-329). A branch may
   // itself have branches, so the story is sorted with them, not always taken last.
   // The branches are read again below, after the story's lock, which keeps new
   // branches out.
   await client.query(
-    `SELECT id FROM stories WHERE hub_id = $1 OR id = $1 ORDER BY role = 'hub', id COLLATE "C" FOR UPDATE`,
+    `SELECT id FROM stories WHERE hub_id = $1 OR id = $1 ORDER BY ${STORY_LOCK_ORDER} FOR UPDATE`,
     [request.storyId],
   );
   const found = await client.query<OwnerRow>(

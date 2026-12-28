@@ -5,6 +5,7 @@
  */
 import { apiUrl } from '$lib/api/apiUrl';
 import { writeSignedInHint } from '$lib/landing/signedInHint';
+import { accountOf } from '$lib/shell/pageAccount';
 import { panelOn, parsePanelSettings, type PanelKind, type PanelSettings } from '$lib/dashboard/homePanels';
 
 /** The new password's minimum length, as the server and the CLI count it. */
@@ -19,7 +20,7 @@ export type SettingsViewer =
 	/** Signed in with no account (the password-only sign-in): nothing here is theirs to change. */
 	| { kind: 'no-account' }
 	/** `emailSignIn` is false for the password-only sign-in resolved to an account: no password change. */
-	| { kind: 'account'; email: string; emailSignIn: boolean };
+	| { kind: 'account'; id: string | undefined; email: string; emailSignIn: boolean };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -43,7 +44,7 @@ export async function readViewer(): Promise<SettingsViewer> {
 		if (!isRecord(body) || body.ok !== true) return { kind: 'unavailable' };
 		if (body.user === null) return { kind: 'no-account' };
 		if (!isRecord(body.user) || typeof body.user.email !== 'string') return { kind: 'unavailable' };
-		return { kind: 'account', email: body.user.email, emailSignIn: body.passwordOnly !== true };
+		return { kind: 'account', id: accountOf(body) ?? undefined, email: body.user.email, emailSignIn: body.passwordOnly !== true };
 	} catch {
 		return { kind: 'unavailable' };
 	}

@@ -5,6 +5,7 @@
 	import { onMount, untrack } from 'svelte';
 	import ShellFrame from '$lib/dashboard/ShellFrame.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
+	import { watchSession } from '$lib/shell/sessionRecheck';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import {
@@ -140,7 +141,13 @@
 
 	onMount(() => {
 		void load(range);
+		const stopWatching = watchSession(() => {
+			// A list read still on its way does not bring the outlets back.
+			loadGeneration += 1;
+			view = { kind: 'signed-out' };
+		});
 		return () => {
+			stopWatching();
 			alive = false;
 		};
 	});
@@ -150,7 +157,7 @@
 	<title>Sources · Informed News</title>
 </svelte:head>
 
-<ShellFrame current="sources">
+<ShellFrame current="sources" signedOut={view.kind === 'signed-out'}>
 	<div class="head">
 		<h1 class="page">Sources</h1>
 		<p class="summary">outlets cited in your stories</p>

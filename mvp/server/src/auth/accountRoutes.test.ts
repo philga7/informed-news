@@ -159,7 +159,7 @@ test('a disabled account is signed out on its next request', async (t) => {
   state.active = false;
   const refused = await get(base, '/api/protected', cookie);
   assert.equal(refused.status, 401);
-  assert.match(refused.headers.getSetCookie().join(';'), /mvp_session=;/, 'the session is cleared');
+  assert.deepEqual(refused.headers.getSetCookie(), [], 'a refusal leaves the cookie alone (NEWS-528)');
 });
 
 test('a new password signs out sessions made with the old one', async (t) => {
@@ -1029,10 +1029,10 @@ test('public brief: a disabled account gets the signed-out response (NEWS-256)',
   const cookie = cookieOf(await post(base, { email: PHIL.email, password: 'secret' }));
   state.active = false;
   await assertSignedOut(base, cookie);
-  // The guard still ends the session on the next request that needs one.
+  // The guard refuses the same session.
   const refused = await get(base, '/api/me', cookie);
   assert.equal(refused.status, 401);
-  assert.match(refused.headers.getSetCookie().join(';'), /mvp_session=;/);
+  assert.deepEqual(refused.headers.getSetCookie(), []);
 });
 
 test('public brief: a session whose stamp is out of date is signed out (NEWS-256)', async (t) => {
