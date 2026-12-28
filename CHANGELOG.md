@@ -1,3 +1,9 @@
+## [0.146.0](https://github.com/philga7/informed-news/compare/v0.145.4...v0.146.0) (2026-12-28)
+
+### Features
+
+* **NEWS-533:** search story updates by meaning ([#561](https://github.com/philga7/informed-news/issues/561)) ([8aa20af](https://github.com/philga7/informed-news/commit/8aa20af1e962c390b1bb24337cfe5646a3d02a24))
+
 ## [0.145.4](https://github.com/philga7/informed-news/compare/v0.145.3...v0.145.4) (2026-12-28)
 
 ### Bug Fixes
