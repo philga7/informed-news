@@ -1,3 +1,9 @@
+## [0.145.0](https://github.com/philga7/informed-news/compare/v0.144.0...v0.145.0) (2026-12-28)
+
+### Features
+
+* **NEWS-532:** give each figure a source link and its own freshness limit ([#553](https://github.com/philga7/informed-news/issues/553)) ([9edcdea](https://github.com/philga7/informed-news/commit/9edcdea8d58065a93913edc0a7355f42b6a1a21e))
+
 ## [0.144.0](https://github.com/philga7/informed-news/compare/v0.143.0...v0.144.0) (2026-12-28)
 
 ### Features
