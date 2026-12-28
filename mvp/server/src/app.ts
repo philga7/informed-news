@@ -195,24 +195,24 @@ export type CreateAppDeps = {
 const INGEST_PATH = /^\/api\/ingest/i;
 
 /**
- * Every path of the reader routes that read or write the database (NEWS-526). They refuse a session
+ * Every path, under /api, of the reader routes that read or write the database (NEWS-526). They refuse a session
  * that could not be checked; topics and the Brief are files and do not. Admin routes, `/api/me` and
  * the password change are not here: they refuse such a session themselves. A test walks the
  * routers and fails for a route that is missing here.
  */
 const DATABASE_PATHS = [
-  '/api/stream',
-  '/api/dashboard',
-  '/api/morning',
-  '/api/stories',
-  '/api/sources',
-  '/api/cfp',
-  '/api/weather',
-  '/api/me/settings',
-  '/api/topic-states',
-  '/api/topics/:id/follow-state',
-  '/api/my-stories',
-  '/api/search',
+  '/stream',
+  '/dashboard',
+  '/morning',
+  '/stories',
+  '/sources',
+  '/cfp',
+  '/weather',
+  '/me/settings',
+  '/topic-states',
+  '/topics/:id/follow-state',
+  '/my-stories',
+  '/search',
 ];
 
 /** Preflight answers for the shell's credentialed calls (NEWS-422). */
@@ -549,7 +549,8 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   // The Brief adapter (NEWS-44): topics, counts, stories and claims, signed in only (NEWS-365).
   app.use('/api', createKiteBriefRouter(briefDeps));
   // NEWS-526: ahead of the routers that need the database.
-  app.use(DATABASE_PATHS, requireCheckedSession);
+  // Mounted on /api like those routers, so both match the same path (`/api//stories` too).
+  app.use('/api', express.Router().use(DATABASE_PATHS, requireCheckedSession));
   // Live push (NEWS-384): after the session guard, so the stream is signed-in only.
   app.use('/api', createStreamRouter(deps.ingest, adminRule, deps.stream));
   app.use(

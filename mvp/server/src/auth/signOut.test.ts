@@ -665,6 +665,8 @@ test('every route in a router is refused to an unchecked session, or is known to
     await assertUnavailable(await send(base, cookie, { method, path: url }), `${method} ${path}`);
     // Express matches a route in any letter case; so must the guard.
     await assertUnavailable(await send(base, cookie, { method, path: url.toUpperCase() }), `${method} ${path}, upper case`);
+    // Express lets a second slash after the mount through to the router; the guard must see it too.
+    await assertUnavailable(await send(base, cookie, { method, path: url.replace('/api/', '/api//') }), `${method} ${path}, double slash`);
   }
 });
 
