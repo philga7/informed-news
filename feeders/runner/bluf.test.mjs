@@ -531,3 +531,28 @@ test('trimming: whole leading sentences, at most 3, at most 320 characters (NEWS
 	assert.equal(trimBluf(`${'x'.repeat(320)}. ${tail}`), null);
 	assert.equal(trimBluf(`See reuters.com for more. ${tail}`), null); // its own checks still apply
 });
+
+test('the spend cap reached after a retry at 7:50: no trim either (NEWS-539)', async () => {
+	const e = env();
+	mkdirSync(join(e.dir, 'state'), { recursive: true });
+	// Each call costs $0.0045, so the first leaves the day under the $2 cap and the second takes it past.
+	writeFileSync(join(e.dir, 'state', 'spend.log'), `${DAY} 1.994\n`);
+	const f = site({ reply: LONG });
+	const { code } = await run(e, f, at('07:50'));
+	assert.equal(code, EXIT.INVALID);
+	assert.equal(f.calls.claude.length, 2);
+	assert.equal(f.calls.ingest.length, 0);
+	assert.equal(f.calls.telegram.length, 1);
+});
+
+test('the deadline stops the retries at 7:50: the over-length reply is still trimmed (NEWS-539)', async (t) => {
+	const f = site({ reply: LONG });
+	const start = Date.now();
+	// Each Claude call takes 4.5 of the run's 5 minutes.
+	t.mock.method(Date, 'now', () => start + f.calls.claude.length * 4.5 * 60_000);
+	const { code, out } = await run(env(), f, at('07:50'));
+	assert.equal(code, EXIT.OK);
+	assert.equal(f.calls.claude.length, 1);
+	assert.match(out.join('\n'), /too little time left/);
+	assert.equal(checkBluf(f.calls.ingest[0].items[0].body), null);
+});
