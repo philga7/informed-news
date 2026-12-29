@@ -9,7 +9,7 @@
 5. **Model.** Claude Opus 5.6. This replaces the Opus 5.5 named in the [Dec 18 decision](2026-12-18-local-embeddings.md), at the same price.
 6. **Off at first.** It ships switched off. Phil reads 20 test briefs against their sources before it is turned on, and turning it on is a separate yes.
 
-The builder's rulings: the brief is a panel of its own kind with the id `<story id>:p-brief`, so it needs no schema change and only its feeder writes it. The page hides a brief while an entry it cites is removed or corrected. There is no fallback model, so the model Phil approved is the only one that writes a brief.
+The builder's rulings: the brief is a panel of its own kind with the id `<story id>:p-brief`, so it needs no schema change and only its feeder writes it. The labels' strength order is the order they are stored and explained in, strongest first: Official ruling, Official, On record, Reported, Working, Single outlet, Claim · no new evidence, Claim · no evidence shown. So a point resting on a Working and a Single outlet entry shows Single outlet. The page hides a brief while an entry it cites is removed or corrected. There is no fallback model, so the model Phil approved is the only one that writes a brief.
 
 **Why:** A reader who opens a long story needs to know where it stands without reading the whole timeline, and needs to check it. Labels worked out from the entries can't be talked up by the model, and follow a later correction.
 
