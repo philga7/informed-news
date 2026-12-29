@@ -148,6 +148,8 @@ export function createDashboardRouter(deps: {
   operatorEmail?: string;
   /** True when the server has user accounts; with them off the MVP password is the operator (NEWS-445). */
   accountsOn: boolean;
+  /** NEWS-534: the item kinds whose story links show on story pages. */
+  matchKinds?: readonly string[];
 }): Router {
   const router = Router();
   const morningRule: AdminRule = { operatorEmail: deps.operatorEmail, accountsOn: deps.accountsOn };
@@ -369,7 +371,9 @@ export function createDashboardRouter(deps: {
     }
     try {
       await config.ready();
-      const rail = await readStoryRail(config.pool, storyIdOf(req), viewerFrom(req, res, deps.operatorEmail));
+      const rail = await readStoryRail(config.pool, storyIdOf(req), viewerFrom(req, res, deps.operatorEmail), {
+        matchKinds: deps.matchKinds,
+      });
       if (rail === null) {
         res.status(404).json(STORY_NOT_FOUND);
         return;

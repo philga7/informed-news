@@ -344,7 +344,7 @@ export async function readStoryRail(
   pool: Pool,
   storyId: string,
   viewer: DashboardViewer,
-  options: { now?: Date } = {},
+  options: { now?: Date; matchKinds?: readonly string[] } = {},
 ): Promise<StoryRail | RemovedStoryStub | null> {
   const story = await readStory(pool, storyId);
   if (!story || !mayAddressStory(story.ownerUserId, viewer)) return null;
@@ -355,7 +355,7 @@ export async function readStoryRail(
   const now = options.now ?? new Date();
   const today = todayInNewYork(now);
   return {
-    ...(await readStoryAssociations(pool, story, viewer, now)),
+    ...(await readStoryAssociations(pool, story, viewer, now, options.matchKinds)),
     seats: await listSeats(pool, storyId),
     modules: await listModules(pool, storyId),
     dates: await listUpcomingDates(pool, storyId, today),

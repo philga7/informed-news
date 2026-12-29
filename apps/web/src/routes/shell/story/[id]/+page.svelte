@@ -246,6 +246,7 @@
 			timeline={view.timeline}
 			{highlightId}
 			rail={view.rail}
+			{admin}
 			{fromTelegram}
 			onDismissTelegram={dropTelegramMark}
 		/>

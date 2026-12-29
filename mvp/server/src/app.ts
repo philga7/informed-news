@@ -141,6 +141,8 @@ export type CreateAppDeps = {
   readTopicSummaries?: () => Promise<TopicSummary[]>;
   /** Search by meaning (NEWS-533). Without it, search matches words only. */
   queryVector?: QueryVector;
+  /** NEWS-534: the item kinds whose story links show on story pages. Default: none. */
+  matchKinds?: readonly string[];
   createTopic?: typeof createTopic;
   updateTopic?: typeof updateTopic;
   removeTopic?: typeof removeTopic;
@@ -558,7 +560,12 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   app.use('/api', createStreamRouter(deps.ingest, adminRule, deps.stream));
   app.use(
     '/api',
-    createDashboardRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, accountsOn: adminRule.accountsOn }),
+    createDashboardRouter({
+      ingest: deps.ingest,
+      operatorEmail: deps.operatorEmail,
+      accountsOn: adminRule.accountsOn,
+      matchKinds: deps.matchKinds,
+    }),
   );
   app.use('/api', createMeSettingsRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   app.use('/api', createTopicFollowRouter({ ingest: deps.ingest, readTopics: readTopicList }));

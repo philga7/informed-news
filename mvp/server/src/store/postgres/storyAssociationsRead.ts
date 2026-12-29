@@ -37,9 +37,9 @@ export type StoryAlsoIn = {
 export type StoryAssociations = {
   /** A hub's branches, in id order. Empty for a branch. */
   branches: StoryBranch[];
-  /** Breaking items whose `storyId` is this story. */
+  /** Breaking items whose `storyId` is this story, and those the site matched to it (NEWS-534). */
   breaking: BreakingItemRow[];
-  /** CFP items whose `storyId` is this story, newest first (NEWS-442). A hub does not roll up its branches. */
+  /** CFP items whose `storyId` is this story, and those the site matched to it (NEWS-534), newest first (NEWS-442). A hub does not roll up its branches. */
   cfp: CfpStoryItem[];
   /** One entry per tag of this story that another visible story also has, by slug. A tag whose every entry is removed or dated ahead is left out (NEWS-504). Each lists at most `ALSO_IN_STORIES_PER_TAG` stories, in id order. */
   alsoIn: StoryAlsoIn[];
@@ -159,11 +159,13 @@ export async function readStoryAssociations(
   story: StoryRecord,
   viewer: DashboardViewer,
   now: Date = new Date(),
+  /** The item kinds whose links show (NEWS-534). */
+  matchKinds: readonly string[] = [],
 ): Promise<StoryAssociations> {
   return {
     branches: story.role === 'hub' ? await listBranches(pool, story.id, viewer) : [],
-    breaking: await readBreakingForStory(pool, viewer, story.id, now),
-    cfp: await readCfpForStory(pool, viewer, story.id),
+    breaking: await readBreakingForStory(pool, viewer, story.id, now, matchKinds),
+    cfp: await readCfpForStory(pool, viewer, story.id, matchKinds),
     alsoIn: await listAlsoIn(pool, story.id, viewer, now),
   };
 }

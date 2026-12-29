@@ -1,6 +1,7 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import type { Pool } from 'pg';
 import { viewerFrom } from '../dashboard/dashboardRoutes.js';
+import { removeMatch } from '../embed/storyMatches.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import {
   featureStory,
@@ -31,6 +32,8 @@ import { operatorCommand } from '../cli/usage.js';
  *   POST /api/admin/stories/:id/feature      {}  features it on the landing page,
  *                                            clearing any other (NEWS-486)
  *   POST /api/admin/stories/:id/unfeature    {}  clears its featured mark (NEWS-486)
+ *   POST /api/admin/matches/:kind/:id/remove {}  unlinks an item the site matched to a
+ *                                            story, for good (NEWS-534)
  *
  * Only the admin (the account whose email is OPERATOR_EMAIL) gets through;
  * anyone else gets the 404 of a path that does not exist. A session made with
@@ -85,7 +88,7 @@ export function createAdminStoriesRouter(deps: {
     }
     res.status(404).json(NOT_FOUND);
   };
-  router.use(['/admin/stories', '/admin/checks'], adminOnly);
+  router.use(['/admin/stories', '/admin/checks', '/admin/matches'], adminOnly);
 
   // Every change needs an email sign-in: the shared MVP password is not enough.
   const emailSignInOnly: RequestHandler = (req, res, next) => {
@@ -96,6 +99,23 @@ export function createAdminStoriesRouter(deps: {
     res.status(403).json(NEEDS_EMAIL_SIGN_IN);
   };
   router.post(`/admin/stories/:id/:action(${ACTIONS})`, emailSignInOnly);
+
+  router.post('/admin/matches/:kind/:id/remove', emailSignInOnly, async (req, res) => {
+    try {
+      fields(req, []);
+      const adminUserId = typeof req.session?.userId === 'string' ? req.session.userId.trim() : '';
+      const pool = await poolFor(res);
+      if (!pool) return;
+      const outcome = await removeMatch(pool, String(req.params.kind), idOf(req), adminUserId);
+      if (outcome === 'missing') {
+        res.status(404).json({ ok: false, error: 'no link for that item' });
+        return;
+      }
+      res.json({ ok: true, outcome });
+    } catch (error) {
+      failed(res, 'match remove', error);
+    }
+  });
 
   function failed(res: Response, what: string, error: unknown): void {
     if (error instanceof BadBody) {

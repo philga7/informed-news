@@ -9,6 +9,7 @@
 5. **CFP items are included in search**, marked as CFP.
 6. **Search is built before matching.** It worked better on the live data and does not depend on matching.
 7. **Both work for any kind of feed item, not CFP alone** (added by Phil on Dec 28, 2026). The kinds are one list in the code (`mvp/server/src/embed/itemKinds.ts`), and a new kind joins search by being added there. The rules for private, hidden and removed items are written once, around every kind.
+8. **How matching was built** ([NEWS-534](https://informedcrew.atlassian.net/browse/NEWS-534), on Phil's go of Dec 28, 2026). Each kind carries its own distance limit in `itemKinds.ts` and is switched on by name in `MATCH_KINDS`, so a new kind's links are read before any of them show. During the 3 days it looks, a link moves only to a closer entry; after that it stays. A link the operator removes bars the item from every story, because a wrong link costs more than a missing one. A link also stops showing when its story turns private or is removed.
 
 **Why:** a read-only check of the live vectors on Dec 27 (890 shared entries, 812 CFP items, no Breaking items; `scripts/match-check/check.mjs`), with its samples read by eye.
 

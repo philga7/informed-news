@@ -54,6 +54,8 @@ function install(page: Page): Promise<void> {
 		sourceName: `a-rather-long-source-name-${index}.example.com`,
 		status: null,
 		storyId: 'story-1',
+		// NEWS-534: the site matched this one.
+		...(index === 0 ? { matched: true } : {}),
 	}));
 	const rail = {
 		ok: true,
@@ -70,7 +72,7 @@ function install(page: Page): Promise<void> {
 		alsoIn: [],
 	};
 	return Promise.all([
-		page.route('**/api/me', (route) => route.fulfill(json({ ok: true, user: { email: 'a@b.c' } }))),
+		page.route('**/api/me', (route) => route.fulfill(json({ ok: true, admin: true, user: { email: 'a@b.c' } }))),
 		page.route('**/api/stories/*/timeline', (route) => route.fulfill(json(timeline))),
 		page.route('**/api/stories/*/rail', (route) => route.fulfill(json(rail))),
 		page.route('**/api/brief/overview', (route) => route.fulfill(json({ ok: false }))),
@@ -106,6 +108,12 @@ for (const width of [1280, 390, 375, 320]) {
 		await expect(panel.getByText('5 of 12')).toBeVisible();
 		const button = panel.getByRole('button', { name: 'Show all 12' });
 		await expect(button).toBeVisible();
+		await expect(panel.getByText('matched automatically')).toHaveCount(1);
+		const unlink = panel.getByRole('button', { name: /^Unlink:/ });
+		if (width < 640) expect((await unlink.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+		await unlink.click();
+		await expect(panel.getByRole('button', { name: /^Unlink for good:/ })).toBeVisible();
+		if (process.env.SHOT_DIR) await panel.screenshot({ path: `${process.env.SHOT_DIR}/cfp-${width}.png` });
 		if (width < 640) {
 			const box = await button.boundingBox();
 			const panelBox = await panel.boundingBox();

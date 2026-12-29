@@ -5,6 +5,7 @@
 	 * more open in place. The rail leaves the panel out when the list is empty.
 	 */
 	import { cfpTimeLabel, isHttpUrl } from './cfpFormat';
+	import MatchedNote from './MatchedNote.svelte';
 	import type { RailCfpItem, RailCfpStub } from './storyRail';
 
 	const FIRST_VIEW = 5;
@@ -14,12 +15,17 @@
 		now = new Date(),
 		folded = false,
 		onSummaryClick = () => {},
+		admin = false,
+		onUnlinked = () => {},
 	}: {
 		/** Newest first, as the rail sends them. */
 		items: (RailCfpItem | RailCfpStub)[];
 		now?: Date;
 		folded?: boolean;
 		onSummaryClick?: (event: MouseEvent) => void;
+		/** NEWS-534: the operator may unlink an item the site matched. */
+		admin?: boolean;
+		onUnlinked?: (id: string) => void;
 	} = $props();
 
 	let expanded = $state(false);
@@ -56,6 +62,9 @@
 									{/if}
 								{:else if entry.sourceName}
 									<span class="source">{entry.sourceName}</span>
+								{/if}
+								{#if entry.matched}
+									<MatchedNote kind="cfp_item" id={entry.id} title={entry.title} {admin} onUnlinked={() => onUnlinked(entry.id)} />
 								{/if}
 							</span>
 						</li>

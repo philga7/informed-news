@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { storyLinksSql } from '../../embed/storyMatches.js';
 import { removalNote } from './softRemove.js';
 import { DashboardStoreError } from './storeSupport.js';
 import { cfpStatus, type CfpStatus } from './vocabulary.js';
@@ -7,7 +8,8 @@ import { cfpStatus, type CfpStatus } from './vocabulary.js';
  * The CFP items about one story (NEWS-442), for the story page's rail. It
  * follows Breaking's rules (breakingRead.ts) with CFP's own item shape:
  *
- * - Only items whose `storyId` is this story. A hub does not roll up its branches.
+ * - Only items whose `storyId` is this story, or, when an item names no story, that the site
+ *   matched to it (NEWS-534). A hub does not roll up its branches.
  * - Newest first by `roundupAt`, up to CFP_STORY_ITEM_LIMIT, as on Home (inside
  *   one roundup `:2` comes before `:10`).
  * - A story whose owner is another user is absent unless the viewer is admin,
@@ -30,6 +32,8 @@ export type CfpStoryItemLive = {
   sourceName: string | null;
   status: CfpStatus | null;
   storyId: string;
+  /** Set only when the site matched the item to the story (NEWS-534). */
+  matched?: true;
 };
 
 /** A removed item (or an item of a removed story, admin only): the id and the removal text. */
@@ -46,6 +50,7 @@ type CfpStorySql = {
   source_name: string | null;
   status: string | null;
   story_id: string;
+  matched: boolean;
   item_removed_at: Date | string | null;
   item_removed_reason: string | null;
   story_removed_at: Date | string | null;
@@ -53,17 +58,19 @@ type CfpStorySql = {
 };
 
 /** $1 admin, $2 viewer user id, $3 story id. */
-const CFP_STORY_SQL = `SELECT c.id, c.roundup_at, c.title, c.url, c.topic, c.source_name, c.status, c.story_id,
+const cfpStorySql = (links: string) => `SELECT c.id, c.roundup_at, c.title, c.url, c.topic, c.source_name, c.status, s.id AS story_id,
+  c.story_id IS NULL AS matched,
   c.removed_at AS item_removed_at, c.removed_reason AS item_removed_reason,
   s.removed_at AS story_removed_at, s.removed_reason AS story_removed_reason
 FROM cfp_roundup_items c
-JOIN stories s ON s.id = c.story_id
-WHERE c.story_id = $3::text
+LEFT JOIN ${links} l ON l.kind = 'cfp_item' AND l.item_id = c.id
+JOIN stories s ON s.id = coalesce(c.story_id, l.story_id)
+WHERE s.id = $3::text
   AND ($1::boolean OR s.owner_user_id IS NULL OR s.owner_user_id = $2::text)
   AND ($1::boolean OR s.removed_at IS NULL)
   AND NOT EXISTS (
     SELECT 1 FROM user_follows f
-    WHERE f.story_id = c.story_id AND f.user_id = $2::text AND f.state = 'hide'
+    WHERE f.story_id = s.id AND f.user_id = $2::text AND f.state = 'hide'
   )
 ORDER BY c.roundup_at DESC, length(c.id), c.id COLLATE "C" ASC
 LIMIT ${CFP_STORY_ITEM_LIMIT}`;
@@ -78,8 +85,11 @@ export async function readCfpForStory(
   pool: Pool,
   viewer: CfpStoryViewer,
   storyId: string,
+  /** The item kinds whose links show (NEWS-534). */
+  matchKinds: readonly string[] = [],
 ): Promise<CfpStoryItem[]> {
-  const result = await pool.query<CfpStorySql>(CFP_STORY_SQL, [viewer.admin, viewer.userId, storyId]);
+  const links = await storyLinksSql(pool, 'cfp_item', matchKinds);
+  const result = await pool.query<CfpStorySql>(cfpStorySql(links), [viewer.admin, viewer.userId, storyId]);
   return result.rows.map((row): CfpStoryItem => {
     const removed =
       row.item_removed_at !== null
@@ -95,6 +105,7 @@ export async function readCfpForStory(
       sourceName: row.source_name,
       status: row.status === null ? null : cfpStatus(row.status),
       storyId: row.story_id,
+      ...(row.matched ? { matched: true as const } : {}),
     };
   });
 }

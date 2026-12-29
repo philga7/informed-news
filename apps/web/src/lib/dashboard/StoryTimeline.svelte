@@ -386,13 +386,15 @@
 		highlightId: string | null;
 		/** Null when the rail read failed. The chart still uses timeline.entries. */
 		rail?: StoryRailData | null;
+		/** NEWS-534: the operator may unlink an item the site matched. */
+		admin?: boolean;
 		/** The link carried `from=telegram` (NEWS-301). The page reads it once per load. */
 		fromTelegram?: boolean;
 		/** Dismiss was pressed: the page drops `from=telegram` from the address. */
 		onDismissTelegram?: () => void;
 	}
 
-	let { timeline, highlightId, rail = null, fromTelegram = false, onDismissTelegram }: Props = $props();
+	let { timeline, highlightId, rail = null, admin = false, fromTelegram = false, onDismissTelegram }: Props = $props();
 
 	const storyId = $derived(timeline.id);
 	/** Holds this story's id while its NOW or FINAL summary is unfolded; another story starts folded. */
@@ -1182,7 +1184,7 @@
 </section>
 </div>
 {#if showRail}
-	<StoryRail {rail} {entries} storyId={timeline.id} chipFor={frontChip} onPick={pickFront} />
+	<StoryRail {rail} {entries} storyId={timeline.id} chipFor={frontChip} onPick={pickFront} {admin} />
 {/if}
 </div>
 
