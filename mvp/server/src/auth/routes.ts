@@ -458,7 +458,8 @@ export function requireApiSession(accounts?: Accounts): RequestHandler {
       if (check.state === 'active') {
         if (req.session?.operatorPending === true) {
           // For this request's handlers only. Not enumerable, so it is not in the session's JSON
-          // and cookie-session sees no change to send.
+          // and cookie-session sees no change to send. Read-only on purpose: a handler must not
+          // assign the account of a pending session.
           Object.defineProperty(req.session, 'userId', { value: check.user.id, configurable: true });
         }
         res.locals.checkedUser = { user: check.user } satisfies CheckedUser;

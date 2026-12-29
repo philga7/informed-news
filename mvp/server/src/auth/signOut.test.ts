@@ -1118,6 +1118,25 @@ for (const broken of ['read', 'written'] as const) {
   });
 }
 
+test('a second read that fails while a session is being completed leaves the other sessions checked (NEWS-535)', async (t) => {
+  const { reader, base, pending, db, held, first } = await heldBeforeStoring(t);
+  const other = await signIn(base, { email: reader.email, password: PASSWORD });
+  db.failing = /JOIN completed_sessions/;
+  held.release();
+  assert.equal((await first).status, 503);
+  db.failing = null;
+  assert.equal(await status(base, '/api/me', other), 200, 'no 10-second wait was started');
+  assert.equal(await status(base, '/api/me', pending), 200);
+});
+
+test('a completed session keeps its account when OPERATOR_EMAIL names another one later (NEWS-535)', async (t) => {
+  const { pool, id, reader, base, pending } = await pendingOperator(t);
+  assert.equal(await status(base, '/api/me', pending), 200);
+  const later = createAccounts(pool, { OPERATOR_EMAIL: reader.email });
+  const user = await later.pendingUser(String(payloadOf(pending).sid), true);
+  assert.equal(typeof user === 'string' ? user : user.id, id);
+});
+
 test('completing a session takes no longer than one check may, all its queries together (NEWS-535)', async (t) => {
   const pool = await scratch(t);
   const { email } = await newReader(pool);
