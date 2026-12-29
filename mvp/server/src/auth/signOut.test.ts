@@ -167,13 +167,18 @@ async function rows(pool: Pool): Promise<string[]> {
   return result.rows.map((row) => row.sid);
 }
 
-/** The pool, with a switch that makes every use of it fail as a stopped database does. */
+/** The SQL of a `pool.query` call. */
+function sqlOf(query: unknown): string {
+  return typeof query === 'string' ? query : (query as { text: string }).text;
+}
+
+/** The pool, with a switch that makes every use of it, or each matching query, fail as a stopped database does. */
 function switchable(pool: Pool) {
-  const db = { down: false };
+  const db: { down: boolean; failing: RegExp | null } = { down: false, failing: null };
   const refused = () => Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:5432'), { code: 'ECONNREFUSED' });
   const wrapped = {
     query: (...args: unknown[]) =>
-      db.down ? Promise.reject(refused()) : (pool.query as (...a: unknown[]) => unknown).apply(pool, args),
+      db.down || db.failing?.test(sqlOf(args[0])) ? Promise.reject(refused()) : (pool.query as (...a: unknown[]) => unknown).apply(pool, args),
     connect: () => (db.down ? Promise.reject(refused()) : pool.connect()),
   } as unknown as Pool;
   return { db, pool: wrapped };
@@ -239,13 +244,10 @@ test('a password-only session is refused after signing out, also one the guard m
   assert.equal(payloadOf(pending).operatorPending, true);
   db.down = false;
   clock += PREPARE_RETRY_MS;
-  const upgraded = cookieOf(await fetch(`${base}/api/me`, { headers: { cookie: pending } }));
-  assert.ok(payloadOf(upgraded).userId, 'the guard found the operator account');
-  assert.equal(payloadOf(upgraded).sid, payloadOf(pending).sid, 'still the same session');
-  assert.equal(payloadOf(upgraded).iat, payloadOf(pending).iat);
-  await signOut(base, upgraded);
-  assert.equal(await status(base, '/api/me', upgraded), 401);
-  assert.equal(await status(base, '/api/me', pending), 401, 'the cookie from before the upgrade too');
+  const me = await fetch(`${base}/api/me`, { headers: { cookie: pending } });
+  assert.equal(((await me.json()) as { user: { email: string } }).user.email, email, 'the guard found the operator account');
+  await signOut(base, pending);
+  assert.equal(await status(base, '/api/me', pending), 401);
 });
 
 test('a session older than 7 days is refused, whatever its cookie says', async (t) => {
@@ -378,25 +380,29 @@ test('a refused session gets 401 with no Set-Cookie on every request; then signi
 async function pendingOperator(t: TestContext) {
   const pool = await scratch(t);
   const { id, email } = await newReader(pool);
-  const { db, pool: flaky } = switchable(pool);
+  const reader = await newReader(pool);
+  const held = holdable(pool);
+  const { db, pool: flaky } = switchable(held.pool);
   const errors = captureErrors(t);
   let clock = 1_000_000;
   const accounts = createAccounts(flaky, { OPERATOR_EMAIL: email }, () => clock);
   const recording = { down: false };
-  const base = await serve(t, pool, {
+  const guarded: Accounts = {
     ...accounts,
     async revokeSession(sid) {
       if (recording.down) throw Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:5432'), { code: 'ECONNREFUSED' });
       await accounts.revokeSession(sid);
     },
-  });
+  };
+  const base = await serve(t, pool, guarded, { operatorEmail: email });
+  const endWait = (): void => void (clock += PREPARE_RETRY_MS);
   db.down = true;
   const pending = await signIn(base, { password: 'pw' });
   assert.equal(payloadOf(pending).operatorPending, true);
   db.down = false;
-  clock += PREPARE_RETRY_MS;
+  endWait();
   errors.length = 0;
-  return { pool, id, base, pending, recording, errors };
+  return { pool, id, email, reader, accounts, base, pending, recording, errors, db, held, endWait };
 }
 
 test('a pending operator session refused while the account is disabled stays refused after the re-enable (NEWS-528)', async (t) => {
@@ -861,4 +867,291 @@ test('with accounts off, the database routes answer as before', async (t) => {
   for (const path of ['/api/topic-states', '/api/me/settings']) {
     assert.equal(await status(base, path, cookie), 403, `${path} needs an account`);
   }
+});
+
+/**
+ * A pending operator session is completed on the server, with no cookie sent (NEWS-535): a late
+ * cookie would replace the one a newer sign-in had set.
+ */
+
+/** The pool, with its next query (that matches) held until `release` once `hold` was called. */
+function holdable(pool: Pool) {
+  let holding: RegExp | null = null;
+  let isHeld = (): void => undefined;
+  let release = (): void => undefined;
+  const wrapped = {
+    query: async (...args: unknown[]) => {
+      if (holding?.test(sqlOf(args[0]))) {
+        holding = null;
+        await new Promise<void>((resolve) => {
+          release = resolve;
+          isHeld();
+        });
+      }
+      return (pool.query as (...a: unknown[]) => unknown).apply(pool, args);
+    },
+    connect: () => pool.connect(),
+  } as unknown as Pool;
+  return {
+    pool: wrapped,
+    /** Resolves when a query is held. */
+    hold(which = /./): Promise<void> {
+      holding = which;
+      return new Promise((resolve) => (isHeld = resolve));
+    },
+    release: () => release(),
+  };
+}
+
+test('a late answer to a pending operator session leaves the cookie of a newer email sign-in (NEWS-535)', async (t) => {
+  const { email, reader, base, pending, held } = await pendingOperator(t);
+  const tab = browser();
+  const isHeld = held.hold();
+  const late = fetch(`${base}/api/topics`, { headers: { cookie: pending } });
+  await isHeld;
+  tab.take(await postJson(base, '/api/login', pending, { email: reader.email, password: PASSWORD }));
+  const newer = tab.cookie();
+  held.release();
+  const answer = await late;
+  assert.equal(answer.status, 200);
+  tab.take(answer);
+  assert.equal(tab.cookie(), newer, 'the browser still has the email session');
+  const me = await fetch(`${base}/api/me`, { headers: { cookie: tab.cookie() } });
+  assert.equal(((await me.json()) as { user: { email: string } }).user.email, reader.email);
+  assert.notEqual(reader.email, email);
+});
+
+type CompletedRow = { sid: string; user_id: string; stamp: string };
+
+async function completedRows(pool: Pool): Promise<CompletedRow[]> {
+  return (await pool.query<CompletedRow>('SELECT sid, user_id, stamp FROM completed_sessions ORDER BY sid')).rows;
+}
+
+test('a pending session is the operator\'s from its next request on, with no cookie sent, and is still a password-only sign-in (NEWS-535)', async (t) => {
+  const { pool, id, email, base, pending } = await pendingOperator(t);
+  const byEmail = await signIn(base, { email, password: PASSWORD });
+  const mine = await postJson(base, '/api/my-stories', byEmail, { title: 'Zebra crossing', status: 'developing' });
+  assert.equal(mine.status, 201);
+
+  const get = async (path: string): Promise<Record<string, unknown>> => {
+    const resp = await fetch(`${base}${path}`, { headers: { cookie: pending } });
+    assert.equal(resp.status, 200, path);
+    assert.deepEqual(resp.headers.getSetCookie(), [], path);
+    return (await resp.json()) as Record<string, unknown>;
+  };
+  for (let read = 0; read < 2; read += 1) {
+    const me = await get('/api/me');
+    assert.equal((me.user as { id: string }).id, id);
+    assert.equal(me.admin, true);
+    assert.equal(me.passwordOnly, true);
+  }
+  const rowsNow = await completedRows(pool);
+  assert.deepEqual(rowsNow.map((row) => [row.sid, row.user_id]), [[payloadOf(pending).sid, id]]);
+
+  // Each part that reads the account sees the operator's: a private story, search, follows, settings, the admin check.
+  assert.match(JSON.stringify(await get('/api/stories')), /Zebra crossing/);
+  assert.match(JSON.stringify(await get('/api/dashboard')), /Zebra crossing/);
+  assert.match(JSON.stringify(await get('/api/search?q=zebra')), /Zebra crossing/);
+  await get('/api/me/settings');
+  await get('/api/admin/users');
+  await get('/api/admin/stories');
+  assert.equal(await status(base, '/api/stream', pending), 200);
+  const followed = await send(base, pending, { method: 'PUT', path: '/api/topics/space/follow-state', body: { state: 'follow' } });
+  assert.equal(followed.status, 200);
+  assert.deepEqual(followed.headers.getSetCookie(), []);
+  assert.match(JSON.stringify(await get('/api/topic-states')), /follow/);
+
+  for (const [path, body] of [
+    ['/api/my-stories', { title: 'Mine', status: 'developing' }],
+    ['/api/me/password', changeBody],
+    ['/api/admin/users', { email: 'new@example.com', displayName: 'New' }],
+  ] as const) {
+    const refused = await postJson(base, path, pending, body);
+    assert.equal(refused.status, 403, path);
+    assert.deepEqual(refused.headers.getSetCookie(), [], path);
+  }
+  assert.deepEqual(await completedRows(pool), rowsNow, 'one row, never changed');
+
+  // A cookie completed by a server from before this change carries the account itself.
+  const { operatorPending: _pending, ...rest } = payloadOf(pending);
+  const older = signed({ ...rest, sid: randomUUID(), userId: id, stamp: rowsNow[0]?.stamp });
+  assert.equal(await status(base, '/api/me/settings', older), 200);
+  await disableUser(pool, id);
+  assert.equal(await status(base, '/api/me/settings', older), 401);
+});
+
+test('every route answers a completed session as it answers a password-only sign-in made with the database up (NEWS-535)', async (t) => {
+  const { base, pending } = await pendingOperator(t);
+  const normal = await signIn(base, { password: 'pw' });
+  assert.equal(await status(base, '/api/me', pending), 200);
+  // Not the Brief's file routes, which read no account, sign-in and sign-out, or the stream, which stays open.
+  const elsewhere = /^\/(batches|categories|chaos|brief)(\/|$)|^\/(login|logout|stream)$/;
+  const routes = routesInRouters(appDeps(null)).filter(({ path }) => !elsewhere.test(path));
+  assert.ok(routes.length >= 40, `found ${routes.length} routes`);
+  // A time or an id made for one answer is not a difference.
+  const same = (text: string) => text.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'time');
+  for (const { method, path } of routes) {
+    const url = `/api${path.replace(/:\w+(\([^)]*\))?/g, 'x')}`;
+    const [expected, actual] = [
+      await send(base, normal, { method, path: url }),
+      await send(base, pending, { method, path: url }),
+    ];
+    assert.equal(actual.status, expected.status, `${method} ${path}`);
+    assert.equal(same(await actual.text()), same(await expected.text()), `${method} ${path}`);
+    assert.deepEqual(actual.headers.getSetCookie(), [], `${method} ${path}`);
+  }
+});
+
+for (const [how, end] of [
+  ['a password change', async ({ pool, id }) => void (await setUserPasswordHash(pool, id, await hashPassword(NEW_PASSWORD)))],
+  ['a disable', async ({ pool, id }) => void (await disableUser(pool, id))],
+  [
+    'a disable and re-enable',
+    async ({ pool, id }) => {
+      await disableUser(pool, id);
+      await enableUser(pool, id);
+    },
+  ],
+  ['a sign-out', async ({ base, pending }) => void (await signOut(base, pending))],
+] as [string, (operator: Awaited<ReturnType<typeof pendingOperator>>) => Promise<void>][]) {
+  test(`a completed session is refused after ${how}, and so is a copy of its cookie (NEWS-535)`, async (t) => {
+    const operator = await pendingOperator(t);
+    const { pool, id, base, pending } = operator;
+    const copy = pending;
+    assert.equal(await status(base, '/api/me', pending), 200);
+    const before = await completedRows(pool);
+    await end(operator);
+    for (const cookie of [pending, copy]) {
+      for (const path of ['/api/me', '/api/topics', '/api/stories']) {
+        const refused = await fetch(`${base}${path}`, { headers: { cookie } });
+        assert.equal(refused.status, 401, path);
+        assert.deepEqual(refused.headers.getSetCookie(), [], path);
+      }
+      assert.equal(await overviewSignedIn(base, cookie), false);
+    }
+    assert.deepEqual(await completedRows(pool), before, 'the row stays as it was');
+    await enableUser(pool, id);
+    assert.equal(await status(base, '/api/me', copy), 401, 'and an enable does not bring it back');
+  });
+}
+
+test('many first requests at once all succeed and leave one row (NEWS-535)', async (t) => {
+  const { pool, base, pending } = await pendingOperator(t);
+  // More than there are turns and connections.
+  const statuses = await Promise.all(Array.from({ length: 25 }, () => status(base, '/api/me', pending)));
+  assert.deepEqual(new Set(statuses), new Set([200]));
+  assert.equal((await completedRows(pool)).length, 1);
+});
+
+/** A pending session whose first request is held just before it stores its row. */
+async function heldBeforeStoring(t: TestContext) {
+  const operator = await pendingOperator(t);
+  const isHeld = operator.held.hold(/INSERT INTO completed_sessions/);
+  const first = fetch(`${operator.base}/api/me`, { headers: { cookie: operator.pending } });
+  await isHeld;
+  return { ...operator, first };
+}
+
+test('a first request that stores its row late uses the row that is stored (NEWS-535)', async (t) => {
+  const { pool, id, base, pending, held, first } = await heldBeforeStoring(t);
+  await setUserPasswordHash(pool, id, await hashPassword(NEW_PASSWORD));
+  assert.equal(await status(base, '/api/me', pending), 200, 'another request completes the session with the new stamp');
+  const stored = await completedRows(pool);
+  held.release();
+  assert.equal((await first).status, 200);
+  assert.deepEqual(await completedRows(pool), stored);
+  assert.equal(await status(base, '/api/me', pending), 200);
+});
+
+for (const [how, end] of [
+  ['the account is disabled', async (pool, id) => void (await disableUser(pool, id))],
+  ['the password changes', async (pool, id) => void (await setUserPasswordHash(pool, id, await hashPassword(NEW_PASSWORD)))],
+  ['the session signs out', async (_pool, _id, base, pending) => void (await signOut(base, pending))],
+] as [string, (pool: Pool, id: string, base: string, pending: string) => Promise<void>][]) {
+  test(`a session is refused when ${how} while it is being completed (NEWS-535)`, async (t) => {
+    const { pool, id, base, pending, held, first } = await heldBeforeStoring(t);
+    await end(pool, id, base, pending);
+    held.release();
+    assert.equal((await first).status, 401);
+    await enableUser(pool, id);
+    assert.equal(await status(base, '/api/me', pending), 401, 'and stays refused');
+  });
+}
+
+test('a pending session signed out before it was completed is refused and never completed (NEWS-535)', async (t) => {
+  const { pool, base, pending } = await pendingOperator(t);
+  await signOut(base, pending);
+  assert.equal(await status(base, '/api/me', pending), 401);
+  assert.deepEqual(await completedRows(pool), []);
+});
+
+test('the public overview completes nothing and ends nothing (NEWS-535)', async (t) => {
+  const { pool, id, base, pending } = await pendingOperator(t);
+  assert.equal(await overviewSignedIn(base, pending), true);
+  assert.deepEqual(await completedRows(pool), []);
+  await disableUser(pool, id);
+  assert.equal(await overviewSignedIn(base, pending), false);
+  assert.deepEqual(await rows(pool), []);
+});
+
+for (const broken of ['read', 'written'] as const) {
+  test(`when the row cannot be ${broken}, a pending session is unchecked; the next good check completes it (NEWS-535)`, async (t) => {
+    const { pool, id, reader, base, pending, db, endWait } = await pendingOperator(t);
+    const other = await signIn(base, { email: reader.email, password: PASSWORD });
+    db.failing = broken === 'read' ? /FROM completed_sessions|JOIN completed_sessions/ : /INSERT INTO completed_sessions/;
+    for (const path of FILE_PATHS) assert.equal(await status(base, path, pending), 200, path);
+    for (const call of DATABASE_CALLS) await assertUnavailable(await send(base, pending, call), `${call.method} ${call.path}`);
+    const me = await fetch(`${base}/api/me`, { headers: { cookie: pending } });
+    assert.equal(me.status, 503);
+    assert.deepEqual(await me.json(), { ok: false, error: 'Accounts are unavailable' });
+    assert.deepEqual(me.headers.getSetCookie(), []);
+    for (const path of ['/api/admin/users', '/api/admin/stories']) assert.equal(await status(base, path, pending), 404, path);
+    assert.equal((await postJson(base, '/api/topics', pending, { name: 'New' })).status, 404, 'an admin action');
+    assert.deepEqual(await completedRows(pool), []);
+    // A row that cannot be written says nothing about the other sessions: they are still checked.
+    assert.equal(await status(base, '/api/me', other), broken === 'read' ? 503 : 200);
+
+    db.failing = null;
+    if (broken === 'read') endWait();
+    assert.equal(await status(base, '/api/me/settings', pending), 200);
+    assert.deepEqual((await completedRows(pool)).map((row) => row.user_id), [id]);
+  });
+}
+
+test('completing a session takes no longer than one check may, all its queries together (NEWS-535)', async (t) => {
+  const pool = await scratch(t);
+  const { email } = await newReader(pool);
+  // One query answers within the limit; two of them do not.
+  const slow = {
+    query: async (...args: unknown[]) => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return (pool.query as (...a: unknown[]) => unknown).apply(pool, args);
+    },
+    connect: () => pool.connect(),
+  } as unknown as Pool;
+  const accounts = createAccounts(slow, { OPERATOR_EMAIL: email }, Date.now, 1_000);
+  await accounts.prepare();
+  const start = performance.now();
+  await assert.rejects(accounts.pendingUser('sid', true), /account check/);
+  const ms = performance.now() - start;
+  assert.ok(ms < 1_600, `gave up in ${ms} ms`);
+  // The write it gave up on still ends, without opening the breaker, and the row it left is the session's.
+  for (let tries = 0; tries < 50 && (await completedRows(pool)).length === 0; tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal((await completedRows(pool)).length, 1);
+  assert.equal(typeof (await accounts.pendingUser('sid', true)), 'object');
+});
+
+test('completed rows older than 7 days are deleted when a new one is written; newer ones stay (NEWS-535)', async (t) => {
+  const { pool, base, pending } = await pendingOperator(t);
+  await pool.query(
+    `INSERT INTO completed_sessions (sid, user_id, stamp, completed_at)
+     VALUES ('old', 'u', 's', now() - interval '7 days 1 minute'), ('newer', 'u', 's', now() - interval '6 days 23 hours')`,
+  );
+  assert.equal(await status(base, '/api/me', pending), 200);
+  assert.deepEqual(
+    (await completedRows(pool)).map((row) => row.sid).sort(),
+    ['newer', String(payloadOf(pending).sid)].sort(),
+  );
 });

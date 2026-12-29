@@ -85,7 +85,7 @@ const SID = 'sid-never-signed-out';
 
 /** A fake account list: one user with password "secret". */
 function fakeAccounts(options: { operator?: boolean; failing?: boolean } = {}) {
-  const state = { active: true, stamp: 'stamp-1', activeUserCalls: 0, revoked: new Set<string>() };
+  const state = { active: true, stamp: 'stamp-1', activeUserCalls: 0, revoked: new Set<string>(), completed: new Map<string, string>() };
   const phil = () => (state.active ? { user: PHIL, stamp: state.stamp } : null);
   const accounts: Accounts = {
     async prepare() {},
@@ -106,6 +106,15 @@ function fakeAccounts(options: { operator?: boolean; failing?: boolean } = {}) {
     async isRevoked(sid) {
       if (options.failing) throw new Error('database down');
       return state.revoked.has(sid);
+    },
+    async pendingUser(sid, complete) {
+      if (options.failing) throw new Error('database down');
+      if (state.revoked.has(sid)) return 'ended';
+      const stamp = state.completed.get(sid);
+      if (stamp !== undefined) return state.active && stamp === state.stamp ? PHIL : 'ended';
+      if (!state.active) return 'no-operator';
+      if (complete) state.completed.set(sid, state.stamp);
+      return PHIL;
     },
     async revokeSession(sid) {
       if (options.failing) throw new Error('database down');
@@ -229,9 +238,8 @@ test('a session made while the operator lookup failed becomes the operator once 
   const healthy = await serve(t, fakeAccounts({ operator: true }).accounts);
   const upgraded = await get(healthy, '/api/protected', cookie);
   assert.equal(upgraded.status, 200);
-  const operatorCookie = cookieOf(upgraded);
-  assert.notEqual(operatorCookie, '', 'the session is rewritten with the operator account');
-  assert.deepEqual(await (await get(healthy, '/api/me', operatorCookie)).json(), {
+  assert.deepEqual(upgraded.headers.getSetCookie(), [], 'the server keeps the account; the cookie stays (NEWS-535)');
+  assert.deepEqual(await (await get(healthy, '/api/me', cookie)).json(), {
     ok: true,
     user: PHIL,
     passwordOnly: true,
@@ -1090,14 +1098,17 @@ test('public brief: with the database down, a signed session is trusted and late
   assert.equal(seen.connects, 1, 'one attempt, then the breaker fails fast');
 });
 
-test('public brief: a session waiting on its operator account is looked up, and only the guard rewrites it (NEWS-256)', async (t) => {
+test('public brief: a session waiting on its operator account is looked up, and only the guard completes it (NEWS-256)', async (t) => {
   const down = await serveApp(t, fakeAccounts({ operator: true, failing: true }).accounts);
   const pending = cookieOf(await post(down, { password: 'pw' }));
   await assertSignedIn(down, pending);
 
-  const healthy = await serveApp(t, fakeAccounts({ operator: true }).accounts);
+  const { accounts, state } = fakeAccounts({ operator: true });
+  const healthy = await serveApp(t, accounts);
   await assertSignedIn(healthy, pending);
-  assert.notEqual(cookieOf(await get(healthy, '/api/me', pending)), '', 'the guard still upgrades the session');
+  assert.equal(state.completed.size, 0, 'a public read completes nothing');
+  assert.equal((await get(healthy, '/api/me', pending)).status, 200);
+  assert.equal(state.completed.size, 1, 'the guard does');
 
   const disabled = fakeAccounts({ operator: true });
   disabled.state.active = false;

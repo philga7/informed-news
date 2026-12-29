@@ -133,6 +133,40 @@ export async function readSessionUser(
   return row && !row.revoked ? withHash(row) : null;
 }
 
+/** What the server holds on a pending operator session (NEWS-535). */
+export type PendingSession = {
+  /** Signed out, or ended when it was refused. */
+  revoked: boolean;
+  /** The stamp the session was completed with, or null when it was not completed yet. */
+  completedStamp: string | null;
+  /** The account it was completed with, or before that the one with `operatorEmail`. Includes disabled users. */
+  user: UserWithPasswordHash | null;
+};
+
+/** One query, like `readSessionUser`, for a session whose cookie names no account yet. */
+export async function readPendingSession(
+  pool: Pool,
+  sid: string,
+  operatorEmail: string,
+  timeLeftMs: () => number,
+): Promise<PendingSession> {
+  const result = await pool.query<{ revoked: boolean; completed_stamp: string | null } & (UserRow | { id: null })>(
+    limitedQuery(
+      `SELECT ${USER_COLUMNS}, completed.stamp AS completed_stamp,
+              EXISTS (SELECT 1 FROM revoked_sessions WHERE sid = $1) AS revoked
+         FROM (SELECT 1) AS always
+         LEFT JOIN completed_sessions completed ON completed.sid = $1
+         LEFT JOIN users
+           ON users.id = COALESCE(completed.user_id, (SELECT o.id FROM users o WHERE lower(o.email) = $2))`,
+      [sid, operatorEmail.trim().toLowerCase()],
+      timeLeftMs,
+    ),
+  );
+  const row = result.rows[0];
+  if (!row) throw new DashboardStoreError('the session check returned no row');
+  return { revoked: row.revoked, completedStamp: row.completed_stamp, user: row.id === null ? null : withHash(row) };
+}
+
 /** Case-insensitive. Returns the hash too, for sign-in. Includes disabled users. */
 export async function findUserByEmail(
   pool: Pool,

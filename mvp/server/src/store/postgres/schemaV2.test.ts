@@ -143,6 +143,7 @@ test('every time column is timestamptz and nothing stores a tone', async (t) => 
       'cfp_day_notes.removed_at',
       'cfp_roundup_items.removed_at',
       'cfp_roundup_items.roundup_at',
+      'completed_sessions.completed_at',
       'morning_items.posted_at',
       'morning_items.removed_at',
       'read_markers.last_opened_at',

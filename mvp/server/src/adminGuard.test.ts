@@ -57,6 +57,10 @@ function fakeAccounts(options: { failing?: boolean } = {}): Accounts {
       if (options.failing) throw new Error('database down');
       return false;
     },
+    async pendingUser() {
+      if (options.failing) throw new Error('database down');
+      return PHIL;
+    },
     async revokeSession() {},
   };
 }
@@ -292,6 +296,9 @@ test('a password sign-in made while the operator lookup failed is not the admin 
   const down: Accounts = {
     ...fakeAccounts(),
     async operator() {
+      throw new Error('database down');
+    },
+    async pendingUser() {
       throw new Error('database down');
     },
   };

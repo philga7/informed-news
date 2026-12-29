@@ -2,9 +2,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import type { Pool } from 'pg';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
+import { storeCompletedSession } from '../store/postgres/completedSessionStore.js';
 import { isSessionRevoked, revokeSession } from '../store/postgres/revokedSessionStore.js';
 import {
   findUserByEmail,
+  readPendingSession,
   readSessionUser,
   readUserWithPasswordHash,
   setUserPasswordHash,
@@ -60,6 +62,19 @@ export interface Accounts {
    * account (NEWS-371). The same limit, turns and breaker as `activeUser`.
    */
   isRevoked(sid: string): Promise<boolean>;
+  /**
+   * The account of the session `sid`, a password-only one made while the
+   * operator account could not be looked up (NEWS-535). Its cookie names no
+   * account, so the account and stamp it is completed with are stored here,
+   * by its id, and checked from then on as `activeUser` does. 'ended' when it
+   * was signed out or its stored account and stamp no longer hold;
+   * 'no-operator' when it was never completed and the operator account is
+   * missing or disabled. With `complete` false it only reads: a session not
+   * completed yet gets the operator, and nothing is stored. Throws when the
+   * account could not be read or stored. The same limit, one turn and breaker
+   * as `activeUser`, but a failure to store does not open the breaker.
+   */
+  pendingUser(sid: string, complete: boolean): Promise<SessionUser | 'ended' | 'no-operator'>;
   /**
    * Record that the session `sid` was signed out (NEWS-371). Throws when it
    * could not be recorded within ACCOUNT_CHECK_TIMEOUT_MS. It takes a turn like
@@ -234,27 +249,31 @@ export function createAccounts(
     else checking -= 1;
   }
 
+  /** How a step runs: `guarded`, or `unguarded` to neither wait out the breaker nor open it. */
+  type Step = <S>(work: () => Promise<S>) => Promise<S>;
+  const unguarded: Step = (work) => work();
+  type Ask = <S>(query: (timeLeftMs: () => number) => Promise<S>, step?: Step) => Promise<S>;
+
   /**
-   * One query about a session, on its turn. One limit covers the schema wait,
-   * the connection and the query. Each step runs through `step` around the
+   * The queries about one session, one after another, on one turn. One limit covers the
+   * schema wait, the connection and the queries. Each step runs through `step` around the
    * limit: with `guarded`, giving up opens the breaker once, and work that
    * fails later does not open it again.
    */
-  async function onItsTurn<T>(
-    query: (timeLeftMs: () => number) => Promise<T>,
-    step: <S>(work: () => Promise<S>) => Promise<S>,
-  ): Promise<T> {
+  async function onItsTurn<T>(work: (ask: Ask) => Promise<T>, step: Step): Promise<T> {
     const limit = startTimeLimit(checkTimeoutMs);
     try {
       await step(() => limit.within(applySchema()));
       await step(() => takeTurn(limit));
       let running: Promise<unknown> = Promise.resolve();
       try {
-        return await step(() => {
-          const answer = query(() => limit.leftMs() + QUERY_CUTOFF_EXTRA_MS);
-          running = answer;
-          return limit.within(answer);
-        });
+        return await work((query, queryStep = step) =>
+          queryStep(() => {
+            const answer = query(() => limit.leftMs() + QUERY_CUTOFF_EXTRA_MS);
+            running = answer;
+            return limit.within(answer);
+          }),
+        );
       } finally {
         // The turn lasts until the pool is done with the query, which can be after the check gave up.
         void running.then(endTurn, endTurn);
@@ -262,6 +281,12 @@ export function createAccounts(
     } finally {
       limit.done();
     }
+  }
+
+  /** The account, when it is active and its stamp is still the session's. */
+  function withStamp(user: UserWithPasswordHash | null, stamp: string): SessionUser | null {
+    const current = user ? signedIn(user) : null;
+    return current && current.stamp === stamp ? current.user : null;
   }
 
   return {
@@ -285,14 +310,32 @@ export function createAccounts(
       return user ? signedIn(user) : null;
     },
     async activeUser(id, stamp, sid) {
-      const user = await onItsTurn((timeLeftMs) => readSessionUser(pool, id, sid, timeLeftMs), guarded);
-      const current = user ? signedIn(user) : null;
-      return current && current.stamp === stamp ? current.user : null;
+      const user = await onItsTurn((ask) => ask((timeLeftMs) => readSessionUser(pool, id, sid, timeLeftMs)), guarded);
+      return withStamp(user, stamp);
     },
-    isRevoked: (sid) => onItsTurn((timeLeftMs) => isSessionRevoked(pool, sid, timeLeftMs), guarded),
+    isRevoked: (sid) => onItsTurn((ask) => ask((timeLeftMs) => isSessionRevoked(pool, sid, timeLeftMs)), guarded),
+    pendingUser: (sid, complete) =>
+      onItsTurn(async (ask) => {
+        const read = (timeLeftMs: () => number) => readPendingSession(pool, sid, operatorEmail, timeLeftMs);
+        let session = await ask(read);
+        if (!session.revoked && session.completedStamp === null) {
+          const operator = session.user ? signedIn(session.user) : null;
+          if (!operator) return 'no-operator';
+          if (!complete) return operator.user;
+          const completed = { userId: operator.user.id, stamp: operator.stamp };
+          // Unguarded, as in revokeSession: a write that keeps failing must not stop every session's check.
+          await ask((timeLeftMs) => storeCompletedSession(pool, sid, completed, new Date(), timeLeftMs), unguarded);
+          // Read again: another request's row may be the one stored, and since the first read the
+          // session may have been signed out or the account disabled.
+          session = await ask(read, unguarded);
+          if (session.completedStamp === null) throw new Error('the completed session was not stored');
+        }
+        if (session.revoked || session.completedStamp === null) return 'ended';
+        return withStamp(session.user, session.completedStamp) ?? 'ended';
+      }, guarded),
     // The real clock, as for a session's age: `now` is the breaker's.
     revokeSession: (sid) =>
-      onItsTurn((timeLeftMs) => revokeSession(pool, sid, new Date(), timeLeftMs), (work) => work()),
+      onItsTurn((ask) => ask((timeLeftMs) => revokeSession(pool, sid, new Date(), timeLeftMs)), unguarded),
     async changePassword(id, current, next) {
       await prepare();
       const user = await guarded(() => readUserWithPasswordHash(pool, id));
