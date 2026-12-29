@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { expectedCards, checkBluf, countSentences, runBluf, BLUF_MAX } from './bluf.mjs';
+import { expectedCards, checkBluf, countSentences, trimBluf, runBluf, BLUF_MAX } from './bluf.mjs';
 import { EXIT } from '../lib/run.mjs';
 
 // ---------- expected cards ----------
@@ -201,7 +201,7 @@ test('a BLUF that breaks the rules is not posted: one Telegram line, exit 4 (on 
 	const f = site({ reply: 'One. Two. Three. Four. See https://x.example.' });
 	const { code } = await run(env(), f, at('07:50'));
 	assert.equal(code, EXIT.INVALID);
-	assert.equal(f.calls.claude.length, 2); // the reply and its one retry
+	assert.equal(f.calls.claude.length, 4); // the reply and its three retries (NEWS-539)
 	assert.equal(f.calls.ingest.length, 0);
 	assert.equal(f.calls.telegram.length, 1);
 	assert.match(f.calls.telegram[0].text, /bluf/);
@@ -333,7 +333,7 @@ test('a refused BLUF alerts once a day; later ticks try again quietly (NEWS-471:
 	const f2 = site({ reply: bad });
 	const r2 = await run(e, f2, at('07:55'));
 	assert.equal(r2.code, EXIT.INVALID);
-	assert.equal(f2.calls.claude.length, 2);
+	assert.equal(f2.calls.claude.length, 4);
 	assert.equal(f2.calls.telegram.length, 0);
 });
 
@@ -354,6 +354,8 @@ test('the window runs to 7:59: a failed 7:30 run gets two more tries (7:40 and 7
 // ---------- in-run retry and the end-of-window alert (NEWS-471) ----------
 
 const LONG = `${'Freeze watch tonight in Dahlonega with lows near 25 and black ice likely on the ridge roads. '.repeat(4)}`.slice(0, 361).trim() + '.';
+// One sentence, 358 characters: nothing whole fits 320, so the last run can't trim it (NEWS-539).
+const LONG_ONE = `${'Freeze watch tonight in Dahlonega with black ice likely on the ridge roads and '.repeat(5)}`.slice(0, 357) + '.';
 const GOOD_BLUF = 'Freeze watch tonight in Dahlonega. Iran talks resume. Stocks closed mixed Friday.';
 
 test('a 362-character reply, then a valid retry: posted, two Claude calls, no Telegram line (NEWS-471)', async () => {
@@ -374,31 +376,32 @@ test('a 362-character reply, then a valid retry: posted, two Claude calls, no Te
 	assert.equal(f.calls.claude[1].system, f.calls.claude[0].system);
 });
 
-test('both replies refused at 7:30 or 7:40: nothing posted, exit 4, no Telegram line (NEWS-471)', async () => {
+test('every reply refused at 7:30 or 7:40: nothing posted, no trim, exit 4, no Telegram line (NEWS-471, NEWS-539)', async () => {
 	for (const t of ['07:30', '07:40']) {
-		const f = site({ reply: [LONG, LONG] });
+		const f = site({ reply: LONG });
 		const { code, out } = await run(env(), f, at(t));
 		assert.equal(code, EXIT.INVALID, t);
-		assert.equal(f.calls.claude.length, 2, t);
+		assert.equal(f.calls.claude.length, 4, t);
 		assert.equal(f.calls.ingest.length, 0, t);
 		assert.equal(f.calls.telegram.length, 0, t);
 		assert.match(out.join('\n'), /362 characters/, t); // still in the log
+		assert.doesNotMatch(out.join('\n'), /trimmed/, t);
 	}
 });
 
 test('refused at 7:50: one Telegram line saying nothing is posted for the day yet (NEWS-471)', async () => {
-	const f = site({ reply: [LONG, LONG] });
+	const f = site({ reply: LONG_ONE });
 	const { code } = await run(env(), f, at('07:50'));
 	assert.equal(code, EXIT.INVALID);
 	assert.equal(f.calls.telegram.length, 1);
-	assert.match(f.calls.telegram[0].text, /^informed-news bluf failed: the BLUF is 362 characters \(at most 320\); nothing posted for 2026-12-14 yet$/);
+	assert.match(f.calls.telegram[0].text, /^informed-news bluf failed: the BLUF is 358 characters \(at most 320\); nothing posted for 2026-12-14 yet$/);
 });
 
 test('refused at 7:30, 7:40, 7:50 and 7:55: one Telegram line that day (NEWS-471)', async () => {
 	const e = env();
 	let lines = 0;
 	for (const t of ['07:30', '07:40', '07:50', '07:55']) {
-		const f = site({ reply: [LONG, LONG] });
+		const f = site({ reply: LONG_ONE });
 		await run(e, f, at(t));
 		lines += f.calls.telegram.length;
 	}
@@ -406,7 +409,7 @@ test('refused at 7:30, 7:40, 7:50 and 7:55: one Telegram line that day (NEWS-471
 });
 
 test('a refused reply with --any-time: one Telegram line (NEWS-471)', async () => {
-	const f = site({ reply: [LONG, LONG] });
+	const f = site({ reply: LONG_ONE });
 	const { code } = await run(env(), f, at('12:00'), ['--any-time']);
 	assert.equal(code, EXIT.INVALID);
 	assert.equal(f.calls.telegram.length, 1);
@@ -426,7 +429,7 @@ test('the retry is skipped when the spend cap is reached: one Claude call, refus
 	assert.match(out.join('\n'), /spend cap/);
 });
 
-test('a link or too many sentences gets the one retry too (NEWS-471)', async () => {
+test('a link or too many sentences gets the retries too (NEWS-471)', async () => {
 	const f = site({ reply: ['Read more at reuters.com today.', GOOD_BLUF] });
 	const { code } = await run(env(), f, at('07:30'));
 	assert.equal(code, EXIT.OK);
@@ -441,4 +444,115 @@ test('Claude down at 7:30 still sends its Telegram line at once, with no retry o
 	const { code } = await run(env(), failing, at('07:30'));
 	assert.equal(code, EXIT.CLAUDE);
 	assert.equal(f.calls.telegram.length, 1);
+});
+
+// ---------- three retries and the last-run trim (NEWS-539) ----------
+
+test('over-length replies, valid on the 3rd retry: posted, four Claude calls, no Telegram line (NEWS-539)', async () => {
+	const f = site({ reply: [LONG, LONG_ONE, `${LONG_ONE.slice(0, 334)}.`, GOOD_BLUF] });
+	const { code, out } = await run(env(), f, at('07:50'));
+	assert.equal(code, EXIT.OK);
+	assert.equal(f.calls.claude.length, 4);
+	assert.equal(f.calls.ingest[0].items[0].body, GOOD_BLUF);
+	assert.equal(f.calls.telegram.length, 0);
+	assert.doesNotMatch(out.join('\n'), /trimmed/);
+	// Each retry names the latest length and the limits, and never the refused text.
+	for (const [i, length] of [362, 358, 335].entries()) {
+		const { messages, system } = f.calls.claude[i + 1];
+		assert.equal(messages.length, 1);
+		assert.match(messages[0].content, new RegExp(`the BLUF is ${length} characters \\(at most 320\\); aim for 300 or fewer`));
+		assert.equal(messages[0].content.match(/the BLUF is \d+ characters/g).length, 1); // only the latest
+		assert.doesNotMatch(messages[0].content, /black ice/);
+		assert.equal(system, f.calls.claude[0].system);
+	}
+});
+
+test('every reply over 320 at 7:50 or with --any-time: the leading whole sentences are posted (NEWS-539)', async () => {
+	const sentence = 'Freeze watch tonight in Dahlonega with lows near 25 and black ice likely on the ridge roads.';
+	for (const [t, argv] of [['07:50', []], ['12:00', ['--any-time']]]) {
+		const f = site({ reply: LONG });
+		const { code, out } = await run(env(), f, at(t), argv);
+		assert.equal(code, EXIT.OK, t);
+		assert.equal(f.calls.claude.length, 4, t);
+		const { body } = f.calls.ingest[0].items[0];
+		assert.equal(body, [sentence, sentence, sentence].join(' '), t);
+		assert.equal(checkBluf(body), null, t);
+		assert.equal(f.calls.telegram.length, 0, t);
+		assert.match(out.join('\n'), /trimmed from 362 to \d+ characters/, t);
+	}
+});
+
+test('every reply over 320 at 7:50 and no whole sentence fits: nothing posted, one Telegram line, exit 4 (NEWS-539)', async () => {
+	assert.equal(LONG_ONE.length, 358);
+	const f = site({ reply: `${LONG_ONE} Stocks closed mixed.` });
+	const { code } = await run(env(), f, at('07:50'));
+	assert.equal(code, EXIT.INVALID);
+	assert.equal(f.calls.ingest.length, 0);
+	assert.equal(f.calls.telegram.length, 1);
+});
+
+test('an over-length reply with a link is not trimmed or posted, wherever the link is (NEWS-539)', async () => {
+	for (const reply of [`See reuters.com for more. ${LONG}`, `${LONG} See reuters.com for more.`]) {
+		const f = site({ reply });
+		const { code } = await run(env(), f, at('07:50'));
+		assert.equal(code, EXIT.INVALID);
+		assert.equal(f.calls.ingest.length, 0);
+		assert.match(f.calls.telegram[0].text, /has a link/);
+	}
+});
+
+test('the trim needs every reply to be over 320: one refused for something else means no trim (NEWS-539)', async () => {
+	const f = site({ reply: ['One. Two. Three. Four.', LONG] });
+	const { code } = await run(env(), f, at('07:50'));
+	assert.equal(code, EXIT.INVALID);
+	assert.equal(f.calls.ingest.length, 0);
+});
+
+test('the spend cap reached at 7:50: no retries and no trim, refused with its Telegram line (NEWS-539)', async () => {
+	const e = env();
+	mkdirSync(join(e.dir, 'state'), { recursive: true });
+	writeFileSync(join(e.dir, 'state', 'spend.log'), `${DAY} 1.999\n`);
+	const f = site({ reply: LONG });
+	const { code } = await run(e, f, at('07:50'));
+	assert.equal(code, EXIT.INVALID);
+	assert.equal(f.calls.claude.length, 1);
+	assert.equal(f.calls.ingest.length, 0);
+	assert.equal(f.calls.telegram.length, 1);
+});
+
+test('trimming: whole leading sentences, at most 3, at most 320 characters (NEWS-539)', () => {
+	const tail = `Then ${'x'.repeat(330)}.`;
+	// U.S., Gov. and 1.5 don't end a sentence, so the cut never lands on them.
+	assert.equal(trimBluf(`Oil rose 1.5% today. The U.S. Navy and Gov. Hochul ${'x'.repeat(330)}.`), 'Oil rose 1.5% today.');
+	assert.equal(trimBluf(`Gov. Hochul met the U.S. Navy ${'x'.repeat(330)}.`), null);
+	assert.equal(trimBluf(`He said "prices will rise." ${tail}`), 'He said "prices will rise."'); // the closing quote stays
+	assert.equal(trimBluf(`One. Two. Three. Four. ${tail}`), 'One. Two. Three.');
+	assert.equal(trimBluf(`${'x'.repeat(319)}. ${tail}`)?.length, 320); // exactly 320 fits
+	assert.equal(trimBluf(`${'x'.repeat(320)}. ${tail}`), null);
+	assert.equal(trimBluf(`See reuters.com for more. ${tail}`), null); // its own checks still apply
+});
+
+test('the spend cap reached after a retry at 7:50: no trim either (NEWS-539)', async () => {
+	const e = env();
+	mkdirSync(join(e.dir, 'state'), { recursive: true });
+	// Each call costs $0.0045, so the first leaves the day under the $2 cap and the second takes it past.
+	writeFileSync(join(e.dir, 'state', 'spend.log'), `${DAY} 1.994\n`);
+	const f = site({ reply: LONG });
+	const { code } = await run(e, f, at('07:50'));
+	assert.equal(code, EXIT.INVALID);
+	assert.equal(f.calls.claude.length, 2);
+	assert.equal(f.calls.ingest.length, 0);
+	assert.equal(f.calls.telegram.length, 1);
+});
+
+test('the deadline stops the retries at 7:50: the over-length reply is still trimmed (NEWS-539)', async (t) => {
+	const f = site({ reply: LONG });
+	const start = Date.now();
+	// Each Claude call takes 4.5 of the run's 5 minutes.
+	t.mock.method(Date, 'now', () => start + f.calls.claude.length * 4.5 * 60_000);
+	const { code, out } = await run(env(), f, at('07:50'));
+	assert.equal(code, EXIT.OK);
+	assert.equal(f.calls.claude.length, 1);
+	assert.match(out.join('\n'), /too little time left/);
+	assert.equal(checkBluf(f.calls.ingest[0].items[0].body), null);
 });

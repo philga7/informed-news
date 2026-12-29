@@ -8,13 +8,17 @@ import { siteClient } from './site.mjs';
 import { runJob } from './job.mjs';
 
 export const BLUF_MAX = 320;
+const BLUF_AIM = 300;
 const WINDOW_START = 6 * 60 + 30; // 6:30 AM ET
 const WINDOW_END = 7 * 60 + 59; // 7:59 AM ET (Phil, Dec 14: two more fallback tries after 7:30)
 const FALLBACK_FROM = 7 * 60 + 30; // from 7:30 AM ET a missing card is replaced by the latest on file
-// The last scheduled tick (cron every 10 minutes; the window ends 7:59). A refused reply alerts only from
-// here, or on --any-time, since an earlier run still has a later one to try again (NEWS-471).
+// The last scheduled tick (cron every 10 minutes; the window ends 7:59). A refused reply alerts, and
+// an over-length one is trimmed, only from here or on --any-time, since an earlier run still has a later one
+// to try again (NEWS-471, NEWS-539).
 const LAST_TICK = 7 * 60 + 50;
-const CALL_MS = 5 * 60_000; // both Claude calls of one run share this deadline
+const CALL_MS = 5 * 60_000; // every Claude call of one run shares this deadline
+const MAX_RETRIES = 3; // after a refused reply, in the same run (NEWS-539)
+const MAX_SENTENCES = 3;
 const RETRY_MIN_LEFT_MS = 60_000; // no retry with less than this left of it
 const LOOK_BACK_DAYS = 7;
 const STORY_HOURS = 24;
@@ -28,33 +32,51 @@ export function expectedCards(ymd) {
 	return cards;
 }
 
-/** Sentences in plain text: abbreviations such as "U.S." and decimals such as "1.5" don't end one. */
+// Abbreviations such as "Gov." don't end a sentence.
 // Case-sensitive, and without everyday words (in, no, est, co, mi, ft), so "moves in." still ends a sentence.
 const ABBREVIATIONS = /\b(?:Mr|Mrs|Ms|Dr|Gov|Sen|Rep|Pres|Gen|Lt|Col|Sgt|St|Mt|Ft|vs|Vs|Inc|Corp|Jr|Sr|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|approx)\./g;
 
-export function countSentences(text) {
-	const t = String(text)
-		.trim()
+/**
+ * Where each sentence of trimmed plain text ends (the index just after it, a closing quote or bracket
+ * included). Abbreviations such as "U.S." and decimals such as "1.5" don't end one.
+ */
+function sentenceEnds(t) {
+	// Full stops that end nothing are masked one for one, so the indexes still fit the text.
+	const masked = t
 		// U.S. never ends a sentence here: "the U.S. Navy" is far likelier than a sentence ending in it, and
 		// counting one sentence too few is better than refusing a good BLUF (the 320-character cap still holds).
-		.replace(/\b(?:[A-Za-z]\.){2,}/g, 'X')
-		.replace(ABBREVIATIONS, (m) => m.slice(0, -1))
-		.replace(/(\d)\.(\d)/g, '$1$2')
-		.replace(/([.!?])(["')\]]+)/g, '$1') // a full stop before a closing quote
-		.replace(/([.!?])(?=[A-Z])/g, '$1 '); // a full stop with no space after it
-	if (!t) return 0;
-	const ends = t.match(/[.!?]+(?=\s|$)/g)?.length ?? 0;
-	return /[.!?]["')\]]?$/.test(t) ? ends : ends + 1;
+		.replace(/\b(?:[A-Za-z]\.){2,}/g, (m) => 'X'.repeat(m.length))
+		.replace(ABBREVIATIONS, (m) => `${m.slice(0, -1)}_`)
+		.replace(/(\d)\.(\d)/g, '$1_$2');
+	// A capital right after counts too: a full stop with no space after it.
+	return [...masked.matchAll(/[.!?]+["')\]]*(?=\s|$|[A-Z])/g)].map((m) => m.index + m[0].length);
 }
+
+export function countSentences(text) {
+	const t = String(text).trim();
+	if (!t) return 0;
+	const ends = sentenceEnds(t);
+	return ends.at(-1) === t.length ? ends.length : ends.length + 1; // unfinished text after the last end counts
+}
+
+const lengthProblem = (t) => `the BLUF is ${t.length} characters (at most ${BLUF_MAX})`;
 
 /** The BLUF's own checks. Returns an error text or null. */
 export function checkBluf(text) {
 	const t = String(text ?? '').trim();
 	if (!t) return 'the BLUF is empty';
 	if (/https?:\/\/|\bwww\.|\]\(|\b[\w-]+\.(?:com|org|net|gov|io|co|news|info)\b/i.test(t)) return 'the BLUF has a link';
-	if (t.length > BLUF_MAX) return `the BLUF is ${t.length} characters (at most ${BLUF_MAX})`;
-	if (countSentences(t) > 3) return 'the BLUF has more than 3 sentences';
+	if (t.length > BLUF_MAX) return lengthProblem(t);
+	if (countSentences(t) > MAX_SENTENCES) return `the BLUF has more than ${MAX_SENTENCES} sentences`;
 	return null;
+}
+
+/** The longest run of whole leading sentences that fits and passes checkBluf, or null (NEWS-539). */
+export function trimBluf(text) {
+	const t = String(text ?? '').trim();
+	const end = sentenceEnds(t).slice(0, MAX_SENTENCES).findLast((i) => i <= BLUF_MAX);
+	const cut = end ? t.slice(0, end) : '';
+	return checkBluf(cut) ? null : cut;
 }
 
 function daysBefore(ymd, k) {
@@ -90,7 +112,7 @@ async function findCard(site, card, day, { includeRemoved = false } = {}) {
 const SYSTEM = `You write the BLUF ("bottom line up front") card for Informed News, a private OSINT news site: the one thing to read first each morning.
 
 Rules:
-- At most 3 sentences and at most 300 characters in all. Plain text only.
+- At most 3 sentences and at most ${BLUF_AIM} characters in all. Plain text only.
 - No links, no URLs, no markdown, no lists, no headings, no emoji.
 - Lead with what matters most today across the cards and stories given: an active weather alert, a market move, a key development.
 - Use only the facts given. Do not add anything from elsewhere, and do not guess.
@@ -202,21 +224,41 @@ export function runBluf(deps = {}) {
 				if (out.length > 1 && out[0] === '"' && out.at(-1) === '"' && !out.slice(1, -1).includes('"')) out = out.slice(1, -1).trim();
 				return out;
 			};
+			const lastRun = anyTime || minutes >= LAST_TICK;
 			let body = await ask(user);
 			let problem = checkBluf(body);
-			if (problem) {
-				// One retry in the same run (NEWS-471): told the measured result and why, never its earlier text.
-				if (await spend.capReached(cap, d.now())) log(`${problem}; daily spend cap reached, so no retry`);
-				else if (deadline - Date.now() < RETRY_MIN_LEFT_MS) log(`${problem}; too little time left for a retry`);
-				else {
-					log(`${problem}; asking once more`);
-					body = await ask(`${user}\n\nYour first reply was refused: ${problem}. Write the BLUF again, keeping every rule in your instructions. Your first reply is not shown here.`);
-					problem = checkBluf(body);
+			// checkBluf looks for a link before the length, so a reply refused for its length has none.
+			const refusedForLength = () => problem !== null && problem === lengthProblem(body);
+			let mayTrim = refusedForLength();
+			// Up to three retries in the same run (NEWS-471, NEWS-539): told the latest result, never the earlier text.
+			for (let retry = 1; problem && retry <= MAX_RETRIES; retry += 1) {
+				if (await spend.capReached(cap, d.now())) {
+					log(`${problem}; daily spend cap reached, so no retry`);
+					mayTrim = false;
+					break;
+				}
+				if (deadline - Date.now() < RETRY_MIN_LEFT_MS) {
+					log(`${problem}; too little time left for a retry`);
+					break;
+				}
+				log(`${problem}; asking again (retry ${retry} of ${MAX_RETRIES})`);
+				const aim = refusedForLength() ? `; aim for ${BLUF_AIM} or fewer` : '';
+				body = await ask(`${user}\n\nYour last reply was refused: ${problem}${aim}. Write the BLUF again, keeping every rule in your instructions. Your last reply is not shown here.`);
+				problem = checkBluf(body);
+				mayTrim &&= refusedForLength();
+			}
+			// Only the last run trims, and only when length was all that was wrong with every reply (NEWS-539).
+			if (problem && lastRun && mayTrim) {
+				const cut = trimBluf(body);
+				if (cut) {
+					log(`${problem}; trimmed from ${body.length} to ${cut.length} characters at a sentence end`);
+					body = cut;
+					problem = null;
 				}
 			}
 			if (problem) {
 				// A later run in the window tries again, so only the last one (or --any-time) alerts, once a day.
-				if ((anyTime || minutes >= LAST_TICK) && state.alertedDay !== today) {
+				if (lastRun && state.alertedDay !== today) {
 					await notify(`informed-news bluf failed: ${problem}; nothing posted for ${today} yet`);
 					if (!dryRun) state.alertedDay = today;
 				} else log(`${problem}; nothing posted for ${today} yet`);
