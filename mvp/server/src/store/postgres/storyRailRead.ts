@@ -5,8 +5,9 @@ import type { DashboardViewer } from './dashboardRead.js';
 import { readStory } from './dashboardStore.js';
 import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
 import { readStoryAssociations, type StoryAssociations } from './storyAssociationsRead.js';
-import { checkPanelPayload } from './jsonShapes.js';
-import type { JsonObject } from './storeSupport.js';
+import { briefCitedIds, checkPanelPayload } from './jsonShapes.js';
+import { asInstant, type JsonObject } from './storeSupport.js';
+import { entryLabel, entryPrecision, weakestLabel, type EntryLabel, type EntryPrecision } from './vocabulary.js';
 
 /**
  * The story page's right rail (NEWS-281): seat panels, next dates, source
@@ -55,6 +56,24 @@ export type StoryRailModule = {
   lead?: true;
 };
 
+/** One point of the story's brief, with the entries it rests on in the order cited. */
+export type StoryBriefPoint = {
+  text: string;
+  /** The weakest label among the cited entries, worked out here and never sent by the writer. */
+  label: EntryLabel;
+  entries: { id: string; occurredAt: string; precision: EntryPrecision }[];
+};
+
+/** The AI-written brief in the story's NOW box (NEWS-482). */
+export type StoryBrief = {
+  writtenAt: string;
+  points: StoryBriefPoint[];
+  /** How many entries it was written from. */
+  entryCount: number;
+  /** Entries on the timeline that the writer had not read, not counting ones older than all it read. */
+  newerCount: number;
+};
+
 export type StoryRailDate = { startsOn: string; endsOn: string | null; label: string };
 
 export type StoryRailOutlet = { name: string; count: number; url: string | null };
@@ -73,6 +92,8 @@ export type StoryRailRelated = {
 export type StoryRail = StoryAssociations & {
   seats: StoryRailSeatsPanel[];
   modules: StoryRailModule[];
+  /** Left out when there is none, or while an entry it cites is removed, corrected or dated ahead. */
+  brief?: StoryBrief;
   dates: StoryRailDate[];
   /** The primary records behind the story, newest first (NEWS-515). */
   artifacts: ShownArtifact[];
@@ -188,6 +209,64 @@ async function listModules(pool: Pool, storyId: string): Promise<StoryRailModule
     modules.push(module);
   }
   return modules;
+}
+
+type BriefPayload = { writtenAt: string; readEntryIds: string[]; points: { text: string; entryIds: string[] }[] };
+
+/**
+ * The story's newest brief, or null. It shows only while every entry it cites stands on the
+ * timeline: not removed, not dated ahead and not corrected (as `readFeaturedStory` has it).
+ */
+async function readBrief(pool: Pool, storyId: string, now: Date): Promise<StoryBrief | null> {
+  const panels = await pool.query<{ payload: unknown }>(
+    `SELECT payload FROM story_panels WHERE story_id = $1 AND kind = 'brief' ORDER BY id`,
+    [storyId],
+  );
+  let brief: BriefPayload | null = null;
+  for (const row of panels.rows) {
+    if (!isRecord(row.payload)) continue;
+    try {
+      checkPanelPayload('brief', row.payload as JsonObject);
+    } catch {
+      continue;
+    }
+    const payload = row.payload as BriefPayload;
+    const writtenAt = asInstant(payload.writtenAt, 'writtenAt');
+    if (brief === null || writtenAt > brief.writtenAt) brief = { ...payload, writtenAt };
+  }
+  if (brief === null) return null;
+
+  const result = await pool.query<{ id: string; label: string; occurred_at: Date; occurred_precision: string }>(
+    `SELECT e.id, e.label, e.occurred_at, e.occurred_precision
+     FROM story_entries e
+     WHERE e.story_id = $1 AND e.removed_at IS NULL AND e.occurred_at <= $2
+       AND NOT EXISTS (
+         SELECT 1 FROM story_entries c
+         WHERE c.story_id = e.story_id AND c.corrects = e.id AND c.removed_at IS NULL AND c.occurred_at <= $2
+       )
+     ORDER BY e.occurred_at DESC, e.id DESC`,
+    [storyId, now.toISOString()],
+  );
+  const standing = new Map(result.rows.map((row) => [row.id, row]));
+  if (!briefCitedIds(brief).every((id) => standing.has(id))) return null;
+
+  const points = brief.points.map(({ text, entryIds }): StoryBriefPoint => {
+    const cited = entryIds.flatMap((id) => standing.get(id) ?? []);
+    return {
+      text,
+      label: weakestLabel(cited.map((row) => entryLabel(row.label))),
+      entries: cited.map((row) => ({
+        id: row.id,
+        occurredAt: row.occurred_at.toISOString(),
+        precision: entryPrecision(row.occurred_precision),
+      })),
+    };
+  });
+  // The writer reads the latest entries only, so one listed after all of those is not news. By place,
+  // not by time: day-only entries share one time.
+  const isRead = result.rows.map((row) => brief.readEntryIds.includes(row.id));
+  const newerCount = isRead.slice(0, isRead.lastIndexOf(true) + 1).filter((read) => !read).length;
+  return { writtenAt: brief.writtenAt, points, entryCount: brief.readEntryIds.length, newerCount };
 }
 
 async function listUpcomingDates(pool: Pool, storyId: string, today: string): Promise<StoryRailDate[]> {
@@ -354,10 +433,12 @@ export async function readStoryRail(
 
   const now = options.now ?? new Date();
   const today = todayInNewYork(now);
+  const brief = await readBrief(pool, storyId, now);
   return {
     ...(await readStoryAssociations(pool, story, viewer, now, options.matchKinds)),
     seats: await listSeats(pool, storyId),
     modules: await listModules(pool, storyId),
+    ...(brief === null ? {} : { brief }),
     dates: await listUpcomingDates(pool, storyId, today),
     artifacts: await listStoryArtifacts(pool, storyId, viewer.admin, now),
     sources: { groups: await listSourceGroups(pool, storyId, viewer.admin, now), note: story.sourcesNote },

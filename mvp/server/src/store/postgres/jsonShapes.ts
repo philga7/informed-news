@@ -125,6 +125,8 @@ export const DATA_FIELDS = {
   figures: ['row', 'value', 'source', 'asOf', 'url', 'staleAfterDays', 'note'],
   actors: ['group', 'names'],
   watch: ['items'],
+  brief: ['writtenAt', 'readEntryIds', 'points'],
+  briefPoint: ['text', 'entryIds'],
 } as const;
 
 function checkSourceUrl(s: Shape, url: JsonValue, path: string): void {
@@ -456,16 +458,57 @@ function checkWatch(payload: JsonObject): void {
   );
 }
 
+/**
+ * A story's brief (NEWS-482): 3 to 5 points written from the story's own entries, each citing
+ * 1 to 5 of them. The label is not in the payload: the site works it out from the cited entries
+ * when the page is read. `readEntryIds` are the entries the writer read, so the page can say how
+ * many are newer.
+ */
+export const BRIEF_POINTS = { min: 3, max: 5 } as const;
+export const BRIEF_CITES_MAX = 5;
+export const BRIEF_READ_MAX = 50;
+export const BRIEF_TEXT_MAX = 300;
+
+function idList(s: Shape, value: JsonValue | undefined, path: string, max: number): string[] {
+  const ids = s.array(value, path, 1, max).map((id, i) => s.text(id, `${path}[${i}]`));
+  if (new Set(ids).size !== ids.length) s.fail(`${path} repeats an entry`);
+  return ids;
+}
+
+function checkBrief(payload: JsonObject): void {
+  const s = new Shape('brief payload');
+  s.only(payload, 'payload', DATA_FIELDS.brief);
+  s.run('payload.writtenAt', () => asInstant(s.text(payload.writtenAt, 'payload.writtenAt'), 'time'));
+  const read = new Set(idList(s, payload.readEntryIds, 'payload.readEntryIds', BRIEF_READ_MAX));
+  s.array(payload.points, 'payload.points', BRIEF_POINTS.min, BRIEF_POINTS.max).forEach((raw, i) => {
+    const path = `payload.points[${i}]`;
+    const point = s.object(raw, path);
+    s.only(point, path, DATA_FIELDS.briefPoint);
+    s.text(point.text, `${path}.text`, BRIEF_TEXT_MAX);
+    for (const id of idList(s, point.entryIds, `${path}.entryIds`, BRIEF_CITES_MAX)) {
+      if (!read.has(id)) s.fail(`${path}.entryIds cites ${id}, which is not in readEntryIds`);
+    }
+  });
+}
+
 const MODULE_CHECKS: Record<string, ((payload: JsonObject) => void) | undefined> = {
   fronts: checkFronts,
   claims: checkClaims,
   figures: checkFigures,
   actors: checkActors,
   watch: checkWatch,
+  brief: checkBrief,
 };
+
+/** The entries a brief's points cite, each once. The payload has passed `checkPanelPayload`. */
+export function briefCitedIds(payload: JsonObject): string[] {
+  const points = payload.points as { entryIds: string[] }[];
+  return [...new Set(points.flatMap((point) => point.entryIds))];
+}
 
 /** The branch and entry ids a module's rows point at, for the store to check against the story. */
 export function panelModuleRefs(kind: string, payload: JsonObject): { branchIds: string[]; entryIds: string[] } {
+  if (kind === 'brief') return { branchIds: [], entryIds: briefCitedIds(payload) };
   const rows = Array.isArray(payload.rows) ? payload.rows : [];
   const pick = (field: string): string[] =>
     rows.flatMap((raw) => {

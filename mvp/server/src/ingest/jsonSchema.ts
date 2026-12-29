@@ -2,6 +2,10 @@ import { ARTIFACT_LIMITS } from '../store/postgres/artifactStore.js';
 import { INGEST_KINDS } from '../store/postgres/ingestStore.js';
 import {
   ACTOR_NAMES_MAX,
+  BRIEF_CITES_MAX,
+  BRIEF_POINTS,
+  BRIEF_READ_MAX,
+  BRIEF_TEXT_MAX,
   DATA_FIELDS,
   FIGURE_STALE_DAYS_MAX,
   HTTP_URL,
@@ -518,6 +522,26 @@ const actorsPayload = rows(
 
 const watchPayload = object(DATA_FIELDS.watch, { items: list(text(), WATCH_ITEMS_MAX, 1) }, ['items']);
 
+const uniqueTexts = (max: number): Schema => ({ ...list(text(), max, 1), uniqueItems: true });
+
+const briefPayload = object(
+  DATA_FIELDS.brief,
+  {
+    writtenAt: { ...instant, maxLength: TEXT_MAX },
+    readEntryIds: uniqueTexts(BRIEF_READ_MAX),
+    points: list(
+      object(
+        DATA_FIELDS.briefPoint,
+        { text: text(BRIEF_TEXT_MAX), entryIds: uniqueTexts(BRIEF_CITES_MAX) },
+        ['text', 'entryIds'],
+      ),
+      BRIEF_POINTS.max,
+      BRIEF_POINTS.min,
+    ),
+  },
+  ['writtenAt', 'readEntryIds', 'points'],
+);
+
 /** One item of any kind: `kind` picks the schema that applies. */
 const item: Schema = {
   type: 'object',
@@ -565,6 +589,7 @@ export function buildIngestSchema(): Schema {
       figuresPayload,
       actorsPayload,
       watchPayload,
+      briefPayload,
       blufData,
       weatherData,
       marketData,

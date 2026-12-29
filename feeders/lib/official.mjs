@@ -9,6 +9,13 @@ import { siteClient } from '../runner/site.mjs';
 /** A post replaces the story's own fields, so every one it has is sent again as it was read. */
 const STORY_FIELDS = ['id', 'role', 'hubId', 'title', 'status', 'nowSummary', 'nowUpdatedAt', 'cadence', 'lastCheckedAt', 'nextCheckAt', 'unchangedNote', 'earlierSummary', 'sourcesNote', 'threadUrl', 'ownerUserId'];
 
+/** A post of `story` (as just read) that adds or replaces one panel and changes nothing else. */
+export function storyWithPanel(story, panel) {
+	const post = { kind: 'story' };
+	for (const key of STORY_FIELDS) if (story[key] !== null && story[key] !== undefined) post[key] = story[key];
+	return { ...post, panels: [panel] };
+}
+
 const DAY_MS = 86_400_000;
 export const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
 export const longDate = (ymd) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
@@ -43,9 +50,7 @@ export function officialFigureSpec({ name, tokenKey, storyKey, read, buildRow, p
 			if (stored && sameRow(stored, row)) return { skip: `the story already shows ${period(reading)}` };
 			if (stored?.asOf > row.asOf) return { skip: `the story shows a later figure (${stored.asOf})` };
 
-			const post = { kind: 'story' };
-			for (const key of STORY_FIELDS) if (story[key] !== null && story[key] !== undefined) post[key] = story[key];
-			return { ...post, panels: [{ id: officialPanelId(story.id), kind: 'figures', title: 'Official figures', payload: { rows: [row] }, sort: 4 }] };
+			return storyWithPanel(story, { id: officialPanelId(story.id), kind: 'figures', title: 'Official figures', payload: { rows: [row] }, sort: 4 });
 		},
 
 		validate(item) {

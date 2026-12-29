@@ -33,6 +33,8 @@ export type StoryRail = {
 	related: RailRelated[];
 	/** Story modules (NEWS-456). Absent from an older server: none. */
 	modules?: RailModule[];
+	/** The AI-written brief for the NOW box (NEWS-482). Absent: none, or it is hidden just now. */
+	brief?: StoryBrief | null;
 	/** A hub's branches with their NOW lines (NEWS-455). */
 	branches?: RailBranch[];
 	/** Breaking items about this story (NEWS-455). */
@@ -43,6 +45,16 @@ export type StoryRail = {
 	artifacts?: (Artifact | ArtifactStub)[];
 	/** Other stories that share one of this story's tags (NEWS-455). */
 	alsoIn?: RailAlsoIn[];
+};
+
+export type BriefEntry = { id: string; occurredAt: string; precision: 'time' | 'day' };
+
+/** `label` is the weakest of the cited entries' labels, worked out by the server. */
+export type StoryBrief = {
+	writtenAt: string;
+	points: { text: string; label: EntryLabel; entries: BriefEntry[] }[];
+	entryCount: number;
+	newerCount: number;
 };
 
 export type FrontRow = { front: string; summary: string; branchId?: string; label?: string };
@@ -265,6 +277,28 @@ function moduleFrom(value: unknown): RailModule | null {
 	}
 }
 
+function briefEntryFrom(value: unknown): BriefEntry | null {
+	if (!isRecord(value) || !isText(value.id) || !isText(value.occurredAt)) return null;
+	if (Number.isNaN(Date.parse(value.occurredAt))) return null;
+	if (value.precision !== 'time' && value.precision !== 'day') return null;
+	return { id: value.id, occurredAt: value.occurredAt, precision: value.precision };
+}
+
+/** All or nothing: a brief with a point left out, or a point with no entry behind it, is not shown. */
+function briefFrom(value: unknown): StoryBrief | null {
+	if (!isRecord(value) || !isText(value.writtenAt) || Number.isNaN(Date.parse(value.writtenAt))) return null;
+	if (typeof value.entryCount !== 'number' || typeof value.newerCount !== 'number') return null;
+	if (!Array.isArray(value.points) || value.points.length === 0) return null;
+	const points: StoryBrief['points'] = [];
+	for (const point of value.points as unknown[]) {
+		if (!isRecord(point) || !isText(point.text) || !isEntryLabel(point.label) || !Array.isArray(point.entries)) return null;
+		const entries = listOf(point.entries, briefEntryFrom);
+		if (entries.length === 0 || entries.length !== point.entries.length) return null;
+		points.push({ text: point.text, label: point.label, entries });
+	}
+	return { writtenAt: value.writtenAt, points, entryCount: value.entryCount, newerCount: value.newerCount };
+}
+
 function branchFrom(value: unknown): RailBranch | null {
 	if (!isRecord(value) || !isText(value.id) || !isText(value.title)) return null;
 	// A removed branch (sent to the operator only) is not drawn as live: its front shows the agent's summary.
@@ -377,6 +411,7 @@ export function readStoryRail(value: unknown): StoryRail | null {
 		sources: value.sources,
 		related: value.related,
 		modules: listOf(raw.modules, moduleFrom),
+		brief: briefFrom(raw.brief),
 		branches: listOf(raw.branches, branchFrom),
 		breaking: listOf(raw.breaking, breakingFrom),
 		cfp: listOf(raw.cfp, cfpFrom),

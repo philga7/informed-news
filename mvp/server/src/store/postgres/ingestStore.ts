@@ -581,7 +581,7 @@ async function upsertDate(client: PoolClient, row: StoryDateRecord, by: WriterVa
 }
 
 /**
- * A fronts row's branchId must be a branch of this story, and a claims row's entryId
+ * A fronts row's branchId must be a branch of this story, and a claims row's entryId or a brief's cited entry
  * an unremoved entry of it (NEWS-454). Rows already stored are not re-checked: this
  * runs on what a post sends.
  */
@@ -603,7 +603,7 @@ async function checkPanelRefs(client: PoolClient, storyId: string, panels: Story
         [entryId, storyId],
       );
       if (found.rowCount === 0) {
-        throw new DashboardStoreError(`claims payload: entryId ${entryId} is not an entry of this story`);
+        throw new DashboardStoreError(`${panel.kind} payload: entryId ${entryId} is not an entry of this story`);
       }
     }
   }

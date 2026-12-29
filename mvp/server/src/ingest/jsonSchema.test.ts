@@ -74,6 +74,14 @@ const claim = (over: Json = {}): Json => ({ claim: 'It happened', who: 'Ministry
 const figure = (over: Json = {}): Json => ({ row: 'Dead', value: '10-12', source: 'UN', asOf: '2026-01-15', ...over });
 const actor = (over: Json = {}): Json => ({ group: 'Mediators', names: ['Qatar'], ...over });
 
+/** Functions, since the fixture entry exists only once the tests run. */
+const point = (over: Json = {}): Json => ({ text: 'Talks resumed.', entryIds: [fixtures.entry], ...over });
+const brief = (over: Json = {}): Json => ({
+  writtenAt: '2026-01-15T05:12:00-05:00', readEntryIds: [fixtures.entry], points: [point(), point(), point()], ...over,
+});
+const briefStory = (over: Json, panelOver: Json = {}): Json =>
+  story({ id: fixtures.hub, title: 'Fixture hub', panels: [panel('brief', brief(over), panelOver)] });
+
 const weather = (over: Json = {}, location: Json = {}): Json => ({
   unit: 'F', issuedAt: '2026-01-15T06:00:00-05:00', days: ['2026-01-15', '2026-01-16'],
   locations: [{ name: 'Dahlonega', days: [{ high: 57, low: 51 }, { high: 51, low: 40 }], ...location }],
@@ -285,6 +293,19 @@ const SAMPLES: Sample[] = [
   ['ok', 'watch', withPanel('watch', { items: ['one', 'two'] })],
   ['no', '21 watch items', withPanel('watch', { items: many(21, () => 'i') })],
   ['no', 'watch with rows', withPanel('watch', { rows: [] })],
+  ['ok', 'brief', () => briefStory({})],
+  ['no', 'brief of 2 points', () => briefStory({ points: many(2, () => point()) })],
+  ['no', 'brief of 6 points', () => briefStory({ points: many(6, () => point()) })],
+  ['no', 'brief point that cites nothing', () => briefStory({ points: many(3, () => point({ entryIds: [] })) })],
+  ['no', 'brief point that repeats an entry', () => briefStory({ points: many(3, () => point({ entryIds: [fixtures.entry, fixtures.entry] })) })],
+  ['no', 'brief point with a label', () => briefStory({ points: many(3, () => point({ label: 'official' })) })],
+  ['no', 'brief point of 301', () => briefStory({ points: many(3, () => point({ text: x(301) })) })],
+  ['no', 'brief with no time', () => briefStory({ writtenAt: undefined })],
+  ['no', 'brief timed without a zone', () => briefStory({ writtenAt: '2026-01-15T05:00' })],
+  ['no', 'brief from 51 entries', () => briefStory({ readEntryIds: many(51, (i) => `e${i}`) })],
+  ['server', 'brief citing an entry it did not read', () => briefStory({ readEntryIds: ['other'] })],
+  ['server', 'brief citing an entry that is not one', () => briefStory({ readEntryIds: ['nowhere'], points: many(3, () => point({ entryIds: ['nowhere'] })) })],
+  ['server', 'brief as the lead panel', () => briefStory({}, { lead: true })],
 
   // Entry.
   ['ok', 'minimal entry', () => entry()],
