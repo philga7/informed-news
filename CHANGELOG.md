@@ -1,3 +1,9 @@
+## [0.148.0](https://github.com/philga7/informed-news/compare/v0.147.4...v0.148.0) (2026-12-29)
+
+### Features
+
+* **NEWS-541:** show US inflation from BLS on the Fed story ([#568](https://github.com/philga7/informed-news/issues/568)) ([baa6665](https://github.com/philga7/informed-news/commit/baa666547fcb91b29f4ecae8263ee9afb0cc0633))
+
 ## [0.147.4](https://github.com/philga7/informed-news/compare/v0.147.3...v0.147.4) (2026-12-29)
 
 ### Bug Fixes
