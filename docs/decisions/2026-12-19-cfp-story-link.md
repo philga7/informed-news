@@ -1,6 +1,6 @@
 # A CFP item may name its story (NEWS-442)
 
-*Replaced in part on Dec 27, 2026: the site may now match items to stories itself ([matching and search by meaning](2026-12-27-matching-and-search-by-meaning.md)). The rest stands, and so does the feeder matching until NEWS-534 ships.*
+*Replaced in part on Dec 27, 2026: the site may now match items to stories itself ([matching and search by meaning](2026-12-27-matching-and-search-by-meaning.md)). That works on live since Dec 28, 2026, so the feeder's own matching (NEWS-490) is removed. The rest stands.*
 
 **Decision:** Phil, Dec 19, 2026 (the grill). The points marked *provisional* were built this way in PR #495 and are still open for Phil. A `cfp_item` takes an optional `storyId`, as a `breaking` item does. The change is additive: a nullable `story_id` column on the CFP items table (schema v14), and the story rail's associations gain a `cfp` list beside `breaking`.
 
