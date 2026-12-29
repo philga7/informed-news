@@ -1,12 +1,9 @@
 // EIA official figure feeder (NEWS-34, slice 1): US commercial crude oil stocks from EIA's own weekly
 // survey, as one row in the Official figures panel of one story. See docs/feeders/eia.md.
-import { isDeepStrictEqual } from 'node:util';
 import { DataError, fetchSource } from '../lib/http.mjs';
-import { ConfigError } from '../lib/env.mjs';
-import { isId, isRealDate, isText } from '../lib/checks.mjs';
-import { officialPanelId } from '../lib/panels.mjs';
+import { isRealDate } from '../lib/checks.mjs';
+import { daysBetween, longDate, officialFigureSpec } from '../lib/official.mjs';
 import { etDate } from '../lib/time.mjs';
-import { siteClient } from '../runner/site.mjs';
 
 /** Table 0 of the Weekly Petroleum Status Report: commercial crude stocks (excluding SPR), about 6 years by week. */
 export const SOURCE_URL = 'https://ir.eia.gov/wpsr/psw00.csv';
@@ -22,10 +19,6 @@ const MIN_WEEKS = 52;
 const MAX_AGE_DAYS = 17;
 /** Thousand barrels. Stocks have stayed between about 250 and 550 million; outside this the unit has changed. */
 const PLAUSIBLE = [100_000, 1_000_000];
-const DAY_MS = 86_400_000;
-
-const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS);
-const longDate = (ymd) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' });
 
 /**
  * The latest US week in EIA's file, and its change from the week before, in thousand barrels. Anything
@@ -61,48 +54,11 @@ export function buildRow({ releasedOn, week, barrels, change }) {
 	return { row: 'US commercial crude oil stocks', value: `${millions(barrels)}M barrels, ${moved} on the week`, source: `EIA, published ${longDate(releasedOn)}`, asOf: week, url: REPORT_URL, staleAfterDays: STALE_AFTER_DAYS };
 }
 
-/** A post replaces the story's own fields, so every one it has is sent again as it was read. */
-const STORY_FIELDS = ['id', 'role', 'hubId', 'title', 'status', 'nowSummary', 'nowUpdatedAt', 'cadence', 'lastCheckedAt', 'nextCheckAt', 'unchangedNote', 'earlierSummary', 'sourcesNote', 'threadUrl', 'ownerUserId'];
-
-const site = ({ env, fetch, sleep }) => siteClient({ baseUrl: env.INGEST_BASE_URL, token: env.EIA_FEEDER_TOKEN, fetch, sleep });
-
-export const eiaSpec = {
+export const eiaSpec = officialFigureSpec({
 	name: 'eia',
 	tokenKey: 'EIA_FEEDER_TOKEN',
-
-	async build(ctx) {
-		const { env, now, fetch, sleep, state } = ctx;
-		// The story is read on a dry run too, so these are needed there as well.
-		for (const key of ['INGEST_BASE_URL', 'EIA_FEEDER_TOKEN', 'EIA_STORY_ID']) if (!env[key]) throw new ConfigError(`${key} is not set in the env file`);
-		const stocks = readStocks(await fetchSource("EIA's weekly crude stocks", SOURCE_URL, { fetch, sleep, as: 'text' }), now());
-		state.data.lastGood = stocks;
-		const row = buildRow(stocks);
-
-		// Read last, so as little time as possible passes before the post sends the story's fields back.
-		const story = await site(ctx).story(env.EIA_STORY_ID);
-		if (!story || story.removedAt) throw new ConfigError('EIA_STORY_ID names no story this agent can post to');
-		if (story.status === 'closed') return { skip: 'the story is closed' };
-		const id = officialPanelId(story.id);
-		const stored = story.panels?.find((p) => p.id === id)?.payload?.rows?.[0];
-		if (isDeepStrictEqual(stored, row)) return { skip: `the story already shows the week ending ${stocks.week}` };
-		if (stored?.asOf > row.asOf) return { skip: `the story shows a later week (${stored.asOf})` };
-
-		const post = { kind: 'story' };
-		for (const key of STORY_FIELDS) if (story[key] !== null && story[key] !== undefined) post[key] = story[key];
-		return { ...post, panels: [{ id, kind: 'figures', title: 'Official figures', payload: { rows: [row] }, sort: 4 }] };
-	},
-
-	validate(item) {
-		const [panel] = item.panels;
-		if (!isId(panel.id)) return 'the story id is too long for a panel id';
-		const { staleAfterDays, ...texts } = panel.payload.rows[0];
-		return Object.values(texts).every((v) => isText(v, 500)) ? null : 'every text of the row must be 1 to 500 characters';
-	},
-
-	async onPosted([result], ctx) {
-		if (result.status === 409) throw new Error(`the site refused the story: ${result.error ?? 'conflict'}`);
-		const story = await site(ctx).story(ctx.env.EIA_STORY_ID);
-		const row = story?.panels?.find((p) => p.id === officialPanelId(story.id))?.payload?.rows?.[0];
-		if (!isDeepStrictEqual(row, buildRow(ctx.state.data.lastGood))) throw new Error('the read-back does not show the new figure');
-	}
-};
+	storyKey: 'EIA_STORY_ID',
+	read: async ({ now, fetch, sleep }) => readStocks(await fetchSource("EIA's weekly crude stocks", SOURCE_URL, { fetch, sleep, as: 'text' }), now()),
+	buildRow,
+	period: ({ week }) => `the week ending ${week}`
+});

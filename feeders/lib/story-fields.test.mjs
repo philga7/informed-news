@@ -30,7 +30,7 @@ function storedStory(fields) {
 
 const REPOSTS = [
 	{
-		list: 'STORY_FIELDS in feeders/eia/figure.mjs',
+		list: 'STORY_FIELDS in feeders/lib/official.mjs',
 		sets: [],
 		post: (story) => eiaSpec.build({
 			env: { INGEST_BASE_URL: 'https://site.example', EIA_FEEDER_TOKEN: 'tok', EIA_STORY_ID: story.id },

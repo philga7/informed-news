@@ -506,6 +506,7 @@ const figuresPayload = rows(
       asOf: dataDate,
       url: nullable(sourceUrl),
       staleAfterDays: nullable({ type: 'integer', minimum: 1, maximum: FIGURE_STALE_DAYS_MAX }),
+      note: nullable(text()),
     },
     ['row', 'value', 'source', 'asOf'],
   ),

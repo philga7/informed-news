@@ -144,7 +144,7 @@ What each kind holds (the full rules are under Panels in INGEST.md):
 | `fronts` | `rows` of `front`, `summary`, optional `branchId`, optional `label` | Where each part of the story stands, in a line or two. Name a front as the story's tag is named and a reader can tap it to filter the timeline. Set `branchId` when the front is a branch of this story |
 | `seats` | `segments` of `name`, `value`, optional `parties`; optional `threshold`, `total`, `note` | The chamber, by bloc. Send `total` and `threshold` when both are known |
 | `claims` | `rows` of `claim`, `who`, `date`, `label`, optional `entryId` | Claims to watch: who said it, the day they said it, and how well it is established. Set `entryId` when an entry of this story covers it |
-| `figures` | `rows` of `row`, `value`, `source`, `asOf` | Casualties, costs and other counts. Every figure names its source and the day it was true. The site marks one stale after 30 days. Send no `url` or `staleAfterDays` on a row: only the feeders set those |
+| `figures` | `rows` of `row`, `value`, `source`, `asOf` | Casualties, costs and other counts. Every figure names its source and the day it was true. The site marks one stale after 30 days. Send no `url`, `staleAfterDays` or `note` on a row: only the feeders set those |
 | `actors` | `rows` of `group`, `names` | The people and bodies that matter, by side |
 | `watch` | `items`, a list of text, most important first | What would change the story next. The site shows the first 5, then all |
 

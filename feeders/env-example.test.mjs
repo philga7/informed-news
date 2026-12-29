@@ -22,7 +22,7 @@ test('every key the feeders read is in feeders.env.example', () => {
 	for (const file of sources(here)) {
 		const text = readFileSync(file, 'utf8');
 		for (const m of text.matchAll(/\benv\.([A-Z][A-Z0-9_]+)/g)) used.add(m[1]);
-		for (const m of text.matchAll(/tokenKey:\s*'([A-Z0-9_]+)'/g)) used.add(m[1]);
+		for (const m of text.matchAll(/(?:token|story)Key:\s*'([A-Z0-9_]+)'/g)) used.add(m[1]);
 		for (const m of text.matchAll(/'([A-Z][A-Z0-9_]*_TOKEN)'/g)) used.add(m[1]);
 	}
 	used.delete('FEEDERS_ENV_FILE'); // set by cron, not in the file

@@ -99,6 +99,9 @@
 							{#if row.url !== undefined}<a href={row.url} target="_blank" rel="noopener noreferrer"><span>{row.source} <span aria-hidden="true">↗</span></span></a>{:else}{row.source}{/if} · {formatModuleDate(row.asOf, now)}{#if stale}{' '}<span class="stale" data-stale="true">stale</span>{/if}
 						</td>
 					</tr>
+					{#if row.note !== undefined}
+						<tr class="note"><td colspan="3">{row.note}</td></tr>
+					{/if}
 				{/each}
 			</tbody>
 		</table>
@@ -242,7 +245,7 @@
 		table-layout: fixed;
 	}
 
-	.figures tr + tr {
+	.figures tr + tr:not(.note) {
 		border-top: 1px solid #1d1d21;
 	}
 
@@ -263,6 +266,11 @@
 		text-align: right;
 		color: var(--tl-text, #ececee);
 		padding: 0.25rem 0.5rem;
+	}
+
+	.figures .note td {
+		padding-top: 0;
+		color: var(--tl-body, #9a9aa2);
 	}
 
 	.figures .source {
