@@ -1,3 +1,9 @@
+## [0.147.0](https://github.com/philga7/informed-news/compare/v0.146.0...v0.147.0) (2026-12-29)
+
+### Features
+
+* **NEWS-534:** match CFP and Breaking items to stories by meaning ([#562](https://github.com/philga7/informed-news/issues/562)) ([12b56ba](https://github.com/philga7/informed-news/commit/12b56ba3b0701639ce5ffa42c6834106f313713a))
+
 ## [0.146.0](https://github.com/philga7/informed-news/compare/v0.145.4...v0.146.0) (2026-12-28)
 
 ### Features
