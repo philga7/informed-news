@@ -10,14 +10,14 @@ const PAYLOAD_MAX_BYTES = 32 * 1024;
 /**
  * The panel kinds a check may send. `list` is the payload's list, `key` the field that names a row (null
  * for `watch`, whose items are plain text), `title` and `sort` are for a new panel, and `lead` marks the
- * kinds that lead a story's page. `feederOnly` are the row fields only a feeder sets (NEWS-532).
+ * kinds that lead a story's page. `feederOnly` are the row fields only a feeder sets (NEWS-532, NEWS-541).
  */
 export const PANEL_KINDS = {
 	seats: { list: 'segments', key: 'name', fields: ['name', 'value', 'parties'], extras: ['threshold', 'total', 'note'], max: 20, title: 'Seats', sort: 0, lead: true },
 	fronts: { list: 'rows', key: 'front', fields: ['front', 'summary', 'branchId', 'label'], max: 30, title: 'Where things stand', sort: 1, lead: true },
 	watch: { list: 'items', key: null, max: 20, title: 'What to watch', sort: 2 },
 	claims: { list: 'rows', key: 'claim', fields: ['claim', 'who', 'date', 'label', 'entryId'], max: 30, title: 'Claims to watch', sort: 3 },
-	figures: { list: 'rows', key: 'row', fields: ['row', 'value', 'source', 'asOf', 'url', 'staleAfterDays'], feederOnly: ['url', 'staleAfterDays'], max: 30, title: 'Casualties and costs', sort: 4 },
+	figures: { list: 'rows', key: 'row', fields: ['row', 'value', 'source', 'asOf', 'url', 'staleAfterDays', 'note'], feederOnly: ['url', 'staleAfterDays', 'note'], max: 30, title: 'Casualties and costs', sort: 4 },
 	actors: { list: 'rows', key: 'group', fields: ['group', 'names'], max: 30, title: 'Key actors', sort: 5 }
 };
 
@@ -42,10 +42,13 @@ const withoutFeederFields = (spec, row) => Object.fromEntries(Object.entries(row
 /** Figure rows as a check is shown them. */
 export const figuresShown = (rows) => rows.map((row) => withoutFeederFields(PANEL_KINDS.figures, row));
 
-/** The stored row with the sent one laid over it. A figure that changed loses its link, which may no longer show it. */
+/** The stored row with the sent one laid over it. A figure that changed loses its link and note, which may no longer fit it. */
 function mergeRow(stored, sent) {
 	const row = withoutNulls({ ...stored, ...sent });
-	if (row.url !== undefined && ['value', 'source', 'asOf'].some((k) => row[k] !== stored[k])) delete row.url;
+	if (['value', 'source', 'asOf'].some((k) => row[k] !== stored[k])) {
+		delete row.url;
+		delete row.note;
+	}
 	return row;
 }
 

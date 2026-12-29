@@ -90,7 +90,7 @@ const rail = {
 			payload: {
 				rows: [
 					{ row: LONG, value: '3,468+', source: LONG, asOf: '2026-05-01' },
-					{ row: 'Crude oil stocks', value: '423.3M barrels', source: 'EIA', asOf: '2026-05-01', url: 'https://www.example.gov/report', staleAfterDays: 14 },
+					{ row: 'Crude oil stocks', value: '423.3M barrels', source: 'EIA', asOf: '2026-05-01', url: 'https://www.example.gov/report', staleAfterDays: 14, note: LONG },
 				],
 			},
 		},

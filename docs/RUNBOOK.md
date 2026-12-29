@@ -518,6 +518,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 | BLUF card (runner job) | `feeders/runner/run-bluf.mjs` | BLUF feeder | `*/10 10-12 * * *`, every 10 minutes; the job acts only from 6:30 to 7:59 AM ET, so one line covers EST and EDT | [NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418) |
 | OSINT card (runner job) | `feeders/runner/run-osint.mjs` | OSINT feeder | `10,25 10,11 * * 1-5`; it acts only from 6:05 to 6:30 AM ET, so it posts at 6:10 AM ET in either season, with 6:25 as a second try | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) |
 | EIA official figure | `feeders/eia/post.mjs` | EIA feeder | `0 18 * * 1-5` (1:00 PM EST, 2:00 PM EDT), weekdays. EIA publishes on Wednesdays, later in a holiday week; the other days post nothing new | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) |
+| BLS official figure | `feeders/bls/post.mjs` | BLS feeder | `30 18 * * 1-5` (1:30 PM EST, 2:30 PM EDT), weekdays. BLS publishes once a month; the other days post nothing new | [NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541) |
 
 **Node.** The host runs the scripts with its own Node, which must be 22 or later: `node --version`. They use only Node's standard library, so there is nothing to install.
 
@@ -539,11 +540,12 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 */10 10-12 * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-bluf.mjs >> /var/log/informed-news-feeders/bluf.log 2>&1
 10,25 10,11 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-osint.mjs >> /var/log/informed-news-feeders/osint.log 2>&1
 0 18 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/eia/post.mjs >> /var/log/informed-news-feeders/eia.log 2>&1
+30 18 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/bls/post.mjs >> /var/log/informed-news-feeders/bls.log 2>&1
 ```
 
 Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders`.
 
-**Dry run.** `FEEDERS_ENV_FILE=/etc/informed-news/feeders.env node /opt/informed-news/feeders/weather/post.mjs --dry-run` builds the item from the live sources, checks it against the ingest rules, prints it, and posts nothing. A failed check exits 4 and prints why. It needs no token, except the EIA feeder's. Run it before adding a cron line.
+**Dry run.** `FEEDERS_ENV_FILE=/etc/informed-news/feeders.env node /opt/informed-news/feeders/weather/post.mjs --dry-run` builds the item from the live sources, checks it against the ingest rules, prints it, and posts nothing. A failed check exits 4 and prints why. It needs no token, except the EIA and BLS feeders'. Run it before adding a cron line.
 
 **Logs.** Each run writes a line or two to its log: what it posted (`created`, `unchanged`, or `conflict, left as is`) or why it stopped. A card stamped with the run's own times, such as Weather, gets `conflict, left as is` on a second run the same day; that is normal. No token or env value is ever printed.
 
@@ -584,6 +586,8 @@ A failed Claude call's line names the HTTP status and Anthropic's error type and
 **CFP's first run** posts only the last 24 hours of the feed and marks the rest seen (the feed holds about 1,900 items, back to 2021). It needs `FEEDERS_STATE_DIR` (it exits 2 without it). Its seen list is `cfp.json` in the state directory; deleting that file makes the next run a first run again. Nothing posts CFP to the site today, so the CFP cutover has no bot post to switch off; News Desk's Telegram CFP routine stays. Each run with new items also reads CFP's homepage once for the stories' own source links ([NEWS-436](https://informedcrew.atlassian.net/browse/NEWS-436), [feeders/cfp.md](feeders/cfp.md)); if the homepage fails or has no headline links, the run writes one line to its log and still posts, with CFP links where no source is found. Watch the log for that line after a CFP site change.
 
 **The EIA feeder** ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34), [feeders/eia.md](feeders/eia.md)) keeps one row in the Official figures panel of the story named by `EIA_STORY_ID`. To set it up: mint the agent (`docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- add --name "EIA feeder"`), put its token in `EIA_FEEDER_TOKEN` and the story's id in `EIA_STORY_ID`, then run it with `--dry-run`. Its dry run reads the story, so it needs both settings. `nothing to post: the story already shows the week ending <date>` is normal on most days. A missing setting, or a story that is removed, not there, or private to another agent, exits 2. To take the panel off a page, first turn the feeder off, then: `DELETE FROM story_panels WHERE id = '<story id>:p-official';`.
+
+**The BLS feeder** ([NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541), [feeders/bls.md](feeders/bls.md)) does the same with US inflation, for the story named by `BLS_STORY_ID`. Set it up the same way: mint the agent "BLS feeder", put its token in `BLS_FEEDER_TOKEN` and the story's id in `BLS_STORY_ID`, then run it with `--dry-run`. `BLS_STORY_ID` must not be the EIA feeder's story. The site must run a release with NEWS-541 before the cron line goes in: an older server refuses the row's `note` with a 422, and a dry run does not show that. BLS allows 25 requests a day from one address without a key, and each run, dry or real, makes two; past that the failure line says the daily threshold was reached, and the next day's run works again. `nothing to post: the story already shows <month>` is normal on most days.
 
 **Turning a feeder off.** Comment out its cron line. To stop it posting at all, also disable its agent: `docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- disable --name "<agent name>"`.
 

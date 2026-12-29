@@ -295,6 +295,27 @@ describe('StoryModule (NEWS-456)', () => {
 		expect(within(screen.getByRole('row', { name: /US cost/ })).queryByText('stale')).toBeNull();
 	});
 
+	it("shows a figure's note on a line of its own under it (NEWS-541)", () => {
+		render(StoryModule, {
+			props: {
+				module: {
+					id: 'f',
+					kind: 'figures',
+					title: 'Official figures',
+					rows: [
+						{ row: 'Prices', value: 'up 3.7%', source: 'BLS.gov', asOf: '2026-11-06', url: 'https://www.example.gov/report', note: 'BLS.gov cannot vouch for this.' },
+						{ row: 'US cost', value: '$47B+', source: 'Pentagon', asOf: '2026-11-06' },
+					],
+				},
+				storyId: 's',
+				now: NOW,
+			},
+		});
+		expect(screen.getAllByRole('row')).toHaveLength(3);
+		expect(screen.getByRole('row', { name: 'BLS.gov cannot vouch for this.' })).toBeVisible();
+		expect(screen.getByRole('link')).not.toHaveTextContent('vouch');
+	});
+
 	it('draws actors as groups with names', () => {
 		render(StoryModule, {
 			props: {

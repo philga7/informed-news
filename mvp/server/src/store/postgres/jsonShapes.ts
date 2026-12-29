@@ -122,7 +122,7 @@ export const DATA_FIELDS = {
   rows: ['rows'],
   fronts: ['front', 'summary', 'branchId', 'label'],
   claims: ['claim', 'who', 'date', 'label', 'entryId'],
-  figures: ['row', 'value', 'source', 'asOf', 'url', 'staleAfterDays'],
+  figures: ['row', 'value', 'source', 'asOf', 'url', 'staleAfterDays', 'note'],
   actors: ['group', 'names'],
   watch: ['items'],
 } as const;
@@ -425,7 +425,9 @@ function checkFigures(payload: JsonObject): void {
     s.text(row.source, `${path}.source`);
     checkDate(s, row.asOf, `${path}.asOf`);
     // Optional (NEWS-532): the page the figure comes from, and the days after which it is stale.
-    const { url, staleAfterDays: days } = row;
+    const { url, staleAfterDays: days, note } = row;
+    // Optional (NEWS-541): a line shown under the figure, such as a notice its source requires.
+    if (note !== undefined && note !== null) s.text(note, `${path}.note`);
     if (url !== undefined && url !== null) checkSourceUrl(s, url, `${path}.url`);
     if (days !== undefined && days !== null) {
       if (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > FIGURE_STALE_DAYS_MAX) {

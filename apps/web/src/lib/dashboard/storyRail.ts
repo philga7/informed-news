@@ -47,8 +47,11 @@ export type StoryRail = {
 
 export type FrontRow = { front: string; summary: string; branchId?: string; label?: string };
 export type ClaimRow = { claim: string; who: string; date: string; label: EntryLabel; entryId?: string };
-/** `url` is the page the figure comes from, and `staleAfterDays` its own freshness limit (NEWS-532). */
-export type FigureRow = { row: string; value: string; source: string; asOf: string; url?: string; staleAfterDays?: number };
+/**
+ * `url` is the page the figure comes from, and `staleAfterDays` its own freshness limit (NEWS-532).
+ * `note` is a line shown under the figure, such as a notice its source requires (NEWS-541).
+ */
+export type FigureRow = { row: string; value: string; source: string; asOf: string; url?: string; staleAfterDays?: number; note?: string };
 export type ActorRow = { group: string; names: string[] };
 
 type ModuleBase = { id: string; title: string; lead?: boolean };
@@ -221,6 +224,8 @@ function figureRow(row: Record<string, unknown>): FigureRow {
 	const url = textOrAbsent(row.url);
 	if (url !== undefined && isHttpUrl(url)) out.url = url;
 	if (Number.isInteger(row.staleAfterDays) && (row.staleAfterDays as number) > 0) out.staleAfterDays = row.staleAfterDays as number;
+	const note = textOrAbsent(row.note);
+	if (note !== undefined) out.note = note;
 	return out;
 }
 

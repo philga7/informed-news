@@ -120,7 +120,7 @@ test('shape: missing fields, unknown fields, non-dates and a payload key named l
 test('figures: a link and a freshness limit are optional, kept as sent, and checked (NEWS-532)', async (t) => {
   const pool = store(t);
   const row = { row: 'r', value: 'v', source: 's', asOf: '2026-01-01' };
-  const rows = [row, { ...row, row: 'q', url: 'https://www.example.gov/report', staleAfterDays: 14 }];
+  const rows = [row, { ...row, row: 'q', url: 'https://www.example.gov/report', staleAfterDays: 14, note: 'A notice.' }];
   const post = hub({ panels: [panel('figures', { rows })] });
   assert.equal((await putStory(pool, TEST_WRITER, post)).outcome, 'created');
   assert.equal((await putStory(pool, TEST_WRITER, post)).outcome, 'unchanged');
@@ -130,6 +130,7 @@ test('figures: a link and a freshness limit are optional, kept as sent, and chec
     putStory(pool, TEST_WRITER, hub({ panels: [panel('figures', { rows: [{ ...row, ...extra }] })] }));
   await invalid(send({ url: 'ftp://x' }), /payload\.rows\[0\]\.url must start with http:\/\/ or https:\/\//);
   await invalid(send({ url: `https://${text(500)}` }), /payload\.rows\[0\]\.url is longer than 500/);
+  await invalid(send({ note: text(501) }), /payload\.rows\[0\]\.note/);
   await invalid(send({ staleAfterDays: 0 }), /payload\.rows\[0\]\.staleAfterDays must be a whole number from 1 to 730/);
   await invalid(send({ staleAfterDays: 2.5 }), /payload\.rows\[0\]\.staleAfterDays must be a whole number from 1 to 730/);
 });

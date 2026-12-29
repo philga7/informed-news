@@ -432,13 +432,13 @@ test("a check never changes or copies the Official figures panel, which its feed
 
 test("a figure's link and limit are the feeders': a check can't set them, and a changed row loses its link (NEWS-532)", () => {
 	const stored = { rows: [
-		{ row: 'Stocks', value: '10', source: 'EIA', asOf: '2026-12-01', url: 'https://www.example.gov/a', staleAfterDays: 14 },
-		{ row: 'Price', value: '$80', source: 'Reuters', asOf: '2026-12-01', url: 'https://www.example.gov/b', staleAfterDays: 7 }
+		{ row: 'Stocks', value: '10', source: 'EIA', asOf: '2026-12-01', url: 'https://www.example.gov/a', staleAfterDays: 14, note: 'Agency notice.' },
+		{ row: 'Price', value: '$80', source: 'Reuters', asOf: '2026-12-01', url: 'https://www.example.gov/b', staleAfterDays: 7, note: 'Kept.' }
 	] };
 	const { payload } = mergePanel('figures', stored, { kind: 'figures', rows: [
-		{ row: 'Stocks', value: '11', source: 'EIA', asOf: '2026-12-08', url: 'https://made.up/x', staleAfterDays: 700 },
+		{ row: 'Stocks', value: '11', source: 'EIA', asOf: '2026-12-08', url: 'https://made.up/x', staleAfterDays: 700, note: 'x' },
 		{ row: 'Price', value: '$80', source: 'Reuters', asOf: '2026-12-01', url: null, staleAfterDays: null },
-		{ row: 'New', value: '1', source: 'AP', asOf: '2026-12-08', url: 'https://made.up/y', staleAfterDays: 700 }
+		{ row: 'New', value: '1', source: 'AP', asOf: '2026-12-08', url: 'https://made.up/y', staleAfterDays: 700, note: 'y' }
 	] });
 	assert.deepEqual(payload.rows, [
 		{ row: 'Stocks', value: '11', source: 'EIA', asOf: '2026-12-08', staleAfterDays: 14 },
@@ -449,11 +449,11 @@ test("a figure's link and limit are the feeders': a check can't set them, and a 
 });
 
 test('the prompt shows figures without their links and limits (NEWS-532)', () => {
-	const row = { row: 'Stocks', value: '10', source: 'EIA', asOf: '2026-12-01', url: 'https://www.example.gov/a', staleAfterDays: 14 };
+	const row = { row: 'Stocks', value: '10', source: 'EIA', asOf: '2026-12-01', url: 'https://www.example.gov/a', staleAfterDays: 14, note: 'Agency notice.' };
 	const story = IRAN();
 	story.panels = [{ ...structuredClone(FIGURES), payload: { rows: [row] } }, { id: `${ID}:p-official`, kind: 'figures', title: 'Official figures', sort: 4, payload: { rows: [{ ...row, row: 'Crude' }] } }];
 	const { system, user } = buildPrompt({ story, recent: [], now: NOW });
 	assert.match(system, /- figures: "rows", each with "row", "value", "source", "asOf", named by "row"/);
 	assert.ok(user.includes('Stocks') && user.includes('Crude'));
-	assert.doesNotMatch(user, /example\.gov|staleAfterDays/);
+	assert.doesNotMatch(user, /example\.gov|staleAfterDays|Agency notice/);
 });
