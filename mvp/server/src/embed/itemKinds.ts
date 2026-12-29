@@ -24,6 +24,12 @@ export type KindSpec = {
   entryId: string;
   /** A row opens the item's story, or its source when it has none; or always its source. */
   opens: 'story' | 'source';
+  /**
+   * The vector distance within which the site links an item that names no story to one (NEWS-534,
+   * storyMatches.ts). Leave it out until links of this kind have been read by eye: without it the
+   * kind is never matched.
+   */
+  matchWithin?: number;
 };
 
 const KINDS = {
@@ -48,6 +54,7 @@ const KINDS = {
     url: 'i.url',
     entryId: 'i.entry_id',
     opens: 'story',
+    matchWithin: 0.2,
   },
   cfp_item: {
     label: 'CFP',
@@ -59,6 +66,7 @@ const KINDS = {
     url: 'i.url',
     entryId: 'NULL::text',
     opens: 'source',
+    matchWithin: 0.2,
   },
 } as const satisfies Record<string, KindSpec>;
 
@@ -85,6 +93,18 @@ function union(kinds: KindSpecs, select: (kind: string, spec: KindSpec) => strin
  */
 export function storedItemsSql(kinds: KindSpecs = ITEM_KINDS): string {
   return union(kinds, () => '');
+}
+
+/** The kinds the site may link to a story. */
+export function matchableKinds(kinds: KindSpecs = ITEM_KINDS): string[] {
+  return Object.keys(kinds).filter((kind) => kinds[kind]?.matchWithin !== undefined);
+}
+
+/** Every unremoved item of these kinds whose poster named no story, with its kind's limit. */
+export function unnamedItemsSql(names: readonly string[], kinds: KindSpecs = ITEM_KINDS): string {
+  const chosen = Object.fromEntries(Object.entries(kinds).filter(([kind]) => names.includes(kind)));
+  const items = union(chosen, (_kind, spec) => `, i.story_id, ${Number(spec.matchWithin)}::float8 AS match_within`);
+  return `SELECT * FROM (${items}) item WHERE item.story_id IS NULL`;
 }
 
 /**

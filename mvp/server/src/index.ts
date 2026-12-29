@@ -5,6 +5,7 @@ import type { RequestHandler } from 'express';
 import { createApp } from './app.js';
 import { openAccounts } from './auth/openAccounts.js';
 import { startEmbedWorker } from './embed/embedWorker.js';
+import { openMatchKinds, startMatchWorker } from './embed/matchWorker.js';
 import { openQueryVector } from './embed/queryVector.js';
 import { openIngest } from './ingest/openIngest.js';
 import { REFRESH_CHECK_MINUTES } from './services/briefConfig.js';
@@ -46,12 +47,15 @@ if (ingest.pool) {
   });
 }
 
+const matchKinds = openMatchKinds(process.env);
+
 const app = createApp({
   shellHandler,
   accounts,
   ingest,
   operatorEmail: process.env.OPERATOR_EMAIL,
   queryVector: openQueryVector(process.env),
+  matchKinds,
 });
 
 app.listen(port, '0.0.0.0', () => {
@@ -63,4 +67,5 @@ app.listen(port, '0.0.0.0', () => {
       : 'Auto-refresh disabled (REFRESH_INTERVAL_HOURS); manual refresh still works',
   );
   startEmbedWorker(process.env, ingest);
+  startMatchWorker(matchKinds, ingest);
 });

@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { storyLinksSql } from '../../embed/storyMatches.js';
 import { removalNote } from './softRemove.js';
 import { DashboardStoreError } from './storeSupport.js';
 import { entryLabel, type EntryLabel } from './vocabulary.js';
@@ -31,6 +32,8 @@ export type BreakingItemRow = {
   private: boolean;
   /** Set only when the item or its story is removed. Live rows omit it. */
   removed?: { text: string };
+  /** Set only on a story's own read, when the site matched the item to it (NEWS-534). `entryId` is then null. */
+  matched?: true;
 };
 
 type BreakingSql = {
@@ -48,12 +51,15 @@ type BreakingSql = {
   item_removed_reason: string | null;
   story_removed_at: Date | string | null;
   story_removed_reason: string | null;
+  matched?: boolean;
 };
 
-const BREAKING_SELECT = `SELECT b.id, b.occurred_at, b.headline, b.label, b.source_name, b.via, b.url,
-  b.story_id, b.entry_id, s.owner_user_id,
+const BREAKING_COLUMNS = `b.id, b.occurred_at, b.headline, b.label, b.source_name, b.via, b.url,
+  s.id AS story_id, b.entry_id, s.owner_user_id,
   b.removed_at AS item_removed_at, b.removed_reason AS item_removed_reason,
-  s.removed_at AS story_removed_at, s.removed_reason AS story_removed_reason
+  s.removed_at AS story_removed_at, s.removed_reason AS story_removed_reason`;
+
+const BREAKING_SELECT = `SELECT ${BREAKING_COLUMNS}
 FROM breaking_items b
 LEFT JOIN stories s ON s.id = b.story_id`;
 
@@ -62,7 +68,7 @@ const BREAKING_VISIBLE = `($1::boolean OR s.owner_user_id IS NULL OR s.owner_use
   AND ($1::boolean OR (b.removed_at IS NULL AND s.removed_at IS NULL))
   AND NOT EXISTS (
     SELECT 1 FROM user_follows f
-    WHERE f.story_id = b.story_id AND f.user_id = $2::text AND f.state = 'hide'
+    WHERE f.story_id = s.id AND f.user_id = $2::text AND f.state = 'hide'
   )`;
 
 const BREAKING_ORDER = `ORDER BY b.occurred_at DESC, b.id COLLATE "C" ASC
@@ -82,11 +88,17 @@ WHERE b.occurred_at >= ($4::date::timestamp AT TIME ZONE 'America/New_York')
   AND ${BREAKING_VISIBLE}
 ${BREAKING_ORDER}`;
 
-/** One story's items ($4), same window and visibility as the dashboard block (NEWS-455). */
-const BREAKING_STORY_SQL = `${BREAKING_SELECT}
+/**
+ * One story's items ($4), same window and visibility as the dashboard block (NEWS-455), and those
+ * the site matched to it because they name no story (NEWS-534).
+ */
+const breakingStorySql = (links: string) => `SELECT ${BREAKING_COLUMNS}, b.story_id IS NULL AS matched
+FROM breaking_items b
+LEFT JOIN ${links} l ON l.kind = 'breaking' AND l.item_id = b.id
+JOIN stories s ON s.id = coalesce(b.story_id, l.story_id)
 WHERE b.occurred_at >= $3::timestamptz - make_interval(hours => ${BREAKING_WINDOW_HOURS})
   AND b.occurred_at <= $3::timestamptz
-  AND b.story_id = $4::text
+  AND s.id = $4::text
   AND ${BREAKING_VISIBLE}
 ${BREAKING_ORDER}`;
 
@@ -135,8 +147,11 @@ export async function readBreakingForStory(
   viewer: BreakingViewer,
   storyId: string,
   now: Date = new Date(),
+  /** The item kinds whose links show (NEWS-534). */
+  matchKinds: readonly string[] = [],
 ): Promise<BreakingItemRow[]> {
-  const result = await pool.query<BreakingSql>(BREAKING_STORY_SQL, [
+  const links = await storyLinksSql(pool, 'breaking', matchKinds);
+  const result = await pool.query<BreakingSql>(breakingStorySql(links), [
     viewer.admin,
     viewer.userId,
     now.toISOString(),
@@ -163,5 +178,6 @@ function rowFrom(row: BreakingSql): BreakingItemRow {
       ? removalNote(row.item_removed_at, row.item_removed_reason)
       : removalNote(row.story_removed_at, row.story_removed_reason);
   if (removed !== undefined) item.removed = removed;
+  if (row.matched === true) item.matched = true;
   return item;
 }

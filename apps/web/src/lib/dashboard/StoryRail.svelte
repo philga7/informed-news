@@ -18,6 +18,7 @@
 	} from './storyRail';
 	import StoryArtifactsPanel from './StoryArtifactsPanel.svelte';
 	import StoryCfpPanel from './StoryCfpPanel.svelte';
+	import MatchedNote from './MatchedNote.svelte';
 	import StoryModule from './StoryModule.svelte';
 	import EntryLabelChip from './EntryLabelChip.svelte';
 	import type { ChipKey } from './storyFilters';
@@ -56,17 +57,21 @@
 		/** NEWS-456: the timeline chip a front picks, and what a tap on it does. */
 		chipFor?: (front: string) => ChipKey | null;
 		onPick?: (key: ChipKey) => void;
+		/** NEWS-534: the operator may unlink an item the site matched. */
+		admin?: boolean;
 	}
 
-	let { rail, entries, now = new Date(), storyId = '', chipFor, onPick }: Props = $props();
+	let { rail, entries, now = new Date(), storyId = '', chipFor, onPick, admin = false }: Props = $props();
 
 	/** The lead panel is drawn above the timeline, not here (NEWS-456). */
 	const panels = $derived(railPanels(rail));
 	const seats = $derived(panels.seats);
 	const modules = $derived(panels.modules);
 	const branches = $derived(rail?.branches ?? []);
-	const breaking = $derived(rail?.breaking ?? []);
-	const cfp = $derived(rail?.cfp ?? []);
+	/** Rows the operator unlinked on this visit (NEWS-534), as `kind:id`: gone from the server, so gone here. */
+	let unlinked = $state<string[]>([]);
+	const breaking = $derived((rail?.breaking ?? []).filter((item) => !unlinked.includes(`breaking:${item.id}`)));
+	const cfp = $derived((rail?.cfp ?? []).filter((item) => !unlinked.includes(`cfp_item:${item.id}`)));
 	const artifacts = $derived(rail?.artifacts ?? []);
 	const alsoIn = $derived(rail?.alsoIn ?? []);
 	const dates = $derived(rail?.dates ?? []);
@@ -136,6 +141,9 @@
 							{:else}
 								<span class="what">{item.headline}</span>
 							{/if}
+							{#if item.matched}
+								<MatchedNote kind="breaking" id={item.id} title={item.headline} {admin} onUnlinked={() => unlinked.push(`breaking:${item.id}`)} />
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -145,7 +153,7 @@
 
 		<!-- Keyed by story, so "Show all" on one story never carries over to the next. -->
 		{#key storyId}
-			<StoryCfpPanel items={cfp} {now} {folded} onSummaryClick={keepOpenWhenWide} />
+			<StoryCfpPanel items={cfp} {now} {folded} onSummaryClick={keepOpenWhenWide} {admin} onUnlinked={(id) => unlinked.push(`cfp_item:${id}`)} />
 		{/key}
 
 		{#if dates.length > 0}

@@ -794,12 +794,40 @@ docker compose -f compose.embed.yaml ps
 
 **Search.** `docker compose logs app | grep 'Search by meaning'` shows when search could not use the model: one line, `word matches only (…)`, then `working again`. A few of these while the worker catches up are normal, since a search waits at most half a second. The words searched are never logged.
 
-**Add a kind of item.** The kinds are listed in `mvp/server/src/embed/itemKinds.ts`. Add the new table there, and the worker and search both cover it, with no change to this table or the shell.
+**Add a kind of item.** The kinds are listed in `mvp/server/src/embed/itemKinds.ts`. Add the new table there, and the worker and search both cover it, with no change to this table or the shell. Matching it to stories is a separate step ([below](#story-matching-news-534)).
 
 **Switch it off.** Remove the `EMBED_URL` line and run the same `up`. The vectors stay. To stop only the model, run `docker compose -f compose.embed.yaml down`: posting and reading carry on, the search box finds updates by their words only, items wait, and they are caught up when it is back.
 
 - `docker compose down` on a site while the model runs prints `Resource is still in use` for that site's embed network and leaves it there. That is fine. If a network was removed while the model was stopped, start the model with the command above plus `--force-recreate`, after the site is up.
 - A site release does not touch the model. Rebuild it only when `embed/Dockerfile` or `compose.embed.yaml` changes, with the same start command.
+
+## Story matching (NEWS-534)
+
+It links a CFP or Breaking item that names no story to the shared, open story it is about, by comparing the vectors the [embed worker](#embed-worker-news-481) stored ([the rule](decisions/2026-12-27-matching-and-search-by-meaning.md)). It runs inside the app once a minute, needs no model of its own, and is off until `MATCH_KINDS` is set. Links are rows in `item_story_links`; the items never change.
+
+**Read the links first.** Phil reads this list before a kind is switched on, on QA and on live. It changes nothing and names shared stories only. The first command is live, the second QA:
+
+```bash
+docker exec -w /app informed-news-app-1 npm run vectors --prefix mvp/server -- matches --days 30
+docker exec -w /app informed-news-qa-app-1 npm run vectors --prefix mvp/server -- matches --days 30
+```
+
+Each link is two lines: the distance, date, id and title of the item, then the story, date and headline of the update it matched. Without `--days` it lists what switching on would link at once, which is items of the last 3 days. Older items are never linked. Once matching is on, the list includes the links already made and leaves out unlinked items. A kind that says `0 of 0 items` has not been tried, so leave it off.
+
+**Switch on.** Add `MATCH_KINDS=cfp_item` (or `MATCH_KINDS=cfp_item,breaking`) to `/opt/informed-news/qa.env`, then [recreate without a build](#recreate-without-a-build). For live, add it to `/opt/informed-news/.env` and run:
+
+```bash
+docker compose up -d --no-build --pull never
+docker compose logs app | grep 'Story matching'
+```
+
+The log says `Story matching on (cfp_item)`, then a line each time it links something. A name it can't match turns all matching off, and the log lists the names it takes.
+
+**Remove a wrong link** on the story's page, signed in as the operator with your email: **Unlink**, then **Unlink for good**. The item is never matched again.
+
+**Switch it off.** Take the kind out of `MATCH_KINDS` (or remove the line) and run the same `up`. No more links are made and the ones made stop showing. They show again if it is switched back on.
+
+**Add a kind.** In `itemKinds.ts`, give the kind a `matchWithin` (0.2 is what CFP uses), read its list as above, then name it in `MATCH_KINDS`. The story page needs a panel for it: join `storyLinksSql` as `cfpStoryRead.ts` does.
 
 ## Postgres backups (NEWS-428)
 

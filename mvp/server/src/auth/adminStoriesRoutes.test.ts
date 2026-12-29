@@ -666,3 +666,25 @@ test('the MVP password may read the checks (a read), and an empty list is still 
   assert.equal(res.status, 200, res.text);
   assert.deepEqual(res.body, { ok: true, counts: { missed: 0, late: 0, due: 0, upcoming: 0 }, checks: [] });
 });
+
+test('the admin unlinks a matched item; others get 404, a password session 403, and an unknown item 404 (NEWS-534)', async (t) => {
+  const { pool, base, adminCookie, readerCookie, admin } = await world(t);
+  const path = `/api/admin/matches/cfp_item/${encodeURIComponent('cfp:1')}/remove`;
+  assert.equal((await send(base, 'POST', path, adminCookie, {})).status, 404);
+  await pool.query(
+    `CREATE TABLE item_story_links (kind text, item_id text, entry_id text, distance float8, matched_at timestamptz,
+       removed_at timestamptz, removed_by_user_id text, PRIMARY KEY (kind, item_id))`,
+  );
+  await pool.query("INSERT INTO item_story_links (kind, item_id, entry_id, distance) VALUES ('cfp_item', 'cfp:1', 'e', 0.1)");
+  const reader = await send(base, 'POST', path, readerCookie, {});
+  assert.deepEqual([reader.status, reader.body], [404, NOT_FOUND]);
+  assert.equal((await send(base, 'POST', path, '', {})).status, 401);
+  const passwordOnly = await send(base, 'POST', path, await login(base, { password: 'pw' }), {});
+  assert.deepEqual([passwordOnly.status, passwordOnly.body], [403, NEEDS_EMAIL]);
+  assert.equal((await send(base, 'POST', path, adminCookie, { extra: 1 })).status, 400);
+  const done = await send(base, 'POST', path, adminCookie, {});
+  assert.deepEqual([done.status, done.body, done.cacheControl], [200, { ok: true, outcome: 'removed' }, 'private, no-store']);
+  assert.equal((await send(base, 'POST', path, adminCookie, {})).body.outcome, 'unchanged');
+  const row = await pool.query('SELECT removed_by_user_id FROM item_story_links WHERE removed_at IS NOT NULL');
+  assert.deepEqual(row.rows, [{ removed_by_user_id: admin.id }]);
+});

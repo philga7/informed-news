@@ -70,6 +70,8 @@ export type RailBreaking = {
 	label: EntryLabel;
 	storyId: string | null;
 	entryId: string | null;
+	/** The site linked it to the story, not whoever posted it (NEWS-534). */
+	matched?: true;
 };
 
 /** A CFP item about this story (NEWS-442 read, NEWS-489 panel). */
@@ -79,6 +81,8 @@ export type RailCfpItem = {
 	title: string;
 	url: string | null;
 	sourceName: string | null;
+	/** The site linked it to the story, not whoever posted it (NEWS-534). */
+	matched?: true;
 };
 
 /** A removed CFP item keeps its place: the rail sends `{ id, removed: { text } }`. */
@@ -272,7 +276,9 @@ function breakingFrom(value: unknown): RailBreaking | null {
 	if (Number.isNaN(Date.parse(value.occurredAt))) return null;
 	const storyId = isText(value.storyId) ? value.storyId : null;
 	const entryId = isText(value.entryId) ? value.entryId : null;
-	return { id: value.id, occurredAt: value.occurredAt, headline: value.headline, label: value.label, storyId, entryId };
+	const item: RailBreaking = { id: value.id, occurredAt: value.occurredAt, headline: value.headline, label: value.label, storyId, entryId };
+	if (value.matched === true) item.matched = true;
+	return item;
 }
 
 function cfpFrom(value: unknown): RailCfpItem | RailCfpStub | null {
@@ -283,13 +289,15 @@ function cfpFrom(value: unknown): RailCfpItem | RailCfpStub | null {
 			: null;
 	}
 	if (!isText(value.roundupAt) || Number.isNaN(Date.parse(value.roundupAt)) || !isText(value.title)) return null;
-	return {
+	const item: RailCfpItem = {
 		id: value.id,
 		roundupAt: value.roundupAt,
 		title: value.title,
 		url: isText(value.url) ? value.url : null,
 		sourceName: isText(value.sourceName) ? value.sourceName : null,
 	};
+	if (value.matched === true) item.matched = true;
+	return item;
 }
 
 const ARTIFACT_WORDS = new Map([

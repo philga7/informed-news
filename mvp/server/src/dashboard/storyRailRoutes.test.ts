@@ -549,3 +549,27 @@ test('a story with no tags, branches or Breaking items has empty associations (N
   const rail = await readAssociations(base, story.id, cookie);
   assert.deepEqual([rail.branches, rail.breaking, rail.cfp, rail.alsoIn], [[], [], [], []]);
 });
+
+test('an item the site matched shows on the rail only when its kind is switched on (NEWS-534)', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Matched');
+  const entryId = randomUUID();
+  await pool.query(
+    `INSERT INTO story_entries (id, story_id, occurred_at, occurred_precision, headline, label, written_by_agent_id)
+     SELECT $1, id, now(), 'time', 'Update', 'reported', created_by_agent_id FROM stories WHERE id = $2`,
+    [entryId, story.id],
+  );
+  await pool.query(
+    `INSERT INTO cfp_roundup_items (id, roundup_at, title, written_by_agent_id)
+     SELECT 'c1', now(), 'CFP', created_by_agent_id FROM stories WHERE id = $1`,
+    [story.id],
+  );
+  await pool.query('CREATE TABLE item_story_links (kind text, item_id text, entry_id text, removed_at timestamptz)');
+  await pool.query("INSERT INTO item_story_links VALUES ('cfp_item', 'c1', $1, NULL)", [entryId]);
+  const shown = async (matchKinds?: string[]) => {
+    const base = await serve(t, { ingest: ingest(pool), matchKinds });
+    return (await readAssociations(base, story.id, await login(base, { password: 'pw' }))).cfp.map((item) => item.id);
+  };
+  assert.deepEqual(await shown(['cfp_item']), ['c1']);
+  assert.deepEqual(await shown(), []);
+});
