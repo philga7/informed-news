@@ -4,6 +4,7 @@
 
 - **Up to 3 retries in one run instead of 1.** Each says the latest measured length, the 320 limit and the 300 target. The refused text is still not sent back. The spend cap and the deadline are checked before each one.
 - **A trim on the last run only.** When every reply is over 320 on a run at 7:50 AM ET or later, or with `--any-time`, the job posts the longest run of whole leading sentences that fits 320. The result must pass the same checks as any BLUF. Runs before 7:50 never trim.
+- **When the retries stop early:** the spend cap means no trim, as Phil's prompt says. The run's 5-minute Claude deadline still allows the trim on the last run. The ticket did not cover the deadline; this was the builder's choice, listed for Phil before he gave the go.
 
 **Unchanged from NEWS-471:** `BLUF_MAX = 320`, the link and 3-sentence checks, one post a day, and the failure line only when the window ends with nothing posted, once a day.
 
