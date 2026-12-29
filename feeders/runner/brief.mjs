@@ -69,11 +69,18 @@ export function unread(entries, brief) {
 	return (last < 0 ? entries : entries.slice(0, last)).filter((e) => !read.has(e.id));
 }
 
+/** True when a read-back entry is off the timeline. A correction counts only from its own time, as on the page. */
+async function gone(entry, site, now) {
+	if (!entry || entry.removedAt) return true;
+	if (!entry.correctedBy) return false;
+	const correction = await site.entry(entry.correctedBy);
+	return !correction || Date.parse(correction.occurredAt) <= now.getTime();
+}
+
 /** True when an entry the brief cites was removed or corrected, so the page is hiding the brief. */
-async function citesChanged(brief, site) {
+async function citesChanged(brief, site, now) {
 	for (const id of new Set(brief.points.flatMap((p) => p.entryIds))) {
-		const entry = await site.entry(id);
-		if (!entry || entry.removedAt || entry.correctedBy) return true;
+		if (await gone(await site.entry(id), site, now)) return true;
 	}
 	return false;
 }
@@ -88,7 +95,7 @@ async function dueStories(site, now) {
 		const entries = standing((await site.recentEntries(id, LIST_MAX)) ?? [], now);
 		const brief = storedBrief(story);
 		const fresh = unread(entries, brief).length;
-		if (entries.length && (fresh >= NEW_ENTRIES || (brief && (await citesChanged(brief, site))))) due.push({ id, fresh });
+		if (entries.length >= NEW_ENTRIES && (fresh >= NEW_ENTRIES || (brief && (await citesChanged(brief, site, now))))) due.push({ id, fresh });
 	}
 	return due.sort((a, b) => b.fresh - a.fresh);
 }
@@ -103,7 +110,7 @@ async function readEntries(id, site, now) {
 	const out = [];
 	for (const item of list) {
 		const full = await site.entry(item.id);
-		if (!full || full.removedAt || full.correctedBy) continue;
+		if (await gone(full, site, now)) continue;
 		const records = [];
 		for (const artifactId of full.artifactIds ?? []) {
 			const a = await site.artifact(artifactId);

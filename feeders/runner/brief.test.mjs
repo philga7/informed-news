@@ -246,6 +246,17 @@ test('due: 3 new entries, or a cited entry removed or corrected; the most new en
 	assert.deepEqual(f.calls.posts[2].panels[0].payload.readEntryIds, ['g2', 'g1', 'g0']);
 });
 
+test('a correction dated ahead changes nothing until its time; too few entries left is not due', async () => {
+	const ahead = entry('s4', 30, { corrects: 's3' });
+	const f = world([briefed('s', [ahead, ...three('s')], ['s3', 's2', 's1']), briefed('few', three('w').slice(1), ['w3', 'w2', 'w1'])]);
+	assert.match((await run(setup(), f)).out, /no story needs a new brief/);
+	const g = world([story('s', [ahead, ...three('s')])]);
+	await run(setup(), g);
+	assert.deepEqual(g.calls.posts[0].panels[0].payload.readEntryIds, ['s3', 's2', 's1']);
+	const later = await run(setup(), f, { now: new Date('2026-12-31T05:05:00-05:00') });
+	assert.match(later.out, /1 due: s /);
+});
+
 test('Claude is sent labels, sources and records, under short names and without entry ids', async () => {
 	const f = world([story('s', [entry('s3', 28, { body: 'Body text.', artifactIds: ['a1'] }), ...three('s').slice(1)])]);
 	await run(setup(), f);
