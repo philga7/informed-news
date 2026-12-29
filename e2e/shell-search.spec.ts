@@ -195,6 +195,7 @@ test('the Search button does not move the header when it lands (NEWS-387)', asyn
 		}).observe({ type: 'layout-shift', buffered: true });
 	});
 	await serve(page);
+	await page.route('**/api/sources?*', (route) => route.fulfill({ json: { ok: true, range: '30d', outlets: [] } }));
 	await page.goto('/shell/sources');
 	await expect(button(page)).toBeVisible();
 	await page.waitForTimeout(300);
