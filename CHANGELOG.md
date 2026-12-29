@@ -1,3 +1,9 @@
+## [0.147.2](https://github.com/philga7/informed-news/compare/v0.147.1...v0.147.2) (2026-12-29)
+
+### Bug Fixes
+
+* **NEWS-535:** a late answer no longer puts an older sign-in back ([#564](https://github.com/philga7/informed-news/issues/564)) ([87a749f](https://github.com/philga7/informed-news/commit/87a749faea3431eb0f4e8fb128ee25aca05a7f7e))
+
 ## [0.147.1](https://github.com/philga7/informed-news/compare/v0.147.0...v0.147.1) (2026-12-29)
 
 ### Bug Fixes
