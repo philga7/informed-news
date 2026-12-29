@@ -91,6 +91,7 @@ function fakeAccounts(): Accounts {
     operator: async () => null,
     activeUser: async () => null,
     isRevoked: async () => false,
+    pendingUser: async () => 'no-operator',
     revokeSession: async () => {},
   };
 }

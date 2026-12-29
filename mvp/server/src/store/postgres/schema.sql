@@ -682,3 +682,17 @@ CREATE TABLE IF NOT EXISTS revoked_sessions (
   sid text PRIMARY KEY,
   revoked_at timestamptz NOT NULL
 );
+
+-- Schema v19 (NEWS-535): site-password sessions made while the operator account could not be
+-- looked up, and completed later. One row per completed session: its random id (never the
+-- cookie), the account and the stamp it was completed with, and when. The session check uses
+-- the row in place of the account a cookie would name, and never changes it. A row is of no
+-- use once it is 7 days old, as above; the next one written deletes it. The account has no
+-- foreign key: a row that went away with its account would let the session be completed again.
+-- No row of another table is changed. Everything below can be applied again safely.
+CREATE TABLE IF NOT EXISTS completed_sessions (
+  sid text PRIMARY KEY,
+  user_id text NOT NULL,
+  stamp text NOT NULL,
+  completed_at timestamptz NOT NULL
+);
