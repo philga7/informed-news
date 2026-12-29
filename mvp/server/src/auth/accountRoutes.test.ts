@@ -460,6 +460,8 @@ test('a session with no account is checked inside the same limit and breaker (NE
   const { pool, relay } = await stallablePool(t);
   await ensureDashboardSchema(pool);
   const accounts = createAccounts(pool, {}, () => 3_000_000, limit);
+  // An unknown email waits for the decoy hash, so its work does not slow the check below on a busy machine.
+  assert.equal(await accounts.signIn('nobody@example.com', 'x'), null);
   assert.equal(await accounts.isRevoked(SID), false);
 
   relay.stalled = true;
