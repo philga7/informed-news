@@ -36,6 +36,7 @@ async function install(page: Page, options: { admin: boolean; forbidChanges?: bo
 	let users: Record<string, unknown>[] = USERS;
 	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'u1', email: 'phil@example.com' }, admin: options.admin } }));
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: STATUS }));
+	await page.route('**/api/me/settings', (route) => route.fulfill({ json: { ok: true, panels: {} } }));
 	await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: null } }));
 	await page.route('**/api/admin/users**', async (route) => {
 		const request = route.request();
