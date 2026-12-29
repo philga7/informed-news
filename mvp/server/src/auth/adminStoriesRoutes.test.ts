@@ -416,6 +416,72 @@ test('reassign: a dry run answers what would move and changes nothing; the real 
   assert.equal(await changes(), 1);
 });
 
+/** Waits until `count` backends wait on the holder, directly or behind another that does. */
+async function waiters(pool: Pool, holderPid: number, count: number): Promise<void> {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const waiting = await pool.query(
+      `SELECT a.pid FROM pg_stat_activity a
+       WHERE a.wait_event_type = 'Lock' AND EXISTS (
+         SELECT 1 FROM unnest(pg_blocking_pids(a.pid)) AS b(pid)
+         WHERE b.pid = $1 OR $1 = ANY(pg_blocking_pids(b.pid)))`,
+      [holderPid],
+    );
+    if ((waiting.rowCount ?? 0) >= count) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.fail(`fewer than ${count} writes waited on the held lock`);
+}
+
+test('reassign: a hub that gains a branch on every try is 409, and nothing moves (NEWS-536)', async (t) => {
+  const w = await world(t);
+  await newAgent(w.pool, 'story-desk');
+  assert.equal((await w.agentPost(hub('h1'))).status, 201);
+  // Holds the hub so the reassign waits for it; a branch can still be inserted under this lock.
+  const hold = async () => {
+    const client = await w.pool.connect();
+    await client.query('BEGIN');
+    const pid = Number((await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);
+    const locked = client.query(`SELECT 1 FROM stories WHERE id = 'h1' FOR NO KEY UPDATE`);
+    return { client, pid, locked };
+  };
+  let holder = await hold();
+  const held = [holder];
+  try {
+    await holder.locked;
+    const answer = send(w.base, 'POST', '/api/admin/stories/h1/reassign', w.adminCookie, { to: 'story-desk' });
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      await waiters(w.pool, holder.pid, 1);
+      await w.pool.query(
+        `INSERT INTO stories (id, role, hub_id, title, status, created_by_agent_id, written_by_agent_id)
+         VALUES ($1, 'branch', 'h1', 'Late branch', 'developing', $2, $2)`,
+        [`late${attempt}`, TEST_AGENT_ID],
+      );
+      // Queued behind the reassign, so it has the hub again before the next try asks.
+      const next = await hold();
+      held.push(next);
+      await waiters(w.pool, holder.pid, 2);
+      await holder.client.query('COMMIT');
+      await next.locked;
+      holder = next;
+    }
+    const res = await answer;
+    assert.equal(res.status, 409, res.text);
+    assert.deepEqual(res.body, {
+      ok: false,
+      error: 'branches were being added to h1 while it was reassigned; nothing changed, try again',
+    });
+  } finally {
+    for (const { client } of held) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      client.release();
+    }
+  }
+  const owners = await w.pool.query('SELECT DISTINCT created_by_agent_id AS creator FROM stories');
+  assert.deepEqual(owners.rows, [{ creator: TEST_AGENT_ID }]);
+  assert.equal((await w.pool.query('SELECT count(*)::int AS n FROM story_owner_changes')).rows[0].n, 0);
+});
+
 test('reassign: a story with no creator is 409 and names the claim command that works (NEWS-501)', async (t) => {
   const w = await world(t);
   await w.pool.query(`INSERT INTO stories (id, role, title, status) VALUES ('orphan', 'hub', 'Orphan', 'developing')`);

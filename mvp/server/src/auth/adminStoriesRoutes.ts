@@ -12,7 +12,7 @@ import {
 } from '../store/postgres/adminStories.js';
 import { closeStory, listScheduledChecks, reassignStory, setNextCheck } from '../store/postgres/dueChecks.js';
 import { operatorRemoveStory } from '../store/postgres/softRemove.js';
-import { pgErrorCode } from '../store/postgres/storeSupport.js';
+import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
 import { operatorCommand } from '../cli/usage.js';
 
 /**
@@ -278,6 +278,11 @@ export function createAdminStoriesRouter(deps: {
         }
       }
     } catch (error) {
+      // Branches kept being added (NEWS-536): the message says so, and that a retry is safe.
+      if (error instanceof DashboardStoreError && error.reason === 'conflict') {
+        res.status(409).json({ ok: false, error: error.message });
+        return;
+      }
       failed(res, 'story reassign', error);
     }
   });

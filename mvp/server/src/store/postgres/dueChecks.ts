@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
-import { STORY_LOCK_ORDER } from './storeSupport.js';
+import { DashboardStoreError, STORY_LOCK_ORDER } from './storeSupport.js';
 import { storyRole, storyStatus, type StoryRole, type StoryStatus } from './vocabulary.js';
 
 /**
@@ -194,6 +194,9 @@ export async function closeStory(pool: Pool, id: string, summary: string | null)
 /** An agent, as the operator names it. */
 export type NamedAgent = { id: string; name: string };
 
+/** How often a reassign starts again when a branch is added meanwhile. */
+const REASSIGN_TRIES = 3;
+
 /** One story a reassign moves (or would move), with what the operator is shown. */
 export type ReassignedStory = {
   id: string;
@@ -239,6 +242,10 @@ type OwnerRow = {
  * run answers the same and changes nothing. Refused, with nothing changed: an
  * unknown or removed story, an unknown or disabled agent, and a story a user
  * created or that has no creator.
+ *
+ * A branch added while this waited for the story's lock is not locked yet, so
+ * the transaction is rolled back and started again (NEWS-536). Branches added on
+ * each of REASSIGN_TRIES tries are a `conflict` error, with nothing changed.
  */
 export async function reassignStory(
   pool: Pool,
@@ -246,10 +253,20 @@ export async function reassignStory(
 ): Promise<ReassignOutcome> {
   const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-    const outcome = await reassignIn(client, request);
-    await client.query(outcome.result === 'reassigned' && !request.dryRun ? 'COMMIT' : 'ROLLBACK');
-    return outcome;
+    for (let attempt = 1; attempt <= REASSIGN_TRIES; attempt += 1) {
+      await client.query('BEGIN');
+      const outcome = await reassignIn(client, request);
+      if (outcome !== 'branch-added') {
+        await client.query(outcome.result === 'reassigned' && !request.dryRun ? 'COMMIT' : 'ROLLBACK');
+        return outcome;
+      }
+      // Lets go of every lock, the story's included.
+      await client.query('ROLLBACK');
+    }
+    throw new DashboardStoreError(
+      `branches were being added to ${request.storyId} while it was reassigned; nothing changed, try again`,
+      { reason: 'conflict' },
+    );
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
     throw error;
@@ -261,12 +278,13 @@ export async function reassignStory(
 async function reassignIn(
   client: PoolClient,
   request: { storyId: string; toAgent: string; reason?: string | null; dryRun?: boolean },
-): Promise<ReassignOutcome> {
+): Promise<ReassignOutcome | 'branch-added'> {
   // The one order for holding several stories (NEWS-329). A branch may
   // itself have branches, so the story is sorted with them, not always taken last.
   // The branches are read again below, after the story's lock, which keeps new
-  // branches out.
-  await client.query(
+  // branches out. One added before that lock is not locked yet: taking it now
+  // would be out of order, so the caller starts again (NEWS-536).
+  const locked = await client.query<{ id: string }>(
     `SELECT id FROM stories WHERE hub_id = $1 OR id = $1 ORDER BY ${STORY_LOCK_ORDER} FOR UPDATE`,
     [request.storyId],
   );
@@ -295,9 +313,12 @@ async function reassignIn(
 
   const branches = await client.query<OwnerRow>(
     `SELECT id, removed_at IS NOT NULL AS removed, next_check_at, created_by_agent_id, created_by_user_id
-     FROM stories WHERE hub_id = $1 ORDER BY id COLLATE "C" FOR UPDATE`,
+     FROM stories WHERE hub_id = $1 ORDER BY id COLLATE "C"`,
     [story.id],
   );
+  // No lock on that read: every branch it may move is already held.
+  const held = new Set(locked.rows.map((row) => row.id));
+  if (branches.rows.some((row) => !held.has(row.id))) return 'branch-added';
   const moving: OwnerRow[] = [story];
   const skipped: SkippedBranch[] = [];
   for (const row of branches.rows) {

@@ -20,7 +20,7 @@ import {
 } from './ingestStore.js';
 import { featureStory } from './adminStories.js';
 import { addAgent, claimForAgent } from './agentStore.js';
-import { reassignStory } from './dueChecks.js';
+import { reassignStory, type ReassignOutcome } from './dueChecks.js';
 import { RemoveForbiddenError, removedOnText, softRemove } from './softRemove.js';
 import { DashboardStoreError, type StoreErrorReason } from './storeSupport.js';
 import { createCategory } from './storyDetailStore.js';
@@ -1041,7 +1041,7 @@ async function overlap(
   pool: Pool,
   holdSql: string,
   holdParams: unknown[],
-  ...writes: Array<() => Promise<unknown>>
+  ...writes: Array<(holder: PoolClient) => Promise<unknown>>
 ): Promise<PromiseSettledResult<unknown>[]> {
   const holder = await pool.connect();
   const started: Array<Promise<PromiseSettledResult<unknown>>> = [];
@@ -1050,7 +1050,7 @@ async function overlap(
     await holder.query(holdSql, holdParams);
     const pid = Number((await holder.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]?.pid);
     for (const write of writes) {
-      started.push(Promise.allSettled([write()]).then(([result]) => result));
+      started.push(Promise.allSettled([write(holder)]).then(([result]) => result));
       await waitForWaiters(pool, pid, started.length);
     }
   } finally {
@@ -1146,6 +1146,38 @@ test('a branch re-post beside a reassign of its hub does not deadlock', async (t
     () => putStory(pool, TEST_WRITER, { ...branch, title: 'Branch, updated' }),
   );
   assertAllDone(results);
+});
+
+// NEWS-536: a branch added while a reassign waits for its hub must not be locked after the hub.
+
+test('a branch added while a reassign waits for its hub moves with it, and re-posting it does not deadlock', async (t) => {
+  const pool = await scratchStore(t);
+  const to = await addAgent(pool, { name: `agent-${randomUUID()}`, tokenHash: hashAgentToken(randomUUID()) });
+  const hub = storyPost({ id: uid('a') });
+  const branch = storyPost({ id: uid('b'), role: 'branch', hubId: hub.id, title: 'New branch' });
+  await putStory(pool, TEST_WRITER, hub);
+  // FOR SHARE makes the reassign wait for the hub, and still lets a branch be posted under it.
+  const results = await overlap(
+    pool,
+    'SELECT 1 FROM stories WHERE id = $1 FOR SHARE',
+    [hub.id],
+    () => reassignStory(pool, { storyId: hub.id, toAgent: to.agent.name }),
+    async (holder) => {
+      await putStory(pool, TEST_WRITER, branch);
+      // Now the re-post holds the new branch and queues for the hub behind the reassign.
+      await holder.query('SELECT 1 FROM stories WHERE id = $1 FOR UPDATE', [hub.id]);
+      return putStory(pool, TEST_WRITER, { ...branch, title: 'New branch, updated' });
+    },
+  );
+  assertAllDone(results);
+  const reassigned = (results[0] as PromiseFulfilledResult<ReassignOutcome>).value;
+  assert.ok(reassigned.result === 'reassigned');
+  assert.deepEqual(reassigned.moved.map((story) => story.id), [hub.id, branch.id]);
+  const stored = await pool.query<{ creator: string; title: string }>(
+    'SELECT created_by_agent_id AS creator, title FROM stories WHERE id = $1',
+    [branch.id],
+  );
+  assert.deepEqual(stored.rows, [{ creator: to.agent.id, title: 'New branch, updated' }]);
 });
 
 test('a link to a missing, private or removed story answers as before', async (t) => {
