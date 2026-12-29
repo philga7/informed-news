@@ -1,3 +1,9 @@
+## [0.147.3](https://github.com/philga7/informed-news/compare/v0.147.2...v0.147.3) (2026-12-29)
+
+### Bug Fixes
+
+* **NEWS-536:** reassigning a hub keeps the lock order when a branch is added meanwhile ([#565](https://github.com/philga7/informed-news/issues/565)) ([74ca089](https://github.com/philga7/informed-news/commit/74ca0895278e3ee885def00d2150e3d529b0fd67))
+
 ## [0.147.2](https://github.com/philga7/informed-news/compare/v0.147.1...v0.147.2) (2026-12-29)
 
 ### Bug Fixes
