@@ -1,3 +1,9 @@
+## [0.147.4](https://github.com/philga7/informed-news/compare/v0.147.3...v0.147.4) (2026-12-29)
+
+### Bug Fixes
+
+* **NEWS-539:** BLUF retries more and trims at a sentence end on the last run ([#567](https://github.com/philga7/informed-news/issues/567)) ([a0f619b](https://github.com/philga7/informed-news/commit/a0f619b6793345b3bd9657bdd9c288c1eee25a58))
+
 ## [0.147.3](https://github.com/philga7/informed-news/compare/v0.147.2...v0.147.3) (2026-12-29)
 
 ### Bug Fixes
