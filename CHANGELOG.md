@@ -1,3 +1,9 @@
+## [0.147.1](https://github.com/philga7/informed-news/compare/v0.147.0...v0.147.1) (2026-12-29)
+
+### Bug Fixes
+
+* **NEWS-534:** remove the CFP feeder's tag matching ([#563](https://github.com/philga7/informed-news/issues/563)) ([5d3cbdf](https://github.com/philga7/informed-news/commit/5d3cbdf8cf3896f06e06326e3e36c9fb888a6828))
+
 ## [0.147.0](https://github.com/philga7/informed-news/compare/v0.146.0...v0.147.0) (2026-12-29)
 
 ### Features
