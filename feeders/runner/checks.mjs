@@ -232,7 +232,7 @@ async function checkStory(due, job, site, directory) {
  * Returns { ids } or { error }. Only a dry run may name stories: it can check a story another agent
  * owns, and a real check would post to it.
  */
-function namedStories(argv) {
+export function namedStories(argv) {
 	const ids = [];
 	for (let i = 0; i < argv.length; i += 1) {
 		let value;

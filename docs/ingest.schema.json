@@ -611,6 +611,28 @@
                     }
                   }
                 }
+              },
+              {
+                "if": {
+                  "type": "object",
+                  "required": [
+                    "kind"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "pattern": "^\\s*brief\\s*$"
+                    }
+                  }
+                },
+                "then": {
+                  "type": "object",
+                  "properties": {
+                    "payload": {
+                      "$ref": "#/$defs/briefPayload"
+                    }
+                  }
+                }
               }
             ]
           },
@@ -1747,6 +1769,64 @@
             "type": "string",
             "pattern": "\\S",
             "maxLength": 500
+          }
+        }
+      }
+    },
+    "briefPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "writtenAt",
+        "readEntryIds",
+        "points"
+      ],
+      "properties": {
+        "writtenAt": {
+          "type": "string",
+          "pattern": "^\\s*(\\d{4}-\\d{2}-\\d{2})[Tt ](\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?)(Z|z|[+-]\\d{2}:?\\d{2})\\s*$",
+          "maxLength": 500
+        },
+        "readEntryIds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "pattern": "\\S",
+            "maxLength": 500
+          },
+          "uniqueItems": true
+        },
+        "points": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text",
+              "entryIds"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 300
+              },
+              "entryIds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 5,
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S",
+                  "maxLength": 500
+                },
+                "uniqueItems": true
+              }
+            }
           }
         }
       }

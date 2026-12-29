@@ -387,6 +387,8 @@ export function prepareStoryPanel(input: StoryPanelInput): StoryPanelRecord {
   }
   checkPanelPayload(record.kind, record.payload);
   if (input.lead === true) {
+    // A brief sits in the NOW box, so as the lead it would only take the mark off another panel.
+    if (record.kind === 'brief') throw new DashboardStoreError('a brief cannot be the lead panel');
     record.payload = { ...record.payload, lead: true };
     // The flag is stored in the payload, so the 32 KB cap counts it too.
     checkPanelPayload('lead', record.payload);

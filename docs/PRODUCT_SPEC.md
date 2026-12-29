@@ -358,6 +358,22 @@ All three follow the Home rules: a private story is for its owner and the operat
 
 **Scenario:** Given a story whose only entry tagged "talks" is removed, and another story with the same tag, when anyone reads either story's rail, then `alsoIn` does not list the other.
 
+**The brief (NEWS-482).** The story page's NOW box can hold a brief under the NOW line: 3 to 5 points on where the story stands, written by Claude from the story's own entries, once a day at most. It is switched off, so no story has one until the operator turns it on. Only shared, open stories get one; a private story is never sent to Claude.
+
+- **A point** is a sentence or two, with an evidence label and links to the 1 to 5 entries it rests on, each by its date ("Dec 28 ↓"). A link jumps to that entry, and clears a chip or "New only" that was hiding it. The label is the weakest among those entries, worked out by the site each time the page is read, never chosen by Claude.
+- **Under the points:** "Written by Claude from 31 entries", the day and time, and "2 newer entries since" when the timeline has moved on, with a Report link of its own.
+- **Layout:** two columns on a wide screen. On a phone it is one row, "Brief · 4 points · Dec 29", which opens to one column.
+- **Not shown** on a closed story, or while an entry it cites is removed, corrected or dated ahead. The next daily run writes a new one. If that run fails, a brief that was still showing stays.
+- The rail read carries it as `brief`, and leaves it out when there is none to show.
+
+**Scenario:** Given a point that cites an entry labeled Official and one labeled Claim · no evidence shown, when you read the brief, then the point shows Claim · no evidence shown.
+
+**Scenario:** Given a brief whose cited entry is then removed or corrected, when you open the story, then the brief is not shown, and the NOW line and timeline are as before.
+
+**Scenario:** Given a brief and the "Official" chip picked, when you tap a date link to a Reported entry, then the chip goes back to All and the page moves to that entry.
+
+**Scenario:** Given a story with a brief and two entries added since, when you open it, then the line under the points ends "2 newer entries since".
+
 **Story modules (NEWS-456).** The rail read also carries `modules`: the story's fronts, claims, figures, actors and watch panels, in their sort order, each with the shape the agent sent (a stored panel that no longer passes its check is left out). A seats panel or a module the agent marked lead carries `lead: true`.
 
 - **Lead.** The one panel marked lead sits above the timeline, under What changed, on every screen. The rest go in the rail, after the seats panels, folded under the timeline on a phone like the other rail cards. A story with no lead panel looks as it did. Empty modules are left out.

@@ -293,7 +293,7 @@
 		}
 	}
 
-	function sinceDate(item: TimelineEntry): string {
+	function sinceDate(item: Pick<TimelineEntry, 'occurredAt' | 'precision'>): string {
 		switch (item.precision) {
 			case 'day':
 				return utcMonthDay(item.occurredAt);
@@ -351,6 +351,7 @@
 	import StoryRail from './StoryRail.svelte';
 	import LeadModule from './LeadModule.svelte';
 	import NowSummary from './NowSummary.svelte';
+	import StoryBrief from './StoryBrief.svelte';
 	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
 	import { artifactTitle, leadPanel, readArtifacts, storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
 	import {
@@ -438,6 +439,7 @@
 	const showRail = $derived(storyRailVisible(rail, entries));
 	/** NEWS-456: the panel the agent marked lead sits above the timeline. */
 	const lead = $derived(leadPanel(rail));
+	const brief = $derived(rail?.brief ?? null);
 	/** Fronts match a tag on any entry, so the chip exists whatever New only shows. */
 	const frontChip = (front: string): ChipKey | null => frontChipKey(front, entries);
 
@@ -514,6 +516,26 @@
 		if (section instanceof HTMLElement && typeof section.scrollIntoView === 'function') {
 			section.scrollIntoView({ block: 'start' });
 		}
+	}
+
+	/**
+	 * A brief's cited entry (NEWS-482): its link opens the page on that entry. A filter that hides
+	 * the entry is cleared, and a second click on the same one jumps again, as its address is
+	 * already open.
+	 */
+	async function openCited(event: MouseEvent, entryId: string): Promise<void> {
+		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		const again = highlightId === entryId;
+		if (again) event.preventDefault();
+		if (!visible.some((item) => item.id === entryId)) {
+			newOnly = false;
+			chipKey = 'all';
+			afterListChange?.();
+		}
+		if (!again) return;
+		await tick();
+		afterListChange?.();
+		document.querySelector(`[data-entry-id="${escapeAttr(entryId)}"]`)?.scrollIntoView({ block: 'nearest' });
 	}
 
 	function toggleNewOnly(): void {
@@ -1013,9 +1035,25 @@
 			<p class="now">{@render summary(timeline.nowSummary, 'FINAL')}</p>
 		{/if}
 	</section>
-{:else if timeline.nowSummary !== null}
+{:else if timeline.nowSummary !== null || brief !== null}
 	<div class="now-box">
-		<p class="now">{@render summary(timeline.nowSummary, 'NOW')}</p>
+		{#if timeline.nowSummary !== null}
+			<p class="now">{@render summary(timeline.nowSummary, 'NOW')}</p>
+		{/if}
+		{#if timeline.nowSummary !== null && brief !== null}
+			<hr />
+		{/if}
+		{#if brief !== null}
+			{#key timeline.id}
+				<StoryBrief
+					{brief}
+					storyId={timeline.id}
+					entryDay={sinceDate}
+					written={{ day: readerMonthDay(brief.writtenAt), clock: clockWithZone(new Date(brief.writtenAt), undefined, undefined) }}
+					onCite={(event, id) => void openCited(event, id)}
+				/>
+			{/key}
+		{/if}
 	</div>
 {/if}
 {#if timeline.hubId !== null && timeline.hubId !== '' && timeline.hubTitle !== null && timeline.hubTitle !== ''}
@@ -1351,6 +1389,12 @@
 		background: #111114;
 		border: 1px solid #232328;
 		border-radius: 8px;
+	}
+
+	.now-box hr {
+		margin: 0.85rem 0;
+		border: 0;
+		border-top: 1px solid #232328;
 	}
 
 	.now {
@@ -1879,6 +1923,11 @@
 			align-items: center;
 			min-height: 44px;
 			box-sizing: border-box;
+		}
+
+		/* The brief's folded row is 44px tall already. */
+		.now-box hr {
+			margin-bottom: 0;
 		}
 
 		/* NEWS-369 */

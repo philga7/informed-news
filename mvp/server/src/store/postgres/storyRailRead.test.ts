@@ -1037,3 +1037,82 @@ test('also-in: a story whose tag is not shown yet takes no slot under the cap (N
   }
   assert.deepEqual(await alsoInIds(pool, here.id), { talks: shown });
 });
+
+// NEWS-482: the AI-written brief in the NOW box.
+
+async function briefStory(pool: Pool) {
+  const story = await hub(pool, 'Briefed');
+  const add = (id: string, occurredAt: string, label: EntryPost['label'], over: Partial<EntryPost> = {}) =>
+    putEntry(pool, TEST_WRITER, { id, storyId: story.id, occurredAt, precision: 'time', headline: id, label, sources: [], ...over });
+  await add('b-old', '2026-11-01T10:00:00.000Z', 'reported');
+  await add('b1', '2026-11-20T10:00:00.000Z', 'official');
+  await add('b2', '2026-11-21T10:00:00.000Z', 'single_outlet');
+  await add('b3', '2026-11-22T10:00:00.000Z', 'claim_no_evidence_shown');
+  const write = (id: string, writtenAt: string, text = 'P') =>
+    createStoryPanel(pool, TEST_WRITER, {
+      id,
+      storyId: story.id,
+      kind: 'brief',
+      title: 'Brief',
+      payload: {
+        writtenAt,
+        readEntryIds: ['b1', 'b2', 'b3'],
+        points: [
+          { text: `${text}1`, entryIds: ['b1'] },
+          { text: `${text}2`, entryIds: ['b2', 'b1'] },
+          { text: `${text}3`, entryIds: ['b1', 'b2', 'b3'] },
+        ],
+      },
+    });
+  const brief = async () => {
+    const result = await rail(pool, story.id);
+    assert.ok(result && result.removed !== true);
+    return result.brief;
+  };
+  return { add, write, brief };
+}
+
+test('brief: each point takes the weakest label of the entries it cites, with their dates (NEWS-482)', async (t) => {
+  const { write, brief } = await briefStory(await scratch(t));
+  assert.equal(await brief(), undefined);
+  await write('p', '2026-12-01T05:12:00-05:00');
+  const got = await brief();
+  assert.equal(got?.writtenAt, '2026-12-01T10:12:00.000Z');
+  assert.deepEqual(got?.points.map((p) => [p.text, p.label, p.entries.map((e) => e.id)]), [
+    ['P1', 'official', ['b1']],
+    ['P2', 'single_outlet', ['b2', 'b1']],
+    ['P3', 'claim_no_evidence_shown', ['b1', 'b2', 'b3']],
+  ]);
+  assert.deepEqual(got?.points[0]?.entries, [{ id: 'b1', occurredAt: '2026-11-20T10:00:00.000Z', precision: 'time' }]);
+  assert.equal(got?.entryCount, 3);
+  // b-old is older than everything the writer read, so it is not a newer entry.
+  assert.equal(got?.newerCount, 0);
+});
+
+test('brief: newer entries are counted, and one dated ahead only from its time (NEWS-482)', async (t) => {
+  const { add, write, brief } = await briefStory(await scratch(t));
+  await write('p', '2026-12-01T10:00:00Z');
+  await add('n1', '2026-12-02T10:00:00.000Z', 'reported');
+  await add('n2', '2026-12-04T10:00:00.000Z', 'reported');
+  // Posted late with an earlier time: the writer had not read it, so it counts.
+  await add('n3', '2026-11-21T12:00:00.000Z', 'reported');
+  assert.equal((await brief())?.newerCount, 2);
+  // At the very time of the oldest entry read (b1, as day-only entries share one), but after it in the list.
+  await add('a-tie', '2026-11-20T10:00:00.000Z', 'reported');
+  assert.equal((await brief())?.newerCount, 2);
+});
+
+test('brief: hidden once a cited entry is removed or corrected, back with a new brief (NEWS-482)', async (t) => {
+  const pool = await scratch(t);
+  const { add, write, brief } = await briefStory(pool);
+  await write('p', '2026-12-01T10:00:00Z');
+  await add('fix', '2026-12-02T10:00:00.000Z', 'reported', { corrects: 'b2' });
+  assert.equal(await brief(), undefined);
+  // The newest brief decides: an older one is never shown in its place.
+  await write('q', '2026-11-30T10:00:00Z', 'Q');
+  assert.equal(await brief(), undefined);
+  await softRemove(pool, TEST_WRITER, 'entry', 'fix', 'wrong');
+  assert.equal((await brief())?.points[0]?.text, 'P1');
+  await softRemove(pool, TEST_WRITER, 'entry', 'b3', 'wrong');
+  assert.equal(await brief(), undefined);
+});

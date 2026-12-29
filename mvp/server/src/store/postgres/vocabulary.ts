@@ -17,6 +17,13 @@ export const ENTRY_LABELS = [
 ] as const;
 export type EntryLabel = (typeof ENTRY_LABELS)[number];
 
+/** The weakest of some entries' labels: `ENTRY_LABELS` runs from strongest to weakest (NEWS-482). */
+export function weakestLabel(labels: readonly EntryLabel[]): EntryLabel {
+  const weakest = ENTRY_LABELS[Math.max(...labels.map((label) => ENTRY_LABELS.indexOf(label)))];
+  if (weakest === undefined) throw new DashboardStoreError('no label to choose from');
+  return weakest;
+}
+
 /** Breaking items use the same eight labels as entries. */
 export const BREAKING_LABELS = ENTRY_LABELS;
 export type BreakingLabel = EntryLabel;

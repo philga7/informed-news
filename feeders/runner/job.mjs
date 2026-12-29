@@ -120,7 +120,7 @@ export async function runJob(name, tokenKey, body, deps = {}) {
 		}
 	};
 	try {
-		return await body({ env, d, dryRun, log, state, save, notify, touch, spend: spendLedger(dir), token: env[tokenKey] });
+		return await body({ env, d, dryRun, log, state, save, notify, touch, spend: spendLedger(dir, name), token: env[tokenKey] });
 	} catch (err) {
 		await notify(`informed-news ${name} failed: ${err?.message ?? 'unexpected error'}`);
 		return exitFor(err);

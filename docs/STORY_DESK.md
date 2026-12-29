@@ -135,7 +135,7 @@ A panel is one entry in the story's `panels`: `{ "id", "kind", "title", "payload
 - A story has at most one lead. The site draws it above the timeline and the other panels beside it.
 - Leave out a panel you have nothing sourced for. A panel left out of a post keeps what is stored, so send one again only to change it.
 - A panel's `id` stays the same for the life of the story (`iran:p-fronts`), so a new post updates it instead of adding a second one.
-- A panel whose id ends in `:p-official` ("Official figures") belongs to a feeder that reads the agency's own data. Never post one, and don't repeat its rows in `figures`.
+- A panel whose id ends in `:p-official` ("Official figures") belongs to a feeder that reads the agency's own data. Never post one, and don't repeat its rows in `figures`. The same goes for `:p-brief` (kind `brief`), which belongs to the briefs feeder.
 
 What each kind holds (the full rules are under Panels in INGEST.md):
 
