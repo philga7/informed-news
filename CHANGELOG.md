@@ -1,3 +1,9 @@
+## [0.149.0](https://github.com/philga7/informed-news/compare/v0.148.0...v0.149.0) (2026-12-29)
+
+### Features
+
+* **NEWS-482:** story briefs written by Claude in the NOW box, switched off ([#569](https://github.com/philga7/informed-news/issues/569)) ([945ed77](https://github.com/philga7/informed-news/commit/945ed77f6946a717e81c22d6ab883d24b0b2f73d))
+
 ## [0.148.0](https://github.com/philga7/informed-news/compare/v0.147.4...v0.148.0) (2026-12-29)
 
 ### Features
