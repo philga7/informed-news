@@ -1,3 +1,9 @@
+## [0.152.4](https://github.com/philga7/informed-news/compare/v0.152.3...v0.152.4) (2026-12-30)
+
+### Bug Fixes
+
+* **NEWS-542:** tell a brief's same-day entry links apart ([#577](https://github.com/philga7/informed-news/issues/577)) ([01d7f7b](https://github.com/philga7/informed-news/commit/01d7f7b7df74b8221aaa55edd1f638cb53e086f8))
+
 ## [0.152.3](https://github.com/philga7/informed-news/compare/v0.152.2...v0.152.3) (2026-12-30)
 
 ### Bug Fixes
