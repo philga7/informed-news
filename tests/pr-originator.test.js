@@ -155,9 +155,15 @@ describe('pilot: conventions are written down', () => {
 		}
 	});
 
-	it('the RUNBOOK names the shell-production reviewer as Gate 3', () => {
+	it('the docs say QA starts on the ping and shell-production needs no approval', () => {
 		const runbook = read('docs/RUNBOOK.md');
-		assert.match(runbook, /can_admins_bypass: false/);
-		assert.doesNotMatch(runbook, /Remove the required reviewer/);
+		assert.match(runbook, /Leave \*\*Required reviewers\*\* off/);
+		assert.match(runbook, /QA starts on Claude's ping/);
+		for (const path of ['CLAUDE.md', 'CONTRIBUTING.md', 'docs/RUNBOOK.md']) {
+			const text = read(path);
+			assert.doesNotMatch(text, /can_admins_bypass: false/, path);
+			assert.doesNotMatch(text, /until Phil OKs/, path);
+			assert.doesNotMatch(text, /waits for Phil's approval \(Gate 3\)/, path);
+		}
 	});
 });

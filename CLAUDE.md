@@ -85,11 +85,11 @@ The originator adds the label when it opens the pull request. `.github/workflows
 - `.github/workflows/ci-failure-notify.yml` (**Notify PR CI failure**) posts each failed **CI** or **PR title** run on a pull request branch to Grok Bot's webhook (`GROKBOT_PR_CI_WEBHOOK_URL`, with `GROKBOT_PR_CI_WEBHOOK_SECRET` as a bearer token). The payload is `event: "pr-ci-failed"`, `repo`, `pr_number`, `branch`, `sha`, `workflow`, `run_id`, `run_attempt`, `run_url`, `actor` and `labels`. The receiver dedupes on `run_id` plus `run_attempt` and counts failures per `workflow`, so a CI failure and a PR title failure on one SHA are not "2 failures in a row". The "2 or more failures on the same SHA" rule counts only **CI** runs: **PR title** also runs on title edits, so repeat title failures on one SHA mean a title to fix, not a stuck PR. Each failed run is sent once (no retried POST); a failed send fails the notify run in Actions.
 - No auto-merges and no silent closures.
 
-**Four human gates.**
+**Four gates, two of them Phil's.** Gates 1 and 4 wait for Phil. Gates 2 and 3 pass on their own, for every release after v0.149.0 ([decision](docs/decisions/2026-12-29-qa-on-the-ping-live-and-shell-on-green.md)). So Phil's ship word on a merge also sends that release to production if every check passes.
 
 1. **Gate 1, merge and closure:** Phil merges and closes pull requests (the `main requires CI` ruleset).
-2. **Gate 2, QA start:** merged pull requests accumulate on `main` until Phil OKs QA. Then one consolidated review and one QA deploy and pass cover the batch. There is no auto-QA and no timer.
-3. **Gate 3, production:** the `shell-production` environment requires Phil's GitHub approval (`can_admins_bypass: false`) before Deploy shell runs, alongside its live-version guard. The VPS live promotion by retag stays Phil-gated on the VPS.
+2. **Gate 2, QA start:** when the release tag and its QA prompt are ready, Claude pings Grok Bot's informed-news bot, and QA starts on that ping. It does not wait for Phil. One QA pass covers everything merged since the last one.
+3. **Gate 3, production:** if every QA check passes, the bot promotes live by retag on the VPS and checks it, then runs Deploy shell with the same tag. Any failed check stops the release there and is reported to Phil. The `shell-production` environment no longer asks for a GitHub approval; Deploy shell's live-version guard stays. A QA prompt that is stricter, such as one that stops before live, wins for its release.
 4. **Gate 4, next work:** Phil approves the next scope and its builder.
 
 ## Claude-eligible work

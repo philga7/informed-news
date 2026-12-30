@@ -87,6 +87,7 @@ Earlier orders, kept as they were written so that links from [DECISIONS.md](DECI
 - The Postgres layout is applied and live ([NEWS-224](https://informedcrew.atlassian.net/browse/NEWS-224), [NEWS-230](https://informedcrew.atlassian.net/browse/NEWS-230) to [NEWS-233](https://informedcrew.atlassian.net/browse/NEWS-233), all **Done**), with nightly dumps on the VPS ([NEWS-428](https://informedcrew.atlassian.net/browse/NEWS-428), **Done**).
 - Kite is gone ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313), **Done**), and the shell and API have public names ([NEWS-422](https://informedcrew.atlassian.net/browse/NEWS-422), [NEWS-423](https://informedcrew.atlassian.net/browse/NEWS-423), both **Done**).
 - What was still open in Next order steps 6 and 8 is now ordered by [Current next](#current-next). [NEWS-354](https://informedcrew.atlassian.net/browse/NEWS-354), [NEWS-62](https://informedcrew.atlassian.net/browse/NEWS-62) and [NEWS-63](https://informedcrew.atlassian.net/browse/NEWS-63) stay To Do and have no place in the order.
+- A promotion on the VPS no longer waits for Phil. It follows a green QA pass ([decision](decisions/2026-12-29-qa-on-the-ping-live-and-shell-on-green.md)).
 
 ### UI build sequence (2026-11-16)
 
