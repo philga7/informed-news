@@ -251,6 +251,26 @@ async function assertCanCorrect(
   }
 }
 
+/** The first key of the advisory lock posts take. The two-key form is apart from the one-key locks. */
+const STORY_POST_LOCKS = 540;
+
+/**
+ * Posts of one story id take turns (NEWS-540). A second first post would
+ * otherwise list its rows before the first one's story exists, take the hub, and
+ * then wait for the branch, which is out of order beside a reassign.
+ *
+ * The post takes this lock once, before it locks any story row, and no other
+ * writer takes it, so no circle of waits can pass through it. Two ids with the
+ * same hash only wait for each other a little longer.
+ *
+ * Returns whether the story was not stored yet when the post asked for its turn.
+ */
+async function takeTurnForStory(client: PoolClient, id: string): Promise<boolean> {
+  const before = await client.query('SELECT 1 FROM stories WHERE id = $1', [id]);
+  await client.query('SELECT pg_advisory_xact_lock($1, hashtext($2))', [STORY_POST_LOCKS, id]);
+  return before.rowCount === 0;
+}
+
 /**
  * Lock the story rows a post will need, before it writes (NEWS-329), so two
  * posts whose stories link each other cannot deadlock. Every writer that holds
@@ -263,7 +283,9 @@ async function assertCanCorrect(
  * foreign key). A link already stored is not checked again and takes nothing;
  * links are never deleted, so it is still there when the post writes it. A row
  * that does not exist is skipped, and no lock refuses anything: the checks that
- * follow answer for it.
+ * follow answer for it. The post has already had its turn for this id
+ * (takeTurnForStory), so no other post can add its story between the list and the
+ * locks.
  */
 async function lockStoriesInOrder(
   client: PoolClient,
@@ -406,10 +428,14 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
 
   try {
     return await inTransaction(pool, async (client) => {
+      const firstPost = await takeTurnForStory(client, id);
       await lockStoriesInOrder(client, id, record.hubId, links.map((link) => link.toStoryId));
       // Read after the locks; the row is already held, when there is one.
       const existing = await client.query<StoryGuardRow>(`${STORY_GUARD_SQL} FOR UPDATE`, [id]);
-      const before = existing.rows[0];
+      const found = existing.rows[0];
+      // A first post that met another writer's first post of this id is not read as
+      // a re-post of it: it is told to retry, below the upsert.
+      const before = firstPost && found && !createdBy(found, writer) ? undefined : found;
       // Another agent's private story: the id is taken, and nothing else is said about it.
       if (before && privateToAnother(before, writer)) throw conflict(`story id ${id} is taken`);
       if (before && post.refuseRemoved === true) refuseIfRemoved(before, id);
@@ -443,8 +469,8 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
       }
       const created = story.rows[0]?.inserted === true;
       if (!created) {
-        // A first post that raced another first post of the same id finds the
-        // row only now: check its role and hub again against what is stored.
+        // A re-post, or a first post that met another writer's: check the role and
+        // hub against what is stored.
         const stored = await client.query<StoryGuardRow>(STORY_GUARD_SQL, [id]);
         const row = stored.rows[0];
         // Our update has already landed on that row, so its owner can no longer be
