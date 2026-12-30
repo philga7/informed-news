@@ -69,6 +69,22 @@ describe("the story's brief (NEWS-482)", () => {
 		expect(links[0]).toHaveTextContent('Dec 24');
 	});
 
+	it('numbers the links of one point that show the same day, and no others (NEWS-542)', () => {
+		const at = (id: string, day: string) => ({ id, occurredAt: `2026-12-${day}T00:00:00.000Z`, precision: 'day' as const });
+		const point = (...entries: ReturnType<typeof at>[]) => ({ text: 'Point.', label: 'reported' as const, entries });
+		draw({}, { ...brief, points: [point(at('a', '28'), at('b', '28')), point(at('c', '28'), at('d', '24'), at('e', '28')), point(at('f', '24'))] });
+		const links = within(region()).getAllByRole('listitem').map((item) => within(item).getAllByRole('link'));
+		expect(links.map((point) => point.map((link) => link.getAttribute('aria-label')))).toEqual([
+			['Entry from Dec 28, 1 of 2', 'Entry from Dec 28, 2 of 2'],
+			['Entry from Dec 28, 1 of 2', 'Entry from Dec 24', 'Entry from Dec 28, 2 of 2'],
+			['Entry from Dec 24'],
+		]);
+		expect(links.flat().map((link) => link.textContent)).toEqual(['Dec 28 ↓', 'Dec 28 ↓', 'Dec 28 ↓', 'Dec 24 ↓', 'Dec 28 ↓', 'Dec 24 ↓']);
+		expect(links.flat().map((link) => link.getAttribute('href'))).toEqual(
+			['a', 'b', 'c', 'd', 'e', 'f'].map((id) => `/shell/story/${ID}?entry=${id}`),
+		);
+	});
+
 	it('says who wrote it, from how much, when, and what is newer, with a Report link', () => {
 		draw();
 		expect(region()).toHaveTextContent(/Written by Claude from 31 entries · Dec 29, \d+:12 (AM|PM).* · 2 newer entries since/);
