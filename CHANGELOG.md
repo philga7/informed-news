@@ -1,3 +1,9 @@
+## [0.154.0](https://github.com/philga7/informed-news/compare/v0.153.0...v0.154.0) (2026-12-30)
+
+### Features
+
+* **NEWS-551:** show when a feed has stopped, with a record of every source ([#581](https://github.com/philga7/informed-news/issues/581)) ([577f165](https://github.com/philga7/informed-news/commit/577f165202b15070cec575c5c6629be09ed5003d))
+
 ## [0.153.0](https://github.com/philga7/informed-news/compare/v0.152.5...v0.153.0) (2026-12-30)
 
 ### Features
