@@ -142,7 +142,11 @@ The `up` recreates the app container on the retagged image. It does not create o
 
 ### Rollback
 
-Rollback uses the `informed-news:live-prev-vX.Y.Z` tag from the promotion above. It does not build and it does not pull. It does not delete `/opt/informed-news/.env` or remove `informed-news-data`. Paste the parentheses with the block. A stop returns to the root shell.
+Rollback uses the `informed-news:live-prev-vX.Y.Z` tag from the promotion above. It does not build and it does not pull. It does not delete `/opt/informed-news/.env` or remove `informed-news-data`.
+
+**Back past schema v23 ([NEWS-552](https://informedcrew.atlassian.net/browse/NEWS-552)):** an older server does not know that an item is for the admin only and shows it to every reader. Before the block below, comment out the `feeders/mts` cron line and delete those items from the live database: `DELETE FROM breaking_items WHERE admin_only;`.
+
+Paste the parentheses with the block. A stop returns to the root shell.
 
 ```bash
 (
@@ -566,6 +570,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 | OSINT card (runner job) | `feeders/runner/run-osint.mjs` | OSINT feeder | `10,25 10,11 * * 1-5`; it acts only from 6:05 to 6:30 AM ET, so it posts at 6:10 AM ET in either season, with 6:25 as a second try | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) |
 | EIA official figure | `feeders/eia/post.mjs` | EIA feeder | `0 18 * * 1-5` (1:00 PM EST, 2:00 PM EDT), weekdays. EIA publishes on Wednesdays, later in a holiday week; the other days post nothing new | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) |
 | BLS official figure | `feeders/bls/post.mjs` | BLS feeder | `30 18 * * 1-5` (1:30 PM EST, 2:30 PM EDT), weekdays. BLS publishes once a month; the other days post nothing new | [NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541) |
+| Monitor the Situation events, for the admin only | `feeders/mts/post.mjs` | Monitor the Situation feeder | `*/5 * * * *`, every 5 minutes | [NEWS-552](https://informedcrew.atlassian.net/browse/NEWS-552) |
 | Story briefs (runner job, off until `BRIEFS=on`) | `feeders/runner/run-brief.mjs` | Brief feeder | `10 12,13 * * *`; it acts only from 8:00 to 8:30 AM ET, so one of the two runs writes at 8:10 AM ET in either season, after the BLUF's window | [NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482) |
 
 **Node.** The host runs the scripts with its own Node, which must be 22 or later: `node --version`. They use only Node's standard library, so there is nothing to install.
@@ -589,6 +594,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 10,25 10,11 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-osint.mjs >> /var/log/informed-news-feeders/osint.log 2>&1
 0 18 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/eia/post.mjs >> /var/log/informed-news-feeders/eia.log 2>&1
 30 18 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/bls/post.mjs >> /var/log/informed-news-feeders/bls.log 2>&1
+*/5 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/mts/post.mjs >> /var/log/informed-news-feeders/mts.log 2>&1
 10 12,13 * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-brief.mjs >> /var/log/informed-news-feeders/brief.log 2>&1
 ```
 
@@ -598,11 +604,11 @@ Create the log directory once: `install -d -m 700 /var/log/informed-news-feeders
 
 **Logs.** Each run writes a line or two to its log: what it posted (`created`, `unchanged`, or `conflict, left as is`) or why it stopped. A card stamped with the run's own times, such as Weather, gets `conflict, left as is` on a second run the same day; that is normal. No token or env value is ever printed.
 
-**Run reports** ([NEWS-551](https://informedcrew.atlassian.net/browse/NEWS-551)). At the end of each run the Weather, Market, CFP, EIA and BLS feeders tell the site how it went ([INGEST.md](INGEST.md#feed-reports)). The admin's Agents page lists them under Feeds, and Home has a line while one is failing or has stopped. A dry run reports nothing. A report lost to a network error or a 5xx is retried once. A report that isn't taken never changes the exit code, and leaves `the run report was not taken (…)` in the log. `HTTP 403` there means the agent's name differs from the one in `feeders/sources.json`; a server older than the feeders answers 404, which is ignored. A missing env file or token can't be reported: a feed that reported before then shows as not running, and one that never did stays at "No report yet", with no line on Home. So after setting a feed up, check that its row leaves "No report yet" after its next run. If the one report of a daily run is lost twice, the feed shows as not running until its next run.
+**Run reports** ([NEWS-551](https://informedcrew.atlassian.net/browse/NEWS-551)). At the end of each run the Weather, Market, CFP, EIA, BLS and Monitor the Situation feeders tell the site how it went ([INGEST.md](INGEST.md#feed-reports)). The admin's Agents page lists them under Feeds, and Home has a line while one is failing or has stopped. A dry run reports nothing. A report lost to a network error or a 5xx is retried once. A report that isn't taken never changes the exit code, and leaves `the run report was not taken (…)` in the log. `HTTP 403` there means the agent's name differs from the one in `feeders/sources.json`; a server older than the feeders answers 404, which is ignored. A missing env file or token can't be reported: a feed that reported before then shows as not running, and one that never did stays at "No report yet", with no line on Home. So after setting a feed up, check that its row leaves "No report yet" after its next run. If the one report of a daily run is lost twice, the feed shows as not running until its next run.
 
 **Source records.** `feeders/sources.json` holds each source's terms, credit, limits and who may see it, and each feed's agent and cron line. A new feeder needs its record first: a test fails when a feeder reads an address with no record, or uses a source whose terms are not settled (Market and CFP are the two exceptions, from before the records). When a cron line changes here, change it there too; the server reads that file from its image, so it needs a deploy.
 
-**Exit codes and the failure line.** On any failure the feeder sends one Telegram line, `informed-news <feeder> feeder failed: <reason>`, with any secret replaced by `[redacted]`.
+**Exit codes and the failure line.** On any failure the feeder sends one Telegram line, `informed-news <feeder> feeder failed: <reason>`, with any secret replaced by `[redacted]`. The Monitor the Situation feeder runs every 5 minutes, so it sends a line for the first failure in a row only; the Feeds box shows the rest. That needs a state folder it can write: without one, every failed run sends its line.
 
 | Exit | Meaning | Failure line |
 |---|---|---|
@@ -649,6 +655,15 @@ A failed Claude call's line names the HTTP status and Anthropic's error type and
 **The EIA feeder** ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34), [feeders/eia.md](feeders/eia.md)) keeps one row in the Official figures panel of the story named by `EIA_STORY_ID`. To set it up: mint the agent (`docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- add --name "EIA feeder"`), put its token in `EIA_FEEDER_TOKEN` and the story's id in `EIA_STORY_ID`, then run it with `--dry-run`. Its dry run reads the story, so it needs both settings. `nothing to post: the story already shows the week ending <date>` is normal on most days. A missing setting, or a story that is removed, not there, or private to another agent, exits 2. To take the panel off a page, first turn the feeder off, then: `DELETE FROM story_panels WHERE id = '<story id>:p-official';`.
 
 **The BLS feeder** ([NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541), [feeders/bls.md](feeders/bls.md)) does the same with US inflation, for the story named by `BLS_STORY_ID`. Set it up the same way: mint the agent "BLS feeder", put its token in `BLS_FEEDER_TOKEN` and the story's id in `BLS_STORY_ID`, then run it with `--dry-run`. `BLS_STORY_ID` must not be the EIA feeder's story. The site must run a release with NEWS-541 before the cron line goes in: an older server refuses the row's `note` with a 422, and a dry run does not show that. BLS allows 25 requests a day from one address without a key, and each run, dry or real, makes two; past that the failure line says the daily threshold was reached, and the next day's run works again. `nothing to post: the story already shows <month>` is normal on most days.
+
+**The Monitor the Situation feeder** ([NEWS-552](https://informedcrew.atlassian.net/browse/NEWS-552), [feeders/mts.md](feeders/mts.md)) puts bigger world events in What's moving, for the admin only. To set it up, once the site runs its release (an older server refuses the items, and a dry run can't show that):
+
+1. Create a free key at https://monitor-the-situation.com/developers and write it into the env file as `MTS_API_KEY`. It is for personal use. Never put it in chat or a ticket.
+2. Mint the agent `Monitor the Situation feeder` and write its token into the env file as `MTS_FEEDER_TOKEN`.
+3. Check the two limits against a real day: run it with `--dry-run`. The first line says how many events they sent and how many fit; the rest is every one that would post. About 10 to 40 a day is a readable amount. More than that, raise `MTS_MIN_SEVERITY` to 4 or `MTS_MIN_CONFIDENCE`; Home lists the newest 100 Breaking items of a day, so a flood would push others out.
+4. Wait a minute (the key allows one request a minute), then add the cron line. The first run posts the last hour only.
+
+To take back what it posted, remove each item with its token ([INGEST.md](INGEST.md#corrections-and-soft-removes)).
 
 **Turning a feeder off.** Comment out its cron line. The site then shows the feed as not running, on Home too. To clear that for a feed turned off on purpose: `DELETE FROM feed_reports WHERE feed = '<id in feeders/sources.json>';` (it then reads "No report yet"). To stop it posting at all, also disable its agent: `docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- disable --name "<agent name>"`.
 

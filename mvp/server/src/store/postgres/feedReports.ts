@@ -16,6 +16,7 @@ export type FeedReportRow = {
   reportedAt: Date;
   failingSince: Date | null;
   failureReason: string | null;
+  /** When the source was last read whole, whether or not the post that followed worked. */
   lastGoodAt: Date | null;
   rows: number | null;
   atLeast: number | null;

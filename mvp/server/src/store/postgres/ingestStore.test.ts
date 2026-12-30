@@ -287,6 +287,16 @@ test('Breaking, CFP and Morning items are fixed; the CFP footer is replaced by d
   assert.equal((await putBreakingItem(pool, TEST_WRITER, breaking)).outcome, 'unchanged');
   await refused(putBreakingItem(pool, TEST_WRITER, { ...breaking, headline: 'Other' }), 'conflict');
 
+  // NEWS-552: a credit link needs its words, and an admin-only item reads back for its own agent alone.
+  const mine = { ...breaking, id: uid('breaking'), storyId: null, via: 'Finder', viaUrl: 'https://finder.example/1', adminOnly: true };
+  await refused(putBreakingItem(pool, TEST_WRITER, { ...mine, via: null }), 'invalid');
+  assert.equal((await putBreakingItem(pool, TEST_WRITER, mine)).outcome, 'created');
+  assert.equal((await putBreakingItem(pool, TEST_WRITER, mine)).outcome, 'unchanged');
+  await refused(putBreakingItem(pool, TEST_WRITER, { ...mine, adminOnly: false }), 'conflict');
+  const back = (await readIngested(pool, 'breaking', mine.id, TEST_READER)) as { viaUrl: string; adminOnly: boolean };
+  assert.deepEqual([back.viaUrl, back.adminOnly], ['https://finder.example/1', true]);
+  assert.equal(await readIngested(pool, 'breaking', mine.id, { agentId: 'another' }), null);
+
   const cfp = { id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Iran strikes', url: null, status: 'working' as const };
   assert.equal((await putCfpItem(pool, TEST_WRITER, cfp)).outcome, 'created');
   assert.equal((await putCfpItem(pool, TEST_WRITER, cfp)).outcome, 'unchanged');

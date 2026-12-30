@@ -1075,6 +1075,12 @@
             "null"
           ]
         },
+        "viaUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "url": {
           "type": [
             "string",
@@ -1094,9 +1100,41 @@
             "null"
           ],
           "pattern": "^\\s*(?:\\S(?:[\\s\\S]{0,198}\\S)?\\s*)?$"
+        },
+        "adminOnly": {
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       },
       "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "required": [
+              "viaUrl"
+            ],
+            "properties": {
+              "viaUrl": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          },
+          "then": {
+            "type": "object",
+            "required": [
+              "via"
+            ],
+            "properties": {
+              "via": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          }
+        },
         {
           "if": {
             "type": "object",

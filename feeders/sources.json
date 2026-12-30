@@ -72,6 +72,18 @@
       "credit": null,
       "limits": "No published terms on reuse were found.",
       "audience": "unsettled"
+    },
+    {
+      "id": "monitor-the-situation",
+      "name": "Monitor the Situation",
+      "publisher": "Monitor the Situation",
+      "addresses": ["https://monitor-the-situation.com/v1/events"],
+      "links": [],
+      "termsUrl": "https://monitor-the-situation.com/developers",
+      "checkedOn": "2026-12-30",
+      "credit": "Link \"Events by Monitor the Situation\" to the event's page.",
+      "limits": "The free key is for personal, noncommercial use: 1 request a minute, the last 24 hours. No republishing without written permission.",
+      "audience": "admin"
     }
   ],
   "feeds": [
@@ -79,6 +91,7 @@
     { "id": "market", "name": "Market", "agent": "Market feeder", "sources": ["yahoo-finance"], "cron": "45 10,11 * * 1-5" },
     { "id": "cfp", "name": "CFP", "agent": "CFP feeder", "sources": ["citizen-free-press"], "cron": "*/15 * * * *" },
     { "id": "eia", "name": "EIA figure", "agent": "EIA feeder", "sources": ["eia"], "cron": "0 18 * * 1-5" },
-    { "id": "bls", "name": "BLS figure", "agent": "BLS feeder", "sources": ["bls"], "cron": "30 18 * * 1-5" }
+    { "id": "bls", "name": "BLS figure", "agent": "BLS feeder", "sources": ["bls"], "cron": "30 18 * * 1-5" },
+    { "id": "mts", "name": "Monitor the Situation", "agent": "Monitor the Situation feeder", "sources": ["monitor-the-situation"], "cron": "*/5 * * * *" }
   ]
 }

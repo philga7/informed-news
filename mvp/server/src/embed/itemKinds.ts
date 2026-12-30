@@ -30,6 +30,8 @@ export type KindSpec = {
    * kind is never matched.
    */
   matchWithin?: number;
+  /** True for rows only the admin may see: they get no vector, no story link and no search result. */
+  adminOnly?: string;
 };
 
 const KINDS = {
@@ -55,6 +57,7 @@ const KINDS = {
     entryId: 'i.entry_id',
     opens: 'story',
     matchWithin: 0.2,
+    adminOnly: 'i.admin_only',
   },
   cfp_item: {
     label: 'CFP',
@@ -82,13 +85,14 @@ function union(kinds: KindSpecs, select: (kind: string, spec: KindSpec) => strin
       ([kind, spec]) => `SELECT '${kind}'::text AS kind, i.id, ${spec.at} AS at, ${spec.title} AS title, ${spec.text} AS text
          ${select(kind, spec)}
     FROM ${spec.table} i LEFT JOIN stories s ON s.id = i.story_id
-   WHERE i.removed_at IS NULL AND s.removed_at IS NULL`,
+   WHERE i.removed_at IS NULL AND s.removed_at IS NULL${spec.adminOnly === undefined ? '' : ` AND NOT ${spec.adminOnly}`}`,
     )
     .join('\n  UNION ALL\n  ');
 }
 
 /**
- * Every item that should have a vector. A removed item, or one of a removed story, should not.
+ * Every item that should have a vector. A removed item, one of a removed story, or one only the
+ * admin may see (NEWS-552) should not.
  * Private stories' items should: the vectors stay in this database.
  */
 export function storedItemsSql(kinds: KindSpecs = ITEM_KINDS): string {

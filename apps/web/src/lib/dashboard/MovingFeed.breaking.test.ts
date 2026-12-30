@@ -212,6 +212,20 @@ describe('feed Breaking source', () => {
 		expect(row().textContent).toContain('via Grok Bot');
 	});
 
+	it('links a credit in its own words beside the source, and marks an item only the admin gets (NEWS-552)', () => {
+		const via = 'Events by Monitor the Situation';
+		renderList([
+			item('a', { sourceName: 'Reuters', url: 'https://r.example/a', via, viaUrl: 'https://monitor-the-situation.com/event/1', adminOnly: true }),
+			item('b', { sourceName: 'AP', via, viaUrl: 'javascript:alert(1)' }),
+		]);
+		expect(within(row(0)).getByRole('link', { name: 'Reuters' })).toHaveAttribute('href', 'https://r.example/a');
+		expect(within(row(0)).getByRole('link', { name: via })).toHaveAttribute('href', 'https://monitor-the-situation.com/event/1');
+		expect(row(0).textContent).not.toMatch(/\bvia\b/);
+		expect(within(row(0)).getByText('Only you')).toBeVisible();
+		expect(within(row(1)).queryByRole('link')).not.toBeInTheDocument();
+		expect(within(row(1)).queryByText('Only you')).not.toBeInTheDocument();
+	});
+
 	it('does not link a non-http url', () => {
 		renderList([
 			item('a', { sourceName: 'Reuters', url: 'javascript:alert(1)' }),

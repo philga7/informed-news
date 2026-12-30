@@ -15,7 +15,7 @@ WITH shared AS (
   UNION ALL
   SELECT 'breaking', b.id, b.story_id, s.title, b.headline, '', b.occurred_at, 0
     FROM breaking_items b LEFT JOIN shared s ON s.id = b.story_id
-   WHERE b.removed_at IS NULL AND (b.story_id IS NULL OR s.id IS NOT NULL)
+   WHERE b.removed_at IS NULL AND NOT b.admin_only AND (b.story_id IS NULL OR s.id IS NOT NULL)
   UNION ALL
   SELECT 'cfp', c.id, c.story_id, s.title, c.title, '', c.roundup_at, 1
     FROM cfp_roundup_items c LEFT JOIN shared s ON s.id = c.story_id

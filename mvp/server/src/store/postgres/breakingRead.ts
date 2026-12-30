@@ -9,7 +9,7 @@ import { entryLabel, type EntryLabel } from './vocabulary.js';
  * newest first. A row about a private story is only for its owner and the
  * admin (same rule as the Developing list), and a story the reader has hidden
  * leaves its items out. A removed item, or an item whose story is removed, is
- * only for the admin. When both are removed, the text is the item's removal.
+ * only for the admin, and so is an item marked admin only (NEWS-552). When both are removed, the text is the item's removal.
  * All of these apply before the limit.
  */
 
@@ -34,6 +34,10 @@ export type BreakingItemRow = {
   removed?: { text: string };
   /** Set only on a story's own read, when the site matched the item to it (NEWS-534). `entryId` is then null. */
   matched?: true;
+  /** Where `via` links to. Set only when the item has one (NEWS-552). */
+  viaUrl?: string;
+  /** Set only on an item no one but the admin sees (NEWS-552). */
+  adminOnly?: true;
 };
 
 type BreakingSql = {
@@ -43,6 +47,8 @@ type BreakingSql = {
   label: string;
   source_name: string | null;
   via: string | null;
+  via_url: string | null;
+  admin_only: boolean;
   url: string | null;
   story_id: string | null;
   entry_id: string | null;
@@ -54,7 +60,7 @@ type BreakingSql = {
   matched?: boolean;
 };
 
-const BREAKING_COLUMNS = `b.id, b.occurred_at, b.headline, b.label, b.source_name, b.via, b.url,
+const BREAKING_COLUMNS = `b.id, b.occurred_at, b.headline, b.label, b.source_name, b.via, b.via_url, b.admin_only, b.url,
   s.id AS story_id, b.entry_id, s.owner_user_id,
   b.removed_at AS item_removed_at, b.removed_reason AS item_removed_reason,
   s.removed_at AS story_removed_at, s.removed_reason AS story_removed_reason`;
@@ -65,6 +71,7 @@ LEFT JOIN stories s ON s.id = b.story_id`;
 
 /** Who may see a row: $1 admin, $2 viewer user id. Shared by the dashboard and the BLUF day (NEWS-367). */
 const BREAKING_VISIBLE = `($1::boolean OR s.owner_user_id IS NULL OR s.owner_user_id = $2::text)
+  AND ($1::boolean OR NOT b.admin_only)
   AND ($1::boolean OR (b.removed_at IS NULL AND s.removed_at IS NULL))
   AND NOT EXISTS (
     SELECT 1 FROM user_follows f
@@ -179,5 +186,7 @@ function rowFrom(row: BreakingSql): BreakingItemRow {
       : removalNote(row.story_removed_at, row.story_removed_reason);
   if (removed !== undefined) item.removed = removed;
   if (row.matched === true) item.matched = true;
+  if (row.via_url !== null) item.viaUrl = row.via_url;
+  if (row.admin_only) item.adminOnly = true;
   return item;
 }

@@ -185,6 +185,7 @@ describe('Morning detail page (NEWS-368)', () => {
 					breaking: [
 						{ id: 'b2', occurredAt: '2026-11-13T02:00:00.000Z', headline: 'CEC chair partly grants request', label: 'reported', sourceName: 'Israel Hayom', via: null, url: 'https://example.com/ih', storyId: null, entryId: null, private: false },
 						{ id: 'b1', occurredAt: '2026-11-12T22:00:00.000Z', headline: 'Strike hit Sirik', label: 'single_outlet', sourceName: 'Reuters', via: 'CFP', url: null, storyId: 's1', entryId: 'e1', private: false },
+						{ id: 'b0', occurredAt: '2026-11-12T21:00:00.000Z', headline: 'Quake', label: 'official', sourceName: 'USGS', via: 'Events by Monitor the Situation', viaUrl: 'https://monitor-the-situation.com/event/1', url: 'https://usgs.example/1', storyId: null, entryId: null, private: false, adminOnly: true },
 					],
 				}),
 			],
@@ -208,6 +209,10 @@ describe('Morning detail page (NEWS-368)', () => {
 		expect(items[0]).toHaveTextContent('CEC chair partly grants request');
 		expect(within(items[0] as HTMLElement).getByRole('link', { name: /Israel Hayom/ })).toHaveAttribute('href', 'https://example.com/ih');
 		expect(within(items[1] as HTMLElement).getByRole('link', { name: 'Strike hit Sirik' })).toHaveAttribute('href', '/shell/story/s1?entry=e1');
+		// NEWS-552: a credit is a link of its own.
+		const quake = within(items[2] as HTMLElement);
+		expect(quake.getByRole('link', { name: /^USGS ↗$/ })).toHaveAttribute('href', 'https://usgs.example/1');
+		expect(quake.getByRole('link', { name: /^Events by Monitor the Situation/ })).toHaveAttribute('href', 'https://monitor-the-situation.com/event/1');
 	});
 
 	it("on an as-of BLUF page, That day's cards are the shown day's, the day the BLUF was built from", async () => {

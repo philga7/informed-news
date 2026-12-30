@@ -778,3 +778,10 @@ CREATE TABLE IF NOT EXISTS feed_reports (
   CONSTRAINT feed_reports_failure_complete CHECK (num_nonnulls(failing_since, failure_reason) IN (0, 2)),
   CONSTRAINT feed_reports_reading_complete CHECK (num_nonnulls(last_good_at, rows_read, rows_expected, covers_to) IN (0, 4))
 );
+
+-- Schema v23 (NEWS-552): a Breaking item may link its via (a service that found it and asks for a
+-- credit), and may be for the admin alone, such as one from a source licensed for personal use only.
+-- Stored items get no link and stay visible as they were. Everything below can be applied again safely.
+ALTER TABLE breaking_items
+  ADD COLUMN IF NOT EXISTS via_url text,
+  ADD COLUMN IF NOT EXISTS admin_only boolean NOT NULL DEFAULT false;

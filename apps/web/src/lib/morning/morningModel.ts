@@ -36,6 +36,8 @@ export type BreakingRow = {
 	headline: string;
 	sourceName: string | null;
 	via: string | null;
+	/** The page `via` links to; `via` is then the credit's own words (NEWS-552). */
+	viaUrl?: string;
 	url: string | null;
 	storyId: string | null;
 	entryId: string | null;
