@@ -96,6 +96,40 @@ for (const width of WIDTHS) {
 	});
 }
 
+for (const width of [1280, 390, 320]) test(`at ${width} the AI assistants box makes a key, shows it once and turns it off`, async ({ page }) => {
+	await page.setViewportSize({ width, height: 900 });
+	await install(page, { me: { ...ME, admin: true } });
+	const key = { id: 'k1', name: 'Laptop', createdAt: new Date().toISOString(), lastUsedAt: null };
+	const secret = `inrd_${'a'.repeat(43)}`;
+	let keys: unknown[] = [];
+	await page.route('**/api/me/assistant-keys', (route) => {
+		if (route.request().method() !== 'POST') return route.fulfill({ json: { ok: true, keys } });
+		keys = [key];
+		return route.fulfill({ status: 201, json: { ok: true, key, secret } });
+	});
+	await page.route('**/api/me/assistant-keys/k1', (route) => {
+		keys = [];
+		return route.fulfill({ json: { ok: true } });
+	});
+	await page.goto('/shell/settings');
+	const field = page.getByLabel('Name', { exact: true });
+	const button = page.getByRole('button', { name: 'Make a key' });
+	await field.fill('Laptop');
+	expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+	if (width === 1280) expect(Math.abs((await button.boundingBox())!.y - (await field.boundingBox())!.y)).toBeLessThan(2);
+	await button.click();
+	await expect(page.locator('[data-new-key]')).toHaveText(secret);
+	await expect(page.locator('[data-command]')).toContainText('claude mcp add --transport http informed-news');
+	await noSideScroll(page);
+	await page.reload();
+	await expect(page.locator('[data-key="k1"]')).toContainText('not used yet');
+	await expect(page.locator('[data-new-key]')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Turn off Laptop' }).click();
+	await page.getByRole('group', { name: 'Turn off Laptop?' }).getByRole('button', { name: 'Turn off' }).click();
+	await expect(page.getByText('No keys yet.')).toBeVisible();
+	await noSideScroll(page);
+});
+
 test('a good save sticks across a reload', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await install(page);

@@ -18,3 +18,8 @@ export function apiUrl(path: string, base: string = API_BASE): string {
 export function healthzUrl(base: string = API_BASE): string {
 	return `${base}/healthz`;
 }
+
+/** Where an AI assistant connects (NEWS-544), in full: it is copied into another program. */
+export function mcpUrl(base: string = API_BASE): string {
+	return `${base === '' ? location.origin : base}/mcp`;
+}

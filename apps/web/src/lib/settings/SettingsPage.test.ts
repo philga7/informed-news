@@ -20,6 +20,7 @@ function install(options: {
 	password?: Handler;
 	logout?: number;
 	overview?: unknown;
+	keys?: () => object[];
 }) {
 	let panels = { ...(options.panels ?? READER_PANELS) };
 	return installBriefFetchMock((call) => {
@@ -32,6 +33,7 @@ function install(options: {
 			return jsonResponse(200, { ok: true, panels });
 		}
 		if (url === '/api/me/password') return options.password ? options.password(call) : jsonResponse(200, { ok: true });
+		if (url === '/api/me/assistant-keys') return jsonResponse(200, { ok: true, keys: options.keys?.() ?? [] });
 		if (url === '/api/logout') return jsonResponse(options.logout ?? 200, { ok: true });
 		return jsonResponse(404, { ok: false });
 	});
@@ -396,5 +398,26 @@ describe('coming back to the Settings tab (NEWS-512)', () => {
 		expect(reads()).toBe(before);
 		release();
 		expect(await screen.findByText('Password changed. Your other devices are signed out.')).toBeVisible();
+	});
+});
+
+describe('Settings page: AI assistants (NEWS-544)', () => {
+	it('sits between the panels and the password, and drops the keys a new password ended', async () => {
+		let keys = [{ id: 'k1', name: 'My laptop', createdAt: '2026-12-29T17:00:00Z', lastUsedAt: null }];
+		install({
+			keys: () => keys,
+			password: () => {
+				keys = [];
+				return jsonResponse(200, { ok: true });
+			},
+		});
+		render(SettingsPage);
+		await screen.findByText('My laptop');
+		const boxes = [...document.querySelectorAll('[data-settings-box]')].map((box) => box.getAttribute('data-settings-box'));
+		expect(boxes).toEqual(['panels', 'assistants', 'password']);
+		await fireEvent.input(screen.getByLabelText('Current password'), { target: { value: 'old-password' } });
+		await fireEvent.input(screen.getByLabelText(/^New password/), { target: { value: 'a-longer-password' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
+		await screen.findByText('No keys yet.');
 	});
 });

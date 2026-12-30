@@ -696,3 +696,27 @@ CREATE TABLE IF NOT EXISTS completed_sessions (
   stamp text NOT NULL,
   completed_at timestamptz NOT NULL
 );
+
+-- Schema v20 (NEWS-544): access keys for AI assistants, and when the site received an entry.
+-- assistant_keys holds one row per key a reader made: its SHA-256 hash (never the key) and the
+-- session stamp of the account when it was made, so a new password or a disable ends it.
+-- Turning a key off deletes its row. story_entries.received_at is filled by the database for
+-- entries stored from now on. Entries stored before it have none, and no value is invented.
+-- Everything below can be applied again safely.
+CREATE TABLE IF NOT EXISTS assistant_keys (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users (id),
+  name text NOT NULL,
+  key_hash text NOT NULL UNIQUE CONSTRAINT assistant_keys_hash_check CHECK (key_hash ~ '^[0-9a-f]{64}$'),
+  stamp text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS assistant_keys_user_idx ON assistant_keys (user_id);
+
+ALTER TABLE story_entries
+  ADD COLUMN IF NOT EXISTS received_at timestamptz;
+
+ALTER TABLE story_entries
+  ALTER COLUMN received_at SET DEFAULT now();
