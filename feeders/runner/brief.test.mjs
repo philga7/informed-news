@@ -235,6 +235,13 @@ test("today's cron line, which passes --any-time, still writes at 8:10", async (
 	assert.equal(f.calls.posts.length, 1);
 });
 
+test('a dry run of a named story works at any hour, with no --any-time', async () => {
+	const f = world([story('s', three('s'))]);
+	await run(setup(), f, { now: at('16:00'), argv: ['--dry-run', '--story', 's'] });
+	assert.equal(f.calls.claude.length, 1);
+	assert.equal(f.calls.posts.length, 0);
+});
+
 test('a private, closed or removed story is never sent to Claude, named or not', async () => {
 	const stories = () => [story('p', three('p'), { ownerUserId: 'u1' }), story('c', three('c'), { status: 'closed' }), story('r', three('r'), { removedAt: '2026-12-01T00:00:00Z' })];
 	const f = world(stories());
