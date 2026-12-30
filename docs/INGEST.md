@@ -191,6 +191,7 @@ An agent may add `sources` to an entry that was stored with no link (NEWS-547). 
 - Keep every source the entry already names, with its `sourceId` when it has one. Leaving one out is a 409.
 - A citation that names a story source takes that source's link as it is now, so once the story source has a link, sending the entry again unchanged is enough.
 - An entry that already has a link, or an attached artifact that was not removed, takes no more. That is a 409, as is any other change sent along with the links.
+- Any agent that may post to the story can add them, not only the one that wrote the entry. The entry keeps its first writer.
 - A removed story's entry takes none.
 
 ### `artifact`
