@@ -268,7 +268,7 @@ describe('Sources dates (NEWS-342)', () => {
 		expect(lastCitedLabel('2026-12-11T12:00:00.000Z', 'time', now)).toMatch(/^[A-Z][a-z]{2} \d{1,2}:\d{2}\s?[AP]M$/);
 		expect(lastCitedLabel('2026-11-08T12:00:00.000Z', 'time', now)).toBe('Nov 8');
 		expect(lastCitedLabel('2026-12-11T00:00:00.000Z', 'day', now)).toBe('Dec 11');
-		expect(articleDateLabel('2026-11-12T00:00:00.000Z', 'day')).toBe('Thu Nov 12');
+		expect(articleDateLabel('2026-11-12T00:00:00.000Z', 'day', now)).toBe('Thu Nov 12');
 	});
 });
 

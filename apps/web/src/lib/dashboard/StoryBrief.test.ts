@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StoryTimeline, { type Timeline } from './StoryTimeline.svelte';
 import { readStoryRail, type StoryBrief, type StoryRail as Rail } from './storyRail';
 
@@ -53,7 +53,13 @@ const draw = (over: Partial<Timeline> = {}, shown: StoryBrief | null = brief, hi
 const region = () => screen.getByRole('region', { name: 'Brief' });
 const originalScroll = HTMLElement.prototype.scrollIntoView;
 
+// Dates show no year while it is the current one, so the clock stands still in 2026.
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00.000Z') });
+});
+
 afterEach(() => {
+	vi.useRealTimers();
 	HTMLElement.prototype.scrollIntoView = originalScroll;
 });
 
