@@ -1017,16 +1017,16 @@ test("a CFP item about a private story reads back, and is removed, only for agen
 
 // NEWS-329: putStory locks story rows in one order (branches before hubs, then id by bytes).
 
-/** Backends waiting on the holder, directly or behind another that is. */
-async function waitForWaiters(pool: Pool, holderPid: number, count: number): Promise<void> {
+/** Backends waiting on a holder, directly or behind another that is. */
+async function waitForWaiters(pool: Pool, holderPid: number | number[], count: number): Promise<void> {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
     const waiting = await pool.query(
       `SELECT a.pid FROM pg_stat_activity a
        WHERE a.wait_event_type = 'Lock' AND EXISTS (
          SELECT 1 FROM unnest(pg_blocking_pids(a.pid)) AS b(pid)
-         WHERE b.pid = $1 OR $1 = ANY(pg_blocking_pids(b.pid)))`,
-      [holderPid],
+         WHERE b.pid = ANY($1::int[]) OR pg_blocking_pids(b.pid) && $1::int[])`,
+      [[holderPid].flat()],
     );
     if ((waiting.rowCount ?? 0) >= count) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -1181,6 +1181,140 @@ test('a branch added while a reassign waits for its hub moves with it, and re-po
   assert.deepEqual(stored.rows, [{ creator: to.agent.id, title: 'New branch, updated' }]);
 });
 
+const HOLD_STORY = 'SELECT 1 FROM stories WHERE id = $1 FOR UPDATE';
+
+// NEWS-540: posts of one story id take turns before either locks a story row.
+
+/** A transaction that holds one lock until it is committed. */
+async function holding(pool: Pool, sql: string, params: unknown[] = []): Promise<{ client: PoolClient; pid: number }> {
+  const client = await pool.connect();
+  await client.query('BEGIN');
+  await client.query(sql, params);
+  const pid = Number((await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0]?.pid);
+  return { client, pid };
+}
+
+/** Stops a post that has tags after it has written its story row. */
+const HOLD_TAGS = 'LOCK TABLE story_tags IN EXCLUSIVE MODE';
+const TAGS = [{ slug: 'first', name: 'First' }];
+
+test('a branch posted twice at once while its hub is reassigned does not deadlock', async (t) => {
+  const pool = await scratchStore(t);
+  const to = await addAgent(pool, { name: `agent-${randomUUID()}`, tokenHash: hashAgentToken(randomUUID()) });
+  const hub = storyPost({ id: uid('a') });
+  // A hub that sorts after ours: a post linking it takes its own hub first, then waits for this one.
+  const far = storyPost({ id: uid('z') });
+  await putStory(pool, TEST_WRITER, hub);
+  await putStory(pool, TEST_WRITER, far);
+  const branch = storyPost({ id: uid('b'), role: 'branch', hubId: hub.id, title: 'New branch' });
+  const tags = await holding(pool, HOLD_TAGS);
+  const farRow = await holding(pool, HOLD_STORY, [far.id]);
+  const writes: Array<Promise<PromiseSettledResult<unknown>>> = [];
+  const start = (write: Promise<unknown>): void => {
+    writes.push(Promise.allSettled([write]).then(([result]) => result));
+  };
+  try {
+    start(putStory(pool, TEST_WRITER, { ...branch, tags: TAGS }));
+    await waitForWaiters(pool, tags.pid, 1);
+    // The second post starts while the first has not committed, then both wait: it on the first, or on the far hub.
+    start(putStory(pool, TEST_WRITER, { ...branch, links: [{ toStoryId: far.id, note: 'See also' }] }));
+    await waitForWaiters(pool, [tags.pid, farRow.pid], 2);
+    await tags.client.query('COMMIT');
+    await writes[0];
+    await waitForWaiters(pool, farRow.pid, 1);
+    start(reassignStory(pool, { storyId: hub.id, toAgent: to.agent.name }));
+    await waitForWaiters(pool, farRow.pid, 2);
+  } finally {
+    await tags.client.query('COMMIT').catch(() => undefined);
+    await farRow.client.query('COMMIT').catch(() => undefined);
+    tags.client.release();
+    farRow.client.release();
+  }
+  assertAllDone(await Promise.all(writes));
+  const stored = await pool.query<{ creator: string; owner: string | null }>(
+    'SELECT created_by_agent_id AS creator, owner_user_id AS owner FROM stories WHERE id = $1',
+    [branch.id],
+  );
+  assert.deepEqual(stored.rows, [{ creator: to.agent.id, owner: null }]);
+});
+
+for (const kind of ['shared', 'private'] as const) {
+  test(`a ${kind} first post that met another agent's first post of the same id is told to retry`, async (t) => {
+    const pool = await scratchStore(t);
+    const other = await otherWriter(pool);
+    const ownerUserId = kind === 'private' ? (await user(pool)).id : null;
+    const post = storyPost({ ownerUserId });
+    const results = await overlap(
+      pool,
+      HOLD_TAGS,
+      [],
+      () => putStory(pool, TEST_WRITER, { ...post, tags: TAGS }),
+      () => putStory(pool, other, { ...post, title: 'Theirs' }),
+    );
+    assert.equal(results[0]?.status, 'fulfilled');
+    await refused(
+      Promise.reject((results[1] as PromiseRejectedResult).reason),
+      'conflict',
+      new RegExp(`^story id ${post.id} was just created by another writer; retry$`),
+    );
+    assert.equal((await readStory(pool, post.id))?.title, post.title);
+  });
+}
+
+test("a first post that met its own agent's story of the same id is a re-post, and the admin's owner sticks", async (t) => {
+  const pool = await scratchStore(t);
+  const ownerUserId = (await user(pool)).id;
+  const template = storyPost();
+  await putStory(pool, TEST_WRITER, template);
+  const post = storyPost();
+  // The other post's transaction and the admin's choice after it, as one: it holds this id's turn.
+  const turn = await holding(pool, 'SELECT pg_advisory_xact_lock(540, hashtext($1))', [post.id]);
+  let running: Promise<unknown> | undefined;
+  try {
+    running = putStory(pool, TEST_WRITER, post);
+    running.catch(() => undefined);
+    await waitForWaiters(pool, turn.pid, 1);
+    await turn.client.query(
+      `INSERT INTO stories SELECT (jsonb_populate_record(s, jsonb_build_object(
+         'id', $1::text, 'owner_user_id', $2::text, 'visibility_set_at', now()))).*
+       FROM stories s WHERE s.id = $3`,
+      [post.id, ownerUserId, template.id],
+    );
+  } finally {
+    await turn.client.query('COMMIT').catch(() => undefined);
+    turn.client.release();
+  }
+  await running;
+  const stored = await pool.query<{ owner: string | null; title: string }>(
+    'SELECT owner_user_id AS owner, title FROM stories WHERE id = $1',
+    [post.id],
+  );
+  assert.deepEqual(stored.rows, [{ owner: ownerUserId, title: post.title }]);
+});
+
+test('a first post does not wait for a post of another story', async (t) => {
+  const pool = await scratchStore(t);
+  const stalled = storyPost();
+  const tags = await holding(pool, HOLD_TAGS);
+  let running: Promise<unknown> | undefined;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    running = putStory(pool, TEST_WRITER, { ...stalled, tags: TAGS });
+    running.catch(() => undefined);
+    await waitForWaiters(pool, tags.pid, 1);
+    const other = putStory(pool, TEST_WRITER, storyPost()).then((result) => result.outcome);
+    const late = new Promise((resolve) => {
+      timer = setTimeout(() => resolve('waiting'), 2000);
+    });
+    assert.equal(await Promise.race([other, late]), 'created');
+  } finally {
+    clearTimeout(timer);
+    await tags.client.query('ROLLBACK').catch(() => undefined);
+    tags.client.release();
+    await running?.catch(() => undefined);
+  }
+});
+
 test('a link to a missing, private or removed story answers as before', async (t) => {
   const pool = store(t);
   const owner = await user(pool);
@@ -1250,8 +1384,6 @@ async function featuredIds(pool: Pool): Promise<string[]> {
   const found = await pool.query<{ id: string }>('SELECT id FROM stories WHERE featured_at IS NOT NULL');
   return found.rows.map((row) => row.id);
 }
-
-const HOLD_STORY = 'SELECT 1 FROM stories WHERE id = $1 FOR UPDATE';
 
 /** A hub and its branch. The hub's id sorts first, so an order by id alone would take it first. */
 async function hubAndBranch(pool: Pool): Promise<{ hub: StoryPost; branch: StoryPost }> {
