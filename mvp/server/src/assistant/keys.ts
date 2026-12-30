@@ -22,7 +22,7 @@ export const KEYS_PER_ACCOUNT = 10;
 export type AssistantKey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
 
 type KeyRow = { id: string; name: string; created_at: Date; last_used_at: Date | null };
-type AccountRow = { password_hash: string; session_epoch: number; disabled_at: Date | null };
+export type AccountRow = { password_hash: string; session_epoch: number; disabled_at: Date | null };
 
 function toKey(row: KeyRow): AssistantKey {
   return {
@@ -34,7 +34,7 @@ function toKey(row: KeyRow): AssistantKey {
 }
 
 /** The account's stamp as it is now, or null when it is disabled. */
-function currentStamp(row: AccountRow): string | null {
+export function currentStamp(row: AccountRow): string | null {
   return row.disabled_at === null ? sessionStamp(row.password_hash, row.session_epoch) : null;
 }
 
@@ -107,11 +107,11 @@ export async function findAssistantKey(
   return { id: row.id, userId: row.user_id, email: row.email };
 }
 
-/** Sets a key's last-used time to now. As for agents, a locked row is skipped and a stuck write given up. */
-export async function recordKeyUse(pool: Pool, id: string): Promise<void> {
+/** Sets a key's or connection's last-used time to now. As for agents, a locked row is skipped and a stuck write given up. */
+export async function recordUseOf(pool: Pool, table: 'assistant_keys' | 'assistant_connections', id: string): Promise<void> {
   const query: QueryConfig & { query_timeout: number } = {
-    text: `UPDATE assistant_keys SET last_used_at = greatest(last_used_at, now())
-           WHERE id = (SELECT id FROM assistant_keys WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED)`,
+    text: `UPDATE ${table} SET last_used_at = greatest(last_used_at, now())
+           WHERE id = (SELECT id FROM ${table} WHERE id = $1 FOR NO KEY UPDATE SKIP LOCKED)`,
     values: [id],
     query_timeout: 5_000,
   };
