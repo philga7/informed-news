@@ -2,7 +2,7 @@
 
 Supersedes [the shell deploys from GitHub on each release](2026-12-15-shell-deploys-from-github-on-release.md) (NEWS-432) on when the shell deploys; the GitHub job itself stays.
 
-**Changed Dec 19, 2026 (CI/CD pilot):** the bullet "Phil's approval click goes" no longer holds. Phil put the required reviewer back on `shell-production` (`philga7`, `can_admins_bypass: false`) as Gate 3 of the pilot, alongside the version guard; the rest of this decision stands. See [CLAUDE.md](../../CLAUDE.md#originator-and-gates-pilot) and [RUNBOOK "Deploying the shell"](../RUNBOOK.md#deploying-the-shell-news-435).
+**Changed since:** Phil put the required reviewer back on `shell-production` on Dec 19, 2026 for the CI/CD pilot, and has since lifted it again. So the bullet "Phil's approval click goes" holds as written. See [QA on the ping, live and the shell on green](2026-12-29-qa-on-the-ping-live-and-shell-on-green.md).
 
 **Decision:** Phil decided on Thu Dec 17, 2026 (about 3:55 PM ET), taking every recommended answer, that the public shell on Cloudflare deploys only to a version the live API already runs:
 
