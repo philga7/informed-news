@@ -1,3 +1,9 @@
+## [0.152.3](https://github.com/philga7/informed-news/compare/v0.152.2...v0.152.3) (2026-12-30)
+
+### Bug Fixes
+
+* **NEWS-540:** two first posts of one branch keep the lock order ([#576](https://github.com/philga7/informed-news/issues/576)) ([58a51d3](https://github.com/philga7/informed-news/commit/58a51d34c78da7df9e1fa1e60e6310eedf537321))
+
 ## [0.152.2](https://github.com/philga7/informed-news/compare/v0.152.1...v0.152.2) (2026-12-30)
 
 ### Bug Fixes
