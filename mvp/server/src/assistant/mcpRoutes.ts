@@ -9,16 +9,20 @@ import { createUseRecorder } from '../ingest/agentLastUsed.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { createRateWindow } from '../rateWindow.js';
 import { pgErrorCode } from '../store/postgres/storeSupport.js';
-import { findAssistantKey, mayUseAssistants, recordKeyUse } from './keys.js';
+import { apiOf, RESOURCE_METADATA_PATH, siteOf } from './address.js';
+import { findConnection } from './connections.js';
+import { findAssistantKey, mayUseAssistants, recordUseOf } from './keys.js';
+import { SCOPE } from './oauthRoutes.js';
 import { LABEL_WORDS, readEntries, readOneStory, readStories, type Reading } from './read.js';
 
 /**
  * POST /mcp (NEWS-544): read-only story access for a reader's AI assistant, over the Model Context
  * Protocol. Mounted ahead of the session middleware, so a cookie is never read: a request needs
- * `Authorization: Bearer <access key>`, and gets 401 without a working one.
+ * `Authorization: Bearer <access key>`, or the access token of a Claude app that was allowed in
+ * (NEWS-545). Without a working one it gets 401, which says where to sign in.
  *
  * - Four tools, all reads. What they may see is decided in read.ts, never here.
- * - Each key may send 120 requests a minute. An address that sends 30 bad keys in a minute waits
+ * - Each key or connection may send 120 requests a minute. An address that sends 30 bad keys in a minute waits
  *   out that minute. Both get 429 with Retry-After.
  * - What an assistant asks for is never logged. A key keeps only when it was last used.
  */
@@ -181,12 +185,6 @@ function createServer(reading: Reading): McpServer {
   return server;
 }
 
-/** The shell's address: the first CORS_ORIGINS entry, else this server, which then serves the shell itself. */
-function siteOf(req: Request): string {
-  const shell = process.env.CORS_ORIGINS?.split(',')[0]?.trim().replace(/\/+$/, '');
-  return shell ? shell : `${req.protocol}://${req.get('host') ?? 'localhost'}`;
-}
-
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
 export function createAssistantMcpRouter(deps: {
@@ -201,21 +199,27 @@ export function createAssistantMcpRouter(deps: {
   const requests = createRateWindow(REQUESTS_PER_MINUTE);
   const badKeys = createRateWindow(BAD_KEYS_PER_MINUTE);
   const pool = deps.ingest?.pool;
-  const recordUse = pool
-    ? createUseRecorder(
-        (id) => recordKeyUse(pool, id),
-        (what) => console.warn(`An assistant key's last-used time was not recorded (${what})`),
-      )
-    : null;
+  const recorderFor = (table: Parameters<typeof recordUseOf>[1]) =>
+    createUseRecorder(
+      (id) => recordUseOf(pool as Pool, table, id),
+      (what) => console.warn(`An assistant's last-used time was not recorded (${what})`),
+    );
+  const recordKeyUse = recorderFor('assistant_keys');
+  const recordConnectionUse = recorderFor('assistant_connections');
 
-  const unauthorized = (res: Response): void => {
-    res.status(401).set('WWW-Authenticate', 'Bearer').json({ error: 'a working access key is required' });
+  /** `error` is set when something was sent that doesn't work: Claude then renews its access. */
+  const unauthorized = (req: Request, res: Response, error = ''): void => {
+    const signIn = `resource_metadata="${apiOf(req)}${RESOURCE_METADATA_PATH}", scope="${SCOPE}"`;
+    res
+      .status(401)
+      .set('WWW-Authenticate', `Bearer ${error}${signIn}`)
+      .json({ error: 'a working access key or sign-in is required' });
   };
   const tooMany = (res: Response, seconds: number): void => {
     res.status(429).set('Retry-After', String(seconds)).json({ error: 'too many requests' });
   };
 
-  /** Who a working key belongs to. Answers the request and returns null for anything else. */
+  /** Who a working key or access token belongs to. Answers the request and returns null for anything else. */
   async function keyHolder(req: Request, res: Response, pool: Pool): Promise<{ id: string; userId: string } | null> {
     const at = clock();
     const address = ipBucket(req.ip ?? req.socket.remoteAddress ?? 'unknown');
@@ -226,14 +230,20 @@ export function createAssistantMcpRouter(deps: {
     }
     const secret = /^Bearer +(\S+)$/i.exec(req.get('authorization') ?? '')?.[1];
     if (secret === undefined) {
-      unauthorized(res);
+      unauthorized(req, res);
       return null;
     }
     await deps.ingest?.ready();
-    const key = await findAssistantKey(pool, secret);
+    const connection = await findConnection(pool, secret, deps.now());
+    if (connection === 'expired') {
+      // The ordinary end of its hour, not a bad guess: every reader's Claude calls from the same few addresses.
+      unauthorized(req, res, 'error="invalid_token", ');
+      return null;
+    }
+    const key = connection ?? (await findAssistantKey(pool, secret));
     if (key === null || !mayUseAssistants(key.email, deps.operatorEmail)) {
       badKeys.take(address, at);
-      unauthorized(res);
+      unauthorized(req, res, 'error="invalid_token", ');
       return null;
     }
     const wait = requests.take(key.id, at);
@@ -241,6 +251,7 @@ export function createAssistantMcpRouter(deps: {
       tooMany(res, wait);
       return null;
     }
+    (connection === null ? recordKeyUse : recordConnectionUse)(key.id);
     return key;
   }
 
@@ -258,7 +269,6 @@ export function createAssistantMcpRouter(deps: {
       }
       const key = await keyHolder(req, res, pool);
       if (key === null) return;
-      recordUse?.(key.id);
       res.locals.assistantUserId = key.userId;
       next();
     })().catch((error: unknown) => {
