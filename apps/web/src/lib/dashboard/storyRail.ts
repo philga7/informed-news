@@ -76,7 +76,11 @@ export type RailModule =
 	| (ModuleBase & { kind: 'actors'; rows: ActorRow[] })
 	| (ModuleBase & { kind: 'watch'; items: string[] });
 
-export type RailBranch = { id: string; title: string; nowSummary: string | null };
+const BRANCH_STATUSES = ['developing', 'active', 'stalled', 'waiting', 'closed'] as const;
+export type BranchStatus = (typeof BRANCH_STATUSES)[number];
+
+/** `status` and `updatedAt` (when its NOW line was updated) are absent when the page can't read them (NEWS-550). */
+export type RailBranch = { id: string; title: string; nowSummary: string | null; status?: BranchStatus; updatedAt?: string };
 
 export type RailBreaking = {
 	id: string;
@@ -304,7 +308,11 @@ function branchFrom(value: unknown): RailBranch | null {
 	// A removed branch (sent to the operator only) is not drawn as live: its front shows the agent's summary.
 	if (value.removed !== undefined) return null;
 	if (value.nowSummary !== null && !isText(value.nowSummary)) return null;
-	return { id: value.id, title: value.title, nowSummary: value.nowSummary };
+	const branch: RailBranch = { id: value.id, title: value.title, nowSummary: value.nowSummary };
+	const status = BRANCH_STATUSES.find((known) => known === value.status);
+	if (status !== undefined) branch.status = status;
+	if (isText(value.nowUpdatedAt) && !Number.isNaN(Date.parse(value.nowUpdatedAt))) branch.updatedAt = value.nowUpdatedAt;
+	return branch;
 }
 
 function breakingFrom(value: unknown): RailBreaking | null {
@@ -598,6 +606,13 @@ export function railPanels(rail: StoryRail | null): { seats: RailSeat[]; modules
 		),
 		modules: (rail.modules ?? []).filter((module) => !(lead?.kind === 'module' && lead.module === module)),
 	};
+}
+
+/** A hub's branches as its page lists them (NEWS-550): newest update first, undated ones after, closed ones last. */
+export function listedBranches(branches: readonly RailBranch[]): RailBranch[] {
+	const closed = (branch: RailBranch) => (branch.status === 'closed' ? 1 : 0);
+	const updated = (branch: RailBranch) => (branch.updatedAt === undefined ? 0 : Date.parse(branch.updatedAt));
+	return [...branches].sort((a, b) => closed(a) - closed(b) || updated(b) - updated(a));
 }
 
 /** Module rows shown before "All ›" (NEWS-456). */
