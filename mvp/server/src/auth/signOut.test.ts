@@ -1174,3 +1174,261 @@ test('completed rows older than 7 days are deleted when a new one is written; ne
     ['newer', String(payloadOf(pending).sid)].sort(),
   );
 });
+
+/**
+ * A session write that hangs keeps its turn until the pool is done with it. Those writes may hold
+ * only 4 of the 8 turns, so the other sessions are still checked (NEWS-538).
+ */
+
+const later = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(met: () => boolean | Promise<boolean>, what: string): Promise<void> {
+  const deadline = performance.now() + 5_000;
+  while (!(await met())) {
+    assert.ok(performance.now() < deadline, `timed out: ${what}`);
+    await later(10);
+  }
+}
+
+/** Blocks writes to the table, not reads, until the returned function is called. */
+async function blockWrites(pool: Pool, ...tables: string[]): Promise<() => Promise<void>> {
+  const client = await pool.connect();
+  await client.query('BEGIN');
+  await client.query(`LOCK TABLE ${tables.join(', ')} IN SHARE MODE`);
+  let blocking = true;
+  return async () => {
+    if (!blocking) return;
+    blocking = false;
+    await client.query('ROLLBACK');
+    client.release();
+  };
+}
+
+async function blockedWrites(pool: Pool): Promise<number> {
+  const result = await pool.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM pg_locks
+      WHERE NOT granted AND relation IN ('completed_sessions'::regclass, 'revoked_sessions'::regclass)`,
+  );
+  return result.rows[0]?.n ?? 0;
+}
+
+for (const kind of ['first requests of pending sessions', 'sign-outs'] as const) {
+  test(`8 ${kind} whose writes hang leave another account's session checked (NEWS-538)`, async (t) => {
+    const { pool, reader, base, pending, errors } = await pendingOperator(t);
+    const signOuts = kind === 'sign-outs';
+    const other = await signIn(base, { email: reader.email, password: PASSWORD });
+    const cookies = Array.from({ length: 8 }, () => signed({ ...payloadOf(signOuts ? other : pending), sid: randomUUID() }));
+    const unblock = await blockWrites(pool, signOuts ? 'revoked_sessions' : 'completed_sessions');
+
+    const hanging = cookies.map(async (cookie) => {
+      if (signOuts) assertCleared(await signOut(base, cookie));
+      else assert.equal(await status(base, '/api/me', cookie), 503);
+    });
+    try {
+      await until(async () => (await blockedWrites(pool)) >= 4, 'the writes hang');
+      await later(100); // Time for more of them to take a turn, if they could.
+      assert.equal(await status(base, '/api/me', other), 200, 'while they hang');
+      await Promise.all(hanging);
+      assert.equal(errors.length, 8, 'each one is logged');
+      assert.equal(await status(base, '/api/me', other), 200, 'after they gave up');
+      await unblock();
+      assert.equal(await status(base, '/api/me', other), 200, 'just after the lock is gone');
+    } finally {
+      await unblock(); // Also when it failed: the lock would hold up the end of the test.
+    }
+
+    const sids = cookies.map((cookie) => String(payloadOf(cookie).sid)).sort();
+    if (signOuts) {
+      await Promise.all(cookies.map((cookie) => signOut(base, cookie)));
+      assert.deepEqual((await rows(pool)).sort(), sids);
+    } else {
+      for (const code of await Promise.all(cookies.map((cookie) => status(base, '/api/me', cookie)))) assert.equal(code, 200);
+      assert.deepEqual((await completedRows(pool)).map((row) => row.sid).sort(), sids);
+    }
+    assert.equal(errors.length, 8, 'nothing failed after the lock was gone');
+  });
+}
+
+const WRITE = /INSERT INTO (completed|revoked)_sessions/;
+const PENDING_READ = /JOIN completed_sessions/;
+/** The limit of the accounts below. pg drops a hung query 500 ms after it. */
+const LIMIT_MS = 1_000;
+
+/** Accounts on a pool that counts its queries under way and can hold those that match until `letGo`. */
+async function countedAccounts(t: TestContext, limitMs = LIMIT_MS) {
+  const pool = await scratch(t);
+  const { id, email } = await newReader(pool);
+  const { db, pool: flaky } = switchable(pool);
+  const running: string[] = [];
+  const asked: string[] = [];
+  let holding: RegExp | null = null;
+  let answersItself = false;
+  let letGo = (): void => undefined;
+  let gate = Promise.resolve();
+  const counted = {
+    query: async (...args: unknown[]) => {
+      const sql = sqlOf(args[0]);
+      asked.push(sql);
+      running.push(sql);
+      try {
+        if (holding?.test(sql)) {
+          await gate;
+          if (answersItself) return { rows: [] };
+        }
+        return await (flaky.query as (...a: unknown[]) => Promise<unknown>).apply(flaky, args);
+      } finally {
+        running.splice(running.indexOf(sql), 1);
+      }
+    },
+    connect: () => flaky.connect(),
+  } as unknown as Pool;
+  const clock = { now: 1_000_000 };
+  const accounts = createAccounts(counted, { OPERATOR_EMAIL: email }, () => clock.now, limitMs);
+  const account = await accounts.signIn(email, PASSWORD);
+  assert.ok(account);
+  /** With `answered`, a held query is answered at once when it is let go, without Postgres. */
+  const hold = (which: RegExp, answered = false): void => {
+    holding = which;
+    answersItself = answered;
+    gate = new Promise((resolve) => (letGo = resolve));
+  };
+  const release = (): void => {
+    holding = null;
+    letGo();
+  };
+  const count = (which: RegExp): number => running.filter((sql) => which.test(sql)).length;
+  const check = () => accounts.activeUser(id, account.stamp, randomUUID());
+  return {
+    pool,
+    db,
+    clock,
+    accounts,
+    asked,
+    hold,
+    release,
+    count,
+    check,
+    /** 8 checks still run at once and no more, and 4 writes of them: no turn or place was lost or made. */
+    async assertAllTurns(): Promise<void> {
+      hold(/./);
+      const checks = Array.from({ length: 20 }, check);
+      await until(() => count(/./) >= 8, '8 turns');
+      await later(50);
+      assert.equal(count(/./), 8, 'turns');
+      release();
+      for (const user of await Promise.all(checks)) assert.equal(user?.id, id);
+      hold(WRITE);
+      const writes = Array.from({ length: 20 }, () => accounts.revokeSession(randomUUID()));
+      await until(() => count(WRITE) >= 4, '4 places');
+      await later(50);
+      assert.equal(count(WRITE), 4, 'places');
+      release();
+      await Promise.all(writes);
+    },
+  };
+}
+
+test('hanging writes of both kinds hold 4 turns together, and no turn is lost after them (NEWS-538)', async (t) => {
+  const { pool, accounts, count, check, assertAllTurns } = await countedAccounts(t);
+  const unblock = await blockWrites(pool, 'completed_sessions', 'revoked_sessions');
+  let most = 0;
+  const sampling = setInterval(() => (most = Math.max(most, count(WRITE))), 5);
+  const mixed = Array.from({ length: 16 }, (_, at) => {
+    const start = performance.now();
+    const work: Promise<unknown> = at % 2 === 0 ? accounts.pendingUser(randomUUID(), true) : accounts.revokeSession(randomUUID());
+    return assert.rejects(work, /account check/).then(() => performance.now() - start);
+  });
+  try {
+    await until(() => count(WRITE) === 4, '4 writes hang');
+    assert.ok(await check(), 'an ordinary check still has a turn');
+    for (const ms of await Promise.all(mixed)) assert.ok(ms < LIMIT_MS + 700, `gave up in ${ms} ms`);
+    // The turns last until the pool dropped the hung writes. Those that gave up in the queue never start.
+    await until(() => count(/./) === 0, 'the pool is done with the writes');
+  } finally {
+    clearInterval(sampling);
+    await unblock();
+  }
+  assert.equal(most, 4);
+  assert.ok(await check(), 'the 10-second wait was not started');
+  assert.equal(typeof (await accounts.pendingUser(randomUUID(), true)), 'object');
+  await assertAllTurns();
+});
+
+test('a pending session that got its place late does not start the 10-second wait when its read runs out of time (NEWS-538)', async (t) => {
+  const { accounts, count, hold, release, check, assertAllTurns } = await countedAccounts(t);
+  hold(WRITE);
+  const writes = Array.from({ length: 4 }, () => accounts.revokeSession(randomUUID()));
+  await until(() => count(WRITE) === 4, '4 writes hang');
+  const waiting = accounts.pendingUser(randomUUID(), true);
+  await later(LIMIT_MS / 2);
+  assert.equal(count(PENDING_READ), 0, 'it waits for its place');
+  release();
+  hold(PENDING_READ);
+  await Promise.all(writes);
+  await assert.rejects(waiting, /account check/);
+  assert.equal(count(PENDING_READ), 1, 'it had its place, and gave up on its read');
+  assert.ok(await check(), 'the other sessions are still checked');
+  release();
+  await until(() => count(/./) === 0, 'the read ends');
+  await assertAllTurns();
+});
+
+test('a pending session that gets its place during the 10-second wait asks nothing and frees the place (NEWS-538)', async (t) => {
+  const { db, clock, accounts, asked, count, hold, release, check, assertAllTurns } = await countedAccounts(t);
+  hold(WRITE);
+  const writes = Array.from({ length: 4 }, () => accounts.revokeSession(randomUUID()));
+  await until(() => count(WRITE) === 4, '4 writes hang');
+  const waiting = assert.rejects(accounts.pendingUser(randomUUID(), true), /ECONNREFUSED/);
+  await later(20);
+  db.down = true;
+  await assert.rejects(check(), /ECONNREFUSED/);
+  db.down = false;
+  release();
+  await Promise.all([...writes, waiting]);
+  assert.ok(!asked.some((sql) => PENDING_READ.test(sql)));
+  clock.now += PREPARE_RETRY_MS;
+  await assertAllTurns();
+});
+
+test('session writes that give up waiting for a turn free their places (NEWS-538)', async (t) => {
+  const { clock, accounts, count, hold, release, check, assertAllTurns } = await countedAccounts(t);
+  hold(/ FROM users WHERE id = /);
+  const checks = Array.from({ length: 8 }, () => assert.rejects(check(), /account check/));
+  await until(() => count(/./) === 8, 'every turn is taken');
+  const writes = Array.from({ length: 6 }, () => assert.rejects(accounts.revokeSession(randomUUID()), /account check/));
+  await Promise.all([...checks, ...writes]);
+  release();
+  await until(() => count(/./) === 0, 'the checks end');
+  clock.now += PREPARE_RETRY_MS;
+  await assertAllTurns();
+});
+
+test('a place that comes just as the time runs out is passed on (NEWS-538)', async (t) => {
+  const { accounts, count, hold, release, assertAllTurns } = await countedAccounts(t, 400);
+  // The 5th to give up is the one that waits for a place. The writes before it are let go in the same
+  // moment, 0 to 7 microtasks ahead of it: in one of these rounds its place comes after its time ran out.
+  const real = globalThis.setImmediate;
+  let gaveUp = 0;
+  let ahead = 0;
+  t.mock.method(globalThis, 'setImmediate', (run: (...a: unknown[]) => void, ...args: unknown[]) =>
+    real(async () => {
+      if (run.name === 'giveUp' && (gaveUp += 1) === 5) {
+        release();
+        for (let step = 0; step < ahead; step += 1) await undefined;
+      }
+      run(...args);
+    }),
+  );
+  for (; ahead < 8; ahead += 1) {
+    gaveUp = 0;
+    hold(WRITE, true);
+    const start = () => accounts.revokeSession(randomUUID()).catch(() => undefined);
+    const writes = Array.from({ length: 4 }, start);
+    await until(() => count(WRITE) === 4, '4 writes hang');
+    await Promise.all([...writes, start()]);
+    assert.equal(gaveUp, 5);
+    await until(() => count(/./) === 0, 'the writes end');
+  }
+  t.mock.restoreAll();
+  await assertAllTurns();
+});

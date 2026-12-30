@@ -72,13 +72,15 @@ export interface Accounts {
    * missing or disabled. With `complete` false it only reads: a session not
    * completed yet gets the operator, and nothing is stored. Throws when the
    * account could not be read or stored. The same limit, one turn and breaker
-   * as `activeUser`, but a failure to store does not open the breaker.
+   * as `activeUser`, but a failure to store does not open the breaker. It first
+   * takes one of the MAX_WRITERS_AT_ONCE places (NEWS-538): giving up on that
+   * wait, or anything that fails after it, does not open the breaker either.
    */
   pendingUser(sid: string, complete: boolean): Promise<SessionUser | 'ended' | 'no-operator'>;
   /**
    * Record that the session `sid` was signed out (NEWS-371). Throws when it
-   * could not be recorded within ACCOUNT_CHECK_TIMEOUT_MS. It takes a turn like
-   * a check, but it neither waits out the breaker nor opens it: a sign-out just
+   * could not be recorded within ACCOUNT_CHECK_TIMEOUT_MS. It takes a place and
+   * a turn like `pendingUser`, but it neither waits out the breaker nor opens it: a sign-out just
    * after a failure is still recorded if the database is back, and a write that
    * fails does not stop the session checks.
    */
@@ -111,6 +113,13 @@ export const ACCOUNT_POOL_SIZE = 10;
  * checks leaves 2 connections for sign-in and a password change.
  */
 const MAX_CHECKS_AT_ONCE = ACCOUNT_POOL_SIZE - 2;
+
+/**
+ * How many of those may be held by the calls that can write a session row (`pendingUser` and
+ * `revokeSession` together): a write that hangs keeps its turn, and the other sessions must still
+ * be checked (NEWS-538).
+ */
+const MAX_WRITERS_AT_ONCE = MAX_CHECKS_AT_ONCE / 2;
 
 export function hashPassword(password: string): Promise<string> {
   if (password.length === 0) throw new Error('password is required');
@@ -178,6 +187,41 @@ function startTimeLimit(ms: number): TimeLimit {
   };
 }
 
+/** Lets `size` holders in at once; the others wait in the order they came. */
+function createQueue(size: number) {
+  let held = 0;
+  const waiting: (() => void)[] = [];
+  function leave(): void {
+    const next = waiting.shift();
+    if (next) next();
+    else held -= 1;
+  }
+  return {
+    /** Whether it had to wait. When it throws, nothing is held. */
+    async enter(limit: TimeLimit): Promise<boolean> {
+      if (held < size) {
+        held += 1;
+        return false;
+      }
+      let start = (): void => undefined;
+      const mine = new Promise<void>((resolve) => {
+        start = resolve;
+      });
+      waiting.push(start);
+      try {
+        await limit.within(mine);
+        return true;
+      } catch (error) {
+        const at = waiting.indexOf(start);
+        if (at === -1) leave(); // It came just as the time ran out: pass it on.
+        else waiting.splice(at, 1);
+        throw error;
+      }
+    },
+    leave,
+  };
+}
+
 export function createAccounts(
   pool: Pool,
   env: NodeJS.ProcessEnv = process.env,
@@ -197,11 +241,13 @@ export function createAccounts(
   // request. The first call after the wait tries again.
   let downSince = 0;
   let downError: unknown;
+  function refuseWhileDown(): void {
+    if (downSince === 0) return;
+    if (now() - downSince < PREPARE_RETRY_MS) throw downError;
+    downSince = 0;
+  }
   async function guarded<T>(work: () => Promise<T>): Promise<T> {
-    if (downSince !== 0) {
-      if (now() - downSince < PREPARE_RETRY_MS) throw downError;
-      downSince = 0;
-    }
+    refuseWhileDown();
     try {
       return await work();
     } catch (error) {
@@ -221,42 +267,25 @@ export function createAccounts(
   }
   const prepare = (): Promise<void> => guarded(applySchema);
 
-  // Account checks take turns on the pool, MAX_CHECKS_AT_ONCE at a time.
-  let checking = 0;
-  const waiting: (() => void)[] = [];
-  async function takeTurn(limit: TimeLimit): Promise<void> {
-    if (checking < MAX_CHECKS_AT_ONCE) {
-      checking += 1;
-      return;
-    }
-    let start = (): void => undefined;
-    const turn = new Promise<void>((resolve) => {
-      start = resolve;
-    });
-    waiting.push(start);
-    try {
-      await limit.within(turn);
-    } catch (error) {
-      const place = waiting.indexOf(start);
-      if (place === -1) endTurn(); // The turn came just as the time ran out: pass it on.
-      else waiting.splice(place, 1);
-      throw error;
-    }
-  }
-  function endTurn(): void {
-    const next = waiting.shift();
-    if (next) next();
-    else checking -= 1;
-  }
+  // Every call about a session takes a turn on the pool. One that can write takes a place among the
+  // writers first. Always in that order, and each call takes one of each at most, so no two calls
+  // can wait for each other.
+  const turns = createQueue(MAX_CHECKS_AT_ONCE);
+  const writers = createQueue(MAX_WRITERS_AT_ONCE);
 
   /** How a step runs: `guarded`, or `unguarded` to neither wait out the breaker nor open it. */
   type Step = <S>(work: () => Promise<S>) => Promise<S>;
   const unguarded: Step = (work) => work();
+  /** Waits out the breaker, but does not open it. */
+  const neverOpening: Step = async (work) => {
+    refuseWhileDown();
+    return work();
+  };
   type Ask = <S>(query: (timeLeftMs: () => number) => Promise<S>, step?: Step) => Promise<S>;
 
   /**
    * The queries about one session, one after another, on one turn. One limit covers the
-   * schema wait, the connection and the queries. Each step runs through `step` around the
+   * schema wait, the turn, the connection and the queries. Each step runs through `step` around the
    * limit: with `guarded`, giving up opens the breaker once, and work that
    * fails later does not open it again.
    */
@@ -264,22 +293,55 @@ export function createAccounts(
     const limit = startTimeLimit(checkTimeoutMs);
     try {
       await step(() => limit.within(applySchema()));
-      await step(() => takeTurn(limit));
-      let running: Promise<unknown> = Promise.resolve();
-      try {
-        return await work((query, queryStep = step) =>
-          queryStep(() => {
-            const answer = query(() => limit.leftMs() + QUERY_CUTOFF_EXTRA_MS);
-            running = answer;
-            return limit.within(answer);
-          }),
-        );
-      } finally {
-        // The turn lasts until the pool is done with the query, which can be after the check gave up.
-        void running.then(endTurn, endTurn);
-      }
+      return await inTurn(limit, work, step, () => undefined);
     } finally {
       limit.done();
+    }
+  }
+
+  /** `onItsTurn` for a call that can write: it waits for a place among the writers first, inside the same limit. */
+  async function onAWritersTurn<T>(work: (ask: Ask) => Promise<T>, step: Step): Promise<T> {
+    const limit = startTimeLimit(checkTimeoutMs);
+    try {
+      await step(() => limit.within(applySchema()));
+      // Not through `step`: only the other writers are slow, which says nothing about the database's reads.
+      const waited = await writers.enter(limit);
+      // Nor does running out of time later, when the wait has used some of it up.
+      return await inTurn(limit, work, waited && step === guarded ? neverOpening : step, writers.leave);
+    } finally {
+      limit.done();
+    }
+  }
+
+  /** `work` on one turn. `left` is called once, when the turn is over or was never had. */
+  async function inTurn<T>(
+    limit: TimeLimit,
+    work: (ask: Ask) => Promise<T>,
+    step: Step,
+    left: () => void,
+  ): Promise<T> {
+    try {
+      await step(() => turns.enter(limit));
+    } catch (error) {
+      left();
+      throw error;
+    }
+    const over = (): void => {
+      turns.leave();
+      left();
+    };
+    let running: Promise<unknown> = Promise.resolve();
+    try {
+      return await work((query, queryStep = step) =>
+        queryStep(() => {
+          const answer = query(() => limit.leftMs() + QUERY_CUTOFF_EXTRA_MS);
+          running = answer;
+          return limit.within(answer);
+        }),
+      );
+    } finally {
+      // The turn lasts until the pool is done with the query, which can be after the check gave up.
+      void running.then(over, over);
     }
   }
 
@@ -315,7 +377,7 @@ export function createAccounts(
     },
     isRevoked: (sid) => onItsTurn((ask) => ask((timeLeftMs) => isSessionRevoked(pool, sid, timeLeftMs)), guarded),
     pendingUser: (sid, complete) =>
-      onItsTurn(async (ask) => {
+      onAWritersTurn(async (ask) => {
         const read = (timeLeftMs: () => number) => readPendingSession(pool, sid, operatorEmail, timeLeftMs);
         let session = await ask(read);
         if (!session.revoked && session.completedStamp === null) {
@@ -335,7 +397,7 @@ export function createAccounts(
       }, guarded),
     // The real clock, as for a session's age: `now` is the breaker's.
     revokeSession: (sid) =>
-      onItsTurn((ask) => ask((timeLeftMs) => revokeSession(pool, sid, new Date(), timeLeftMs)), unguarded),
+      onAWritersTurn((ask) => ask((timeLeftMs) => revokeSession(pool, sid, new Date(), timeLeftMs)), unguarded),
     async changePassword(id, current, next) {
       await prepare();
       const user = await guarded(() => readUserWithPasswordHash(pool, id));
