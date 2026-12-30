@@ -1,3 +1,9 @@
+## [0.150.0](https://github.com/philga7/informed-news/compare/v0.149.0...v0.150.0) (2026-12-30)
+
+### Features
+
+* **NEWS-544:** let a reader's AI assistant read stories with an access key ([#572](https://github.com/philga7/informed-news/issues/572)) ([3c0bbb1](https://github.com/philga7/informed-news/commit/3c0bbb1afb4b10787cbbfe2622be5051b785495d))
+
 ## [0.149.0](https://github.com/philga7/informed-news/compare/v0.148.0...v0.149.0) (2026-12-29)
 
 ### Features
