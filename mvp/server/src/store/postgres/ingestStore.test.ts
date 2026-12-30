@@ -1260,19 +1260,54 @@ for (const kind of ['shared', 'private'] as const) {
   });
 }
 
+test("a first post that met its own agent's story of the same id is a re-post, and the admin's owner sticks", async (t) => {
+  const pool = await scratchStore(t);
+  const ownerUserId = (await user(pool)).id;
+  const template = storyPost();
+  await putStory(pool, TEST_WRITER, template);
+  const post = storyPost();
+  // The other post's transaction and the admin's choice after it, as one: it holds this id's turn.
+  const turn = await holding(pool, 'SELECT pg_advisory_xact_lock(540, hashtext($1))', [post.id]);
+  let running: Promise<unknown> | undefined;
+  try {
+    running = putStory(pool, TEST_WRITER, post);
+    running.catch(() => undefined);
+    await waitForWaiters(pool, turn.pid, 1);
+    await turn.client.query(
+      `INSERT INTO stories SELECT (jsonb_populate_record(s, jsonb_build_object(
+         'id', $1::text, 'owner_user_id', $2::text, 'visibility_set_at', now()))).*
+       FROM stories s WHERE s.id = $3`,
+      [post.id, ownerUserId, template.id],
+    );
+  } finally {
+    await turn.client.query('COMMIT').catch(() => undefined);
+    turn.client.release();
+  }
+  await running;
+  const stored = await pool.query<{ owner: string | null; title: string }>(
+    'SELECT owner_user_id AS owner, title FROM stories WHERE id = $1',
+    [post.id],
+  );
+  assert.deepEqual(stored.rows, [{ owner: ownerUserId, title: post.title }]);
+});
+
 test('a first post does not wait for a post of another story', async (t) => {
   const pool = await scratchStore(t);
   const stalled = storyPost();
   const tags = await holding(pool, HOLD_TAGS);
   let running: Promise<unknown> | undefined;
+  let timer: NodeJS.Timeout | undefined;
   try {
     running = putStory(pool, TEST_WRITER, { ...stalled, tags: TAGS });
     running.catch(() => undefined);
     await waitForWaiters(pool, tags.pid, 1);
     const other = putStory(pool, TEST_WRITER, storyPost()).then((result) => result.outcome);
-    const late = new Promise((resolve) => setTimeout(() => resolve('waiting'), 2000));
+    const late = new Promise((resolve) => {
+      timer = setTimeout(() => resolve('waiting'), 2000);
+    });
     assert.equal(await Promise.race([other, late]), 'created');
   } finally {
+    clearTimeout(timer);
     await tags.client.query('ROLLBACK').catch(() => undefined);
     tags.client.release();
     await running?.catch(() => undefined);
