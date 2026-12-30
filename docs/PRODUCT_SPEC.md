@@ -358,7 +358,7 @@ All three follow the Home rules: a private story is for its owner and the operat
 
 **Scenario:** Given a story whose only entry tagged "talks" is removed, and another story with the same tag, when anyone reads either story's rail, then `alsoIn` does not list the other.
 
-**The brief (NEWS-482).** The story page's NOW box can hold a brief under the NOW line: 3 to 5 points on where the story stands, written by Claude from the story's own entries, once a day at most. It is switched off, so no story has one until the operator turns it on. Only shared, open stories get one; a private story is never sent to Claude.
+**The brief (NEWS-482).** The story page's NOW box can hold a brief under the NOW line: 3 to 5 points on where the story stands, written by Claude from the story's own entries, once a day at most. The operator can switch the daily job on or off. While it is off no new brief is written, and a story that has never had one shows only its NOW line. Only shared, open stories get one; a private story is never sent to Claude.
 
 - **A point** is a sentence or two, with an evidence label and links to the 1 to 5 entries it rests on, each by its date ("Dec 28 ↓"). A link jumps to that entry, and clears a chip or "New only" that was hiding it. The label is the weakest among those entries, worked out by the site each time the page is read, never chosen by Claude.
 - **Under the points:** "Written by Claude from 31 entries", the day and time, and "2 newer entries since" when the timeline has moved on, with a Report link of its own.
