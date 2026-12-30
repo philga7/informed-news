@@ -7,6 +7,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -58,12 +59,12 @@ function commit(origin, name) {
 }
 
 // The script copy sits beside the checkout, in the temp base.
-function run(checkout, ...args) {
+function run(checkout, tag, env = {}) {
 	const base = dirname(checkout);
-	return spawnSync(join(base, 'update.sh'), args, {
+	return spawnSync(join(base, 'update.sh'), tag ? [tag] : [], {
 		cwd: checkout,
 		encoding: 'utf8',
-		env: { ...gitEnv, HOME: base },
+		env: { ...gitEnv, HOME: base, ...env },
 		...unprivileged,
 	});
 }
@@ -188,7 +189,8 @@ function release(first, change) {
 		git(origin, 'tag', name);
 		return git(origin, 'rev-parse', 'HEAD');
 	};
-	write(origin, first);
+	if (typeof first === 'function') first(origin);
+	else write(origin, first);
 	const v1 = tag('v1.0.0');
 	git(base, 'clone', origin, checkout);
 	git(checkout, 'checkout', '--detach', v1);
@@ -276,6 +278,38 @@ describe('NEWS-525 VPS checkout refuses before moving when a folder cannot be wr
 		assert.equal(r.status, 0, r.stderr);
 		assert.equal(git(repo.checkout, 'rev-parse', 'HEAD'), repo.v2);
 		assert.equal(git(repo.checkout, 'status', '--porcelain', '--untracked-files=no'), '');
+	});
+});
+
+describe('NEWS-525 VPS checkout and the list of changed paths', () => {
+	it('looks at the folder that holds a link, not at where the link goes', () => {
+		const locked = tempBase();
+		mkdirSync(join(locked, 'target'));
+		chmodSync(join(locked, 'target'), 0o555);
+		const { checkout, v2 } = release(
+			(origin) => symlinkSync(join(locked, 'target'), join(origin, 'x')),
+			(origin) => {
+				git(origin, 'rm', '-q', 'x');
+				write(origin, { 'x/f': '1' });
+			},
+		);
+		const r = run(checkout, 'v2.0.0');
+		assert.equal(r.status, 0, r.stderr);
+		assert.equal(git(checkout, 'rev-parse', 'HEAD'), v2);
+	});
+
+	it('refuses, and moves nothing, when the changed files cannot be listed', () => {
+		const { checkout, v1 } = release({ a: '1' }, (origin) => write(origin, { b: '1' }));
+		// A git that fails only on `git diff`, found first on PATH.
+		const bin = join(dirname(checkout), 'bin');
+		mkdirSync(bin);
+		const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8', ...unprivileged }).stdout.trim();
+		writeFileSync(join(bin, 'git'), `#!/bin/sh\n[ "$1" = diff ] && exit 128\nexec "${real}" "$@"\n`);
+		chmodSync(join(bin, 'git'), 0o755);
+		const r = run(checkout, 'v2.0.0', { PATH: `${bin}:${process.env.PATH}` });
+		assert.equal(r.status, 1, r.stdout + r.stderr);
+		assert.match(r.stderr, /cannot list the files v2\.0\.0 changes; nothing was changed/);
+		assert.equal(git(checkout, 'rev-parse', 'HEAD'), v1);
 	});
 });
 
