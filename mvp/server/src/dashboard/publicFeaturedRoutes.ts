@@ -3,6 +3,7 @@ import { ipBucket } from '../auth/signInLimiter.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import { readFeaturedStory, type FeaturedStory } from '../store/postgres/featuredRead.js';
 import { pgErrorCode } from '../store/postgres/storeSupport.js';
+import { createRateWindow } from '../rateWindow.js';
 
 /**
  * The public featured-story read (NEWS-486; docs/decisions/2026-12-19-public-featured-story.md).
@@ -32,11 +33,6 @@ import { pgErrorCode } from '../store/postgres/storeSupport.js';
 
 export const FEATURED_CACHE_MS = 5 * 60 * 1000;
 export const FEATURED_READS_PER_MINUTE = 60;
-const WINDOW_MS = 60 * 1000;
-/** Most IP keys held at once; the oldest window is dropped past this. */
-const MAX_KEYS = 10_000;
-
-type Window = { count: number; startedAt: number };
 
 export type PublicFeatured = {
   router: Router;
@@ -85,37 +81,12 @@ export function createPublicFeaturedRouter(deps: {
     return read;
   }
 
-  // A Map keeps insertion order, and a key is re-inserted when its window
-  // restarts, so the first key is always the oldest window.
-  const windows = new Map<string, Window>();
-  /** Seconds to wait, or 0 when this read may go ahead (and is counted). */
-  function take(ip: string, at: number): number {
-    const key = ipBucket(ip);
-    let window = windows.get(key);
-    if (window !== undefined && at - window.startedAt >= WINDOW_MS) {
-      windows.delete(key);
-      window = undefined;
-    }
-    if (window === undefined) {
-      windows.set(key, { count: 1, startedAt: at });
-      while (windows.size > MAX_KEYS) {
-        const oldest = windows.keys().next().value;
-        if (oldest === undefined) break;
-        windows.delete(oldest);
-      }
-      return 0;
-    }
-    if (window.count >= FEATURED_READS_PER_MINUTE) {
-      return Math.max(1, Math.ceil((window.startedAt + WINDOW_MS - at) / 1000));
-    }
-    window.count += 1;
-    return 0;
-  }
+  const reads = createRateWindow(FEATURED_READS_PER_MINUTE);
 
   router.get('/featured', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const at = clock();
-    const wait = take(req.ip ?? req.socket.remoteAddress ?? 'unknown', at);
+    const wait = reads.take(ipBucket(req.ip ?? req.socket.remoteAddress ?? 'unknown'), at);
     if (wait > 0) {
       res.status(429).set('Retry-After', String(wait)).json({ error: 'too many requests' });
       return;

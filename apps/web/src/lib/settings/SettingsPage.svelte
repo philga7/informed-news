@@ -8,6 +8,7 @@
 	import { watchSession } from '$lib/shell/sessionRecheck';
 	import { SIGN_IN_PATH, signInHref } from '$lib/shell/signInReturn';
 	import { panelOn, type PanelKind, type PanelSettings } from '$lib/dashboard/homePanels';
+	import AssistantKeys from './AssistantKeys.svelte';
 	import {
 		MIN_PASSWORD_LENGTH,
 		SAVE_FAILED,
@@ -23,7 +24,8 @@
 
 	/**
 	 * The reader's Settings page at /shell/settings (NEWS-460, the Round 5 Settings drawing):
-	 * Home panels saved to the account, change password, and sign out. Each toggle saves when
+	 * Home panels saved to the account, access keys for AI assistants (NEWS-544), change password,
+	 * and sign out. Each toggle saves when
 	 * tapped; a failed save puts it back and says so. Morning is listed only where the server
 	 * lists it (the operator's account). Reordering panels is a later idea.
 	 */
@@ -51,6 +53,9 @@
 	let newPassword = $state('');
 	let changing = $state(false);
 	let passwordMessage = $state<{ ok: boolean; text: string } | null>(null);
+
+	/** A new password ends every access key, so the assistants box starts again (NEWS-544). */
+	let passwordChanges = $state(0);
 
 	let signOutFailed = $state(false);
 	let signingOut = $state(false);
@@ -114,6 +119,7 @@
 		if (result.kind === 'changed') {
 			currentPassword = '';
 			newPassword = '';
+			passwordChanges += 1;
 			passwordMessage = { ok: true, text: 'Password changed. Your other devices are signed out.' };
 			return;
 		}
@@ -232,6 +238,10 @@
 				<p class="foot">Order is fixed for now.</p>
 			{/if}
 		</div>
+
+		{#key passwordChanges}
+			<AssistantKeys emailSignIn={view.emailSignIn} onSignedOut={toSignIn} />
+		{/key}
 
 		<div class="box" data-settings-box="password">
 			<div class="box-head">

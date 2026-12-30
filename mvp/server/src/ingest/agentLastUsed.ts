@@ -10,6 +10,14 @@ import { pgErrorCode } from '../store/postgres/storeSupport.js';
  * another write after it, so its time is never older than its last call.
  */
 export function createAgentUseRecorder(pool: Pool, warn: (message: string) => void): (agentId: string) => void {
+  return createUseRecorder(
+    (agentId) => recordAgentUse(pool, agentId),
+    (what) => warn(`Ingest: an agent's last-used time was not recorded (${what})`),
+  );
+}
+
+/** The same for anything with a last-used time (NEWS-544: assistant keys). `failed` is told what the error is. */
+export function createUseRecorder(record: (id: string) => Promise<void>, failed: (what: string) => void): (id: string) => void {
   const waiting = new Set<string>();
   let running = false;
 
@@ -18,18 +26,17 @@ export function createAgentUseRecorder(pool: Pool, warn: (message: string) => vo
     for (const id of waiting) {
       waiting.delete(id);
       try {
-        await recordAgentUse(pool, id);
+        await record(id);
       } catch (error) {
         // Only what the error is, never its text: a driver message can carry values.
-        const what = pgErrorCode(error) ?? (error instanceof Error ? error.name : typeof error);
-        warn(`Ingest: an agent's last-used time was not recorded (${what})`);
+        failed(pgErrorCode(error) ?? (error instanceof Error ? error.name : typeof error));
       }
     }
     running = false;
   }
 
-  return (agentId) => {
-    waiting.add(agentId);
+  return (id) => {
+    waiting.add(id);
     if (running) return;
     running = true;
     void drain();

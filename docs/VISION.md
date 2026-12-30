@@ -13,7 +13,7 @@ The first readers to win are independent analysts, researchers, and specialist w
 **One job each.** Three tools stay apart:
 
 - **`informed-news`** is the shared hub for public evidence. It holds the record, and the reusable artifacts that many entries and stories can share.
-- **`informed-brain`** is the private hub for synthesis: notes and conclusions belong there, not here. It will read the shared record through the read-only MCP server ([NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509)). Nothing attaches it to this site today.
+- **`informed-brain`** is the private hub for synthesis: notes and conclusions belong there, not here. It can read the shared record through the read-only MCP access ([NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509)) with an access key. Nothing attaches it to this site today.
 - **The Telegram bots** are personal push alerts.
 
 **Open to look, login to work.** Some story pages will open without a login: a showcase view that updates live, with clean link previews and RSS. Tracking several stories, alerts, the full panels and MCP stay behind a login or a paid plan ([decision](decisions/2026-12-26-public-showcase-story-pages.md)). This is not built yet. Today a signed-out reader sees the landing page with one featured story.
@@ -57,7 +57,7 @@ The steps are in [RUNBOOK.md](RUNBOOK.md).
 
 ## One API and one MCP
 
-One API (`mvp/server`) sits in front of all three layers, and the shell, the feeders and the bots are its clients. One MCP server will sit beside it ([NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509)). It is read-only: a reader's own AI assistant can read the structured story spine (stories, entries, evidence labels and source links), and sees only what that reader can see on the site. It is not built yet.
+One API (`mvp/server`) sits in front of all three layers, and the shell, the feeders and the bots are its clients. One MCP address, `/mcp`, is part of it ([NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509)). It is read-only: a reader's own AI assistant can read the structured story spine (stories, entries, evidence labels and source links), and sees only shared stories, never a private one. It works with an access key, for the operator's account only for now. A sign-in for the Claude apps is next ([NEWS-545](https://informedcrew.atlassian.net/browse/NEWS-545)).
 
 ## Modules
 

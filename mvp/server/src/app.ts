@@ -91,6 +91,8 @@ import type { FeedbackSnapshot, FeedbackTopicSnapshot, TrackedEntry } from './st
 import type { TrackedClaimEntry } from './store/index.js';
 import type { Article } from './types/article.js';
 import { createDashboardRouter } from './dashboard/dashboardRoutes.js';
+import { createAssistantKeyRouter } from './assistant/keyRoutes.js';
+import { createAssistantMcpRouter } from './assistant/mcpRoutes.js';
 import { createMeSettingsRouter } from './dashboard/meSettingsRoutes.js';
 import { createTopicFollowRouter } from './dashboard/topicFollowRoutes.js';
 import { createPrivateStoryRouter } from './dashboard/privateStoryRoutes.js';
@@ -194,10 +196,14 @@ export type CreateAppDeps = {
   signInClock?: () => number;
   /** Milliseconds now for the public featured read's cache and rate limit (NEWS-486; tests). */
   publicFeaturedClock?: () => number;
+  /** Milliseconds now for the /mcp request limits (NEWS-544; tests). */
+  assistantClock?: () => number;
 };
 
 /** Ingest paths (NEWS-422): every path under /api/ingest, as the proxy matches it, without regard to case. */
 const INGEST_PATH = /^\/api\/ingest/i;
+/** Assistant access (NEWS-544) is for tools, never for a page on another site. */
+const MCP_PATH = /^\/mcp(\/|$)/i;
 
 /**
  * Every path, under /api, of the reader routes that read or write the database (NEWS-526). They refuse a session
@@ -214,6 +220,7 @@ const DATABASE_PATHS = [
   '/cfp',
   '/weather',
   '/me/settings',
+  '/me/assistant-keys',
   '/topic-states',
   '/topics/:id/follow-state',
   '/my-stories',
@@ -471,7 +478,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
         .filter(Boolean);
       const origin = req.headers.origin;
       const path = (req.url ?? '').split('?')[0] ?? '';
-      const ok = typeof origin === 'string' && allowed.includes(origin) && !INGEST_PATH.test(path);
+      const ok = typeof origin === 'string' && allowed.includes(origin) && !INGEST_PATH.test(path) && !MCP_PATH.test(path);
       callback(
         null,
         ok
@@ -498,6 +505,13 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   // session middleware, so it reads no body or cookie and makes no session. Only
   // GET /api/public/featured answers here; anything else falls through to the guard.
   app.use('/api/public', publicFeatured.router);
+
+  // NEWS-544: story reads for a reader's AI assistant, by access key. Ahead of the session
+  // middleware, so it never reads a cookie.
+  app.use(
+    '/mcp',
+    createAssistantMcpRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, now, clock: deps.assistantClock }),
+  );
 
   app.use('/api', express.json());
   app.use(createSessionMiddleware());
@@ -568,6 +582,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }),
   );
   app.use('/api', createMeSettingsRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  app.use('/api', createAssistantKeyRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   app.use('/api', createTopicFollowRouter({ ingest: deps.ingest, readTopics: readTopicList }));
   app.use('/api', createPrivateStoryRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   // Admin accounts (NEWS-451): the OPERATOR_EMAIL account only; 404 to anyone else.
