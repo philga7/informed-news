@@ -1,3 +1,9 @@
+## [0.152.2](https://github.com/philga7/informed-news/compare/v0.152.1...v0.152.2) (2026-12-30)
+
+### Bug Fixes
+
+* **NEWS-538:** hanging session writes no longer stop the other session checks ([#575](https://github.com/philga7/informed-news/issues/575)) ([8548ea8](https://github.com/philga7/informed-news/commit/8548ea871f8fb2f7f2b0388dc9256a68b1a71c57))
+
 ## [0.152.1](https://github.com/philga7/informed-news/compare/v0.152.0...v0.152.1) (2026-12-30)
 
 ### Bug Fixes
