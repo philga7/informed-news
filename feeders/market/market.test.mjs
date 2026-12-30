@@ -116,7 +116,7 @@ function setup(movers = ['NVDA', 'AAPL', 'MSFT']) {
 }
 
 function fakeFetch({ missing = [] } = {}) {
-	const calls = { yahoo: [], ingest: [], telegram: [] };
+	const calls = { yahoo: [], ingest: [], telegram: [], reports: [] };
 	const fn = async (url, init = {}) => {
 		const u = new URL(String(url));
 		const json = (b, s = 200) => new Response(JSON.stringify(b), { status: s });
@@ -126,6 +126,10 @@ function fakeFetch({ missing = [] } = {}) {
 			if (missing.includes(sym)) return json({ chart: { result: null, error: { code: 'Not Found' } } }, 404);
 			const name = SYMBOL_FIXTURE[sym];
 			return name ? json(fx(name)) : json({ chart: { result: null, error: { code: 'Not Found' } } }, 404);
+		}
+		if (u.pathname === '/api/ingest/feed-report') {
+			calls.reports.push(JSON.parse(init.body));
+			return json({ ok: true });
 		}
 		if (u.hostname === 'site.example') {
 			const body = JSON.parse(init.body);
@@ -164,6 +168,7 @@ test('trading-day check: weekend, holiday and normal weekday', async () => {
 		assert.equal(f.calls.yahoo.length, 0);
 		assert.equal(f.calls.ingest.length, 0);
 		assert.match(r.out.join('\n'), /not an NYSE trading day/);
+		assert.deepEqual(f.calls.reports, [{ feed: 'market', outcome: 'skipped' }]);
 	}
 	const f = fakeFetch();
 	const r = await run(setup(), f);
@@ -182,6 +187,7 @@ test('a normal run posts market:<today> with the INGEST shape', async () => {
 	assert.equal(item.body, 'Last session the S&P 500 closed UP 0.45%, the Nasdaq UP 0.62% and the Dow DOWN 0.12%. NVDA is UP 2.50% premarket.');
 	assert.deepEqual(item.data.quotes.map((q) => q.label), ['S&P', 'Nasdaq', 'VIX']);
 	assert.deepEqual(item.data.notes, ['Crypto ETFs premarket: IBIT UP 1.25%.']);
+	assert.deepEqual(f.calls.reports, [{ feed: 'market', outcome: 'worked', rows: 4, atLeast: 3, coversTo: '2026-12-11' }]);
 });
 
 test('with no mover list, the body falls back to Bitcoin ETFs', async () => {

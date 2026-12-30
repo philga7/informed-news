@@ -52,7 +52,7 @@ export async function readMissingLinks(): Promise<MissingLinkGroup[] | null> {
 /** How long a first view waits for this read, so its notice does not push the page down later. */
 const WAIT_MS = 1_000;
 
-export async function waitBriefly(read: Promise<void>): Promise<void> {
+export async function waitBriefly(read: Promise<unknown>): Promise<void> {
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	await Promise.race([read, new Promise<void>((resolve) => (timer = setTimeout(resolve, WAIT_MS)))]);
 	if (timer !== null) clearTimeout(timer);

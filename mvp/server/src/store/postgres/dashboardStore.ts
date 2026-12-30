@@ -283,12 +283,12 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * was 15, the story list and entry tag indexes (NEWS-287) were 16, artifacts (NEWS-515)
  * were 17, the signed-out sessions (NEWS-371) were 18, the completed operator
  * sessions (NEWS-535) were 19, assistant keys with an entry's received time
- * (NEWS-544) were 20, and the Claude apps' connections (NEWS-545) are 21. Bump it in
- * the same change as any edit to schema.sql: a database whose version row is
- * current runs nothing, so an edit without a bump never reaches it. A test
- * pins the file's hash to this number.
+ * (NEWS-544) were 20, the Claude apps' connections (NEWS-545) were 21, and the feeds'
+ * run reports (NEWS-551) are 22. Bump it in the same change as any edit to
+ * schema.sql: a database whose version row is current runs nothing, so an edit
+ * without a bump never reaches it. A test pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 21;
+export const DASHBOARD_SCHEMA_VERSION = 22;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an

@@ -32,6 +32,8 @@
 	import TopicsHeatmap from '$lib/topics/TopicsHeatmap.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import UnreachableNotice from '$lib/shell/UnreachableNotice.svelte';
+	import FeedsLine from '$lib/admin/FeedsLine.svelte';
+	import { readFeeds, type Feed } from '$lib/admin/feeds';
 	import MissingLinksLine from '$lib/admin/MissingLinksLine.svelte';
 	import { readMissingLinks, waitBriefly, type MissingLinkGroup } from '$lib/admin/missingLinks';
 	import LostBanner from '$lib/shell/LostBanner.svelte';
@@ -89,6 +91,7 @@
 	let admin = $state(false);
 	/** NEWS-547: agents' new entries with no source link, read for the admin alone. */
 	let missingLinks = $state<MissingLinkGroup[]>([]);
+	let feeds = $state<Feed[]>([]);
 	/** The Topics heatmap's data (My topics, NEWS-312 and NEWS-386), read after the dashboard is ready. */
 	let myTopics = $state<MyTopicsData | null>(null);
 	let myTopicsLoaded = $state(false);
@@ -206,6 +209,7 @@
 		live = null;
 		admin = false;
 		missingLinks = [];
+		feeds = [];
 		lost = null;
 		view = { kind: 'signed-out' };
 	}
@@ -368,14 +372,23 @@
 						)
 						.catch(() => 'failed' as const)
 				: Promise.resolve(null);
-			// NEWS-547: read alongside too, so the line lands with the first view. A failed read keeps the last one.
-			const linksRead: Promise<void> = admin
-				? readMissingLinks().then((groups) => {
-						if (groups !== null && alive && generation === loadGeneration) missingLinks = groups;
-					})
+			// The admin's two notices (NEWS-547, NEWS-551), read alongside too, so each line lands with the
+			// first view. A failed read keeps the last one.
+			const noticesRead: Promise<unknown> = admin
+				? Promise.all([
+						readMissingLinks().then((groups) => {
+							if (groups !== null && alive && generation === loadGeneration) missingLinks = groups;
+						}),
+						readFeeds().then((read) => {
+							if (read !== null && alive && generation === loadGeneration) feeds = read;
+						}),
+					])
 				: Promise.resolve();
-			if (!admin) missingLinks = [];
-			const linksWait = waitBriefly(linksRead);
+			if (!admin) {
+				missingLinks = [];
+				feeds = [];
+			}
+			const noticesWait = waitBriefly(noticesRead);
 			const dashboard = await fetch(apiUrl('/api/dashboard'), { credentials: 'include' });
 			if (generation !== loadGeneration) return;
 			if (dashboard.status === 401) {
@@ -401,7 +414,7 @@
 			// Nothing to wait for when the overview came while no first view was loading (a failed first read).
 			const topicsWait = !background && !pushed && !(headerLoaded && !firstTopicsStarted);
 			if (!wasReady) {
-				await Promise.all([linksWait, topicsWait ? firstTopicsOrTimeout() : undefined]);
+				await Promise.all([noticesWait, topicsWait ? firstTopicsOrTimeout() : undefined]);
 				if (generation !== loadGeneration || !alive) return;
 			}
 			// While live, a background re-check holds new rows like a push (when OFF it puts them in, as before), so nothing jumps in
@@ -643,7 +656,10 @@
 		{#if lost !== null}
 			<LostBanner kind={lost.failure} at={lastGoodAt} tries={lost.tries} onRetry={retryNow} />
 		{/if}
-		{#if admin}<MissingLinksLine groups={missingLinks} />{/if}
+		{#if admin}
+			<FeedsLine {feeds} />
+			<MissingLinksLine groups={missingLinks} />
+		{/if}
 		<!-- The Round 4 feed-first layout (NEWS-382). The DOM order is the phone's visual order
 		     (NEWS-391): trackers, feed, Morning, Developing, then the rail. At 960px and up the grid
 		     puts Morning above the feed; below that the rail wrapper is `display: contents`. -->

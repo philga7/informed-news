@@ -51,6 +51,7 @@ Every request sends `Authorization: Bearer <token>`, the agent's own token (the 
 | `GET /api/ingest/story` | Lists the stories the calling agent may see, by story id, as `{ "items": [ … ], "nextCursor": … }`: every shared story, plus the private stories that agent created, including removed ones. A private story with no creator (written before agents) is listed for no agent. Each item has `id`, `role`, `hubId`, `title`, `status`, `lastCheckedAt`, `nextCheckAt`, `removed` (`true` or `false`), and `latestEntry` (`id`, `headline`, `occurredAt`, `precision`, in the read-back's forms) or `null` when the story has no unremoved entries. The latest entry is the newest one that is not removed: the greatest `occurredAt`, then the greatest id. There is no story-search read. Use it to see a story's state before posting. Paged: `?limit=` is an integer from 1 to 200 (default 50), and `?cursor=` is the opaque `nextCursor` of the page before; `nextCursor` is `null` on the last page. A limit that is not such an integer, or a cursor this route did not issue, answers **422** `invalid`. Full entries and `ownerUserId` are in the read-back, not here |
 | `GET /api/ingest/due` | Lists the calling agent's stories whose next check has come, as `{ "items": [ … ], "more": … }`. See [Due checks](#due-checks) |
 | `GET /api/ingest/story/<id>/entries` | A story's latest entries, newest first, as `{ "storyId", "items": [ … ] }`. See [A story's recent entries](#a-storys-recent-entries) |
+| `POST /api/ingest/feed-report` | Says how a feed's run went. See [Feed reports](#feed-reports) |
 | `POST /api/ingest/<kind>/<id>/remove` | Soft-removes one item this agent owns. Body `{ "reason": "<text>" }`. See [Corrections and soft removes](#corrections-and-soft-removes) |
 
 The body may be up to 1 MB. A larger body answers **413**; send a smaller batch. A body that is not JSON answers **400**, and one that cannot be read (such as an unsupported charset) answers with its own 4xx status. A JSON `null` body is **400** from the shared ingest parser (`the body is not valid JSON`), not **422**.
@@ -517,6 +518,23 @@ A read-back adds `removedAt`, `removedReason`, and `removedBy`. When the item is
 | 422 `missing` | `corrects <id> does not exist` (missing, or an entry this agent cannot see) |
 
 What the dashboard and the story page return is in the decision. The shell draws the one-line stub for a removed story, a removed entry, and a removed CFP item ([NEWS-334](https://informedcrew.atlassian.net/browse/NEWS-334)).
+
+## Feed reports
+
+`POST /api/ingest/feed-report` ([NEWS-551](https://informedcrew.atlassian.net/browse/NEWS-551)) is how a feeder says how a run went. It stores no content and is not an ingest kind. The admin's Agents page and Home show it.
+
+```json
+{ "feed": "bls", "outcome": "worked", "rows": 35, "atLeast": 13, "coversTo": "2026-11-30" }
+```
+
+| Field | Rule |
+|---|---|
+| `feed` | A feed's `id` in [`feeders/sources.json`](../feeders/sources.json). Only the agent named there may report for it; any other gets **403** |
+| `outcome` | `worked` (the source was read, even with nothing new to post), `skipped` (the run stopped before reading it) or `failed` |
+| `rows`, `atLeast`, `coversTo` | The reading: rows over the whole feed (before any is picked out), the fewest a whole answer holds, and the last date it covers (`YYYY-MM-DD`). Required for `worked`, not allowed for `skipped`, and for `failed` sent together when the source was read and the post failed |
+| `reason` | Why it failed, 1 to 500 characters. Required for `failed`, not allowed otherwise |
+
+The site keeps one row per feed and answers `{ "ok": true }`. A `worked` report clears a failure. A `skipped` one leaves the failure and the last reading as they were. Anything else in the body, or a feed with no record, answers **422**.
 
 ## Live push
 

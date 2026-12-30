@@ -28,6 +28,7 @@
 		type MorningAnswer,
 		type MorningCard,
 	} from './morningModel';
+	import { CC_BY, OPEN_METEO } from './weatherCredit';
 
 	/**
 	 * The Morning detail page at /shell/morning/<card>/<date> (NEWS-368): one card's post
@@ -246,6 +247,11 @@
 										{/each}
 									</table>
 								</div>
+								<p class="mp-aside">
+									<a href={OPEN_METEO.href} target="_blank" rel="noopener noreferrer">{OPEN_METEO.text}</a>
+									(<a href={CC_BY.href} target="_blank" rel="noopener noreferrer">{CC_BY.text}</a>), rounded to whole
+									degrees. Alerts and the written summary: National Weather Service.
+								</p>
 							</div>
 						{/if}
 					{:else if data.card === 'market'}

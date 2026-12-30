@@ -41,6 +41,58 @@ const TOPIC = {
 	updatedAt: '2026-12-01T00:00:00.000Z',
 };
 
+const source = (over: Record<string, unknown>) => ({
+	name: 'BLS',
+	publisher: 'U.S. Bureau of Labor Statistics',
+	termsUrl: 'https://www.bls.gov/developers/termsOfService.htm',
+	checkedOn: '2026-12-30',
+	credit: 'Name BLS.gov with the retrieval date, and its sentence that it cannot vouch for the data once retrieved.',
+	limits: '25 requests a day without a key.',
+	audience: 'all',
+	...over,
+});
+const feed = (over: Record<string, unknown>) => ({
+	id: 'eia',
+	name: 'EIA figure',
+	state: 'ok',
+	reportedAt: new Date().toISOString(),
+	failingSince: null,
+	failureReason: null,
+	lastGoodAt: new Date().toISOString(),
+	rows: 314,
+	atLeast: 52,
+	coversTo: '2026-12-25',
+	sources: [source({ name: 'EIA' })],
+	...over,
+});
+const FEEDS = [
+	feed({ id: 'bls', name: 'BLS figure', state: 'failing', failingSince: '2026-12-17T18:30:00.000Z', failureReason: `BLS did not answer for CUUR0000SA0: ${'x'.repeat(60)}`, rows: 35, atLeast: 13, sources: [source({})] }),
+	feed({ id: 'weather', name: 'Weather', state: 'stopped', reportedAt: '2026-12-16T10:05:00.000Z', rows: 4, atLeast: 4 }),
+	feed({}),
+];
+const DASHBOARD = {
+	ok: true,
+	developing: [],
+	quiet: [],
+	hidden: [],
+	categories: [],
+	trackers: { stories: [], weather: null },
+	morning: {
+		bluf: null,
+		weather: {
+			id: 'weather:2026-12-30',
+			postedAt: new Date().toISOString(),
+			body: 'Today: Sunny.',
+			link: null,
+			data: { unit: 'F', days: ['2026-12-30'], locations: [{ name: 'Jefferson', now: { temp: 53, conditions: 'clear', rainChancePct: 16 }, days: [{ high: 58, low: 31 }] }] },
+		},
+		market: null,
+		osint: null,
+	},
+	breaking: [],
+	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
+};
+
 async function install(page: Page, options: { admin: boolean; forbidChanges?: boolean }) {
 	const posts: { url: string; body: unknown }[] = [];
 	let agents: Record<string, unknown>[] = AGENTS;
@@ -114,6 +166,32 @@ for (const width of WIDTHS) {
 			await expect(page.locator('[data-agent="grok-bot"]').getByRole('button', { name: 'Turn off' })).toBeVisible();
 			expect(posts.map((post) => post.url)).toEqual(['/api/admin/agents/story-desk/disable', '/api/admin/agents/grok-bot/enable']);
 			await noSideScroll(page);
+		});
+
+		test('Feeds: a line on Home leads to the box on Agents (NEWS-551)', async ({ page }) => {
+			await install(page, { admin: true });
+			await page.route('**/api/admin/feeds', (route) => route.fulfill({ json: { ok: true, feeds: FEEDS } }));
+			await page.route('**/api/admin/missing-links', (route) => route.fulfill({ json: { ok: true, stories: [] } }));
+			await page.route('**/api/dashboard', (route) => route.fulfill({ json: DASHBOARD }));
+			await page.goto('/shell');
+			const line = page.locator('[data-feeds-line]');
+			await expect(line).toContainText('2 feeds have a problem: BLS figure, Weather.');
+			const credit = page.getByRole('link', { name: 'Weather data by Open-Meteo.com' });
+			await expect(credit).toHaveAttribute('href', 'https://open-meteo.com/');
+			await noSideScroll(page);
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/feeds-home-${width}.png`, fullPage: true });
+			await line.getByRole('link', { name: 'See feeds' }).click();
+			await expect(page).toHaveURL(/\/shell\/admin\/agents#feeds$/);
+			const box = page.getByRole('region', { name: 'Feeds' });
+			await expect(box.locator('[data-feed]')).toHaveCount(3);
+			await expect(box.getByRole('heading', { name: 'Feeds' })).toBeInViewport();
+			const bls = box.locator('[data-feed="bls"]');
+			await expect(bls).toContainText('BLS did not answer');
+			await expect(bls.getByRole('link', { name: 'Read the terms' })).toBeHidden();
+			await bls.locator('summary').click();
+			await expect(bls.getByRole('link', { name: 'Read the terms' })).toBeVisible();
+			await noSideScroll(page);
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/feeds-agents-${width}.png`, fullPage: true });
 		});
 
 		test('Agents: a refused change shows the API words', async ({ page }) => {

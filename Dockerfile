@@ -22,6 +22,7 @@ WORKDIR /app/mvp/server
 RUN npm ci --omit=dev && npm cache clean --force
 COPY package.json /app/package.json
 COPY mvp/server/config /app/mvp/server/config
+COPY feeders/sources.json /app/feeders/sources.json
 COPY --from=server-build /src/mvp/server/dist /app/mvp/server/dist
 COPY --from=web-build /src/apps/web/build /app/apps/web/build
 COPY --from=web-build /src/apps/web/package.json /app/apps/web/package.json

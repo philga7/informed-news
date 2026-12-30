@@ -121,7 +121,7 @@ function fakeFetch({
 	posts = { [BUFFETT_POST]: POST },
 	answer = () => ({ status: 201, outcome: 'created' })
 } = {}) {
-	const calls = { feed: 0, home: 0, posts: [], ingest: [], telegram: [] };
+	const calls = { feed: 0, home: 0, posts: [], ingest: [], telegram: [], reports: [] };
 	const fn = async (url, init = {}) => {
 		const u = String(url);
 		if (u === FEED_URL) {
@@ -138,6 +138,10 @@ function fakeFetch({
 			calls.posts.push(u);
 			const page = u in posts ? posts[u] : 404;
 			return typeof page === 'number' ? new Response('error', { status: page }) : new Response(page, { status: 200 });
+		}
+		if (u === 'https://site.example/api/ingest/feed-report') {
+			calls.reports.push(JSON.parse(init.body));
+			return new Response('{"ok":true}');
 		}
 		if (u === 'https://site.example/api/ingest') {
 			const body = JSON.parse(init.body);
@@ -183,6 +187,9 @@ test('a normal run posts only new items; running again posts nothing new', async
 	assert.equal(r2.code, EXIT.OK);
 	assert.equal(f2.calls.ingest.length, 0);
 	assert.match(r2.out.join('\n'), /nothing new/);
+	const [report] = f2.calls.reports;
+	assert.deepEqual([report.feed, report.outcome, report.rows, report.atLeast], ['cfp', 'worked', 6, 1]);
+	assert.match(report.coversTo, /^2026-12-\d\d$/);
 });
 
 test('200 unchanged counts as seen', async () => {
@@ -548,7 +555,7 @@ test('a run reads no stories and posts every item without storyId', async () => 
 		return f(url, init);
 	});
 	assert.equal(r.code, EXIT.OK);
-	assert.deepEqual(urls.filter((u) => u.startsWith('https://site.example/')), ['https://site.example/api/ingest']);
+	assert.deepEqual(urls.filter((u) => u.startsWith('https://site.example/')), ['https://site.example/api/ingest', 'https://site.example/api/ingest/feed-report']);
 	const items = f.calls.ingest.flatMap((b) => b.items);
 	assert.equal(items.length, 6);
 	assert.ok(items.every((i) => !('storyId' in i)));

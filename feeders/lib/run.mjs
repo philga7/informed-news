@@ -12,6 +12,7 @@ import { loadEnv, ConfigError, redact } from './env.mjs';
 import { DataError } from './http.mjs';
 import { postItems, IngestError } from './ingest.mjs';
 import { sendFailureLine } from './telegram.mjs';
+import { reasonText, sendReport } from './report.mjs';
 import { stateStore } from './state.mjs';
 import { etIso } from './time.mjs';
 
@@ -38,8 +39,11 @@ function defaults(deps) {
 /**
  * Run one feeder.
  * spec: { name, tokenKey, build(ctx) → item | { items } | { skip }, validate?(item) → error text | null,
- *         fix?(item, error) → item | null, onPosted?(results, ctx) }
+ *         fix?(item, error) → item | null, onPosted?(results, ctx),
+ *         reports? — true for a feed in feeders/sources.json: each run then reports to the site under `name` }
  * ctx:  { env, argv, now, fetch, sleep, log, dryRun, state: { data } }  — `state.data` is saved on success.
+ *       ctx.good({ rows, atLeast, coversTo }) — the source was read whole: rows over the whole feed (before any
+ *       is picked out), the fewest expected, and the last date covered. Fewer rows than that is a DataError.
  * Resolves to the exit code; never throws.
  */
 export async function runFeeder(spec, deps = {}) {
@@ -49,12 +53,25 @@ export async function runFeeder(spec, deps = {}) {
 	let env = {};
 	const log = (s) => d.stdout(redact(`${spec.name}: ${s}`, env));
 
+	/** What the source gave this run, once it was read. */
+	let reading = null;
+	/** Tell the site how the run went. Never on a dry run, and never a reason for the run to fail. */
+	async function report(outcome, reason) {
+		if (!spec.reports || dryRun || !env.INGEST_BASE_URL || !env[spec.tokenKey]) return;
+		const body = { feed: spec.name, outcome, ...reading, ...(reason ? { reason: reasonText(redact(reason, env)) } : {}) };
+		const problem = await sendReport(body, { baseUrl: env.INGEST_BASE_URL, token: env[spec.tokenKey], fetch: d.fetch, sleep: d.sleep });
+		if (problem) d.stderr(`${spec.name}: the run report was not taken (${problem})`);
+	}
+	/** A run that read its source worked, even with nothing new to post; one that stopped before did not read it. */
+	const done = () => report(reading ? 'worked' : 'skipped');
+
 	async function fail(code, reason) {
 		const text = `informed-news ${spec.name} feeder failed: ${reason}`;
 		d.stderr(redact(text, env));
 		if (dryRun) return code;
 		const sent = await sendFailureLine(text, { env, fetch: d.fetch });
 		if (!sent) d.stderr(`${spec.name}: the Telegram failure line was not sent`);
+		await report('failed', reason);
 		return code;
 	}
 
@@ -82,6 +99,10 @@ export async function runFeeder(spec, deps = {}) {
 		}
 	};
 	const ctx = { env, argv: d.argv, now: d.now, fetch: d.fetch, sleep: d.sleep, log, dryRun, state: { data: await store.read() } };
+	ctx.good = ({ rows, atLeast, coversTo }) => {
+		if (!(rows >= atLeast)) throw new DataError(`the source gave ${rows} rows, and at least ${atLeast} are expected`);
+		reading = { rows, atLeast, coversTo };
+	};
 
 	let built;
 	try {
@@ -96,12 +117,14 @@ export async function runFeeder(spec, deps = {}) {
 	if (built?.skip) {
 		log(`nothing to post: ${built.skip}`);
 		await saveState();
+		await done();
 		return EXIT.OK;
 	}
 	const items = Array.isArray(built?.items) ? built.items : built ? [built] : [];
 	if (!items.length) {
 		log('nothing new to post');
 		await saveState();
+		await done();
 		return EXIT.OK;
 	}
 
@@ -140,5 +163,6 @@ export async function runFeeder(spec, deps = {}) {
 		return fail(EXIT.ERROR, `unexpected error after posting (${err?.message ?? 'unknown'})`);
 	}
 	await saveState({ lastIds: results.slice(0, 20).map((r) => r.id) });
+	await done();
 	return EXIT.OK;
 }

@@ -1,0 +1,84 @@
+{
+  "about": "Every outside source a feeder reads, and every feed that reports its runs (NEWS-551). The server reads this file too. audience: all (every reader), admin (Phil only) or unsettled (settle before other readers). cron is in UTC and must match docs/RUNBOOK.md, Feeders. The terms are a plain reading of what each publisher says, not legal advice.",
+  "sources": [
+    {
+      "id": "eia",
+      "name": "EIA",
+      "publisher": "U.S. Energy Information Administration",
+      "addresses": ["https://ir.eia.gov/wpsr/psw00.csv"],
+      "links": ["https://www.eia.gov/petroleum/supply/weekly/"],
+      "termsUrl": "https://www.eia.gov/about/copyrights_reuse.php",
+      "checkedOn": "2026-12-30",
+      "credit": "Name EIA with the publication date.",
+      "limits": null,
+      "audience": "all"
+    },
+    {
+      "id": "bls",
+      "name": "BLS",
+      "publisher": "U.S. Bureau of Labor Statistics",
+      "addresses": ["https://api.bls.gov/publicAPI/v1/timeseries/data/"],
+      "links": ["https://www.bls.gov/news.release/cpi.htm"],
+      "termsUrl": "https://www.bls.gov/developers/termsOfService.htm",
+      "checkedOn": "2026-12-30",
+      "credit": "Name BLS.gov with the retrieval date, and its sentence that it cannot vouch for the data once retrieved.",
+      "limits": "25 requests a day without a key.",
+      "audience": "all"
+    },
+    {
+      "id": "nws",
+      "name": "National Weather Service",
+      "publisher": "U.S. National Weather Service",
+      "addresses": ["https://api.weather.gov/"],
+      "links": [],
+      "termsUrl": "https://www.weather.gov/disclaimer",
+      "checkedOn": "2026-12-30",
+      "credit": "None required. Don't imply endorsement, or present changed text as official.",
+      "limits": null,
+      "audience": "all"
+    },
+    {
+      "id": "open-meteo",
+      "name": "Open-Meteo",
+      "publisher": "Open-Meteo",
+      "addresses": ["https://api.open-meteo.com/v1/forecast"],
+      "links": [],
+      "termsUrl": "https://open-meteo.com/en/licence",
+      "checkedOn": "2026-12-30",
+      "credit": "A link beside the data: \"Weather data by Open-Meteo.com\". CC BY 4.0 also asks for a link to the licence and a note of changes.",
+      "limits": "The free service is for non-commercial use only. Ads or paid plans on the site would need a paid one.",
+      "audience": "all"
+    },
+    {
+      "id": "yahoo-finance",
+      "name": "Yahoo Finance",
+      "publisher": "Yahoo",
+      "addresses": ["https://query1.finance.yahoo.com/v8/finance/chart/", "https://query2.finance.yahoo.com/v8/finance/chart/"],
+      "links": [],
+      "termsUrl": null,
+      "checkedOn": "2026-12-30",
+      "credit": null,
+      "limits": "No terms were found that allow showing its quotes to others.",
+      "audience": "unsettled"
+    },
+    {
+      "id": "citizen-free-press",
+      "name": "Citizen Free Press",
+      "publisher": "Citizen Free Press",
+      "addresses": ["https://citizenfreepress.com/"],
+      "links": [],
+      "termsUrl": null,
+      "checkedOn": "2026-12-30",
+      "credit": null,
+      "limits": "No published terms on reuse were found.",
+      "audience": "unsettled"
+    }
+  ],
+  "feeds": [
+    { "id": "weather", "name": "Weather", "agent": "Weather feeder", "sources": ["open-meteo", "nws"], "cron": "5 10 * * *" },
+    { "id": "market", "name": "Market", "agent": "Market feeder", "sources": ["yahoo-finance"], "cron": "45 10,11 * * 1-5" },
+    { "id": "cfp", "name": "CFP", "agent": "CFP feeder", "sources": ["citizen-free-press"], "cron": "*/15 * * * *" },
+    { "id": "eia", "name": "EIA figure", "agent": "EIA feeder", "sources": ["eia"], "cron": "0 18 * * 1-5" },
+    { "id": "bls", "name": "BLS figure", "agent": "BLS feeder", "sources": ["bls"], "cron": "30 18 * * 1-5" }
+  ]
+}

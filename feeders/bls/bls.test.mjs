@@ -19,9 +19,12 @@ const ROW = {
 };
 
 // Index levels from Table 1 of BLS's November 2026 release; the shape is the one in BLS's API guide.
+// A real answer holds about 35 months. These fill the months between, with a value nothing reads.
+const FILL = ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2025-12'];
 const point = (year, period, value) => ({ year: String(year), period, periodName: 'x', value, footnotes: [{}] });
-const ALL = [point(2026, 'M11', '336.040'), point(2026, 'M10', '337.511'), point(2025, 'M13', '321.000'), point(2025, 'M11', '324.122'), point(2025, 'M10', '-')];
-const CORE = [point(2026, 'M11', '339.968'), point(2026, 'M10', '339.921'), point(2025, 'M11', '330.425'), point(2025, 'M10', '-')];
+const filled = () => FILL.map((m) => point(m.slice(0, 4), `M${m.slice(5)}`, '330.000'));
+const ALL = [point(2026, 'M11', '336.040'), point(2026, 'M10', '337.511'), point(2025, 'M13', '321.000'), point(2025, 'M11', '324.122'), point(2025, 'M10', '-'), ...filled()];
+const CORE = [point(2026, 'M11', '339.968'), point(2026, 'M10', '339.921'), point(2025, 'M11', '330.425'), point(2025, 'M10', '-'), ...filled()];
 const answer = (id, data) => ({ status: 'REQUEST_SUCCEEDED', responseTime: 90, message: [], Results: { series: [{ seriesID: id, data }] } });
 const both = (all = ALL, core = CORE) => ({ all: answer(SERIES.all, all), core: answer(SERIES.core, core) });
 
@@ -38,6 +41,7 @@ async function run({ bls = both(), story = STORY(), argv = [], now = NOW, settin
 	writeFileSync(file, Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\n'));
 	const posts = [];
 	const alerts = [];
+	const reports = [];
 	const out = [];
 	let asked = 0;
 	const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
@@ -52,6 +56,10 @@ async function run({ bls = both(), story = STORY(), argv = [], now = NOW, settin
 			alerts.push(JSON.stringify(init.body));
 			return json({ ok: true });
 		}
+		if (String(url).endsWith('/api/ingest/feed-report')) {
+			reports.push(JSON.parse(init.body));
+			return json({ ok: true });
+		}
 		if (init.method === 'POST') {
 			const { items } = JSON.parse(init.body);
 			posts.push(...items);
@@ -61,11 +69,11 @@ async function run({ bls = both(), story = STORY(), argv = [], now = NOW, settin
 		return story ? json({ kind: 'story', item: story }) : json({ error: 'not found' }, 404);
 	};
 	const code = await runFeeder(blsSpec, { argv, processEnv: { FEEDERS_ENV_FILE: file }, fetch, now: () => now, sleep: async () => {}, stdout: (s) => out.push(s), stderr: (s) => out.push(s) });
-	return { code, posts, alerts, asked, out: out.join('\n'), state: () => JSON.parse(readFileSync(join(dir, 'state', 'bls.json'), 'utf8')) };
+	return { code, posts, alerts, reports, asked, out: out.join('\n'), state: () => JSON.parse(readFileSync(join(dir, 'state', 'bls.json'), 'utf8')) };
 }
 
 test("the 12-month changes match the ones BLS published for November 2026", () => {
-	assert.deepEqual(readInflation(both(), NOW), { month: '2026-11', all: 3.7, core: 2.9, retrievedOn: '2026-12-29', rows: 4 });
+	assert.deepEqual(readInflation(both(), NOW), { month: '2026-11', all: 3.7, core: 2.9, retrievedOn: '2026-12-29', rows: 14 });
 });
 
 test('the row says which way prices went, and carries the notice BLS asks for', () => {
@@ -90,6 +98,7 @@ test('a later day with the same numbers posts nothing, though the retrieval date
 	const same = await run({ story: { ...STORY(), panels: [panel(ROW)] }, now: new Date('2027-01-05T18:30:00Z') });
 	assert.equal(same.code, EXIT.OK, same.out);
 	assert.equal(same.posts.length, 0);
+	assert.deepEqual(same.reports, [{ feed: 'bls', outcome: 'worked', rows: 14, atLeast: 13, coversTo: '2026-11-30' }]);
 	const revised = await run({ story: { ...STORY(), panels: [panel({ ...ROW, value: 'up 3.6% in 12 months, core up 2.9%' })] } });
 	assert.equal(revised.posts.length, 1);
 	const later = await run({ story: { ...STORY(), panels: [panel({ ...ROW, asOf: '2026-12-31' })] } });

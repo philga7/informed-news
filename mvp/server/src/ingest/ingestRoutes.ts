@@ -1,15 +1,18 @@
 import express, { Router, type ErrorRequestHandler, type Request, type RequestHandler } from 'express';
 import type { Pool } from 'pg';
+import { feedRecords } from '../feeds/sourceRecords.js';
 import { ArtifactLinkTakenError } from '../store/postgres/artifactStore.js';
 import { findAgentByTokenHash } from '../store/postgres/agentStore.js';
 import { DUE_LIMIT, listDueStories } from '../store/postgres/dueChecks.js';
 import { ENTRIES_LIMIT, LIST_LIMIT, listIngestedStories, listStoryEntries, readIngested } from '../store/postgres/ingestStore.js';
+import { recordFeedReport } from '../store/postgres/feedReports.js';
 import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.js';
 import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
 import type { Writer } from '../store/postgres/writer.js';
 import { createAgentUseRecorder } from './agentLastUsed.js';
 import { hashAgentToken, looksLikeAgentToken, sameTokenHash } from './agentToken.js';
 import { changeKindOf, notifyChange, type ChangeKind } from '../stream/changeFeed.js';
+import { parseFeedReport } from './feedReport.js';
 import type { IngestConfig } from './openIngest.js';
 import { IngestInputError, LIMITS, isIngestKind, parseItem, type ParsedItem } from './parse.js';
 
@@ -198,6 +201,7 @@ export function createIngestRouter(
           return;
         }
         res.locals.ingestAgentId = found.id;
+        res.locals.ingestAgentName = found.name;
         recordUse(found.id);
         next();
       },
@@ -360,6 +364,32 @@ export function createIngestRouter(
       res.json({ storyId, items });
     } catch (error) {
       const { status, ...rest } = failure(error, warn, 'entries read');
+      res.status(status).json(rest);
+    }
+  });
+
+  // A feed's run report (NEWS-551): how the run went, for the admin's Agents page. It stores no
+  // content, so it is no ingest kind, and only the agent named in the feed's record may send it.
+  router.post('/feed-report', async (req, res) => {
+    const parsed = parseFeedReport(req.body);
+    if ('error' in parsed) {
+      res.status(422).json({ error: parsed.error, reason: 'invalid' });
+      return;
+    }
+    try {
+      const feed = feedRecords().find((record) => record.id === parsed.feed);
+      if (feed === undefined) {
+        res.status(422).json({ error: 'no feed with this id in feeders/sources.json', reason: 'invalid' });
+        return;
+      }
+      if (feed.agent.toLowerCase() !== (res.locals.ingestAgentName as string).toLowerCase()) {
+        res.status(403).json({ error: `only the agent named ${feed.agent} reports for this feed`, reason: 'forbidden' });
+        return;
+      }
+      await recordFeedReport(config?.pool as Pool, feed.id, parsed.report, now());
+      res.status(200).json({ ok: true });
+    } catch (error) {
+      const { status, ...rest } = failure(error, warn, 'feed report');
       res.status(status).json(rest);
     }
   });

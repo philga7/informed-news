@@ -59,6 +59,8 @@ export const eiaSpec = officialFigureSpec({
 	tokenKey: 'EIA_FEEDER_TOKEN',
 	storyKey: 'EIA_STORY_ID',
 	read: async ({ now, fetch, sleep }) => readStocks(await fetchSource("EIA's weekly crude stocks", SOURCE_URL, { fetch, sleep, as: 'text' }), now()),
+	atLeast: MIN_WEEKS,
+	coversTo: ({ week }) => week,
 	buildRow,
 	period: ({ week }) => `the week ending ${week}`
 });
