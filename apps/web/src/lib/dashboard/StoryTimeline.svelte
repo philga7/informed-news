@@ -351,6 +351,7 @@
 	import StoryRail from './StoryRail.svelte';
 	import LeadModule from './LeadModule.svelte';
 	import NowSummary from './NowSummary.svelte';
+	import StoryBranches from './StoryBranches.svelte';
 	import StoryBrief from './StoryBrief.svelte';
 	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
 	import { artifactTitle, leadPanel, readArtifacts, storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
@@ -1056,6 +1057,9 @@
 		{/if}
 	</div>
 {/if}
+{#key timeline.id}
+	<StoryBranches branches={rail?.branches ?? []} {statusWord} monthDay={readerMonthDay} />
+{/key}
 {#if timeline.hubId !== null && timeline.hubId !== '' && timeline.hubTitle !== null && timeline.hubTitle !== ''}
 	<p class="part">
 		{#if timeline.hubLink === false}
