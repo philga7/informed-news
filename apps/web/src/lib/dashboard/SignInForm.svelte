@@ -11,7 +11,14 @@
 </script>
 
 <script lang="ts">
-	let { onSignedIn }: { onSignedIn: () => void } = $props();
+	let {
+		onSignedIn,
+		emailOnly = false,
+	}: {
+		onSignedIn: () => void;
+		/** NEWS-545: the approval page needs an account, so no site password there. Its form looks like Settings. */
+		emailOnly?: boolean;
+	} = $props();
 
 	let email = $state('');
 	let password = $state('');
@@ -30,6 +37,10 @@
 		event.preventDefault();
 		if (busy || password === '') return;
 		const trimmed = email.trim();
+		if (emailOnly && trimmed === '') {
+			message = 'Enter your email.';
+			return;
+		}
 		busy = true;
 		message = null;
 		try {
@@ -68,12 +79,12 @@
 	}
 </script>
 
-<form onsubmit={submit}>
+<form class:boxed={emailOnly} onsubmit={submit}>
 	<label>
 		Email
-		<input type="email" autocomplete="email" aria-describedby="sign-in-email-hint" bind:value={email} />
+		<input type="email" autocomplete="email" aria-describedby={emailOnly ? undefined : 'sign-in-email-hint'} bind:value={email} />
 	</label>
-	<p class="hint" id="sign-in-email-hint">{SIGN_IN_PASSWORD_ONLY_HINT}</p>
+	{#if !emailOnly}<p class="hint" id="sign-in-email-hint">{SIGN_IN_PASSWORD_ONLY_HINT}</p>{/if}
 	<label>
 		Password
 		<input type="password" autocomplete="current-password" bind:value={password} />
@@ -132,5 +143,46 @@
 	p {
 		margin: 0.75rem 0 0;
 		color: #b7b2a6;
+	}
+
+	.boxed {
+		max-width: none;
+	}
+
+	.boxed label {
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		color: #8b8b93;
+	}
+
+	.boxed input {
+		min-height: 44px;
+		padding: 0 0.625rem;
+		font-size: 0.875rem;
+		color: #ededed;
+		background: #0a0a0b;
+		border-color: #3f3f46;
+		border-radius: 6px;
+	}
+
+	.boxed button {
+		min-height: 44px;
+		padding: 0 1.125rem;
+		font-size: 0.75rem;
+		font-weight: 600;
+		color: #0a0a0b;
+		background: #8fb3ff;
+		border-color: #8fb3ff;
+		border-radius: 6px;
+	}
+
+	.boxed p {
+		color: #f87171;
+	}
+
+	@media (max-width: 39.99rem) {
+		.boxed button {
+			width: 100%;
+		}
 	}
 </style>

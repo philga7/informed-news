@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import { ADMIN_CHECKS_HREF } from '$lib/shell/shellNav';
 	import { signInHref } from '$lib/shell/signInReturn';
+	import MissingLinksBox from './MissingLinksBox.svelte';
+	import { readMissingLinks, waitBriefly, type MissingLinkGroup } from './missingLinks';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import {
 		UNAVAILABLE,
@@ -22,6 +24,8 @@
 	 */
 
 	let checks = $state<ScheduledCheck[] | null>(null);
+	/** NEWS-547: agents' new entries with no source link; a failed read keeps the last ones. */
+	let missing = $state<MissingLinkGroup[]>([]);
 	let failed = $state(false);
 	let signedOut = $state(false);
 	const signIn = signInHref(ADMIN_CHECKS_HREF);
@@ -40,7 +44,10 @@
 
 	async function load(): Promise<void> {
 		const mine = ++loadSeq;
-		const read = await readChecks();
+		const linksRead = readMissingLinks().then((groups) => {
+			if (groups !== null && mine === loadSeq) missing = groups;
+		});
+		const [read] = await Promise.all([readChecks(), checks === null ? waitBriefly(linksRead) : undefined]);
 		if (mine !== loadSeq) return;
 		now = new Date();
 		if (read.kind === 'signed-out') {
@@ -108,6 +115,7 @@
 {:else if checks === null}
 	<LoadingStatus />
 {:else}
+	<MissingLinksBox groups={missing} {now} />
 	<div class="counts">
 		{#each counts as { state, n } (state)}
 			<span class="count-chip {state}">{NAME[state]} {n}</span>

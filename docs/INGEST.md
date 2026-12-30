@@ -63,7 +63,7 @@ One item answers with its status and `{ "kind", "id", "outcome" }`, plus `"owner
 |---|---|---|
 | 201 | `created` | New item stored |
 | 200 | `unchanged` | The same id with the same content was already stored. Nothing changed |
-| 200 | `updated` | A story, one of its nested rows, a CFP footer, or an artifact changed |
+| 200 | `updated` | A story, one of its nested rows, a CFP footer, an artifact, or an entry given [the links it lacked](#adding-links-to-a-stored-entry) changed |
 | 409 | `conflict` | The id is already stored with different content (fixed kinds), a nested id belongs to another story, a story's role or hub would change, another agent's artifact would change, or an artifact's link is already stored under another id. For that last one the answer also has `artifactId`, the stored one |
 | 422 | `invalid` | The item breaks a rule. `error` says which field and why |
 | 422 | `missing` | The item refers to a story, entry, source, artifact, category or user that does not exist |
@@ -77,11 +77,11 @@ Errors never contain SQL text, constraint names or table names. A `missing` erro
 Every item carries its own `id`: 1 to 200 letters, digits, `.`, `_`, `:` or `-`, for example `grok:story:musk-spacex`. Ids are the agent's. The site never makes one for an item an agent posts. (The site makes the ids for what users write in the site.)
 
 - **Story:** created, or its own fields are replaced by the new post. Its role and hub cannot change.
-- **Entry, Breaking item, CFP item, Morning item:** fixed once stored. Sending the same id again with the same content changes nothing. Different content is a 409. To correct an entry, post a new entry with a new id and `corrects` (see [Corrections and soft removes](#corrections-and-soft-removes)).
+- **Entry, Breaking item, CFP item, Morning item:** fixed once stored. Sending the same id again with the same content changes nothing. Different content is a 409, with one exception for an entry: [links it was stored without](#adding-links-to-a-stored-entry). To correct an entry, post a new entry with a new id and `corrects` (see [Corrections and soft removes](#corrections-and-soft-removes)).
 - **CFP footer:** one per day. A new note for a day replaces the old.
 - **Artifact:** corrected by its first writer, by sending the same id again. See [`artifact`](#artifact).
 
-A retry of anything is always safe.
+A retry of anything is always safe. (A late retry of an entry's first post, after its links were added, answers 409 and changes nothing.)
 
 An id that points at another row is at most 200 characters once trimmed, because no id is longer: `hubId`, `ownerUserId`, `links[].toStoryId`, an entry's `storyId` and `corrects`, a citation's `sourceId`, each of a story's or an entry's `artifactIds`, a Breaking item's `storyId` and `entryId`, and a CFP item's `storyId`. A longer one is **422** `invalid`, naming the field. The [JSON Schema](#json-schema) refuses it too.
 
@@ -179,10 +179,20 @@ Nested rows are created or updated by their own id (tags by slug, links by the s
 | `label` | entry label | Required |
 | `body` | text | Optional. The headline and change bullets carry the update |
 | `changes` | list of text | Up to 10 short bullets of up to 280 characters each |
-| `sources` | list of `{ sourceId?, url?, label? }` | A citation that names a story source (`sourceId`) may leave out `url` and `label`. They are copied from that source: its URL (which may be empty) and its outlet. A citation with no `sourceId` needs both |
+| `sources` | list of `{ sourceId?, url?, label? }` | A citation that names a story source (`sourceId`) may leave out `url` and `label`. They are copied from that source: its URL (which may be empty) and its outlet. Put a link on every entry: one stored with none shows up as a notice for the admin, and [can still be given its links](#adding-links-to-a-stored-entry). A citation with no `sourceId` needs both |
 | `tags` | list of `{ slug, name }` | Up to 20. A new slug is added to the story's tags. A known slug keeps its name. A `slug` is up to 200 characters. An entry stored before NEWS-500 with a longer one answers **422** when posted again, and **409** without that tag; it is already stored, so do not send it again |
 | `corrects` | entry id | Optional. An entry of the same story that this one corrects. See [Corrections and soft removes](#corrections-and-soft-removes) |
 | `artifactIds` | list of artifact ids | Optional. Up to 20, in the order to show them. Fixed with the entry: a re-post must send the same list, and an entry stored without any stays `unchanged` without the field. A citation whose link is one of these artifacts is **422** `invalid`, because the record would be listed twice. See [`artifact`](#artifact) |
+
+#### Adding links to a stored entry
+
+An agent may add `sources` to an entry that was stored with no link (NEWS-547). Post the entry again with the same `id`, everything else exactly as stored, and at least one source with an `http(s)` link. The answer counts it as `updated`. Its text, label, dates, tags, writer and arrival time stay as they were.
+
+- Keep every source the entry already names, with its `sourceId` when it has one. Leaving one out is a 409.
+- A citation that names a story source takes that source's link as it is now, so once the story source has a link, sending the entry again unchanged is enough. A `sourceId` that is not one of the story's sources is a 422, as in a first post.
+- An entry that already has a link, or an attached artifact that was not removed, takes no more. That is a 409, as is any other change sent along with the links.
+- Any agent that may post to the story can add them, not only the one that wrote the entry. The entry keeps its first writer.
+- A removed story's entry takes none.
 
 ### `artifact`
 

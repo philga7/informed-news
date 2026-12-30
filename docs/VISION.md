@@ -57,7 +57,7 @@ The steps are in [RUNBOOK.md](RUNBOOK.md).
 
 ## One API and one MCP
 
-One API (`mvp/server`) sits in front of all three layers, and the shell, the feeders and the bots are its clients. One MCP address, `/mcp`, is part of it ([NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509)). It is read-only: a reader's own AI assistant can read the structured story spine (stories, entries, evidence labels and source links), and sees only shared stories, never a private one. It works with an access key, for the operator's account only for now. A sign-in for the Claude apps is next ([NEWS-545](https://informedcrew.atlassian.net/browse/NEWS-545)).
+One API (`mvp/server`) sits in front of all three layers, and the shell, the feeders and the bots are its clients. One MCP address, `/mcp`, is part of it ([NEWS-509](https://informedcrew.atlassian.net/browse/NEWS-509)). It is read-only: a reader's own AI assistant can read the structured story spine (stories, entries, evidence labels and source links), and sees only shared stories, never a private one. Claude's own apps connect by a sign-in ([NEWS-545](https://informedcrew.atlassian.net/browse/NEWS-545)) and other tools by an access key, for the operator's account only for now.
 
 ## Modules
 
