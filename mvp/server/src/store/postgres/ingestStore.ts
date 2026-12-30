@@ -709,14 +709,17 @@ function sameEntry(draft: EntryDraft, slugs: string[], stored: StoryEntryRecord,
 
 /**
  * True when each stored citation is still there, as one of its own in the new list: the same
- * outlet, and the same story source when it names one.
+ * outlet, and the same story source when it names one. A story source renamed since is still the
+ * same one, unless the post gives the citation another name itself.
  */
-function keepsEverySource(stored: EntrySourceRecord[], next: EntrySourceRecord[]): boolean {
-  const left = [...next];
+function keepsEverySource(stored: EntrySourceRecord[], next: EntrySourceRecord[], sent: EntryDraft['sources']): boolean {
+  const left = next.map((source, i) => ({ ...source, named: sent[i]?.label != null }));
   // Those that name a story source go first, so a plain one cannot take their match.
   const byStrictest = [...stored].sort((a, b) => Number(a.sourceId === null) - Number(b.sourceId === null));
   return byStrictest.every((kept) => {
-    const at = left.findIndex((s) => s.label === kept.label && (kept.sourceId === null || s.sourceId === kept.sourceId));
+    const at = left.findIndex((s) =>
+      kept.sourceId === null ? s.label === kept.label : s.sourceId === kept.sourceId && (s.label === kept.label || !s.named),
+    );
     if (at === -1) return false;
     left.splice(at, 1);
     return true;
@@ -740,7 +743,7 @@ async function fillEntryLinks(client: PoolClient, draft: EntryDraft): Promise<bo
   await client.query('SAVEPOINT entry_links');
   await client.query('DELETE FROM story_entry_sources WHERE entry_id = $1', [draft.id]);
   const written = await insertEntrySources(client, draft);
-  if (written.some((source) => isHttpUrl(source.url)) && keepsEverySource(current.sources, written)) return true;
+  if (written.some((source) => isHttpUrl(source.url)) && keepsEverySource(current.sources, written, draft.sources)) return true;
   await client.query('ROLLBACK TO SAVEPOINT entry_links');
   return false;
 }

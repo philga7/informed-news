@@ -189,7 +189,7 @@ Nested rows are created or updated by their own id (tags by slug, links by the s
 An agent may add `sources` to an entry that was stored with no link (NEWS-547). Post the entry again with the same `id`, everything else exactly as stored, and at least one source with an `http(s)` link. The answer counts it as `updated`. Its text, label, dates, tags, writer and arrival time stay as they were.
 
 - Keep every source the entry already names, with its `sourceId` when it has one. Leaving one out is a 409.
-- A citation that names a story source takes that source's link as it is now, so once the story source has a link, sending the entry again unchanged is enough.
+- A citation that names a story source takes that source's link as it is now, so once the story source has a link, sending the entry again unchanged is enough. A `sourceId` that is not one of the story's sources is a 422, as in a first post.
 - An entry that already has a link, or an attached artifact that was not removed, takes no more. That is a 409, as is any other change sent along with the links.
 - Any agent that may post to the story can add them, not only the one that wrote the entry. The entry keeps its first writer.
 - A removed story's entry takes none.

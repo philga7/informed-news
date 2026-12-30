@@ -1508,6 +1508,19 @@ test('a cited story source that gained its link gives it to the entry (NEWS-547)
   assert.equal((await putEntry(pool, TEST_WRITER, cited)).outcome, 'unchanged');
 });
 
+test('a story source renamed as it gains its link still gives it to the entry (NEWS-547)', async (t) => {
+  const pool = store(t);
+  const outlet = uid('src');
+  const story = storyPost({ sources: [{ id: outlet, outlet: 'IRNA' }] });
+  await putStory(pool, TEST_WRITER, story);
+  const cited = { ...linkless(story.id), sources: [{ sourceId: outlet }] };
+  await putEntry(pool, TEST_WRITER, cited);
+  await putStory(pool, TEST_WRITER, { ...story, sources: [{ id: outlet, outlet: 'IRNA (state agency)', url: 'https://example.com/irna' }] });
+  await refused(putEntry(pool, TEST_WRITER, { ...cited, sources: [{ sourceId: outlet, label: 'Other' }] }), 'conflict');
+  assert.equal((await putEntry(pool, TEST_WRITER, cited)).outcome, 'updated');
+  assert.equal((await putEntry(pool, TEST_WRITER, cited)).outcome, 'unchanged');
+});
+
 test('an entry with an artifact takes no links; once the artifact is removed it does (NEWS-547)', async (t) => {
   const pool = store(t);
   const story = storyPost();
