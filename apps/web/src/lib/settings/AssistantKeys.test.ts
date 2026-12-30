@@ -14,10 +14,10 @@ const SECRET = `inrd_${'a'.repeat(43)}`;
 
 type Handler = Parameters<typeof installBriefFetchMock>[0];
 
-function install(options: { keys?: object[]; get?: number; post?: Handler; remove?: Handler } = {}) {
+function install(options: { keys?: object[]; connections?: object[]; get?: number; post?: Handler; remove?: Handler } = {}) {
 	return installBriefFetchMock((call) => {
 		if (call.url === PATH && call.method === 'GET') {
-			return jsonResponse(options.get ?? 200, { ok: true, keys: options.keys ?? [] });
+			return jsonResponse(options.get ?? 200, { ok: true, keys: options.keys ?? [], connections: options.connections });
 		}
 		if (call.method === 'POST') return options.post?.(call) ?? jsonResponse(201, { ok: true, key: NEW, secret: SECRET });
 		if (call.method === 'DELETE') return options.remove?.(call) ?? jsonResponse(200, { ok: true });
@@ -106,7 +106,7 @@ describe('AI assistants in Settings (NEWS-544)', () => {
 
 		await fireEvent.click(off);
 		await fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
-		await screen.findByText('No keys yet.');
+		await screen.findByText('Nothing is connected yet.');
 		expect(mock.calls.at(-1)).toMatchObject({ method: 'DELETE', url: `${PATH}/k1` });
 		expect(document.activeElement?.textContent).toBe('AI assistants');
 	});
@@ -136,17 +136,36 @@ describe('AI assistants in Settings (NEWS-544)', () => {
 		install({ keys: [OLD] });
 		show(false);
 		await screen.findByText('Sign in with your email to make a key or turn one off.');
-		expect(screen.queryAllByRole('button')).toHaveLength(0);
+		expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Copy address']);
+	});
+
+	it("gives the address for Claude's apps, and lists the ones that signed in among the keys (NEWS-545)", async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+		const app = { id: 'c1', app: 'Claude', createdAt: '2026-12-30T12:00:00Z', lastUsedAt: null };
+		const mock = install({ keys: [NEW, OLD], connections: [app] });
+		show();
+		await fireEvent.click(await screen.findByRole('button', { name: 'Copy address' }));
+		expect(writeText).toHaveBeenLastCalledWith(`${location.origin}/mcp`);
+		const rows = [...document.querySelectorAll('[data-key]')];
+		expect(rows.map((row) => row.getAttribute('data-key'))).toEqual(['k2', 'c1', 'k1']);
+		expect(rows[1]?.textContent).toMatch(/Claude\s+Signed in Dec 30 · not used yet/);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Turn off Claude' }));
+		await screen.findByText('It stops working right away. To connect again, connect it in Claude again.');
+		await fireEvent.click(screen.getByRole('button', { name: 'Turn off' }));
+		await waitFor(() => expect(document.querySelector('[data-key="c1"]')).toBeNull());
+		expect(mock.calls.at(-1)).toMatchObject({ method: 'DELETE', url: '/api/me/assistant-connections/c1' });
 	});
 
 	it('words when a key was made and used', () => {
 		const now = new Date(2026, 11, 30, 15);
 		const at = (...parts: [number, number, number, number?, number?]) => new Date(...parts).toISOString();
-		const key = { ...OLD, createdAt: at(2026, 11, 29) };
-		expect(keyLine(key, now)).toBe('Made Dec 29 · not used yet');
-		expect(keyLine({ ...key, lastUsedAt: at(2026, 11, 30, 9, 12) }, now)).toMatch(/^Made Dec 29 · last used today, 9:12\sAM$/);
+		const key = { ...OLD, kind: 'key' as const, createdAt: at(2026, 11, 29) };
+		expect(keyLine(key, now)).toBe('Key made Dec 29 · not used yet');
+		expect(keyLine({ ...key, lastUsedAt: at(2026, 11, 30, 9, 12) }, now)).toMatch(/^Key made Dec 29 · last used today, 9:12\sAM$/);
 		expect(keyLine({ ...key, createdAt: at(2025, 0, 2), lastUsedAt: at(2026, 11, 28) }, now)).toBe(
-			'Made Jan 2, 2025 · last used Dec 28',
+			'Key made Jan 2, 2025 · last used Dec 28',
 		);
 	});
 

@@ -91,7 +91,9 @@ import type { FeedbackSnapshot, FeedbackTopicSnapshot, TrackedEntry } from './st
 import type { TrackedClaimEntry } from './store/index.js';
 import type { Article } from './types/article.js';
 import { createDashboardRouter } from './dashboard/dashboardRoutes.js';
+import { createAssistantConnectRouter } from './assistant/connectRoutes.js';
 import { createAssistantKeyRouter } from './assistant/keyRoutes.js';
+import { createAssistantOauthRouter, createOauthMetadataRouter } from './assistant/oauthRoutes.js';
 import { createAssistantMcpRouter } from './assistant/mcpRoutes.js';
 import { createMeSettingsRouter } from './dashboard/meSettingsRoutes.js';
 import { createTopicFollowRouter } from './dashboard/topicFollowRoutes.js';
@@ -203,7 +205,7 @@ export type CreateAppDeps = {
 /** Ingest paths (NEWS-422): every path under /api/ingest, as the proxy matches it, without regard to case. */
 const INGEST_PATH = /^\/api\/ingest/i;
 /** Assistant access (NEWS-544) is for tools, never for a page on another site. */
-const MCP_PATH = /^\/mcp(\/|$)/i;
+const MCP_PATH = /^\/(mcp|oauth|\.well-known)(\/|$)/i;
 
 /**
  * Every path, under /api, of the reader routes that read or write the database (NEWS-526). They refuse a session
@@ -221,6 +223,8 @@ const DATABASE_PATHS = [
   '/weather',
   '/me/settings',
   '/me/assistant-keys',
+  '/me/assistant-connect',
+  '/me/assistant-connections',
   '/topic-states',
   '/topics/:id/follow-state',
   '/my-stories',
@@ -512,6 +516,12 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     '/mcp',
     createAssistantMcpRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, now, clock: deps.assistantClock }),
   );
+  // NEWS-545: the sign-in for Claude's own apps, outside /api because that is where they look for it.
+  app.use('/.well-known', createOauthMetadataRouter());
+  app.use(
+    '/oauth',
+    createAssistantOauthRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, now, clock: deps.assistantClock }),
+  );
 
   app.use('/api', express.json());
   app.use(createSessionMiddleware());
@@ -582,7 +592,8 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }),
   );
   app.use('/api', createMeSettingsRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
-  app.use('/api', createAssistantKeyRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  app.use('/api', createAssistantKeyRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, now }));
+  app.use('/api', createAssistantConnectRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, now }));
   app.use('/api', createTopicFollowRouter({ ingest: deps.ingest, readTopics: readTopicList }));
   app.use('/api', createPrivateStoryRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   // Admin accounts (NEWS-451): the OPERATOR_EMAIL account only; 404 to anyone else.

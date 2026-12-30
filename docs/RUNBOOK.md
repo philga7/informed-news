@@ -470,6 +470,7 @@ The admin (the account whose email is `OPERATOR_EMAIL`) can list every story and
 |--------|------|--------|
 | GET | `/api/admin/stories` | `{ ok, counts, stories }`, by id, removed stories included. `counts`: `public` and `private` (stories not removed, by whether they have an owner), `closed` (closed, not removed), `removed`. Each story: `id`, `title`, `role`, `hubId`, `status`, `visibility` (`shared` or `private`), `owner` (`{ id, displayName }` or null), `visibilitySetAt` (when the admin last set it, or null), `agent` (the creator agent `{ id, name }`, or null), `readerWritten` (a reader wrote it in the site), `branches` and `entries` (not removed), `followers`, `lastCheckedAt`, `nextCheckAt`, `removed` (`{ at, reason, by }` or null; `by` is `{ agent, name }` or `{ user, displayName }`), `featured` (the story the landing page features; NEWS-486) |
 | GET | `/api/admin/checks` | `{ ok, counts, checks }` (NEWS-401): every story not removed with a next check, oldest first, as `checks list`. `counts`: `missed`, `late`, `due`, `upcoming`. Each check: `id`, `title`, `agentName` (or null), `lastCheckedAt` (or null), `nextCheckAt`, `state`. Admin only (`404` to others), no-store |
+| GET | `/api/admin/missing-links` | `{ ok, stories }` (NEWS-547): entries agents posted to shared, open stories in the last 14 days that have no `http(s)` link and no artifact, by story and agent, newest first. Each: `storyId`, `storyTitle`, `agentName`, `entries` (`id`, `headline`, `receivedAt`). Removed and corrected entries are left out. Admin only (`404` to others), no-store. How an agent adds the links: [INGEST](INGEST.md#adding-links-to-a-stored-entry) |
 | POST | `/api/admin/stories/:id/close` | Body `{ summary? }`. As `checks close [--summary]`: status closed, no next check, the final summary is `summary` (spaces tidied) or the story's NOW line. No summary and no NOW line is `400`. Adds `summaryGiven` |
 | POST | `/api/admin/stories/:id/reassign` | Body `{ to, dryRun?, reason? }`. As `checks reassign --to [--dry-run] [--reason]`. Adds `result` (`reassigned`), `dryRun`, `from`, `to`, `moved` and `skipped`; with `dryRun: true` it answers the same and changes nothing. Already that agent's: `result: "already-owned"` and `owner`. Unknown agent `400`; disabled agent, a reader's story, a story with no creator, or branches that kept being added while it ran (nothing changed, try again) `409` |
 | POST | `/api/admin/stories/:id/check-now` | As `checks now`: the next check is now. A closed story is `409` |
@@ -492,13 +493,13 @@ Who wrote a story is not changed by any of these. There is no hard delete or res
 - Every answer is `Cache-Control: no-store`. The server keeps the answer (a 204 too) in memory for 5 minutes. Featuring or unfeaturing, any other admin story change, and any agent write (ingest post or remove) clear it at once. A change made only in SQL or from a CLI in another process shows within 5 minutes. Reads that arrive while the cache is filling share one database read.
 - Only `GET` (and `HEAD`) answer. Any other method, and any other path under `/api/public`, goes to the session guard like the rest of `/api`: `401` signed out.
 
-### Assistant access (NEWS-544)
+### Assistant access (NEWS-544, NEWS-545)
 
-`/mcp` on the API is a read-only Model Context Protocol server for a reader's AI assistant ([decision](decisions/2026-12-29-assistant-access.md)). It needs `Authorization: Bearer inrd_…`, an access key the reader makes in Settings. It never reads a cookie, and it answers on every host, the public name included. Caddy needs no change: the existing block passes `/mcp` through.
+`/mcp` on the API is a read-only Model Context Protocol server for a reader's AI assistant ([decision](decisions/2026-12-29-assistant-access.md)). It needs `Authorization: Bearer inrd_…`, an access key the reader makes in Settings, or the access token (`inra_…`) of a Claude app the reader let in (below). It never reads a cookie, and it answers on every host, the public name included. Caddy needs no change: the existing block passes `/mcp` through.
 
 - **Who may use it:** the `OPERATOR_EMAIL` account. `ASSISTANT_ACCESS=everyone` in the env file opens it to every account; any other value, or none, keeps it to the operator. Recreate the container after a change. Taking the setting away also stops the keys other accounts made.
 - **Links** in the answers start with the first `CORS_ORIGINS` entry, which is the shell's address, or with the request's own host when that is empty.
-- **Answers:** 401 without a working key, 429 with `Retry-After` past 120 requests a minute for one key or after 30 bad keys in a minute from one address, 403 to a web page, 503 with no database.
+- **Answers:** 401 without a working key or token, with where to sign in in `WWW-Authenticate`; 429 with `Retry-After` past 120 requests a minute for one key or connection, or after 30 bad keys in a minute from one address, 403 to a web page, 503 with no database.
 - **Keys** are in `assistant_keys` (schema v20): the hash, the account's session stamp and the last-used time. To end every key at once: `DELETE FROM assistant_keys;`.
 - **Session routes** behind the Settings box: `GET` and `POST /api/me/assistant-keys`, and `DELETE /api/me/assistant-keys/:id`. An account that may not use this gets 404. A change needs an email sign-in (403).
 - **Received time:** `story_entries.received_at` is filled by the database for entries stored from schema v20 on. Older ones stay empty.
@@ -510,6 +511,31 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://news-api.informedcrew.c
 ```
 
 Then make a key in Settings, run the command it shows, and `claude mcp list` says Connected.
+
+**The sign-in for Claude's own apps** (NEWS-545, [decision](decisions/2026-12-30-claude-apps-sign-in.md)) is OAuth 2.1 with PKCE, on the same server. In Claude, the reader adds the `/mcp` address as a custom connector, and the rest follows from the 401:
+
+| Path | What it does |
+|------|------|
+| `GET /.well-known/oauth-protected-resource` (and `…/mcp`) | Names `/mcp` and this server as the one that signs readers in |
+| `GET /.well-known/oauth-authorization-server` | The two addresses below and what is supported |
+| `GET /oauth/authorize` | Checks the ask, then opens `/shell/connect` on the shell with the ask as signed text, good for 10 minutes. Stores nothing |
+| `GET`, `POST /api/me/assistant-connect` | The page's own calls, with the reader's session: who asks, and Allow or Don't allow |
+| `POST /oauth/token` | A one-time code (60 seconds), or a refresh token, for an access token (1 hour) and the next refresh token (90 days) |
+| `DELETE /api/me/assistant-connections/:id` | Turn off |
+
+- **The addresses** are `https://` and `PUBLIC_API_HOST`, on whatever name a request comes in. Empty, they follow the request's own host.
+- **One client is accepted:** Claude's published one, `https://claude.ai/oauth/mcp-oauth-client-metadata`, with the callback `https://claude.ai/api/mcp/auth_callback`. Both are fixed in `connections.ts`; nothing is fetched. If Claude ever changes them, connecting ends on "This request can't be used" and the two values need an update.
+- **A refresh token works once.** Sent again within 60 seconds it still answers, for a lost reply. Later than that, or a code sent twice, ends the whole connection, and the reader connects again. An address that sends 30 bad codes or tokens in a minute gets 429 for further bad ones; working ones still go through, because every reader's Claude calls from the same few addresses. Access that has simply run out never counts as a bad key on `/mcp`.
+- **Tables** (schema v21): `assistant_connections`, `assistant_codes`, `assistant_tokens`, hashes only. To end every connection at once: `DELETE FROM assistant_connections;`. A new `SESSION_SECRET` ends only asks that are waiting for an answer.
+
+Check it after a deploy:
+
+```bash
+curl -s https://news-api.informedcrew.com/.well-known/oauth-protected-resource/mcp   # "resource":"https://news-api.informedcrew.com/mcp"
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://news-api.informedcrew.com/oauth/authorize   # 302 https://news.informedcrew.com/shell/connect
+```
+
+Then add the address in Claude, press Allow, and ask what is new in a story.
 
 ## Story checks (NEWS-400, NEWS-404, NEWS-411)
 

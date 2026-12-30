@@ -1,3 +1,15 @@
+## [0.152.0](https://github.com/philga7/informed-news/compare/v0.151.0...v0.152.0) (2026-12-30)
+
+### Features
+
+* **NEWS-547:** warn the admin when a story entry has no source link ([#579](https://github.com/philga7/informed-news/issues/579)) ([98485f9](https://github.com/philga7/informed-news/commit/98485f92a7f269c267a31e27b343152669a622d0))
+
+## [0.151.0](https://github.com/philga7/informed-news/compare/v0.150.0...v0.151.0) (2026-12-30)
+
+### Features
+
+* **NEWS-545:** connect the Claude apps to Informed News with a sign-in ([#573](https://github.com/philga7/informed-news/issues/573)) ([1531d43](https://github.com/philga7/informed-news/commit/1531d432ea8e009e209000c628acdbef3bea7587))
+
 ## [0.150.0](https://github.com/philga7/informed-news/compare/v0.149.0...v0.150.0) (2026-12-30)
 
 ### Features

@@ -172,7 +172,7 @@ test('a password change ends every key, and so does disabling the account, also 
   assert.equal((await ping(base, first.secret)).status, 401);
 
   const again = await login(base, { email: OPERATOR, password: 'a-longer-secret' });
-  assert.deepEqual((await send(`${base}${KEYS}`, 'GET', again)).body, { ok: true, keys: [] });
+  assert.deepEqual((await send(`${base}${KEYS}`, 'GET', again)).body, { ok: true, keys: [], connections: [] });
   const second = await makeKey(base, again);
   await disableUser(pool, operatorId);
   assert.equal((await ping(base, second.secret)).status, 401);
@@ -231,7 +231,7 @@ test('/mcp answers a working key only: never a cookie, a web page or a list of m
   for (const headers of wrong) {
     const refused = await send(`${base}/mcp`, 'POST', { ...ACCEPT, ...headers }, PING);
     assert.equal(refused.status, 401);
-    assert.equal(refused.headers.get('www-authenticate'), 'Bearer');
+    assert.match(refused.headers.get('www-authenticate') ?? '', /^Bearer /);
   }
   const page = await send(`${base}/mcp`, 'POST', { ...ACCEPT, authorization, origin: SITE }, PING);
   assert.equal(page.status, 403);
