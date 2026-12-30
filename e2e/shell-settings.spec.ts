@@ -126,7 +126,7 @@ for (const width of [1280, 390, 320]) test(`at ${width} the AI assistants box ma
 	await expect(page.locator('[data-new-key]')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Turn off Laptop' }).click();
 	await page.getByRole('group', { name: 'Turn off Laptop?' }).getByRole('button', { name: 'Turn off' }).click();
-	await expect(page.getByText('No keys yet.')).toBeVisible();
+	await expect(page.getByText('Nothing is connected yet.')).toBeVisible();
 	await noSideScroll(page);
 });
 

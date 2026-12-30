@@ -12,8 +12,9 @@
 	} from './assistantKeysClient';
 
 	/**
-	 * The "AI assistants" box in Settings (NEWS-544, its approved drawing): make an access key,
-	 * see when each was last used, and turn one off. Nothing is drawn until the server has listed
+	 * The "AI assistants" box in Settings (NEWS-544, NEWS-545, their approved drawings): the address
+	 * that connects Claude's own apps, an access key for other tools, and one list of both, with when
+	 * each was last used and a way to turn it off. Nothing is drawn until the server has listed
 	 * the keys, so an account without assistant access never sees the box. A new key is on screen
 	 * until the page is left; the server can't show it again.
 	 */
@@ -25,9 +26,10 @@
 	let ending = $state(false);
 	let error = $state<string | null>(null);
 	let made = $state<{ id: string; name: string; secret: string } | null>(null);
-	let copied = $state<'key' | 'command' | null>(null);
+	let copied = $state<'key' | 'command' | 'address' | null>(null);
 	/** No clipboard: the whole command is shown, to select by hand. */
 	let copyFailed = $state(false);
+	let addressCopyFailed = $state(false);
 	let confirming = $state<AssistantKey | null>(null);
 
 	let heading = $state<HTMLElement>();
@@ -63,14 +65,16 @@
 		keys = [result.key, ...(keys ?? [])];
 	}
 
-	async function copy(what: 'key' | 'command'): Promise<void> {
-		if (made === null) return;
+	async function copy(what: 'key' | 'command' | 'address'): Promise<void> {
+		const text = { key: made?.secret ?? '', command, address: mcpUrl() }[what];
+		if (what === 'address') addressCopyFailed = false;
 		try {
-			await navigator.clipboard.writeText(what === 'key' ? made.secret : command);
+			await navigator.clipboard.writeText(text);
 			copied = what;
 		} catch {
 			copied = null;
-			copyFailed = true;
+			if (what === 'address') addressCopyFailed = true;
+			else copyFailed = true;
 		}
 	}
 
@@ -94,7 +98,7 @@
 		const key = confirming;
 		if (key === null || ending) return;
 		ending = true;
-		const result = await endKey(key.id);
+		const result = await endKey(key);
 		ending = false;
 		if (result.kind === 'signed-out') return onSignedOut();
 		if (result.kind === 'refused') {
@@ -127,9 +131,20 @@
 			<span class="aside">read only</span>
 		</div>
 		<p class="intro">
-			An access key lets a tool such as Claude Code read the site's shared stories, with their labels and links. It can't
-			change anything, and it never sees private stories.
+			An AI assistant can read the site's shared stories, with their labels and links. It can't change anything, and it
+			never sees private stories.
 		</p>
+		<h3>Claude on the web, computer and phone</h3>
+		<p class="how">In Claude, add a custom connector with this address. Claude then sends you here to allow it.</p>
+		<div class="address">
+			<b data-assistant-address>{mcpUrl()}</b>
+			<button type="button" class="btn" onclick={() => void copy('address')}
+				>{copied === 'address' ? 'Copied' : 'Copy address'}</button
+			>
+			{#if addressCopyFailed}<span class="hint" role="status">Couldn't copy. Select the text instead.</span>{/if}
+		</div>
+		<h3>Claude Code and other tools</h3>
+		<p class="how">Make an access key and give it to the tool.</p>
 		{#if emailSignIn}
 			<form class="make" onsubmit={(event) => void make(event)} novalidate>
 				<label class="key-field"
@@ -165,7 +180,7 @@
 			</div>
 		{/if}
 		{#if keys.length === 0}
-			<p class="none">No keys yet.</p>
+			<p class="none">Nothing is connected yet.</p>
 		{:else}
 			<ul class="keys">
 				{#each keys as key (key.id)}
@@ -189,7 +204,9 @@
 				<div class="confirm" role="group" aria-labelledby="end-key-h" aria-describedby="end-key-p">
 					<strong id="end-key-h">Turn off {confirming.name}?</strong>
 					<span class="confirm-text" id="end-key-p"
-						>It stops working right away. To connect again, make a new key.</span
+						>It stops working right away. To connect again, {confirming.kind === 'key'
+							? 'make a new key'
+							: 'connect it in Claude again'}.</span
 					>
 					<button type="button" class="btn" bind:this={cancelButton} onclick={() => void closeConfirm()}>Cancel</button>
 					<button type="button" class="btn warn" aria-disabled={ending ? 'true' : undefined} onclick={() => void end()}
@@ -197,7 +214,7 @@
 					>
 				</div>
 			{/if}
-			<p class="foot">Changing your password turns off every key.</p>
+			<p class="foot">Changing your password turns off all of these.</p>
 		{/if}
 	</div>
 {/if}
@@ -244,6 +261,37 @@
 		font-size: 0.875rem;
 		line-height: 1.5;
 		color: #c4c4ca;
+	}
+
+	h3 {
+		margin: 0 0 0.25rem;
+		font-size: 0.9375rem;
+		font-weight: 500;
+	}
+
+	.how {
+		margin: 0 0 0.5rem;
+		font-size: 0.875rem;
+		line-height: 1.5;
+		color: #c4c4ca;
+	}
+
+	.address {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.375rem 0.625rem;
+		margin-bottom: 1.125rem;
+	}
+
+	.address b {
+		min-width: 0;
+		font-family: var(--font-mono);
+		font-size: 0.8125rem;
+		font-weight: 400;
+		line-height: 1.5;
+		overflow-wrap: anywhere;
+		user-select: all;
 	}
 
 	.make {
@@ -437,6 +485,7 @@
 			flex-basis: 100%;
 		}
 
+		.address .btn,
 		.line .btn {
 			width: 100%;
 		}
