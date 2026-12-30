@@ -158,7 +158,7 @@ function world(stories, { replies = [reply(POINTS)], stop = 'end_turn', onClaude
 	return Object.assign(fn, { calls, byId });
 }
 
-async function run(e, fetch, { now = at('05:05'), argv = [] } = {}) {
+async function run(e, fetch, { now = at('08:10'), argv = [] } = {}) {
 	const out = [];
 	const print = (s) => out.push(s);
 	const code = await runBriefs({ argv, processEnv: { FEEDERS_ENV_FILE: e.file }, fetch, now: () => now, sleep: async () => {}, stdout: print, stderr: print });
@@ -182,7 +182,7 @@ test('a due story gets a brief: its own model and prices, the story fields sent 
 			id: 's:p-brief',
 			kind: 'brief',
 			title: 'Brief',
-			payload: { writtenAt: '2026-12-29T05:05:00-05:00', readEntryIds: ['s3', 's2', 's1'], points: POINTS.map((p, i) => ({ text: p.text, entryIds: [`s${3 - i}`] })) },
+			payload: { writtenAt: '2026-12-29T08:10:00-05:00', readEntryIds: ['s3', 's2', 's1'], points: POINTS.map((p, i) => ({ text: p.text, entryIds: [`s${3 - i}`] })) },
 			sort: 9
 		}
 	]);
@@ -191,9 +191,9 @@ test('a due story gets a brief: its own model and prices, the story fields sent 
 	assert.equal(f.calls.telegram.length, 0);
 });
 
-test('switched off, or outside 5:00 to 5:30 AM ET: nothing is read; a dry run needs no switch', async () => {
-	for (const [over, now] of [[{ BRIEFS: '' }, at('05:05')], [{ BRIEFS: 'off' }, at('05:05')], [{}, at('04:05')], [{}, at('06:05')]]) {
-		const { code } = await run(setup(over), () => assert.fail('no fetch'), { now });
+test('switched off: nothing is read; a dry run needs no switch', async () => {
+	for (const BRIEFS of ['', 'off']) {
+		const { code } = await run(setup({ BRIEFS }), () => assert.fail('no fetch'));
 		assert.equal(code, EXIT.OK);
 	}
 	const f = world([story('s', three('s'))]);
@@ -201,6 +201,45 @@ test('switched off, or outside 5:00 to 5:30 AM ET: nothing is read; a dry run ne
 	assert.equal(f.calls.claude.length, 1);
 	assert.equal(f.calls.posts.length, 0);
 	assert.match(out, /1\. Outlets report point A\.\n {3}label: reported\n {3}- 2026-12-28 \[reported\] Headline s3\n {7}https:\/\/wire\.example\/s3/);
+});
+
+const OUTSIDE = /outside 8:00 to 8:30 AM ET \(the other cron hour covers this season\); nothing to do/;
+
+test('the job writes from 8:00 to 8:30 AM ET; outside that it reads nothing and says why', async () => {
+	for (const time of ['08:00', '08:10', '08:30']) {
+		const f = world([story('s', three('s'))]);
+		await run(setup(), f, { now: at(time) });
+		assert.equal(f.calls.posts.length, 1, time);
+	}
+	for (const time of ['05:05', '07:10', '07:59', '08:31', '09:10']) {
+		const { code, out } = await run(setup(), () => assert.fail('no fetch'), { now: at(time) });
+		assert.equal(code, EXIT.OK, time);
+		assert.match(out, OUTSIDE, time);
+	}
+});
+
+test('of the cron line\'s two UTC times, exactly one is in the window, winter and summer', async () => {
+	for (const [date, hour] of [['2026-12-29', '13'], ['2026-07-15', '12']]) {
+		const inside = [];
+		for (const utc of ['12', '13']) {
+			const { out } = await run(setup(), world([]), { now: new Date(`${date}T${utc}:10:00Z`) });
+			if (!OUTSIDE.test(out)) inside.push(utc);
+		}
+		assert.deepEqual(inside, [hour], date);
+	}
+});
+
+test("today's cron line, which passes --any-time, still writes at 8:10", async () => {
+	const f = world([story('s', three('s'))]);
+	await run(setup(), f, { argv: ['--any-time'] });
+	assert.equal(f.calls.posts.length, 1);
+});
+
+test('a dry run of a named story works at any hour, with no --any-time', async () => {
+	const f = world([story('s', three('s'))]);
+	await run(setup(), f, { now: at('16:00'), argv: ['--dry-run', '--story', 's'] });
+	assert.equal(f.calls.claude.length, 1);
+	assert.equal(f.calls.posts.length, 0);
 });
 
 test('a private, closed or removed story is never sent to Claude, named or not', async () => {
@@ -227,7 +266,7 @@ test('a story made private while Claude writes is not posted', async () => {
 	assert.match(again.out, /no second try: it was made private/);
 });
 
-const briefed = (id, entries, read, over) => story(id, entries, { panels: [{ id: `${id}:p-brief`, kind: 'brief', payload: { writtenAt: '2026-12-28T05:05:00-05:00', readEntryIds: read, points: [{ text: 't', entryIds: [read[0]] }] } }], ...over });
+const briefed = (id, entries, read, over) => story(id, entries, { panels: [{ id: `${id}:p-brief`, kind: 'brief', payload: { writtenAt: '2026-12-28T08:10:00-05:00', readEntryIds: read, points: [{ text: 't', entryIds: [read[0]] }] } }], ...over });
 
 test('due: 3 new entries, or a cited entry removed or corrected; the most new entries first', async () => {
 	const more = (p) => [entry(`${p}5`, 29, { occurredAt: '2026-12-29T09:00:00.000Z' }), entry(`${p}4`, 28), ...three(p)];
@@ -253,7 +292,7 @@ test('a correction dated ahead changes nothing until its time; too few entries l
 	const g = world([story('s', [ahead, ...three('s')])]);
 	await run(setup(), g);
 	assert.deepEqual(g.calls.posts[0].panels[0].payload.readEntryIds, ['s3', 's2', 's1']);
-	const later = await run(setup(), f, { now: new Date('2026-12-31T05:05:00-05:00') });
+	const later = await run(setup(), f, { now: new Date('2026-12-31T08:10:00-05:00') });
 	assert.match(later.out, /1 due: s /);
 });
 

@@ -12,8 +12,8 @@ import { defaults, exitFor, runJob } from './job.mjs';
 import { LABELS } from './labels.mjs';
 import { siteClient } from './site.mjs';
 
-const WINDOW = [5 * 60, 5 * 60 + 30]; // starts from 5:00 to 5:30 AM ET, before the OSINT card (6:10) and the BLUF (6:30)
-const START_MS = 40 * 60_000; // no new brief after this long, so a run is over by about 6:15
+const WINDOW = [8 * 60, 8 * 60 + 30]; // starts from 8:00 to 8:30 AM ET, after the BLUF's window (6:30 to 7:59)
+const START_MS = 40 * 60_000; // no new brief after this long, so a run is over within about 50 minutes
 const CALL_MS = 8 * 60_000; // both tries at one brief share this
 const NEW_ENTRIES = 3; // a story is due with this many entries its brief has not read
 const READ_MAX = 40; // the latest entries Claude is sent
@@ -266,7 +266,7 @@ function readable(story, points, entries) {
 
 // ---------- the job ----------
 
-/** Run the briefs job once (daily, about 5:05 AM ET). Resolves to the exit code. */
+/** Run the briefs job once (daily, about 8:10 AM ET). Resolves to the exit code. */
 export function runBriefs(deps = {}) {
 	const { argv, stderr } = defaults(deps);
 	const named = namedStories(argv);
@@ -287,7 +287,7 @@ async function writeBriefs(job, named) {
 	const { hour, minute } = etParts(start);
 	const minutes = hour * 60 + minute;
 	if (!d.argv.includes('--any-time') && !named.length && (minutes < WINDOW[0] || minutes > WINDOW[1])) {
-		log('outside 5:00 to 5:30 AM ET (the other cron hour covers this season); nothing to do');
+		log('outside 8:00 to 8:30 AM ET (the other cron hour covers this season); nothing to do');
 		return EXIT.OK;
 	}
 	const { model, limit, prices } = briefSettings(env);
