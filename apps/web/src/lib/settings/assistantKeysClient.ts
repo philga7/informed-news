@@ -1,16 +1,25 @@
 /**
  * The reader's access keys for AI assistants (NEWS-544): `GET`, `POST` and `DELETE`
- * `/api/me/assistant-keys`. Every call here answers a plain result and never throws.
+ * `/api/me/assistant-keys`. The same read lists the Claude apps they let in (NEWS-545), which
+ * `DELETE /api/me/assistant-connections/<id>` ends. Every call here answers a plain result and never throws.
  */
 import { apiUrl } from '$lib/api/apiUrl';
 import { localTime } from '$lib/dashboard/relativeTime';
 
-export type AssistantKey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
+/** An access key, or a Claude app that signed in; `name` is then the app's. */
+export type AssistantKey = {
+	kind: 'key' | 'connection';
+	id: string;
+	name: string;
+	createdAt: string;
+	lastUsedAt: string | null;
+};
 
 export const KEY_NAME_MAX = 60;
 export const KEY_CHANGE_FAILED = "That didn't go through. Try again.";
 
 const KEYS_URL = apiUrl('/api/me/assistant-keys');
+const CONNECTIONS_URL = apiUrl('/api/me/assistant-connections');
 
 type Signed = { kind: 'signed-out' };
 type Refused = { kind: 'refused'; message: string };
@@ -19,11 +28,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parseKey(value: unknown): AssistantKey | null {
+function parseKey(value: unknown, kind: AssistantKey['kind'] = 'key'): AssistantKey | null {
 	if (!isRecord(value)) return null;
-	const { id, name, createdAt, lastUsedAt } = value;
+	const { id, createdAt, lastUsedAt } = value;
+	const name = kind === 'key' ? value.name : value.app;
 	if (typeof id !== 'string' || typeof name !== 'string' || typeof createdAt !== 'string') return null;
-	return { id, name, createdAt, lastUsedAt: typeof lastUsedAt === 'string' ? lastUsedAt : null };
+	return { kind, id, name, createdAt, lastUsedAt: typeof lastUsedAt === 'string' ? lastUsedAt : null };
 }
 
 async function call(url: string, method: string, body?: object): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -48,11 +58,16 @@ function refused(answer: { status: number; body: Record<string, unknown> }): Ref
 	return { kind: 'refused', message: `${error[0]!.toUpperCase()}${error.slice(1)}.` };
 }
 
-/** The keys, or null when this account has none to manage (404) or they can't be read now. */
+/** The keys and signed-in apps, newest first; null when this account may have none (404) or they can't be read now. */
 export async function readKeys(): Promise<AssistantKey[] | null> {
 	const { status, body } = await call(KEYS_URL, 'GET');
 	if (status !== 200 || !Array.isArray(body.keys)) return null;
-	return body.keys.flatMap((key) => parseKey(key) ?? []);
+	// A server from before NEWS-545 sends no connections.
+	const connections = Array.isArray(body.connections) ? body.connections : [];
+	return [
+		...body.keys.flatMap((key) => parseKey(key) ?? []),
+		...connections.flatMap((connection) => parseKey(connection, 'connection') ?? []),
+	].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
 export async function makeKey(name: string): Promise<{ kind: 'made'; key: AssistantKey; secret: string } | Signed | Refused> {
@@ -63,9 +78,9 @@ export async function makeKey(name: string): Promise<{ kind: 'made'; key: Assist
 	return answer.status === 201 && key !== null && typeof secret === 'string' ? { kind: 'made', key, secret } : refused(answer);
 }
 
-/** A key that is already gone counts as turned off. */
-export async function endKey(id: string): Promise<{ kind: 'ended' } | Signed | Refused> {
-	const answer = await call(`${KEYS_URL}/${encodeURIComponent(id)}`, 'DELETE');
+/** A key or app that is already gone counts as turned off. */
+export async function endKey({ kind, id }: Pick<AssistantKey, 'kind' | 'id'>): Promise<{ kind: 'ended' } | Signed | Refused> {
+	const answer = await call(`${kind === 'key' ? KEYS_URL : CONNECTIONS_URL}/${encodeURIComponent(id)}`, 'DELETE');
 	if (answer.status === 401) return { kind: 'signed-out' };
 	return answer.status === 200 || answer.status === 404 ? { kind: 'ended' } : refused(answer);
 }
@@ -79,9 +94,9 @@ function day(iso: string, now: Date): string {
 	});
 }
 
-/** "Made Dec 29 · last used today, 9:12 AM", in the reader's zone. */
+/** "Key made Dec 29 · last used today, 9:12 AM", or "Signed in Dec 29 · …" for an app, in the reader's zone. */
 export function keyLine(key: AssistantKey, now: Date): string {
-	const made = `Made ${day(key.createdAt, now)}`;
+	const made = `${key.kind === 'key' ? 'Key made' : 'Signed in'} ${day(key.createdAt, now)}`;
 	if (key.lastUsedAt === null) return `${made} · not used yet`;
 	const today = new Date(key.lastUsedAt).toDateString() === now.toDateString();
 	return `${made} · last used ${today ? `today, ${localTime(key.lastUsedAt)}` : day(key.lastUsedAt, now)}`;

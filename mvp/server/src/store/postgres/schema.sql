@@ -720,3 +720,43 @@ ALTER TABLE story_entries
 
 ALTER TABLE story_entries
   ALTER COLUMN received_at SET DEFAULT now();
+
+-- Schema v21 (NEWS-545): Claude's own apps, connected by signing in and allowing it.
+-- assistant_connections holds one row per connection, with the session stamp of the account when
+-- it was allowed, as assistant_keys does. Turning it off deletes the row and its tokens.
+-- assistant_codes holds the one-time code an Allow hands to Claude; request_id lets one request be
+-- allowed once. connection_id is what the code was traded for, so a code used twice can end it. It
+-- has no foreign key: ending a connection must not wait on its code. Old codes are deleted when the
+-- next is made. assistant_tokens holds the short-lived access tokens and the refresh tokens that
+-- renew them; a used refresh token stays until it expires, so a copy used later is noticed.
+-- Codes and tokens are stored as SHA-256 hashes only. No row of another table is changed.
+-- Everything below can be applied again safely.
+CREATE TABLE IF NOT EXISTS assistant_connections (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users (id),
+  stamp text NOT NULL,
+  created_at timestamptz NOT NULL,
+  last_used_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS assistant_connections_user_idx ON assistant_connections (user_id);
+
+CREATE TABLE IF NOT EXISTS assistant_codes (
+  code_hash text PRIMARY KEY CONSTRAINT assistant_codes_hash_check CHECK (code_hash ~ '^[0-9a-f]{64}$'),
+  request_id text NOT NULL UNIQUE,
+  user_id text NOT NULL REFERENCES users (id),
+  stamp text NOT NULL,
+  challenge text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  connection_id text
+);
+
+CREATE TABLE IF NOT EXISTS assistant_tokens (
+  token_hash text PRIMARY KEY CONSTRAINT assistant_tokens_hash_check CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+  connection_id text NOT NULL REFERENCES assistant_connections (id) ON DELETE CASCADE,
+  kind text NOT NULL CONSTRAINT assistant_tokens_kind_check CHECK (kind IN ('access', 'refresh')),
+  expires_at timestamptz NOT NULL,
+  used_at timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS assistant_tokens_connection_idx ON assistant_tokens (connection_id);

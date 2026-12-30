@@ -187,6 +187,7 @@ function everyAction(id: string): Array<[string, string, unknown]> {
   return [
     ['GET', '/api/admin/stories', undefined],
     ['GET', '/api/admin/checks', undefined],
+    ['GET', '/api/admin/missing-links', undefined],
     ['POST', `${at}/close`, { summary: 'Done.' }],
     ['POST', `${at}/reassign`, { to: 'Test agent', dryRun: true }],
     ['POST', `${at}/check-now`, {}],
@@ -753,4 +754,61 @@ test('the admin unlinks a matched item; others get 404, a password session 403, 
   assert.equal((await send(base, 'POST', path, adminCookie, {})).body.outcome, 'unchanged');
   const row = await pool.query('SELECT removed_by_user_id FROM item_story_links WHERE removed_at IS NOT NULL');
   assert.deepEqual(row.rows, [{ removed_by_user_id: admin.id }]);
+});
+
+const posted = (id: string, storyId: string, over: object = {}) => ({
+  kind: 'entry',
+  id,
+  storyId,
+  occurredAt: '2026-12-29T12:00:00Z',
+  headline: `Headline ${id}`,
+  label: 'reported',
+  precision: 'time',
+  sources: [],
+  ...over,
+});
+
+test('GET /api/admin/missing-links names agents\' new entries with no link and no record, by story (NEWS-547)', async (t) => {
+  const w = await world(t);
+  const desk = await newAgent(w.pool, 'story-desk');
+  const ok = async (item: object, token?: string) => {
+    const res = await w.agentPost(item, token);
+    assert.ok(res.status === 200 || res.status === 201, res.text);
+  };
+  for (const id of ['m-fed', 'm-closed', 'm-gone']) await ok(hub(id));
+  await ok(hub('m-iran', { sources: [{ id: 'm-irna', outlet: 'IRNA' }] }));
+  await ok(hub('m-private', { ownerUserId: w.reader.id }));
+  await ok({ kind: 'artifact', id: 'm-record', type: 'ruling', title: 'Filing', issuer: 'Court', url: 'https://example.com/filing' });
+
+  await ok(posted('bare', 'm-iran'));
+  await ok(posted('name-only', 'm-iran', { sources: [{ sourceId: 'm-irna' }] }));
+  await ok(posted('by-desk', 'm-fed'), desk.token);
+  // None of these is reported.
+  await ok(posted('linked', 'm-iran', { sources: [{ url: 'https://example.com/a', label: 'Axios' }] }));
+  await ok(posted('recorded', 'm-iran', { artifactIds: ['m-record'] }));
+  await ok(posted('corrected', 'm-iran'));
+  await ok(posted('correction', 'm-iran', { corrects: 'corrected', sources: [{ url: 'https://example.com/c', label: 'AP' }] }));
+  for (const id of ['removed', 'old', 'before-times', 'by-a-person']) await ok(posted(id, 'm-iran'));
+  for (const id of ['m-closed', 'm-gone', 'm-private']) await ok(posted(`on-${id}`, id));
+  const removal = `removed_at = now(), removed_reason = 'x', removed_by_agent_id = '${TEST_AGENT_ID}'`;
+  await w.pool.query(`UPDATE story_entries SET ${removal} WHERE id = 'removed'`);
+  await w.pool.query(`UPDATE story_entries SET received_at = now() - interval '14 days 1 minute' WHERE id = 'old'`);
+  await w.pool.query(`UPDATE story_entries SET received_at = NULL WHERE id = 'before-times'`);
+  await w.pool.query(`UPDATE story_entries SET written_by_agent_id = NULL, written_by_user_id = $1 WHERE id = 'by-a-person'`, [w.reader.id]);
+  await w.pool.query(`UPDATE stories SET status = 'closed' WHERE id = 'm-closed'`);
+  await w.pool.query(`UPDATE stories SET ${removal} WHERE id = 'm-gone'`);
+
+  const read = async () => {
+    const res = await send(w.base, 'GET', '/api/admin/missing-links', w.adminCookie);
+    assert.equal(res.status, 200, res.text);
+    return res.body.stories.map((s: any) => [s.storyId, s.storyTitle, s.agentName, s.entries.map((e: any) => e.id)]);
+  };
+  assert.deepEqual(await read(), [
+    ['m-fed', 'Story m-fed', 'story-desk', ['by-desk']],
+    ['m-iran', 'Story m-iran', 'Test agent', ['name-only', 'bare']],
+  ]);
+
+  // Sending the entry again with a link clears it.
+  await ok(posted('by-desk', 'm-fed', { sources: [{ url: 'https://example.com/fed', label: 'Fed' }] }), desk.token);
+  assert.deepEqual((await read()).map((s: any) => s[0]), ['m-iran']);
 });
