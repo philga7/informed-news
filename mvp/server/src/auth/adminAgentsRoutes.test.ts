@@ -10,6 +10,7 @@ import type { IngestConfig } from '../ingest/openIngest.js';
 import { addAgent, findAgentByName } from '../store/postgres/agentStore.js';
 import { listCategories } from '../store/postgres/categoryStore.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
+import { recordFeedReport } from '../store/postgres/feedReports.js';
 import { createUser, type UserRecord } from '../store/postgres/userStore.js';
 import { ensureTestAgent, scratchSchemaPool, testPool } from '../testing/dashboardTestDb.js';
 
@@ -126,6 +127,7 @@ function everyAction(agent: string): Array<[string, string, unknown]> {
     ['GET', '/api/admin/agents', undefined],
     ['POST', `/api/admin/agents/${encodeURIComponent(agent)}/disable`, {}],
     ['POST', `/api/admin/agents/${encodeURIComponent(agent)}/enable`, {}],
+    ['GET', '/api/admin/feeds', undefined],
     ['GET', '/api/admin/categories', undefined],
     ['POST', '/api/admin/categories', { id: 'new-one', name: 'New one' }],
   ];
@@ -320,4 +322,23 @@ test('when the account check cannot reach the database, the routes answer 404 ev
     assert.deepEqual([res.status, res.body], [404, NOT_FOUND], `${method} ${path}`);
   }
   assert.equal((await findAgentByName(w.pool, 'Grok Bot'))?.enabled, true);
+});
+
+test('the feed list shows every feed, problems first, with its source records (NEWS-551)', async (t) => {
+  const w = await world(t);
+  const now = new Date();
+  const reading = { rows: 60, atLeast: 52, coversTo: '2026-12-25' };
+  await recordFeedReport(w.pool, 'eia', { outcome: 'worked', reading }, now);
+  await recordFeedReport(w.pool, 'bls', { outcome: 'failed', reason: 'BLS did not answer', reading: null }, now);
+  await recordFeedReport(w.pool, 'cfp', { outcome: 'worked', reading }, new Date(now.getTime() - 86_400_000));
+  const res = await send(w.base, 'GET', '/api/admin/feeds', w.adminCookie);
+  assert.equal(res.status, 200);
+  assert.equal(res.cacheControl, 'private, no-store');
+  assert.deepEqual(
+    res.body.feeds.map((feed: { id: string; state: string }) => [feed.id, feed.state]),
+    [['bls', 'failing'], ['cfp', 'stopped'], ['weather', 'waiting'], ['market', 'waiting'], ['eia', 'ok']],
+  );
+  const eia = res.body.feeds.at(-1);
+  assert.deepEqual([eia.name, eia.rows, eia.atLeast, eia.coversTo, eia.lastGoodAt], ['EIA figure', 60, 52, '2026-12-25', now.toISOString()]);
+  assert.equal(eia.sources[0].termsUrl, 'https://www.eia.gov/about/copyrights_reuse.php');
 });

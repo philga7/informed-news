@@ -247,6 +247,8 @@ async function build(ctx) {
 	if (!ctx.dryRun && !ctx.env.FEEDERS_STATE_DIR) throw new ConfigError('FEEDERS_STATE_DIR is required for the CFP seen list');
 	const xml = await fetchSource('the CFP feed', FEED_URL, { fetch: ctx.fetch, sleep: ctx.sleep, as: 'text', headers: { 'user-agent': USER_AGENT } });
 	const items = toCfpItems(parseFeed(xml));
+	// Every item of the feed, not only the new ones: a quiet quarter-hour still read a whole feed.
+	ctx.good({ rows: items.length, atLeast: 1, coversTo: items.map((i) => i.roundupAt.slice(0, 10)).sort().at(-1) });
 	const { post, seenOnly, since } = newItems(items, ctx.state.data, ctx.now());
 	if (post.length) await linkSources(post, ctx);
 	// An item that breaks the ingest rules is logged and marked seen, so it can't block the ones after it.
@@ -269,6 +271,7 @@ async function build(ctx) {
 export const cfpSpec = Object.freeze({
 	name: 'cfp',
 	tokenKey: 'CFP_FEEDER_TOKEN',
+	reports: true,
 	build,
 	validate: validateCfp,
 	// 201 and 200 (unchanged) are seen; so is 409, which is left as is.

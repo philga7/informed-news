@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { ADMIN_AGENTS_HREF } from '$lib/shell/shellNav';
 	import { signInHref } from '$lib/shell/signInReturn';
+	import FeedsBox from './FeedsBox.svelte';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import {
 		UNAVAILABLE,
@@ -116,6 +117,8 @@
 		</p>
 	</section>
 {/if}
+
+{#if !signedOut}<FeedsBox settled={agents !== null || failed} />{/if}
 
 <section class="box integrations" id="integrations" aria-labelledby="integrations-h" data-integrations-slot>
 	<h2 class="h2" id="integrations-h">Integrations · slot</h2>

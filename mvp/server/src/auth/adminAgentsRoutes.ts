@@ -1,6 +1,8 @@
 import { Router, type RequestHandler, type Response } from 'express';
 import type { Pool } from 'pg';
 import { viewerFrom } from '../dashboard/dashboardRoutes.js';
+import { feedHealth } from '../feeds/feedHealth.js';
+import { feedRecords } from '../feeds/sourceRecords.js';
 import type { IngestConfig } from '../ingest/openIngest.js';
 import {
   disableAgent,
@@ -15,6 +17,7 @@ import {
   listCategories,
   normalizeCategoryName,
 } from '../store/postgres/categoryStore.js';
+import { listFeedReports } from '../store/postgres/feedReports.js';
 import { ID_MAX, pgErrorCode } from '../store/postgres/storeSupport.js';
 
 /**
@@ -24,6 +27,7 @@ import { ID_MAX, pgErrorCode } from '../store/postgres/storeSupport.js';
  *   GET  /api/admin/agents                  every agent, oldest first, with when it last wrote
  *   POST /api/admin/agents/:name/disable    → { ok, agent }; its token is refused at ingest
  *   POST /api/admin/agents/:name/enable     → { ok, agent }; the same token works again
+ *   GET  /api/admin/feeds                   every feed's state and its sources' records, problems first (NEWS-551)
  *   GET  /api/admin/categories              every category, in sort order
  *   POST /api/admin/categories              { id, name, sort? } → 201 { ok, category }
  *
@@ -58,7 +62,11 @@ function bad(res: Response, error: string): void {
   res.status(400).json({ ok: false, error });
 }
 
-export function createAdminAgentsRouter(deps: { ingest?: IngestConfig; operatorEmail?: string }): Router {
+export function createAdminAgentsRouter(deps: {
+  ingest?: IngestConfig;
+  operatorEmail?: string;
+  now?: () => Date;
+}): Router {
   const router = Router();
 
   const adminOnly: RequestHandler = (req, res, next) => {
@@ -70,6 +78,7 @@ export function createAdminAgentsRouter(deps: { ingest?: IngestConfig; operatorE
     res.status(404).json(NOT_FOUND);
   };
   router.use('/admin/agents', adminOnly);
+  router.use('/admin/feeds', adminOnly);
   router.use('/admin/categories', adminOnly);
 
   // Every change needs an email sign-in: the shared MVP password is not enough.
@@ -107,6 +116,17 @@ export function createAdminAgentsRouter(deps: { ingest?: IngestConfig; operatorE
       res.json({ ok: true, agents: (await listAgentsWithActivity(pool)).map(publicAgent) });
     } catch (error) {
       failed(res, 'agent list', error);
+    }
+  });
+
+  router.get('/admin/feeds', async (_req, res) => {
+    try {
+      const pool = await poolFor(res);
+      if (!pool) return;
+      const feeds = feedHealth(feedRecords(), await listFeedReports(pool), deps.now?.() ?? new Date());
+      res.json({ ok: true, feeds });
+    } catch (error) {
+      failed(res, 'feed list', error);
     }
   });
 

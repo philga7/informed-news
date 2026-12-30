@@ -182,6 +182,8 @@ describe('MorningCards', () => {
 		expect(weather.getByRole('cell', { name: '57/51' })).toBeVisible();
 		expect(weather.getByRole('cell', { name: '51/40' })).toBeVisible();
 		expect(weather.getByText('now 53° clear rain 16% today')).toBeVisible();
+		// NEWS-551: Open-Meteo's licence asks for this link beside its data.
+		expect(weather.getByRole('link', { name: 'Weather data by Open-Meteo.com' })).toHaveAttribute('href', 'https://open-meteo.com/');
 		expect(weather.getByText('Jefferson')).toBeVisible();
 		expect(weather.getByRole('cell', { name: '64/54' })).toBeVisible();
 		expect(weather.getByRole('cell', { name: '60/42' })).toBeVisible();

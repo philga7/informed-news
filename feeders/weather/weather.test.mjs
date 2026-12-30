@@ -99,7 +99,7 @@ test('the id is weather:<ET date> across the UTC day boundary', () => {
 // ---- the whole feeder, with fixtures standing in for the sources ----
 
 function sourcesFetch({ openMeteo = [fixture('open-meteo.json')], fail = {} } = {}) {
-	const calls = { openMeteo: 0, alerts: [], points: 0, forecast: 0, ingest: [], telegram: [], headers: [] };
+	const calls = { openMeteo: 0, alerts: [], points: 0, forecast: 0, ingest: [], telegram: [], reports: [], headers: [] };
 	const om = [...openMeteo];
 	const fn = async (url, init = {}) => {
 		const u = new URL(String(url));
@@ -130,6 +130,10 @@ function sourcesFetch({ openMeteo = [fixture('open-meteo.json')], fail = {} } = 
 				calls.forecast += 1;
 				return fail.forecast ? json({}, 500) : json(fixture('nws-forecast-jefferson.json'));
 			}
+		}
+		if (u.pathname === '/api/ingest/feed-report') {
+			calls.reports.push(JSON.parse(init.body));
+			return json({ ok: true });
 		}
 		if (u.hostname === 'site.example') {
 			calls.ingest.push(JSON.parse(init.body));
@@ -189,6 +193,7 @@ test('a normal run posts one Weather card with the INGEST shape', async () => {
 	assert.equal('alert' in item.data.locations[2], false);
 	assert.ok(item.data.locations.every((l) => !('note' in l)));
 	assert.equal(fetch.calls.telegram.length, 0);
+	assert.deepEqual(fetch.calls.reports, [{ feed: 'weather', outcome: 'worked', rows: 4, atLeast: 4, coversTo: '2026-12-17' }]);
 });
 
 test('missing ECMWF data after one retry means no post and one Telegram line', async () => {

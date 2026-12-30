@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import { apiUrl } from '$lib/api/apiUrl';
+	import { OPEN_METEO } from '$lib/morning/weatherCredit';
 	import { cardPageHref, etDateOf, idDay, sectionsOf } from '$lib/morning/morningModel';
 	import Sparkline from './Sparkline.svelte';
 	import type { MarketSeriesView } from './sparkline';
@@ -663,6 +664,9 @@
 					<p class="mono" data-tone="dim">{view.watch}</p>
 				{/if}
 			{/if}
+			{#if view.kind === 'weather' && view.grid !== null}
+				<p class="credit"><a href={OPEN_METEO.href} target="_blank" rel="noopener noreferrer">{OPEN_METEO.text}</a></p>
+			{/if}
 			{#if view.href !== null}
 				<a class="full" href={view.href}>Full page{view.fullPage} <span aria-hidden="true">›</span></a>
 			{/if}
@@ -724,9 +728,29 @@
 		text-decoration: underline;
 	}
 
+	/* The source's own link, beside its data (NEWS-551). */
+	.credit {
+		margin: 0.45rem 0 0;
+		font-size: 0.72rem;
+	}
+
+	.credit a {
+		color: var(--dim);
+	}
+
 	@media (max-width: 39.99rem) {
 		.full {
 			min-height: 2.75rem;
+		}
+
+		/* A finger's height to tap, without pushing the card apart. */
+		.credit a {
+			display: inline-block;
+			padding: 0.5rem 0;
+		}
+
+		.credit {
+			margin: 0;
 		}
 	}
 
@@ -915,7 +939,7 @@
 		padding: 0.75rem 0.9rem 0.8rem;
 	}
 
-	.strip p:not(.mono) {
+	.strip p:not(.mono, .credit) {
 		font-size: 0.85rem;
 	}
 </style>

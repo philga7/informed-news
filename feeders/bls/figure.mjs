@@ -15,6 +15,8 @@ const REPORT_URL = 'https://www.bls.gov/news.release/cpi.htm';
 const NOTICE = 'BLS.gov cannot vouch for the data or analyses derived from these data after the data have been retrieved from BLS.gov.';
 /** The next month is out at most 45 days after a month ends (2027 schedule). Past this the row is stale, and a run fails. */
 const MAX_AGE_DAYS = 50;
+/** A 12-month change needs the newest month and the one a year before. An answer holds about 35. */
+const MIN_MONTHS = 13;
 /** Index points, 1982-84 = 100. Outside this BLS has changed the base. */
 const PLAUSIBLE_INDEX = [250, 1000];
 /** Percent over 12 months. Outside this an index is wrong. */
@@ -87,6 +89,8 @@ export const blsSpec = officialFigureSpec({
 		for (const [key, id] of Object.entries(SERIES)) answers[key] = await fetchSource(`BLS's ${id}`, seriesUrl(id), { fetch, sleep });
 		return readInflation(answers, now());
 	},
+	atLeast: MIN_MONTHS,
+	coversTo: ({ month }) => monthEnd(month),
 	buildRow,
 	period: ({ month }) => longMonth(month),
 	sameRow: (stored, row) => isDeepStrictEqual(undated(stored), undated(row))

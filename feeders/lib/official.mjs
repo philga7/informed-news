@@ -25,20 +25,23 @@ const storedRow = (story) => story?.panels?.find((p) => p.id === officialPanelId
 /**
  * A `runFeeder` spec for one figure.
  * read(ctx) → the reading, or throws DataError; it is kept as `lastGood` in the state file.
+ * atLeast: the fewest rows a whole answer holds.   coversTo(reading) → the last date it covers, for the run report.
  * buildRow(reading) → the panel row.       period(reading) → what it covers, for the log.
  * sameRow?(stored, row) → true when the story already shows this row (default: equal in every field).
  */
-export function officialFigureSpec({ name, tokenKey, storyKey, read, buildRow, period, sameRow = isDeepStrictEqual }) {
+export function officialFigureSpec({ name, tokenKey, storyKey, read, atLeast, coversTo, buildRow, period, sameRow = isDeepStrictEqual }) {
 	const readStory = ({ env, fetch, sleep }) => siteClient({ baseUrl: env.INGEST_BASE_URL, token: env[tokenKey], fetch, sleep }).story(env[storyKey]);
 	return {
 		name,
 		tokenKey,
+		reports: true,
 
 		async build(ctx) {
 			const { env, state } = ctx;
 			// The story is read on a dry run too, so these are needed there as well.
 			for (const key of ['INGEST_BASE_URL', tokenKey, storyKey]) if (!env[key]) throw new ConfigError(`${key} is not set in the env file`);
 			const reading = await read(ctx);
+			ctx.good({ rows: reading.rows, atLeast, coversTo: coversTo(reading) });
 			state.data.lastGood = reading;
 			const row = buildRow(reading);
 

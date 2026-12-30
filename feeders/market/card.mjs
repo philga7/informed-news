@@ -162,6 +162,8 @@ async function build(ctx) {
 		if (!idx[key] && key !== 'dow') throw new DataError(`the ${name} price is missing`);
 	}
 
+	ctx.good({ rows: Object.values(idx).filter(Boolean).length, atLeast: 3, coversTo: idx.sp.day });
+
 	const pre = async (symbol) => {
 		try {
 			return premarket(await fetchChart(`${symbol} premarket`, symbol, 'pre', { fetch, sleep, headers, retryDelayMs: 2000, timeoutMs: 8000 }));
@@ -186,4 +188,4 @@ async function build(ctx) {
 	};
 }
 
-export const marketSpec = Object.freeze({ name: 'market', tokenKey: 'MARKET_FEEDER_TOKEN', build, validate: validateMarket });
+export const marketSpec = Object.freeze({ name: 'market', tokenKey: 'MARKET_FEEDER_TOKEN', reports: true, build, validate: validateMarket });

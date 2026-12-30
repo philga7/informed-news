@@ -130,10 +130,11 @@ describe('DashboardHome', () => {
 		expect(screen.queryByRole('heading', { name: 'Stories · following first' })).not.toBeInTheDocument();
 		expect(screen.queryByText('data unavailable')).not.toBeInTheDocument();
 		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
-		// The admin's missing-links read (NEWS-547) goes alongside the dashboard's.
+		// The admin's missing-links and feeds reads (NEWS-547, NEWS-551) go alongside the dashboard's.
 		expect(mock.calls.map((call) => call.url).filter((url) => url !== '/api/brief/overview')).toEqual([
 			'/api/me',
 			'/api/admin/missing-links',
+			'/api/admin/feeds',
 			'/api/dashboard',
 		]);
 		expect(mock.calls.every((call) => call.credentials === 'include')).toBe(true);
@@ -219,6 +220,7 @@ describe('DashboardHome', () => {
 		expect(mock.calls.filter((call) => call.url !== '/api/brief/overview')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 			{ url: '/api/admin/missing-links', method: 'GET', body: undefined, credentials: 'include' },
+			{ url: '/api/admin/feeds', method: 'GET', body: undefined, credentials: 'include' },
 			{ url: '/api/dashboard', method: 'GET', body: undefined, credentials: 'include' },
 		]);
 		expect(mock.calls.filter((call) => call.url === '/api/brief/overview')).toHaveLength(1);

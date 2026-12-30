@@ -599,7 +599,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   // Admin accounts (NEWS-451): the OPERATOR_EMAIL account only; 404 to anyone else.
   app.use('/api', createAdminUsersRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
   // Admin agents and categories (NEWS-453): the OPERATOR_EMAIL account only; 404 to anyone else.
-  app.use('/api', createAdminAgentsRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail }));
+  app.use('/api', createAdminAgentsRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, now }));
   // Admin stories (NEWS-452): the OPERATOR_EMAIL account only; 404 to anyone else.
   app.use(
     '/api',

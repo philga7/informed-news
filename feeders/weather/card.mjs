@@ -170,6 +170,8 @@ async function build(ctx) {
 	}
 	const body = forecastBody(await fetchSource('NWS forecast for Jefferson', forecastUrl, { fetch, sleep, headers: nws }));
 
+	ctx.good({ rows: grid.locations.length, atLeast: LOCATIONS.length, coversTo: grid.days.at(-1) });
+
 	return {
 		kind: 'morning',
 		id: `weather:${day}`,
@@ -205,4 +207,4 @@ export function validateWeather(item) {
 	return null;
 }
 
-export const weatherSpec = Object.freeze({ name: 'weather', tokenKey: 'WEATHER_FEEDER_TOKEN', build, validate: validateWeather });
+export const weatherSpec = Object.freeze({ name: 'weather', tokenKey: 'WEATHER_FEEDER_TOKEN', reports: true, build, validate: validateWeather });

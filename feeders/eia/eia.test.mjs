@@ -29,12 +29,17 @@ async function run({ csv = CSV, story = STORY(), argv = [], now = NOW, settings 
 	writeFileSync(file, Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\n'));
 	const posts = [];
 	const alerts = [];
+	const reports = [];
 	const out = [];
 	const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 	const fetch = async (url, init = {}) => {
 		if (String(url) === SOURCE_URL) return typeof csv === 'function' ? csv() : new Response(csv);
 		if (String(url).includes('api.telegram.org')) {
 			alerts.push(init.body);
+			return json({ ok: true });
+		}
+		if (String(url).endsWith('/api/ingest/feed-report')) {
+			reports.push(JSON.parse(init.body));
 			return json({ ok: true });
 		}
 		if (init.method === 'POST') {
@@ -49,7 +54,7 @@ async function run({ csv = CSV, story = STORY(), argv = [], now = NOW, settings 
 	};
 	const code = await runFeeder(eiaSpec, { argv, processEnv: { FEEDERS_ENV_FILE: file }, fetch, now: () => now, sleep: async () => {}, stdout: (s) => out.push(s), stderr: (s) => out.push(s) });
 	const state = () => JSON.parse(readFileSync(join(dir, 'state', 'eia.json'), 'utf8'));
-	return { code, posts, alerts, out: out.join('\n'), story, state };
+	return { code, posts, alerts, reports, out: out.join('\n'), story, state };
 }
 
 test("reads the last two weeks of the US total from EIA's own file", () => {
@@ -84,6 +89,7 @@ test('posts nothing when the story already shows this week, or a later one', asy
 	const same = await run({ story: { ...STORY(), panels: [panel(ROW)] } });
 	assert.equal(same.code, EXIT.OK);
 	assert.equal(same.posts.length, 0);
+	assert.deepEqual(same.reports, [{ feed: 'eia', outcome: 'worked', rows: 60, atLeast: 52, coversTo: '2026-12-18' }]);
 	const later = await run({ story: { ...STORY(), panels: [panel({ ...ROW, asOf: '2026-12-25' })] } });
 	assert.equal(later.posts.length, 0);
 	// EIA revised the same week: the new number goes up.

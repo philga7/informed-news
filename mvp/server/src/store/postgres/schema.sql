@@ -760,3 +760,21 @@ CREATE TABLE IF NOT EXISTS assistant_tokens (
 );
 
 CREATE INDEX IF NOT EXISTS assistant_tokens_connection_idx ON assistant_tokens (connection_id);
+
+-- Schema v22 (NEWS-551): how each feed's runs are going. One row per feed in feeders/sources.json,
+-- replaced by every run's report, so a feed that runs often stays one row. failing_since and
+-- failure_reason are set while the last reading or post failed. The last_good columns hold what the
+-- last whole reading of the source gave, and stay when a later run fails. No row of another table is
+-- changed. Everything below can be applied again safely.
+CREATE TABLE IF NOT EXISTS feed_reports (
+  feed text PRIMARY KEY,
+  reported_at timestamptz NOT NULL,
+  failing_since timestamptz,
+  failure_reason text,
+  last_good_at timestamptz,
+  rows_read integer,
+  rows_expected integer,
+  covers_to date,
+  CONSTRAINT feed_reports_failure_complete CHECK (num_nonnulls(failing_since, failure_reason) IN (0, 2)),
+  CONSTRAINT feed_reports_reading_complete CHECK (num_nonnulls(last_good_at, rows_read, rows_expected, covers_to) IN (0, 4))
+);

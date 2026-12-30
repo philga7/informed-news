@@ -37,6 +37,7 @@ const REPOSTS = [
 			now: () => NOW,
 			sleep: async () => {},
 			state: { data: {} },
+			good() {},
 			fetch: async (url) => new Response(String(url).startsWith('https://site.example') ? JSON.stringify({ kind: 'story', item: story }) : CSV)
 		})
 	},
