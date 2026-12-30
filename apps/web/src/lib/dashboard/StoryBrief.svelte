@@ -26,6 +26,16 @@
 	let open = $state(false);
 
 	const entries = (count: number): string => `${count} ${count === 1 ? 'entry' : 'entries'}`;
+
+	/** What a screen reader calls a point's links: numbered where two or more show the same day. */
+	function linkNames(cited: BriefEntry[]): string[] {
+		const days = cited.map(entryDay);
+		return days.map((day, at) => {
+			const total = days.filter((other) => other === day).length;
+			const nth = days.slice(0, at + 1).filter((other) => other === day).length;
+			return total > 1 ? `Entry from ${day}, ${nth} of ${total}` : `Entry from ${day}`;
+		});
+	}
 </script>
 
 <section class="brief" class:open aria-label="Brief">
@@ -39,15 +49,16 @@
 	<div class="content" id="{uid}-body">
 		<ul>
 			{#each brief.points as point, index (index)}
+				{@const names = linkNames(point.entries)}
 				<li>
 					<p>{point.text}</p>
 					<p class="rests">
 						<EntryLabelChip label={point.label} />
-						{#each point.entries as entry (entry.id)}
+						{#each point.entries as entry, at (entry.id)}
 							<a
 								href="/shell/story/{encodeURIComponent(storyId)}?entry={encodeURIComponent(entry.id)}"
 								data-sveltekit-noscroll
-								aria-label="Entry from {entryDay(entry)}"
+								aria-label={names[at]}
 								onclick={(event) => onCite?.(event, entry.id)}>{entryDay(entry)} ↓</a
 							>
 						{/each}

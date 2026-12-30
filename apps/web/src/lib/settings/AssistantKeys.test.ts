@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import { mcpUrl } from '$lib/api/apiUrl';
 import AssistantKeys from './AssistantKeys.svelte';
@@ -36,8 +36,14 @@ async function make(name = 'My laptop') {
 	await fireEvent.click(screen.getByRole('button', { name: 'Make a key' }));
 }
 
+// Dates show no year while it is the current one, so the clock stands still in 2026.
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T18:00:00.000Z') });
+});
+
 afterEach(() => {
 	cleanup();
+	vi.useRealTimers();
 	vi.unstubAllGlobals();
 });
 
