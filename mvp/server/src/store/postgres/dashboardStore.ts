@@ -633,6 +633,11 @@ export async function insertEntry(
       draft.corrects,
     ],
   );
+  return { ...draft, sources: await insertEntrySources(client, draft) };
+}
+
+/** Write an entry's sources, each cited story source giving the link and outlet the draft leaves out. */
+export async function insertEntrySources(client: PoolClient, draft: EntryDraft): Promise<EntrySourceRecord[]> {
   const sources: EntrySourceRecord[] = [];
   for (const [position, source] of draft.sources.entries()) {
     let url = source.url;
@@ -667,7 +672,7 @@ export async function insertEntry(
     );
     sources.push(record);
   }
-  return { ...draft, sources };
+  return sources;
 }
 
 export async function createStoryEntry(

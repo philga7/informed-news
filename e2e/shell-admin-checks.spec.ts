@@ -29,7 +29,7 @@ const CHECKS = [
 	check({ id: 'e', title: "Israel's election and stolen-election claims", agentName: 'claude-runner', state: 'upcoming', nextCheckAt: hoursAgo(-30) }),
 ];
 
-async function install(page: Page, options: { admin: boolean; refuse?: boolean }) {
+async function install(page: Page, options: { admin: boolean; refuse?: boolean; missing?: unknown[] }) {
 	const posts: { url: string; body: unknown }[] = [];
 	let checks: Record<string, unknown>[] = CHECKS;
 	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'u1', email: 'phil@example.com' }, admin: options.admin } }));
@@ -38,6 +38,7 @@ async function install(page: Page, options: { admin: boolean; refuse?: boolean }
 	await page.route('**/api/admin/checks', (route) =>
 		route.fulfill({ json: { ok: true, counts: { missed: 1, late: 1, due: 1, upcoming: 1 }, checks } }),
 	);
+	await page.route('**/api/admin/missing-links', (route) => route.fulfill({ json: { ok: true, stories: options.missing ?? [] } }));
 	await page.route('**/api/admin/stories/**', (route) => {
 		const request = route.request();
 		posts.push({ url: new URL(request.url()).pathname, body: request.postDataJSON() });
@@ -47,6 +48,20 @@ async function install(page: Page, options: { admin: boolean; refuse?: boolean }
 	});
 	return { posts };
 }
+
+/** NEWS-547: entries stored with no source link. */
+const MISSING = [
+	{
+		storyId: 'i',
+		storyTitle: 'Iran-US-Israel war and hostilities',
+		agentName: 'story-desk',
+		entries: [
+			{ id: 'i:2', headline: 'Iran says the strait stays open to every ship that asks for passage, in a headline long enough to wrap', receivedAt: hoursAgo(1) },
+			{ id: 'i:1', headline: 'Tankers wait off Fujairah', receivedAt: hoursAgo(2) },
+		],
+	},
+	{ storyId: 'e', storyTitle: "Israel's election", agentName: 'claude-runner', entries: [{ id: 'e:1', headline: 'Count resumes', receivedAt: hoursAgo(3) }] },
+];
 
 async function noSideScroll(page: Page) {
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -99,6 +114,48 @@ for (const width of WIDTHS) {
 				{ url: '/api/admin/stories/g/skip', body: {} },
 			]);
 			await noSideScroll(page);
+		});
+
+		test('entries with no source link are listed, with a message to copy (NEWS-547)', async ({ page, context }) => {
+			await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+			await install(page, { admin: true, missing: MISSING });
+			await page.goto('/shell/admin/checks');
+			const box = page.getByRole('region', { name: '3 entries in 2 stories have no source link' });
+			await expect(box.getByRole('link', { name: 'Tankers wait off Fujairah' })).toHaveAttribute('href', '/shell/story/i?entry=i%3A1');
+			const copy = box.getByRole('button', { name: 'Copy message for story-desk' });
+			expect((await copy.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+			await copy.click();
+			await expect(box.getByText('Copied. Paste it to story-desk.')).toBeVisible();
+			expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('i:1: Tankers wait off Fujairah');
+			await noSideScroll(page);
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/checks-${width}.png` });
+		});
+
+		test('Home has one line that opens Checks (NEWS-547)', async ({ page }) => {
+			await install(page, { admin: true, missing: MISSING.slice(0, 1) });
+			await page.route('**/api/dashboard', (route) =>
+				route.fulfill({
+					json: {
+						ok: true,
+						developing: [],
+						quiet: [],
+						hidden: [],
+						categories: [],
+						trackers: { stories: [], weather: null },
+						morning: { bluf: null, weather: null, market: null, osint: null },
+						breaking: [],
+						cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
+					},
+				}),
+			);
+			await page.goto('/shell');
+			const line = page.locator('[data-missing-links]');
+			await expect(line).toContainText('2 entries have no source link. Iran-US-Israel war and hostilities');
+			await noSideScroll(page);
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home-${width}.png` });
+			await line.getByRole('link', { name: 'See which' }).click();
+			await expect(page).toHaveURL(/\/shell\/admin\/checks$/);
+			await expect(page.getByRole('region', { name: '2 entries have no source link' })).toBeVisible();
 		});
 
 		test('a refused change shows the API words', async ({ page }) => {
