@@ -1,3 +1,9 @@
+## [0.152.1](https://github.com/philga7/informed-news/compare/v0.152.0...v0.152.1) (2026-12-30)
+
+### Bug Fixes
+
+* **NEWS-525:** the VPS checkout script fails when files can't be updated ([#574](https://github.com/philga7/informed-news/issues/574)) ([8a81434](https://github.com/philga7/informed-news/commit/8a81434d282bddd23f2b497812cee1cf1228a529))
+
 ## [0.152.0](https://github.com/philga7/informed-news/compare/v0.151.0...v0.152.0) (2026-12-30)
 
 ### Features
