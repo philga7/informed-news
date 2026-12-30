@@ -1,3 +1,9 @@
+## [0.153.0](https://github.com/philga7/informed-news/compare/v0.152.5...v0.153.0) (2026-12-30)
+
+### Features
+
+* **NEWS-550:** list a hub's branches on its page ([#580](https://github.com/philga7/informed-news/issues/580)) ([6cf6270](https://github.com/philga7/informed-news/commit/6cf62707f2e8eb2d265c23e440736c83796a8e05))
+
 ## [0.152.5](https://github.com/philga7/informed-news/compare/v0.152.4...v0.152.5) (2026-12-30)
 
 ### Bug Fixes
