@@ -418,6 +418,6 @@ describe('Settings page: AI assistants (NEWS-544)', () => {
 		await fireEvent.input(screen.getByLabelText('Current password'), { target: { value: 'old-password' } });
 		await fireEvent.input(screen.getByLabelText(/^New password/), { target: { value: 'a-longer-password' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
-		await screen.findByText('No keys yet.');
+		await screen.findByText('Nothing is connected yet.');
 	});
 });

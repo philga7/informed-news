@@ -282,13 +282,13 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * a CFP item's story (NEWS-442) was 14, an agent's last-used time (NEWS-277)
  * was 15, the story list and entry tag indexes (NEWS-287) were 16, artifacts (NEWS-515)
  * were 17, the signed-out sessions (NEWS-371) were 18, the completed operator
- * sessions (NEWS-535) were 19, and assistant keys with an entry's received time
- * (NEWS-544) are 20. Bump it in
+ * sessions (NEWS-535) were 19, assistant keys with an entry's received time
+ * (NEWS-544) were 20, and the Claude apps' connections (NEWS-545) are 21. Bump it in
  * the same change as any edit to schema.sql: a database whose version row is
  * current runs nothing, so an edit without a bump never reaches it. A test
  * pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 20;
+export const DASHBOARD_SCHEMA_VERSION = 21;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an
@@ -633,6 +633,11 @@ export async function insertEntry(
       draft.corrects,
     ],
   );
+  return { ...draft, sources: await insertEntrySources(client, draft) };
+}
+
+/** Write an entry's sources, each cited story source giving the link and outlet the draft leaves out. */
+export async function insertEntrySources(client: PoolClient, draft: EntryDraft): Promise<EntrySourceRecord[]> {
   const sources: EntrySourceRecord[] = [];
   for (const [position, source] of draft.sources.entries()) {
     let url = source.url;
@@ -667,7 +672,7 @@ export async function insertEntry(
     );
     sources.push(record);
   }
-  return { ...draft, sources };
+  return sources;
 }
 
 export async function createStoryEntry(

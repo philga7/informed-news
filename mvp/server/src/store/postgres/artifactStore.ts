@@ -285,6 +285,16 @@ export async function entryArtifactIds(db: Queryable, entryId: string): Promise<
   return result.rows.map((row) => row.artifact_id);
 }
 
+/** Whether an entry has an attached artifact that was not removed. */
+export async function hasLiveArtifact(db: Queryable, entryId: string): Promise<boolean> {
+  const result = await db.query(
+    `SELECT 1 FROM entry_artifacts ea JOIN artifacts a ON a.id = ea.artifact_id
+     WHERE ea.entry_id = $1 AND a.removed_at IS NULL LIMIT 1`,
+    [entryId],
+  );
+  return result.rows.length > 0;
+}
+
 /** The ids attached to a story itself. Those on its entries are on the entries. */
 export async function storyArtifactIds(db: Queryable, storyId: string): Promise<string[]> {
   const result = await db.query<{ artifact_id: string }>(
