@@ -1,3 +1,9 @@
+## [0.152.5](https://github.com/philga7/informed-news/compare/v0.152.4...v0.152.5) (2026-12-30)
+
+### Bug Fixes
+
+* **NEWS-543:** the brief job's own window is 8:00 to 8:30 AM ET ([#578](https://github.com/philga7/informed-news/issues/578)) ([26b8c69](https://github.com/philga7/informed-news/commit/26b8c69c6c2ab8bc614a01d6316132685c7c70e5))
+
 ## [0.152.4](https://github.com/philga7/informed-news/compare/v0.152.3...v0.152.4) (2026-12-30)
 
 ### Bug Fixes
