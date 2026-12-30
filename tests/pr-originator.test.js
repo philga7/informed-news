@@ -159,11 +159,13 @@ describe('pilot: conventions are written down', () => {
 		const runbook = read('docs/RUNBOOK.md');
 		assert.match(runbook, /Leave \*\*Required reviewers\*\* off/);
 		assert.match(runbook, /QA starts on Claude's ping/);
-		for (const path of ['CLAUDE.md', 'CONTRIBUTING.md', 'docs/RUNBOOK.md']) {
+		for (const path of ['CLAUDE.md', 'CONTRIBUTING.md', 'docs/RUNBOOK.md', 'docs/ROADMAP.md']) {
 			const text = read(path);
 			assert.doesNotMatch(text, /can_admins_bypass: false/, path);
 			assert.doesNotMatch(text, /until Phil OKs/, path);
 			assert.doesNotMatch(text, /waits for Phil's approval \(Gate 3\)/, path);
+			assert.doesNotMatch(text, /promotion on the VPS waits for Phil/, path);
+			// The bot's webhook address stays out of the repo's docs.
 			assert.doesNotMatch(text, /api2\.cursor\.sh/, path);
 		}
 	});
