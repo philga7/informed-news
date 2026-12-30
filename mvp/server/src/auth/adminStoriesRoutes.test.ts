@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { after, before, test, type TestContext } from 'node:test';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { createAccounts, hashPassword } from './accounts.js';
 import { createApp, type CreateAppDeps } from '../app.js';
 import { generateAgentToken, hashAgentToken } from '../ingest/agentToken.js';
@@ -439,8 +439,9 @@ test('reassign: a hub that gains a branch on every try is 409, and nothing moves
   await newAgent(w.pool, 'story-desk');
   assert.equal((await w.agentPost(hub('h1'))).status, 201);
   // Holds the hub so the reassign waits for it; a branch can still be inserted under this lock.
+  const connect = w.pool.connect.bind(w.pool) as () => Promise<PoolClient>;
   const hold = async () => {
-    const client = await w.pool.connect();
+    const client = await connect();
     await client.query('BEGIN');
     const pid = Number((await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid);
     const locked = client.query(`SELECT 1 FROM stories WHERE id = 'h1' FOR NO KEY UPDATE`);
@@ -448,6 +449,25 @@ test('reassign: a hub that gains a branch on every try is 409, and nothing moves
   };
   let holder = await hold();
   const held = [holder];
+  // Postgres lets a new transaction take a row lock ahead of one already queued for it, so a quick
+  // next try could pass the queued holder. Each try's rollback therefore waits until that holder has the hub.
+  let queued: Promise<unknown> = holder.locked;
+  t.mock.method(w.pool, 'connect', (async (...args: unknown[]) => {
+    if (args.length > 0) return (connect as (...a: unknown[]) => unknown)(...args);
+    const client = await connect();
+    const query = client.query.bind(client) as (...a: unknown[]) => Promise<unknown>;
+    const release = client.release.bind(client);
+    client.query = (async (...a: unknown[]) => {
+      const result = await query(...a);
+      if (a[0] === 'ROLLBACK') await queued;
+      return result;
+    }) as unknown as typeof client.query;
+    client.release = (error) => {
+      delete (client as Partial<PoolClient>).query;
+      release(error);
+    };
+    return client;
+  }) as unknown as typeof w.pool.connect);
   try {
     await holder.locked;
     const answer = send(w.base, 'POST', '/api/admin/stories/h1/reassign', w.adminCookie, { to: 'story-desk' });
@@ -461,6 +481,7 @@ test('reassign: a hub that gains a branch on every try is 409, and nothing moves
       // Queued behind the reassign, so it has the hub again before the next try asks.
       const next = await hold();
       held.push(next);
+      queued = next.locked;
       await waiters(w.pool, holder.pid, 2);
       await holder.client.query('COMMIT');
       await next.locked;
