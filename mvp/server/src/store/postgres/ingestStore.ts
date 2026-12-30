@@ -2,6 +2,7 @@ import {
   attachEntryArtifacts,
   attachStoryArtifact,
   entryArtifactIds,
+  hasLiveArtifact,
   readArtifact,
   storyArtifactIds,
 } from './artifactStore.js';
@@ -14,6 +15,7 @@ import {
   insertBreakingItem,
   insertCfpRoundupItem,
   insertEntry,
+  insertEntrySources,
   insertMorningItem,
   prepareBreakingItem,
   prepareCfpDayNote,
@@ -35,6 +37,7 @@ import {
   type CfpRoundupItemInput,
   type CfpRoundupItemRecord,
   type EntryDraft,
+  type EntrySourceRecord,
   type MorningItemInput,
   type MorningItemRecord,
   type Queryable,
@@ -43,6 +46,7 @@ import {
   type StoryInput,
   type StoryRecord,
 } from './dashboardStore.js';
+import { isHttpUrl } from './missingLinks.js';
 import { panelModuleRefs } from './jsonShapes.js';
 import {
   DashboardStoreError,
@@ -651,6 +655,8 @@ async function putFixed<T>(
   write: (client: PoolClient) => Promise<void>,
   what: string,
   beforeWrite?: (client: PoolClient) => Promise<void>,
+  /** The one change a stored item may take: true when it was made, false when it does not apply. */
+  amend?: (client: PoolClient, stored: T) => Promise<boolean>,
 ): Promise<PutResult> {
   const settle = (stored: T): PutResult => {
     if (same(stored)) return { id, outcome: 'unchanged' };
@@ -660,7 +666,12 @@ async function putFixed<T>(
     return await inTransaction(pool, async (client) => {
       if (beforeWrite) await beforeWrite(client);
       const stored = await read(client);
-      if (stored !== null) return settle(stored);
+      if (stored !== null) {
+        if (!amend) return settle(stored);
+        if (await amend(client, stored)) return { id, outcome: 'updated' as const };
+        // A racing post may have made the same change while this one waited: compare with what is stored now.
+        return settle((await read(client)) ?? stored);
+      }
       await write(client);
       return { id, outcome: 'created' as const };
     });
@@ -673,12 +684,19 @@ async function putFixed<T>(
   }
 }
 
+/** Everything an entry says but its sources: its fields and its tags. */
+function sameEntryText(draft: EntryDraft, slugs: string[], stored: StoryEntryRecord, storedSlugs: string[]): boolean {
+  const { sources: _sources, id: _id, ...fields } = draft;
+  const { sources: _storedSources, id: _storedId, ...storedFields } = stored;
+  return isDeepStrictEqual(fields, storedFields) && isDeepStrictEqual([...slugs].sort(), [...storedSlugs].sort());
+}
+
 function sameEntry(draft: EntryDraft, slugs: string[], stored: StoryEntryRecord, storedSlugs: string[]): boolean {
-  const { sources, id: _id, ...fields } = draft;
-  const { sources: storedSources, id: _storedId, ...storedFields } = stored;
-  if (!isDeepStrictEqual(fields, storedFields)) return false;
+  if (!sameEntryText(draft, slugs, stored, storedSlugs)) return false;
+  const { sources } = draft;
+  const { sources: storedSources } = stored;
   if (sources.length !== storedSources.length) return false;
-  const sameSources = sources.every((source, i) => {
+  return sources.every((source, i) => {
     const kept = storedSources[i];
     return (
       kept !== undefined &&
@@ -687,7 +705,44 @@ function sameEntry(draft: EntryDraft, slugs: string[], stored: StoryEntryRecord,
       (source.label === null || source.label === kept.label)
     );
   });
-  return sameSources && isDeepStrictEqual([...slugs].sort(), [...storedSlugs].sort());
+}
+
+/**
+ * True when each stored citation is still there, as one of its own in the new list: the same
+ * outlet, and the same story source when it names one.
+ */
+function keepsEverySource(stored: EntrySourceRecord[], next: EntrySourceRecord[]): boolean {
+  const left = [...next];
+  // Those that name a story source go first, so a plain one cannot take their match.
+  const byStrictest = [...stored].sort((a, b) => Number(a.sourceId === null) - Number(b.sourceId === null));
+  return byStrictest.every((kept) => {
+    const at = left.findIndex((s) => s.label === kept.label && (kept.sourceId === null || s.sourceId === kept.sourceId));
+    if (at === -1) return false;
+    left.splice(at, 1);
+    return true;
+  });
+}
+
+/**
+ * Give links to a stored entry that has none (NEWS-547), the one change an entry takes
+ * after it is stored. An agent sends the entry again with nothing else changed. False,
+ * with nothing written, when the entry has a link already, or was removed, or the new
+ * sources have no link or leave out a source the entry names. The entry keeps its
+ * writer and the time it arrived.
+ */
+async function fillEntryLinks(client: PoolClient, draft: EntryDraft): Promise<boolean> {
+  if (draft.sources.length === 0) return false;
+  // One filler at a time: the second one finds the first one's links.
+  const live = await client.query('SELECT 1 FROM story_entries WHERE id = $1 AND removed_at IS NULL FOR UPDATE', [draft.id]);
+  if (live.rowCount === 0) return false;
+  const current = await readStoryEntry(client, draft.id);
+  if (current === null || current.sources.some((source) => isHttpUrl(source.url))) return false;
+  await client.query('SAVEPOINT entry_links');
+  await client.query('DELETE FROM story_entry_sources WHERE entry_id = $1', [draft.id]);
+  const written = await insertEntrySources(client, draft);
+  if (written.some((source) => isHttpUrl(source.url)) && keepsEverySource(current.sources, written)) return true;
+  await client.query('ROLLBACK TO SAVEPOINT entry_links');
+  return false;
 }
 
 /** The unremoved entry that corrects this one, if there is one. Not a column. */
@@ -750,6 +805,14 @@ export async function putEntry(
     'entry',
     async (client) => {
       guarded = await lockStoryForShare(client, draft.storyId, writer);
+    },
+    async (client, stored) => {
+      if (!('agentId' in writer) || guarded?.removed_at != null) return false;
+      if (stored.sources.some((source) => isHttpUrl(source.url))) return false;
+      if (!sameEntryText(draft, slugs, stored, storedSlugs) || !isDeepStrictEqual(artifactIds, storedArtifactIds)) return false;
+      // An entry with a record to rest on is not missing its link. A removed one is nothing to rest on.
+      if (await hasLiveArtifact(client, id)) return false;
+      return fillEntryLinks(client, draft);
     },
   );
 }

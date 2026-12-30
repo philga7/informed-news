@@ -19,6 +19,7 @@ import {
   type StoryPost,
 } from './ingestStore.js';
 import { featureStory } from './adminStories.js';
+import { putArtifact } from './artifactStore.js';
 import { addAgent, claimForAgent } from './agentStore.js';
 import { reassignStory, type ReassignOutcome } from './dueChecks.js';
 import { RemoveForbiddenError, removedOnText, softRemove } from './softRemove.js';
@@ -1406,3 +1407,131 @@ test('a claim does not wait on a key lock on an unattributed story', async (t) =
   await unclaimed(pool, story);
   await doesNotWaitFor(pool, story.id, 'FOR KEY SHARE', () => claimForAgent(pool, TEST_AGENT_ID));
 });
+
+test('an entry with no link takes links once, with nothing else changed (NEWS-547)', async (t) => {
+  const pool = store(t);
+  const story = storyPost({ sources: [{ id: uid('src'), outlet: 'Axios', url: 'https://example.com/a' }] });
+  await putStory(pool, TEST_WRITER, story);
+  const bare = {
+    id: uid('entry'),
+    storyId: story.id,
+    occurredAt: '2026-12-29T12:00:00Z',
+    precision: 'time' as const,
+    headline: 'Tanker struck',
+    label: 'reported' as const,
+    body: 'As stored.',
+    sources: [],
+    tags: [{ slug: 'hormuz', name: 'Hormuz' }],
+  };
+  const link = { url: 'https://example.com/b', label: 'Reuters' };
+  assert.equal((await putEntry(pool, TEST_WRITER, bare)).outcome, 'created');
+  const arrived = async () =>
+    (await pool.query('SELECT received_at, written_by_agent_id FROM story_entries WHERE id = $1', [bare.id])).rows[0];
+  const before = await arrived();
+
+  // Any other change is refused, links or not.
+  await refused(putEntry(pool, TEST_WRITER, { ...bare, headline: 'Other', sources: [link] }), 'conflict');
+  await refused(putEntry(pool, TEST_WRITER, { ...bare, tags: [], sources: [link] }), 'conflict');
+
+  const filled = { ...bare, sources: [{ sourceId: story.sources?.[0]?.id ?? '' }, link] };
+  const other = await addAgent(pool, { name: `desk ${randomUUID()}`, tokenHash: hashAgentToken(randomUUID()) });
+  assert.deepEqual(await putEntry(pool, { agentId: other.agent.id }, filled), { id: bare.id, outcome: 'updated' });
+  const read = (await readIngested(pool, 'entry', bare.id, TEST_READER)) as { body: string; sources: Array<{ url: string; label: string }> };
+  assert.equal(read.body, 'As stored.');
+  assert.deepEqual(read.sources.map((s) => [s.label, s.url]), [['Axios', 'https://example.com/a'], ['Reuters', link.url]]);
+  assert.deepEqual(await arrived(), before, 'it keeps its first writer and arrival time');
+
+  // It has links now, so it is fixed like any entry.
+  assert.equal((await putEntry(pool, TEST_WRITER, filled)).outcome, 'unchanged');
+  await refused(putEntry(pool, TEST_WRITER, { ...bare, sources: [link] }), 'conflict');
+  await refused(putEntry(pool, TEST_WRITER, bare), 'conflict');
+});
+
+test('links are refused for a removed entry, from a person, and when a named outlet is dropped (NEWS-547)', async (t) => {
+  const pool = store(t);
+  const outlet = uid('src');
+  const story = storyPost({ sources: [{ id: outlet, outlet: 'IRNA' }] });
+  await putStory(pool, TEST_WRITER, story);
+  const named = {
+    id: uid('entry'),
+    storyId: story.id,
+    occurredAt: '2026-12-29T12:00:00Z',
+    precision: 'time' as const,
+    headline: 'Statement',
+    label: 'official' as const,
+    sources: [{ sourceId: outlet }] as Array<{ sourceId?: string; url?: string; label?: string }>,
+  };
+  await putEntry(pool, TEST_WRITER, named);
+  const ap = { url: 'https://example.com/ap', label: 'AP' };
+  await refused(putEntry(pool, TEST_WRITER, { ...named, sources: [ap] }), 'conflict');
+  const stored = (await readIngested(pool, 'entry', named.id, TEST_READER)) as { sources: Array<{ label: string }> };
+  assert.deepEqual(stored.sources.map((s) => s.label), ['IRNA'], 'a refused fill changes nothing');
+  const reader = await user(pool);
+  const both = { ...named, sources: [{ sourceId: outlet, url: 'https://example.com/irna' }, ap] };
+  await refused(putEntry(pool, { userId: reader.id }, both), 'conflict');
+  assert.equal((await putEntry(pool, TEST_WRITER, both)).outcome, 'updated');
+
+  const gone = { ...named, id: uid('entry'), sources: [] };
+  await putEntry(pool, TEST_WRITER, gone);
+  await softRemove(pool, TEST_WRITER, 'entry', gone.id, 'spam');
+  await refused(putEntry(pool, TEST_WRITER, { ...gone, sources: [ap] }), 'conflict');
+});
+
+test('two identical link posts at once: one adds them, the other finds nothing to do (NEWS-547)', async (t) => {
+  const pool = store(t);
+  const story = storyPost();
+  await putStory(pool, TEST_WRITER, story);
+  for (let round = 0; round < 5; round += 1) {
+    const bare = linkless(story.id);
+    await putEntry(pool, TEST_WRITER, bare);
+    const filled = { ...bare, sources: [{ url: 'https://example.com/b', label: 'Reuters' }] };
+    const results = await Promise.all([putEntry(pool, TEST_WRITER, filled), putEntry(pool, TEST_WRITER, filled)]);
+    assert.deepEqual(results.map((r) => r.outcome).sort(), ['unchanged', 'updated']);
+  }
+});
+
+test('a cited story source that gained its link gives it to the entry (NEWS-547)', async (t) => {
+  const pool = store(t);
+  const outlet = uid('src');
+  const story = storyPost({ sources: [{ id: outlet, outlet: 'IRNA' }] });
+  await putStory(pool, TEST_WRITER, story);
+  const cited = { ...linkless(story.id), sources: [{ sourceId: outlet }] };
+  await putEntry(pool, TEST_WRITER, cited);
+  assert.equal((await putEntry(pool, TEST_WRITER, cited)).outcome, 'unchanged', 'no link yet');
+  await putStory(pool, TEST_WRITER, { ...story, sources: [{ id: outlet, outlet: 'IRNA', url: 'https://example.com/irna' }] });
+  // The same outlet name without the story source it came from is not the same citation.
+  await refused(
+    putEntry(pool, TEST_WRITER, { ...cited, sources: [{ url: 'https://example.com/x', label: 'IRNA' }] }),
+    'conflict',
+  );
+  assert.equal((await putEntry(pool, TEST_WRITER, cited)).outcome, 'updated');
+  assert.equal((await putEntry(pool, TEST_WRITER, cited)).outcome, 'unchanged');
+});
+
+test('an entry with an artifact takes no links; once the artifact is removed it does (NEWS-547)', async (t) => {
+  const pool = store(t);
+  const story = storyPost();
+  await putStory(pool, TEST_WRITER, story);
+  const record = { id: uid('rec'), type: 'filing', title: 'Docket entry', issuer: 'Fifth Circuit', url: `https://example.gov/${uid('r')}` } as const;
+  await putArtifact(pool, TEST_WRITER, record);
+  const bare = { ...linkless(story.id), artifactIds: [record.id] };
+  await putEntry(pool, TEST_WRITER, bare);
+  const filled = { ...bare, sources: [{ url: 'https://example.com/b', label: 'Reuters' }] };
+  await refused(putEntry(pool, TEST_WRITER, filled), 'conflict');
+  await softRemove(pool, TEST_WRITER, 'artifact', record.id, 'wrong file');
+  await refused(putEntry(pool, TEST_WRITER, { ...filled, artifactIds: [] }), 'conflict');
+  assert.equal((await putEntry(pool, TEST_WRITER, filled)).outcome, 'updated');
+});
+
+/** An entry as an agent posts it when it leaves the link out. */
+function linkless(storyId: string) {
+  return {
+    id: uid('entry'),
+    storyId,
+    occurredAt: '2026-12-29T12:00:00Z',
+    precision: 'time' as const,
+    headline: 'Tanker struck',
+    label: 'reported' as const,
+    sources: [],
+  };
+}
