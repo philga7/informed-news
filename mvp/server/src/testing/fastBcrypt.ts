@@ -12,11 +12,16 @@ import bcrypt from 'bcryptjs';
 export const REQUIRED_COST = 12;
 const TEST_COST = 4;
 
+// Once per process, also when this file loads under two module URLs: a second wrapper would hand
+// the first one the test cost, and it would throw.
+const PATCHED = Symbol.for('informed-news.fastBcrypt');
+const marked = bcrypt as typeof bcrypt & { [PATCHED]?: true };
 const hash = bcrypt.hash.bind(bcrypt);
 
-bcrypt.hash = ((password: string, cost: number) => {
+if (!marked[PATCHED]) bcrypt.hash = ((password: string, cost: number) => {
   if (typeof cost !== 'number' || cost < REQUIRED_COST) {
     throw new Error(`bcrypt cost must be at least ${REQUIRED_COST}, got ${String(cost)}`);
   }
   return hash(password, TEST_COST);
 }) as typeof bcrypt.hash;
+marked[PATCHED] = true;

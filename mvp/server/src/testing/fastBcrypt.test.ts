@@ -19,6 +19,12 @@ test('under the test preload, asking for less than the real cost throws', () => 
   assert.throws(() => bcrypt.hash('any password', 11), /at least 12/);
 });
 
+test('loading the preload twice still hashes', async () => {
+  const again = './fastBcrypt.js?again';
+  await import(again);
+  assert.equal(bcrypt.getRounds(await hashPassword('correct horse battery')), 4);
+});
+
 test('without the preload, the app hashes at cost 12', () => {
   const script = `
     import bcrypt from 'bcryptjs';
