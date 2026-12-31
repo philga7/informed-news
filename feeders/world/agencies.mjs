@@ -15,13 +15,48 @@ const CLASSES = { TS: 'Tropical Storm', STS: 'Subtropical Storm', HU: 'Hurricane
 const official = (id, at, headline, sourceName, url) => ({ kind: 'breaking', id, occurredAt: etIso(new Date(at)), headline, label: 'official', sourceName, url });
 const fresh = (at, now) => at <= now && now - at <= FRESH_MS;
 
-/** USGS's significant earthquakes of the last day as Breaking items, but for those in `seen` under any of their ids. */
-export function quakeItems(answer, now, seen) {
+/** The outlets' first report of a quake comes within this long of it. */
+const REPORTED_MS = 2 * 3600_000;
+const QUAKE = /quake|tremor|aftershock/i;
+/** Words of USGS's place that name no place. */
+const NO_PLACE = new Set(['north', 'south', 'east', 'west', 'northern', 'southern', 'eastern', 'western', 'central', 'northeast', 'northwest', 'southeast', 'southwest', 'near', 'coast', 'offshore', 'region', 'border', 'island', 'islands', 'ocean', 'pacific', 'atlantic', 'ridge']);
+/** USGS's word for a place, and how a headline may have it. */
+const ALSO = { ca: 'california', turkey: 'turkiye' };
+const wordsOf = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/\p{L}+/gu) ?? [];
+
+/** Whether `headline` names a place that USGS's `place` does ("Japanese" names Japan). */
+function samePlace(headline, place) {
+	const names = wordsOf(place).flatMap((w) => [w, ALSO[w] ?? w]).filter((w) => w.length > 3 && !NO_PLACE.has(w));
+	return wordsOf(headline).some((word) => names.some((name) => word.startsWith(name)));
+}
+
+/**
+ * The outlets' row that already tells of this quake, or undefined: a quake struck shortly before its first report, in a
+ * place its headline names. `posted` are the feed's recent rows, and `first` is on the outlets' alone. A row stands for
+ * one quake, whose ids are kept on it (`quake`), so a second quake nearby still posts.
+ */
+function outletsRow(ids, p, posted) {
+	const row =
+		posted.find((r) => r.quake?.some((id) => ids.includes(id))) ??
+		posted.find((r) => {
+			const wait = Date.parse(r.first) - p.time;
+			return !r.quake && wait >= 0 && wait <= REPORTED_MS && QUAKE.test(r.headline) && samePlace(r.headline, p.place);
+		});
+	if (row) row.quake = ids;
+	return row;
+}
+
+/** USGS's significant earthquakes of the last day as Breaking items, but for those in `seen` under any of their ids, and those an outlets' row in `posted` tells of (NEWS-555). */
+export function quakeItems(answer, now, seen, posted = []) {
 	if (!Array.isArray(answer?.features)) throw new DataError("USGS's answer holds no list of earthquakes");
 	return answer.features
 		.filter(({ id, properties: p } = {}) => isText(id) && p?.type === 'earthquake' && p.status !== 'deleted' && Number.isFinite(p.mag) && isText(p.place) && fresh(p.time, now))
 		// The main id can change as another network takes the quake over; `ids` lists them all (",us7000abcd,ak0123,").
-		.filter(({ id, properties: p }) => ![id, ...String(p.ids ?? '').split(',')].some((any) => seen.has(`world:usgs:${any}`)))
+		.map((quake) => ({ ...quake, ids: [quake.id, ...String(quake.properties.ids ?? '').split(',').filter(Boolean)] }))
+		.filter(({ ids }) => !ids.some((id) => seen.has(`world:usgs:${id}`)))
+		// Newest first, so of two quakes before one report the nearer in time is the one it told of.
+		.sort((a, b) => b.properties.time - a.properties.time)
+		.filter(({ ids, properties: p }) => !outletsRow(ids, p, posted))
 		.map(({ id, properties: p }) => official(`world:usgs:${id}`, p.time, `Magnitude ${p.mag.toFixed(1)} earthquake, ${p.place}`, 'USGS', p.url));
 }
 
@@ -42,11 +77,11 @@ export function stormItems(answer, now, seen) {
 	return items;
 }
 
-/** Both agencies' new items. One that can't be read never holds back the other: { items, problems: [text] }. */
-export async function readAgencies(ctx, seen) {
+/** Both agencies' new items, given the ids already `seen` and the feed's recent rows. One that can't be read never holds back the other: { items, problems: [text] }. */
+export async function readAgencies(ctx, seen, posted) {
 	const now = ctx.now().getTime();
 	const answers = await Promise.allSettled([
-		fetchSource('USGS earthquakes', QUAKES_URL, ctx).then((answer) => quakeItems(answer, now, seen)),
+		fetchSource('USGS earthquakes', QUAKES_URL, ctx).then((answer) => quakeItems(answer, now, seen, posted)),
 		fetchSource('National Hurricane Center storms', STORMS_URL, ctx).then((answer) => stormItems(answer, now, seen))
 	]);
 	return {

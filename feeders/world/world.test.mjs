@@ -307,3 +307,34 @@ test('a storm posts when it is named and when it becomes a hurricane, and not as
 	assert.deepEqual(headlines(storm({ classification: 'TD' })), []);
 	assert.deepEqual(headlines(storm({ lastUpdate: at(25 * 60) })), []);
 });
+
+test('an earthquake the outlets had first gets no second row from USGS', async () => {
+	const feed = [
+		...NOISE,
+		entry('reuters.com', 'q1', 30, 'Strong earthquake rattles northern Japan, tsunami advisory issued for Hokkaido'),
+		entry('apnews.com', 'q2', 25, 'Tsunami advisory issued after strong earthquake off northern Japan near Hokkaido')
+	];
+	const claude = (body) => reply([{ posts: refs(body, 'reuters.com', 'apnews.com'), verdict: 'new', headline: 'Japanese officials warn of a tsunami after a quake off Hokkaido' }]);
+	const first = await run({ feed, claude });
+	assert.deepEqual(ids(first), ['world:reuters.com:q1'], first.out);
+	const next = (quakes, minutes) => run({ dir: first.dir, feed, claude, quakes, now: at(-minutes) });
+	assert.deepEqual(ids(await next([quake('us1')], 5)), [], 'the same quake');
+	assert.deepEqual(ids(await next([quake('ak9', { ids: ',us1,ak9,', time: Date.parse(at(41)) })], 10)), [], 'and under a new main id');
+	assert.deepEqual(ids(await next([quake('us1'), quake('us2', { time: Date.parse(at(60)) })], 15)), ['world:usgs:us2'], 'a row stands for one quake');
+});
+
+test('USGS’s quake is left out only for a row of the outlets that names its place, soon after it struck', () => {
+	const now = Date.parse(NOW);
+	const row = (over) => [{ headline: 'A strong earthquake shakes northern Japan', first: at(30), at: at(20), ...over }];
+	const left = (rows, ...quakes) => quakeItems({ features: quakes }, now, new Set(), rows).map((i) => i.id.split(':').at(-1));
+	assert.deepEqual(left(row(), quake('us1')), []);
+	assert.deepEqual(left(row(), quake('early', { time: Date.parse(at(55)) }), quake('late')), ['early'], 'the nearer one is the one reported');
+	assert.deepEqual(left(row(), quake('us1', { place: '34 km ESE of Erciş, Turkey' })), ['us1'], 'another country');
+	assert.deepEqual(left(row({ headline: 'Türkiye earthquake kills several people in Ercis' }), quake('us1', { place: '34 km ESE of Erciş, Turkey' })), []);
+	assert.deepEqual(left(row({ headline: 'Earthquake jolts the Los Angeles area in California' }), quake('us1', { place: '9 km WSW of Hermosa Beach, CA' })), []);
+	assert.deepEqual(left(row({ headline: 'Japan votes in a snap election' }), quake('us1')), ['us1'], 'no quake in the headline');
+	assert.deepEqual(left(row({ first: undefined, headline: 'Magnitude 7.1 earthquake, East of Hokkaido, Japan' }), quake('us2')), ['us2'], 'a row of USGS’s own');
+	assert.deepEqual(left(row(), quake('us1', { time: Date.parse(at(29)) })), ['us1'], 'it struck after the report');
+	assert.deepEqual(left(row(), quake('us1', { time: Date.parse(at(30 + 121)) })), ['us1'], 'too long before the report');
+	assert.deepEqual(left(row({ headline: 'Strong earthquake off the northern coast of Chile' }), quake('us1', { place: 'near the north coast of Papua' })), ['us1'], 'words such as coast name no place');
+});
