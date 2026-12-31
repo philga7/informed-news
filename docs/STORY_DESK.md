@@ -36,6 +36,7 @@ Post an entry only for something that happened, was said on the record, or was p
 - commentary, analysis or opinion with no new fact in it;
 - something you could not find in a source you can link;
 - a forecast or a guess about what will happen;
+- an earthquake that did not change the story. A quake gets an entry only when it did, such as deaths or a damaged site; the Earthquakes card or USGS has the rest;
 - anything about a private person that isn't already part of the public story.
 
 ## Writing an entry
@@ -135,7 +136,7 @@ A panel is one entry in the story's `panels`: `{ "id", "kind", "title", "payload
 - A story has at most one lead. The site draws it above the timeline and the other panels beside it.
 - Leave out a panel you have nothing sourced for. A panel left out of a post keeps what is stored, so send one again only to change it.
 - A panel's `id` stays the same for the life of the story (`iran:p-fronts`), so a new post updates it instead of adding a second one.
-- A panel whose id ends in `:p-official` ("Official figures") belongs to a feeder that reads the agency's own data. Never post one, and don't repeat its rows in `figures`. The same goes for `:p-brief` (kind `brief`), which belongs to the briefs feeder.
+- A panel whose id ends in `:p-official` ("Official figures") belongs to a feeder that reads the agency's own data. Never post one, and don't repeat its rows in `figures`. The same goes for `:p-brief` (kind `brief`), which belongs to the briefs feeder, and for `:p-quakes` (kind `quakes`), the Earthquakes card, which lists what USGS measured in the story's area.
 
 What each kind holds (the full rules are under Panels in INGEST.md):
 

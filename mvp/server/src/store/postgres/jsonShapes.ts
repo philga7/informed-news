@@ -125,6 +125,8 @@ export const DATA_FIELDS = {
   figures: ['row', 'value', 'source', 'asOf', 'url', 'staleAfterDays', 'note'],
   actors: ['group', 'names'],
   watch: ['items'],
+  quakes: ['minMagnitude', 'days', 'total', 'rows'],
+  quake: ['ids', 'magnitude', 'place', 'at', 'url', 'reviewed', 'type'],
   brief: ['writtenAt', 'readEntryIds', 'points'],
   briefPoint: ['text', 'entryIds'],
 } as const;
@@ -491,12 +493,47 @@ function checkBrief(payload: JsonObject): void {
   });
 }
 
+/**
+ * A story's Earthquakes card (NEWS-556): what USGS lists in the story's area, newest first. An empty
+ * list is a card too, since it says nothing was measured. `total` counts the ones past the last row.
+ */
+export const QUAKE_ROWS_MAX = 100;
+export const QUAKE_IDS_MAX = 20;
+export const QUAKE_MAGNITUDE_MAX = 10;
+export const QUAKE_DAYS_MAX = 365;
+
+function checkQuakes(payload: JsonObject): void {
+  const s = new Shape('quakes payload');
+  s.only(payload, 'payload', DATA_FIELDS.quakes);
+  s.number(payload.minMagnitude, 'payload.minMagnitude', 0, QUAKE_MAGNITUDE_MAX);
+  if (!Number.isInteger(s.number(payload.days, 'payload.days', 1, QUAKE_DAYS_MAX))) {
+    s.fail('payload.days must be a whole number');
+  }
+  const total = s.number(payload.total, 'payload.total', 0);
+  if (!Number.isInteger(total)) s.fail('payload.total must be a whole number');
+  const rows = s.array(payload.rows, 'payload.rows', 0, QUAKE_ROWS_MAX);
+  if (total < rows.length) s.fail(`payload.total must be at least the number of rows (${rows.length})`);
+  rows.forEach((raw, i) => {
+    const path = `payload.rows[${i}]`;
+    const row = s.object(raw, path);
+    s.only(row, path, DATA_FIELDS.quake);
+    s.array(row.ids, `${path}.ids`, 1, QUAKE_IDS_MAX).forEach((id, j) => s.text(id, `${path}.ids[${j}]`));
+    s.number(row.magnitude, `${path}.magnitude`, 0, QUAKE_MAGNITUDE_MAX);
+    s.text(row.place, `${path}.place`);
+    s.run(`${path}.at`, () => asInstant(s.text(row.at, `${path}.at`), 'time'));
+    checkSourceUrl(s, row.url as JsonValue, `${path}.url`);
+    if (typeof row.reviewed !== 'boolean') s.fail(`${path}.reviewed must be true or false`);
+    s.optionalText(row.type, `${path}.type`);
+  });
+}
+
 const MODULE_CHECKS: Record<string, ((payload: JsonObject) => void) | undefined> = {
   fronts: checkFronts,
   claims: checkClaims,
   figures: checkFigures,
   actors: checkActors,
   watch: checkWatch,
+  quakes: checkQuakes,
   brief: checkBrief,
 };
 
