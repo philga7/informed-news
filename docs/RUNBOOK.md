@@ -594,7 +594,7 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 10,25 10,11 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-osint.mjs >> /var/log/informed-news-feeders/osint.log 2>&1
 0 18 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/eia/post.mjs >> /var/log/informed-news-feeders/eia.log 2>&1
 30 18 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/bls/post.mjs >> /var/log/informed-news-feeders/bls.log 2>&1
-*/5 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/world/post.mjs >> /var/log/informed-news-feeders/world.log 2>&1
+*/5 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env EMBED_URL=$(/opt/informed-news/scripts/embed-url.sh) /usr/bin/node /opt/informed-news/feeders/world/post.mjs >> /var/log/informed-news-feeders/world.log 2>&1
 10 12,13 * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-brief.mjs >> /var/log/informed-news-feeders/brief.log 2>&1
 ```
 
@@ -656,14 +656,16 @@ A failed Claude call's line names the HTTP status and Anthropic's error type and
 
 **The BLS feeder** ([NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541), [feeders/bls.md](feeders/bls.md)) does the same with US inflation, for the story named by `BLS_STORY_ID`. Set it up the same way: mint the agent "BLS feeder", put its token in `BLS_FEEDER_TOKEN` and the story's id in `BLS_STORY_ID`, then run it with `--dry-run`. `BLS_STORY_ID` must not be the EIA feeder's story. The site must run a release with NEWS-541 before the cron line goes in: an older server refuses the row's `note` with a 422, and a dry run does not show that. BLS allows 25 requests a day from one address without a key, and each run, dry or real, makes two; past that the failure line says the daily threshold was reached, and the next day's run works again. `nothing to post: the story already shows <month>` is normal on most days.
 
-**The World events feeder** ([NEWS-553](https://informedcrew.atlassian.net/browse/NEWS-553), [feeders/world.md](feeders/world.md)) puts events that two news outlets report, or USGS or the National Hurricane Center reports, in What's moving. It uses the Claude runner's `ANTHROPIC_API_KEY`, model, prices and daily cap, with its own token and daily limit. To set it up, once the site runs its release (an older server doesn't know the feed):
+**The World events feeder** ([NEWS-553](https://informedcrew.atlassian.net/browse/NEWS-553), [feeders/world.md](feeders/world.md)) puts events that two news outlets report, or USGS or the National Hurricane Center reports, in What's moving. It uses the Claude runner's `ANTHROPIC_API_KEY`, model, prices and daily cap, with its own token and daily limit. The [local model](#embed-worker-news-481) groups the posts first, so Claude is asked less ([NEWS-554](https://informedcrew.atlassian.net/browse/NEWS-554)). To set it up, once the site runs its release (an older server doesn't know the feed):
 
-1. The host needs to reach `public.api.bsky.app`, `earthquake.usgs.gov` and `www.nhc.noaa.gov`. None needs a key.
+1. The host needs to reach `public.api.bsky.app`, `earthquake.usgs.gov` and `www.nhc.noaa.gov`. None needs a key. As root, `/opt/informed-news/scripts/embed-url.sh` prints the local model's address, such as `http://172.20.0.2:8080`, and `curl -s "$(/opt/informed-news/scripts/embed-url.sh)/health"` says `ok`. The model has no published port, so the host uses its container's own address, looked up at each run.
 2. Mint the agent `World events feeder` and write its token into the env file as `WORLD_FEEDER_TOKEN`. Add `WORLD_AUDIENCE=admin` and `WORLD_DAILY_LIMIT_USD=1`. Remove any `MTS_…` lines.
-3. Run it with `--dry-run`. It prints what the last 12 hours would have given and posts nothing. The log has a line per event with Claude's verdict (`new`, `known` or `minor`) and the outlets, and the cost of each call.
+3. Run it as root: `FEEDERS_ENV_FILE=/etc/informed-news/feeders.env EMBED_URL=$(/opt/informed-news/scripts/embed-url.sh) node /opt/informed-news/feeders/world/post.mjs --dry-run`. A dry run gives about 300 posts their vectors first, which takes about a minute. It prints what the last 12 hours would have given and posts nothing. The log has a line per event with Claude's verdict (`new`, `known` or `minor`) and the outlets, and the cost of each call.
 4. Add the cron line. The first run takes up only events with a report from the last 2 hours.
 
 **To open it to every reader** after the trial, set `WORLD_AUDIENCE=all`. Items posted before stay for the admin only.
+
+**What each run did** is one line in `world.log`: `5 group(s) formed by meaning, 2 known (local), 3 sent to Claude (9 posts), Claude cost $0.0081`. A `known (local)` line names each group skipped and the posted headline that covers it. `the local model can't be used (…); posts are matched by shared words` means the run went on without the model, which costs a little more; on every run, check the model as in step 1. `it took too long` on a first run is normal: the next run carries on where it stopped.
 
 **To take an outlet off,** remove its line in `feeders/world/outlets.mjs` and move the checkout. `<handle> gave no posts of its own` in `world.log` on every run means that account was renamed, lost its verified mark or went quiet. Fewer than 12 of the 18 answering fails the run.
 

@@ -29,7 +29,7 @@ Headline rules:
 - One plain sentence of at most ${HEADLINE_AIM} characters, in your own words and in English. Never copy a post's or an article's wording: adding or dropping a small word is still copying, so build the sentence differently.
 - Say what happened, who did it and where. Use only what the posts say; add nothing you know from elsewhere.
 - Keep a claim with whoever makes it: "Houthis say they struck …". Never turn a claim, a plan or an allegation into a fact.
-- Use neutral verbs for what someone says: "says" or "acknowledges", never "admits", "claims" or "boasts".
+- Use neutral verbs for what someone says: "says" or "acknowledges", never "admits", "boasts" or, for a plain statement, "claims" ("claims responsibility" is fine).
 - Use a number only as the posts have it. Where they give different figures, leave the figure out.
 - Sentence case. No "breaking", no outlet's name, no link, hashtag or emoji.
 
