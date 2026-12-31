@@ -1,3 +1,9 @@
+## [0.160.0](https://github.com/philga7/informed-news/compare/v0.159.0...v0.160.0) (2026-12-31)
+
+### Features
+
+* **NEWS-559:** end the daily BLUF card ([#592](https://github.com/philga7/informed-news/issues/592)) ([12e53f2](https://github.com/philga7/informed-news/commit/12e53f267b6dd496242dd661dfd4f867aae1eda9))
+
 ## [0.159.0](https://github.com/philga7/informed-news/compare/v0.158.1...v0.159.0) (2026-12-31)
 
 ### Features
