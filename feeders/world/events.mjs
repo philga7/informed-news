@@ -112,7 +112,8 @@ function queue({ state: { data }, now, log }, item) {
 	if (problem) return log(`dropped ${item.id}: ${problem}`);
 	const at = now().toISOString();
 	data.pending.push({ item, at });
-	data.posted.unshift({ headline: item.headline, at });
+	// When the outlets first had it, so USGS's report of the same quake can be told from another's (agencies.mjs).
+	data.posted.unshift({ headline: item.headline, at, ...(item.label === 'working' ? { first: item.occurredAt } : {}) });
 }
 
 const outletsOf = (posts) => [...new Set(posts.map((p) => OUTLETS[p.outlet]))].join(', ');
@@ -246,7 +247,7 @@ async function build(ctx) {
 	data.posted = list(data.posted).filter((p) => ago(p.at, now()) <= POSTED_MS);
 	data.seen = list(data.seen);
 
-	const agencies = await readAgencies(ctx, new Set([...data.seen, ...data.pending.map((p) => p.item.id)]));
+	const agencies = await readAgencies(ctx, new Set([...data.seen, ...data.pending.map((p) => p.item.id)]), data.posted);
 	for (const item of agencies.items) queue(ctx, item);
 	// One source failing holds back nothing the others gave: their items post, and then the run fails with the reason.
 	const problems = agencies.problems.map((reason) => ({ code: EXIT.DATA, reason }));
