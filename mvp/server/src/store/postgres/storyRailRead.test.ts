@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { before, test, type TestContext } from 'node:test';
 import type { Pool } from 'pg';
 import {
+  createBreakingItem,
   createCfpRoundupItem,
   createStory,
   createStoryEntry,
@@ -10,6 +11,7 @@ import {
   type StoryInput,
   type StoryRecord,
 } from './dashboardStore.js';
+import { recordFeedReport } from './feedReports.js';
 import { setFollowState } from './followStore.js';
 import { putEntry, type EntryPost } from './ingestStore.js';
 import { ALSO_IN_STORIES_PER_TAG } from './storyAssociationsRead.js';
@@ -772,6 +774,40 @@ test('modules: the five module kinds in sort then id order, with the lead flag (
     },
     { id: 'm-watch', kind: 'watch', title: 'What to watch', payload: { items: ['Speaker vote', 'Court petition'] } },
   ]);
+});
+
+test('quakes: the card says when its feed last checked, and a USGS quake it lists is not in Breaking too (NEWS-556)', async (t) => {
+  const pool = await scratch(t);
+  const story = await hub(pool, 'Iran');
+  const quake = { magnitude: 5.9, place: 'Iran', at: '2026-12-02T10:00:00.000Z', url: 'https://earthquake.usgs.gov/earthquakes/eventpage/us1', reviewed: true };
+  const payload = { minMagnitude: 4.5, days: 30, total: 1, rows: [{ ...quake, ids: ['us1', 'ir22'] }] };
+  const breaking = (id: string) =>
+    createBreakingItem(pool, TEST_WRITER, {
+      id, occurredAt: '2026-12-03T01:00:00.000Z', headline: id, label: 'official', sourceName: 'USGS', via: null, url: null, storyId: story.id, entryId: null,
+    });
+  for (const id of ['world:usgs:ir22', 'world:usgs:us2', 'desk:us1']) await breaking(id);
+  const read = async () => {
+    const result = await rail(pool, story.id);
+    assert.ok(result && result.removed !== true);
+    return result;
+  };
+  assert.equal((await read()).breaking.length, 3);
+
+  await createStoryPanel(pool, TEST_WRITER, { id: 'q', storyId: story.id, kind: 'quakes', title: 'Earthquakes', sort: 4, payload });
+  const card = { id: 'q', kind: 'quakes', title: 'Earthquakes', payload };
+  assert.deepEqual((await read()).modules, [{ ...card, checkedAt: null }]);
+  assert.deepEqual((await read()).breaking.map((item) => item.id).sort(), ['desk:us1', 'world:usgs:us2']);
+
+  const good = new Date('2026-12-03T03:00:00.000Z');
+  await recordFeedReport(pool, 'places', { outcome: 'worked', reading: { rows: 490, atLeast: 200, coversTo: '2026-12-02' } }, good);
+  await recordFeedReport(pool, 'places', { outcome: 'failed', reason: 'x', reading: null }, new Date('2026-12-03T03:29:00.000Z'));
+  await recordFeedReport(pool, 'world', { outcome: 'worked', reading: { rows: 18, atLeast: 12, coversTo: '2026-12-02' } }, NOW);
+  assert.equal((await read()).modules[0]?.checkedAt, good.toISOString());
+
+  // A closed story is over: no card.
+  await pool.query(`UPDATE stories SET status = 'closed', now_summary = 'It ended.', next_check_at = NULL WHERE id = $1`, [story.id]);
+  assert.deepEqual((await read()).modules, []);
+  assert.equal((await read()).breaking.length, 3);
 });
 
 test('seats: the lead seats panel carries lead (NEWS-456)', async (t) => {
