@@ -206,6 +206,7 @@ describe('Morning detail page (NEWS-368)', () => {
 		]);
 		// NEWS-559: the card ended; its past pages say so and promise no next day.
 		expect(screen.getByText('The BLUF is no longer written. Past ones stay here.')).toBeVisible();
+		expect(screen.getByText('none later →')).toBeVisible();
 		expect(screen.queryByText(/not yet/)).toBeNull();
 		const breaking = screen.getByRole('region', { name: /Breaking/ });
 		const items = within(breaking).getAllByRole('listitem');
