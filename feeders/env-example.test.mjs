@@ -25,7 +25,7 @@ test('every key the feeders read is in feeders.env.example', () => {
 		for (const m of text.matchAll(/(?:token|story)Key:\s*'([A-Z0-9_]+)'/g)) used.add(m[1]);
 		for (const m of text.matchAll(/'([A-Z][A-Z0-9_]*_TOKEN)'/g)) used.add(m[1]);
 	}
-	used.delete('FEEDERS_ENV_FILE'); // set by cron, not in the file
+	for (const key of ['FEEDERS_ENV_FILE', 'EMBED_URL']) used.delete(key); // set by cron, not in the file
 	for (const key of used) assert.ok(key in example, `${key} is missing from feeders.env.example`);
 });
 

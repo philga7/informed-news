@@ -9,7 +9,8 @@ import { ClaudeError, costUsd, pricesFrom } from '../runner/claude.mjs';
 import { RUNNER_KEYS } from '../runner/job.mjs';
 import { spendLedger } from '../runner/spend.mjs';
 import { readAgencies } from './agencies.mjs';
-import { groupPosts } from './group.mjs';
+import { EmbedError, MODEL, addVectors, postText } from './embed.mjs';
+import { alreadyPosted, groupByMeaning, groupPosts } from './group.mjs';
 import { judge } from './judge.mjs';
 import { OUTLETS, OUTLETS_MIN, readOutlets, stillUp } from './outlets.mjs';
 
@@ -22,6 +23,14 @@ const FRESH_MS = 2 * HOUR;
 const POSTED_MS = 48 * HOUR;
 /** An item the site could not take is tried again this long. */
 const PENDING_MS = 2 * HOUR;
+/**
+ * How alike (cosine) the posts of one group are on average, and how close a group's middle is to a posted headline that
+ * covers it. Tuned on the first dry run's posts: docs/decisions/2026-12-30-world-events-local-grouping.md.
+ */
+export const ALIKE = 0.9;
+export const KNOWN = 0.94;
+/** The local model may take this long in a run; Claude gets the rest. */
+const EMBED_MS = 90_000;
 /** Posts in one call to Claude, whole groups together. */
 const CALL_POSTS = 40;
 /** No Claude call starts after this long, and none runs past it: the next run starts at five minutes. */
@@ -77,8 +86,8 @@ function settings(env) {
 }
 
 /** The groups to ask Claude about now: each has a recent post not asked about before. */
-export function openGroups(posts, now, freshMs = FRESH_MS) {
-	return groupPosts(posts.filter((p) => p.state !== 'done')).filter((group) => group.some((p) => p.state !== 'asked' && ago(p.at, now) <= freshMs));
+export function openGroups(posts, now, freshMs = FRESH_MS, groupBy = groupPosts) {
+	return groupBy(posts.filter((p) => p.state !== 'done')).filter((group) => group.some((p) => p.state !== 'asked' && ago(p.at, now) <= freshMs));
 }
 
 /** Whole groups, in calls of up to CALL_POSTS posts. Of a larger group, only the newest are sent. */
@@ -106,9 +115,28 @@ function queue({ state: { data }, now, log }, item) {
 	data.posted.unshift({ headline: item.headline, at });
 }
 
+const outletsOf = (posts) => [...new Set(posts.map((p) => OUTLETS[p.outlet]))].join(', ');
+
+/** Give the open posts and the posted headlines their vectors. False when the local model can't be used now. */
+async function readMeaning({ env, state: { data }, fetch, log }, posts, deadline) {
+	// Vectors of two models can't be compared.
+	if (data.model !== MODEL) for (const item of [...data.posts, ...data.posted]) delete item.vec;
+	data.model = MODEL;
+	const how = { url: env.EMBED_URL, fetch, deadline: Math.min(deadline, Date.now() + EMBED_MS) };
+	try {
+		await addVectors(posts, postText, how);
+		await addVectors(data.posted, (e) => e.headline, how);
+		return true;
+	} catch (err) {
+		if (!(err instanceof EmbedError)) throw err;
+		log(`the local model can't be used (${err.message}); posts are matched by shared words`);
+		return false;
+	}
+}
+
 /** Queue the new events in the outlets' posts, and mark each post in `state.data.posts` as it is dealt with. */
-async function readNews(ctx, { limit, cap, prices, deadline }) {
-	const { env, state, now, log } = ctx;
+async function readNews(ctx, { deadline, ...money }) {
+	const { state, now, log } = ctx;
 	const { posts, read, failed } = await readOutlets(ctx);
 	for (const line of failed) log(line);
 	ctx.good({ rows: read, atLeast: OUTLETS_MIN, coversTo: posts.map((p) => p.at.slice(0, 10)).sort().at(-1) });
@@ -119,15 +147,41 @@ async function readNews(ctx, { limit, cap, prices, deadline }) {
 		(p) => OUTLETS[p.outlet] && ago(p.at, now()) >= 0 && ago(p.at, now()) <= WINDOW_MS
 	);
 	state.data.posts = kept;
+	const byMeaning = await readMeaning(ctx, ctx.dryRun ? kept : kept.filter((p) => p.state !== 'done'), deadline);
+	const groupBy = byMeaning ? (some) => groupByMeaning(some, ALIKE) : groupPosts;
 	// A dry run shows what half a day would give, whatever was asked about before.
-	let groups = ctx.dryRun ? openGroups(kept.map((p) => ({ ...p, state: undefined })), now(), WINDOW_MS) : openGroups(kept, now());
-	if (!groups.length) return;
+	const formed = ctx.dryRun ? openGroups(kept.map((p) => ({ ...p, state: undefined })), now(), WINDOW_MS, groupBy) : openGroups(kept, now(), FRESH_MS, groupBy);
 
+	const groups = [];
+	for (const group of formed) {
+		const event = byMeaning && alreadyPosted(group, state.data.posted, KNOWN);
+		if (!event) {
+			groups.push(group);
+			continue;
+		}
+		// Looked at, not done with: when more reports move the group away from that headline, Claude is asked.
+		for (const post of group) post.state = 'asked';
+		log(`known (local): ${(group[0].title || group[0].text).slice(0, 80)} (${outletsOf(group)}), as "${event.headline}"`);
+	}
+	const sent = { groups: 0, posts: 0, usd: 0 };
+	try {
+		if (groups.length) await askAbout(ctx, groups, { ...money, deadline, sent });
+	} finally {
+		log(
+			`${formed.length} group(s) formed by ${byMeaning ? 'meaning' : 'shared words'}, ${formed.length - groups.length} known (local), ` +
+				`${sent.groups} sent to Claude (${sent.posts} posts), Claude cost $${sent.usd.toFixed(4)}`
+		);
+	}
+}
+
+/** Ask Claude about `groups` and queue the new events. `sent` counts what was sent and its cost, for the run's log line. */
+async function askAbout(ctx, groups, { limit, cap, prices, deadline, sent }) {
+	const { env, state, now, log } = ctx;
 	const up = await stillUp(groups.flat().map((p) => p.uri), ctx);
 	const gone = new Set(groups.flat().filter((p) => !up.has(p.uri)).map((p) => p.uri));
 	if (gone.size) {
 		log(`${gone.size} post(s) were deleted and are not used`);
-		state.data.posts = kept.filter((p) => !gone.has(p.uri));
+		state.data.posts = state.data.posts.filter((p) => !gone.has(p.uri));
 		groups = groups.map((g) => g.filter((p) => !gone.has(p.uri))).filter((g) => new Set(g.map((p) => p.outlet)).size > 1);
 	}
 
@@ -150,6 +204,8 @@ async function readNews(ctx, { limit, cap, prices, deadline }) {
 			break;
 		}
 		let cost = 0;
+		sent.groups += call.length;
+		sent.posts += call.flat().length;
 		const { events, problem, error } = await judge(call, {
 			posted: state.data.posted.map((e) => e.headline),
 			model: env.RUNNER_MODEL,
@@ -157,6 +213,7 @@ async function readNews(ctx, { limit, cap, prices, deadline }) {
 			onUsage: async (usage) => {
 				const usd = costUsd(usage, prices);
 				cost += usd;
+				sent.usd += usd;
 				await spend.add(usd, now());
 			},
 			deadline,
@@ -171,7 +228,7 @@ async function readNews(ctx, { limit, cap, prices, deadline }) {
 		for (const group of groups.filter((g) => call.flat().some((p) => g.includes(p)))) for (const post of group) post.state = 'asked';
 		for (const event of events) {
 			for (const post of event.posts) post.state = 'done';
-			log(`${event.verdict}: ${event.headline || event.posts[0].text.slice(0, 80)} (${[...new Set(event.posts.map((p) => OUTLETS[p.outlet]))].join(', ')})`);
+			log(`${event.verdict}: ${event.headline || event.posts[0].text.slice(0, 80)} (${outletsOf(event.posts)})`);
 			if (event.verdict === 'new') queue(ctx, toBreaking(event));
 		}
 		// Kept at once: a paid answer must outlast a failure in a later call or at the site.
