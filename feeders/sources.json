@@ -89,8 +89,8 @@
       "id": "usgs",
       "name": "USGS earthquakes",
       "publisher": "U.S. Geological Survey",
-      "addresses": ["https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_week.geojson"],
-      "links": [],
+      "addresses": ["https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_week.geojson", "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.geojson"],
+      "links": ["https://earthquake.usgs.gov/earthquakes/eventpage/"],
       "termsUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
       "checkedOn": "2026-12-30",
       "credit": "Name USGS.",
@@ -116,6 +116,7 @@
     { "id": "cfp", "name": "CFP", "agent": "CFP feeder", "sources": ["citizen-free-press"], "cron": "*/15 * * * *" },
     { "id": "eia", "name": "EIA figure", "agent": "EIA feeder", "sources": ["eia"], "cron": "0 18 * * 1-5" },
     { "id": "bls", "name": "BLS figure", "agent": "BLS feeder", "sources": ["bls"], "cron": "30 18 * * 1-5" },
-    { "id": "world", "name": "World events", "agent": "World events feeder", "sources": ["bluesky", "usgs", "nhc"], "cron": "*/5 * * * *" }
+    { "id": "world", "name": "World events", "agent": "World events feeder", "sources": ["bluesky", "usgs", "nhc"], "cron": "*/5 * * * *" },
+    { "id": "places", "name": "Earthquakes", "agent": "Places feeder", "sources": ["usgs"], "cron": "*/30 * * * *" }
   ]
 }
