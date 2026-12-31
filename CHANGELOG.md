@@ -1,3 +1,9 @@
+## [0.158.1](https://github.com/philga7/informed-news/compare/v0.158.0...v0.158.1) (2026-12-31)
+
+### Bug Fixes
+
+* **NEWS-555:** show each earthquake once on Home ([#585](https://github.com/philga7/informed-news/issues/585)) ([97ca267](https://github.com/philga7/informed-news/commit/97ca267becabb7700fbbb8c3e33e8a55cb17c05f))
+
 ## [0.158.0](https://github.com/philga7/informed-news/compare/v0.157.0...v0.158.0) (2026-12-31)
 
 ### Features
