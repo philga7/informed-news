@@ -25,6 +25,10 @@ import {
   SECTION_HEADING_MAX,
   SECTION_SOURCES_MAX,
   SEGMENTS_MAX,
+  QUAKE_DAYS_MAX,
+  QUAKE_IDS_MAX,
+  QUAKE_MAGNITUDE_MAX,
+  QUAKE_ROWS_MAX,
   SHAPED_PANEL_KINDS,
   SOURCE_LABEL_MAX,
   SOURCE_URL_MAX,
@@ -549,6 +553,32 @@ const briefPayload = object(
   ['writtenAt', 'readEntryIds', 'points'],
 );
 
+const quakesPayload = object(
+  DATA_FIELDS.quakes,
+  {
+    minMagnitude: { type: 'number', minimum: 0, maximum: QUAKE_MAGNITUDE_MAX },
+    days: { type: 'integer', minimum: 1, maximum: QUAKE_DAYS_MAX },
+    total: { type: 'integer', minimum: 0 },
+    rows: list(
+      object(
+        DATA_FIELDS.quake,
+        {
+          ids: list(text(), QUAKE_IDS_MAX, 1),
+          magnitude: { type: 'number', minimum: 0, maximum: QUAKE_MAGNITUDE_MAX },
+          place: text(),
+          at: { ...instant, maxLength: TEXT_MAX },
+          url: sourceUrl,
+          reviewed: { type: 'boolean' },
+          type: nullable(text()),
+        },
+        ['ids', 'magnitude', 'place', 'at', 'url', 'reviewed'],
+      ),
+      QUAKE_ROWS_MAX,
+    ),
+  },
+  ['minMagnitude', 'days', 'total', 'rows'],
+);
+
 const checkPayload = object(
   DATA_FIELDS.check,
   {
@@ -613,6 +643,7 @@ export function buildIngestSchema(): Schema {
       actorsPayload,
       watchPayload,
       briefPayload,
+      quakesPayload,
       checkPayload,
       blufData,
       weatherData,

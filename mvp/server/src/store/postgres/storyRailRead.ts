@@ -3,6 +3,7 @@ import { mayAddressStory } from '../../dashboard/storyAccess.js';
 import { listStoryArtifacts, type ShownArtifact } from './artifactStore.js';
 import type { DashboardViewer } from './dashboardRead.js';
 import { readStory } from './dashboardStore.js';
+import { listFeedReports } from './feedReports.js';
 import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
 import { readStoryAssociations, type StoryAssociations } from './storyAssociationsRead.js';
 import { briefCitedIds, checkPanelPayload, type CheckPayload } from './jsonShapes.js';
@@ -40,12 +41,12 @@ export type StoryRailSeatsPanel = {
 };
 
 /** The story module kinds the rail carries (NEWS-454, NEWS-456). */
-export const STORY_MODULE_KINDS = ['fronts', 'claims', 'figures', 'actors', 'watch'] as const;
+export const STORY_MODULE_KINDS = ['fronts', 'claims', 'figures', 'actors', 'watch', 'quakes'] as const;
 export type StoryModuleKind = (typeof STORY_MODULE_KINDS)[number];
 
 /**
  * One story module as the page draws it: the panel's payload as checked on the way in
- * (`{ rows }`, or `{ items }` for watch), without the stored lead flag.
+ * (such as `{ rows }`, or `{ items }` for watch), without the stored lead flag.
  */
 export type StoryRailModule = {
   id: string;
@@ -54,6 +55,8 @@ export type StoryRailModule = {
   payload: JsonObject;
   /** Set only on the story's lead panel. */
   lead?: true;
+  /** On `quakes` only: when the card last matched its source, or null when no run said so (NEWS-556). */
+  checkedAt?: string | null;
 };
 
 /** One point of the story's brief, with the entries it rests on in the order cited. */
@@ -237,6 +240,29 @@ async function listModules(pool: Pool, storyId: string): Promise<StoryRailModule
     modules.push(module);
   }
   return modules;
+}
+
+/** The feed that keeps the Earthquakes card (feeders/sources.json). It reports a reading only once the page holds it. */
+const QUAKES_FEED = 'places';
+
+/**
+ * The Earthquakes card with the time of its last check (NEWS-556). A closed story is over, so its
+ * card is left out.
+ */
+async function withQuakeChecks(pool: Pool, modules: StoryRailModule[], closed: boolean): Promise<StoryRailModule[]> {
+  if (!modules.some((module) => module.kind === 'quakes')) return modules;
+  if (closed) return modules.filter((module) => module.kind !== 'quakes');
+  const report = (await listFeedReports(pool)).find((row) => row.feed === QUAKES_FEED);
+  const checkedAt = report?.lastGoodAt?.toISOString() ?? null;
+  return modules.map((module) => (module.kind === 'quakes' ? { ...module, checkedAt } : module));
+}
+
+/** The Breaking items without a USGS quake the story's own card lists: one quake, one row (NEWS-556). */
+function withoutListedQuakes(breaking: StoryAssociations['breaking'], modules: StoryRailModule[]): StoryAssociations['breaking'] {
+  const rows = modules.flatMap((module) => (module.kind === 'quakes' ? (module.payload.rows as { ids: string[] }[]) : []));
+  // The World events feeder's id for a quake: feeders/world/agencies.mjs.
+  const listed = new Set(rows.flatMap((row) => row.ids.map((id) => `world:usgs:${id}`)));
+  return breaking.filter((item) => !listed.has(item.id));
 }
 
 type StandingRow = { id: string; headline: string; label: string; occurred_at: Date; occurred_precision: string };
@@ -547,10 +573,13 @@ export async function readStoryRail(
   const now = options.now ?? new Date();
   const today = todayInNewYork(now);
   const brief = await readBrief(pool, storyId, now);
+  const modules = await withQuakeChecks(pool, await listModules(pool, storyId), story.status === 'closed');
+  const associations = await readStoryAssociations(pool, story, viewer, now, options.matchKinds);
   return {
-    ...(await readStoryAssociations(pool, story, viewer, now, options.matchKinds)),
+    ...associations,
+    breaking: withoutListedQuakes(associations.breaking, modules),
     seats: await listSeats(pool, storyId),
-    modules: await listModules(pool, storyId),
+    modules,
     ...(brief === null ? {} : { brief }),
     ...(story.status === 'closed' ? {} : { check: await readCheck(pool, story, now) }),
     dates: await listUpcomingDates(pool, storyId, today),
