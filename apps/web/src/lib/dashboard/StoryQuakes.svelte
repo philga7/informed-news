@@ -37,7 +37,7 @@
 	<p class="none">None of magnitude {size} or more in the last {module.days} days</p>
 {:else}
 	<ul>
-		{#each shown as row (row.url)}
+		{#each shown as row, index (index)}
 			<li>
 				<span class="magnitude"><span class="sr">{'Magnitude '}</span>{row.magnitude.toFixed(1)}</span>
 				<span class="body">

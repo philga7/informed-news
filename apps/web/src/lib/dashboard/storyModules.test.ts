@@ -608,6 +608,11 @@ describe('the Earthquakes card (NEWS-556)', () => {
 		expect(formatQuakeTime('2026-12-20T14:37:03.001Z', new Date('2027-01-02T12:00:00Z'))).toBe('Sun Dec 20, 2026, 9:37 AM ET');
 	});
 
+	it('draws a quake listed twice, rather than break the page', () => {
+		draw(sent([row(1), row(1)]));
+		expect(screen.getAllByRole('listitem')).toHaveLength(2);
+	});
+
 	it('leaves the card out when it cannot read a row, rather than list fewer', () => {
 		for (const bad of [{ url: 'javascript:alert(1)' }, { at: 'yesterday' }, { magnitude: null }]) {
 			expect(readStoryRail(sent([row(1), row(2, bad)]))?.modules).toEqual([]);
