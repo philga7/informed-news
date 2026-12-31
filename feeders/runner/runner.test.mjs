@@ -262,7 +262,7 @@ function site({ due = [DUE_ITEM], reply = GOOD, claudeStatus = 200, ingestStatus
 				calls.storyReads.push(id);
 				if (missing.includes(id)) return json({ error: 'not found' }, 404);
 				if (lastStory && readBack !== 'stale') {
-					return json({ kind: 'story', item: { ...STORY, lastCheckedAt: new Date(lastStory.lastCheckedAt).toISOString(), nextCheckAt: new Date(lastStory.nextCheckAt).toISOString() } });
+					return json({ kind: 'story', item: { ...STORY, lastCheckedAt: new Date(lastStory.lastCheckedAt).toISOString(), nextCheckAt: new Date(lastStory.nextCheckAt).toISOString(), panels: lastStory.panels ?? [] } });
 				}
 				return json({ kind: 'story', item: { ...STORY, id } });
 			}

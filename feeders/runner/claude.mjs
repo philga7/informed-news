@@ -78,9 +78,15 @@ async function callOnce(body, { env, fetch, timeoutMs = 300_000 }) {
 	}
 }
 
+/** The sites a turn's web search results came from: host names only, never a link or the words searched for. */
+function resultSites(blocks) {
+	const results = blocks.flatMap((b) => (b?.type === 'web_search_tool_result' && Array.isArray(b.content) ? b.content : []));
+	return results.flatMap((r) => (typeof r?.url === 'string' && URL.canParse(r.url) ? [new URL(r.url).hostname.replace(/^www\./, '')] : []));
+}
+
 /**
- * Ask Claude, with the web search tool unless `webSearch` is false. Returns { text, usage, stopReason },
- * usage summed over continuations. `model` defaults to RUNNER_MODEL, and `outputConfig` is the request's
+ * Ask Claude, with the web search tool unless `webSearch` is false. Returns { text, usage, stopReason, sites },
+ * usage summed over continuations and `sites` the ones its search results came from, each once. `model` defaults to RUNNER_MODEL, and `outputConfig` is the request's
  * `output_config` (effort, format) when given. `onUsage(usage)` is called after each answer, so spend is recorded even when a later
  * step fails. `allowedDomains` limits web search to those sites. `deadline` (a Date.now() time) bounds the
  * whole call, retries and continuations included. Throws ClaudeError.
@@ -89,6 +95,7 @@ export async function askClaude({ system, user, env, model = env.RUNNER_MODEL, o
 	const messages = [{ role: 'user', content: user }];
 	const usage = { input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 0 } };
 	let text = '';
+	const sites = new Set();
 	for (let turn = 0; turn <= MAX_CONTINUES; turn += 1) {
 		const body = { model, max_tokens: maxTokens, system, messages, ...(outputConfig ? { output_config: outputConfig } : {}) };
 		if (webSearch) {
@@ -127,7 +134,8 @@ export async function askClaude({ system, user, env, model = env.RUNNER_MODEL, o
 		await onUsage(step);
 		const blocks = Array.isArray(data.content) ? data.content : [];
 		text += blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('');
-		if (data.stop_reason !== 'pause_turn') return { text, usage, stopReason: data.stop_reason };
+		for (const host of resultSites(blocks)) sites.add(host);
+		if (data.stop_reason !== 'pause_turn') return { text, usage, stopReason: data.stop_reason, sites: [...sites] };
 		messages.push({ role: 'assistant', content: blocks });
 	}
 	throw new ClaudeError('the Claude call did not finish its searches');

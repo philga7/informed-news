@@ -4,6 +4,7 @@ import { isOfficialPanel } from '../lib/panels.mjs';
 import { etIso } from '../lib/time.mjs';
 import { LABELS } from './labels.mjs';
 import { PANEL_KINDS, figuresShown } from './panels.mjs';
+import { LINE_AIM, LINE_CITES_MAX } from './line.mjs';
 import { ARTIFACT_TYPES, MAX_ARTIFACTS, MAX_ENTRY_TAGS, MAX_NEW_LINKS } from './parts.mjs';
 import { STATUSES, MAX_ENTRIES } from './reply.mjs';
 
@@ -31,6 +32,7 @@ const REPLY_FORMAT = `Reply with one JSON object in a \`\`\`json block, and noth
       "tags": ["slug"] (optional, at most ${MAX_ENTRY_TAGS}, only slugs listed as tags you may use)
     }
   ],
+  "line": { "text": "Where the story stands now, in one or two sentences, at most ${LINE_AIM} characters", "entries": ["the 1 to ${LINE_CITES_MAX} entries it rests on"] },
   "nowSummary": "the new NOW line, only when there are entries",
   "status": optional, one of ${STATUSES.map((s) => `"${s}"`).join(', ')}, only to change it,
   "links": [{ "toStoryId": "a listed story id", "note": "One line on the direct connection" }] (optional, only new links, at most ${MAX_NEW_LINKS}, only with entries),
@@ -44,9 +46,9 @@ Panel: { "kind", the rows that are new or changed, "drop": ["name of a stored ro
 ${Object.entries(PANEL_KINDS)
 	.map(([kind, p]) => `- ${kind}: "${p.list}", ${p.key === null ? 'a list of text; new items go on top. To reword one, drop it and send the new text' : `each with ${p.fields.filter((f) => !p.feederOnly?.includes(f)).map((f) => `"${f}"`).join(', ')}, named by "${p.key}"`}${p.extras ? `; beside them ${p.extras.map((f) => `"${f}"`).join(', ')}` : ''}`)
 	.join('\n')}
-A claims row's "entryId" is the id of a listed entry, or "new:1" for the first entry of this reply, "new:2" for the second. A fronts row's "branchId" is one of the story's listed branches. Leave either out when there is none. Add "id" only when the story has two panels of one kind. "officialFigures" are kept current by their own feeder: never send one as a figures row.
+A claims row's "entryId" is the id of a listed entry, or "new:1" for the first entry of this reply, "new:2" for the second. A fronts row's "branchId" is one of the story's listed branches. Leave either out when there is none. The line's "entries" are named the same way: a listed entry's id, or "new:1"; never one that a later entry "corrects", or one dated after now. Add "id" only when the story has two panels of one kind. "officialFigures" are kept current by their own feeder: never send one as a figures row.
 
-At most ${MAX_ENTRIES} entries. With nothing new since the last check, reply {"entries": []}, with "panels" only when a stored panel is out of date.`;
+At most ${MAX_ENTRIES} entries. With nothing new since the last check, reply {"entries": []}, with "panels" only when a stored panel is out of date, and with "line" only when the story shows no "line" or the one it shows no longer holds. With new entries, always send "line".`;
 
 const STATE_KEYS = ['id', 'role', 'hubId', 'title', 'status', 'cadence', 'nowSummary', 'nowUpdatedAt', 'lastCheckedAt', 'unchangedNote', 'earlierSummary', 'sourcesNote'];
 
@@ -78,6 +80,7 @@ export function buildPrompt({ story, recent, now, context }) {
 	if (!HOUSE_RULES.trim()) throw new Error('docs/STORY_DESK.md is missing from the checkout');
 	const state = {};
 	for (const k of STATE_KEYS) if (story[k] !== null && story[k] !== undefined) state[k] = story[k];
+	if (context?.line) state.line = context.line;
 	if (story.tags?.length) state.tags = story.tags.map(({ slug, name }) => ({ slug, name }));
 	if (context?.links.length) state.links = context.links.map(({ toStoryId, note }) => ({ toStoryId, note }));
 	if (context?.branches.length) state.branches = context.branches.map(({ id, title }) => ({ id, title }));
@@ -93,6 +96,7 @@ export function buildPrompt({ story, recent, now, context }) {
 		headline: e.headline,
 		occurredAt: e.occurredAt,
 		label: e.label,
+		...(e.corrects ? { corrects: e.corrects } : {}),
 		...(Array.isArray(e.changes) && e.changes.length ? { changes: e.changes } : {}),
 		...(e.tags?.length ? { tags: e.tags } : {}),
 		...(e.artifactIds?.length ? { artifacts: e.artifactIds } : {})

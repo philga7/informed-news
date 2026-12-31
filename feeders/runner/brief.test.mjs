@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { checkReply, numbersIn, runBriefs, standing, unread } from './brief.mjs';
+import { checkReply, runBriefs, standing, unread } from './brief.mjs';
+import { numbersIn } from './entries.mjs';
 import { EXIT } from '../lib/run.mjs';
 
 // ---------- checks ----------

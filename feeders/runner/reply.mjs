@@ -9,7 +9,7 @@ import { linkKey } from './parts.mjs';
 export const STATUSES = ['developing', 'active', 'stalled', 'waiting'];
 export const MAX_ENTRIES = 5;
 const ENTRY_KEYS = ['headline', 'label', 'precision', 'occurredAt', 'changes', 'sources', 'body', 'tags', 'artifacts'];
-const REPLY_KEYS = ['entries', 'nowSummary', 'status', 'links', 'artifacts', 'panels'];
+const REPLY_KEYS = ['entries', 'line', 'nowSummary', 'status', 'links', 'artifacts', 'panels'];
 const STORY_FIELDS = ['nowSummary', 'nowUpdatedAt', 'cadence', 'unchangedNote', 'earlierSummary', 'sourcesNote', 'threadUrl', 'ownerUserId'];
 const FUTURE_SLACK_MS = 2 * 60_000;
 
@@ -60,8 +60,8 @@ function checkEntry(e, i, now) {
 }
 
 /**
- * Parse and check Claude's reply. Its tags, links, artifacts and panels are only let through here: parts.mjs
- * checks them, because a bad one is dropped instead of refusing the reply. Returns { ok: true, reply } or { ok: false, error }.
+ * Parse and check Claude's reply. Its tags, links, artifacts, panels and line are only let through here: parts.mjs
+ * and line.mjs check them, because a bad one is dropped instead of refusing the reply. Returns { ok: true, reply } or { ok: false, error }.
  */
 export function parseReply(text, now) {
 	const reply = extractJson(text);

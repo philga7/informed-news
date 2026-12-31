@@ -7,6 +7,7 @@ import {
   createStory,
   createStoryEntry,
   ensureDashboardSchema,
+  type StoryInput,
   type StoryRecord,
 } from './dashboardStore.js';
 import { setFollowState } from './followStore.js';
@@ -58,16 +59,14 @@ function user(pool: Pool, name: string): Promise<UserRecord> {
 function hub(
   pool: Pool,
   title: string,
-  extras: { id?: string; ownerUserId?: string | null; sourcesNote?: string | null } = {},
+  extras: Partial<StoryInput> & { id?: string } = {},
 ): Promise<StoryRecord> {
   return createStory(pool, TEST_WRITER, {
-    id: extras.id,
     role: 'hub',
     hubId: null,
     title,
     status: 'developing',
-    ownerUserId: extras.ownerUserId ?? null,
-    sourcesNote: extras.sourcesNote ?? null,
+    ...extras,
   });
 }
 
@@ -97,6 +96,7 @@ test('an empty story returns empty rail parts and a null sources note', async (t
     alsoIn: [],
     seats: [],
     modules: [],
+    check: { lastCheckedAt: null, nextCheckAt: null, recorded: null, line: null, labels: [] },
     dates: [],
     artifacts: [],
     sources: { groups: [], note: null },
@@ -1115,4 +1115,90 @@ test('brief: hidden once a cited entry is removed or corrected, back with a new 
   assert.equal((await brief())?.points[0]?.text, 'P1');
   await softRemove(pool, TEST_WRITER, 'entry', 'b3', 'wrong');
   assert.equal(await brief(), undefined);
+});
+
+// NEWS-523: the record of the last check, at the top of the NOW box.
+
+const CHECKED_AT = '2026-12-02T21:20:00-05:00';
+
+async function checkedStory(pool: Pool) {
+  const story = await hub(pool, 'Checked', { lastCheckedAt: CHECKED_AT, nextCheckAt: '2026-12-03T09:00:00-05:00' });
+  const add = (id: string, occurredAt: string, label: EntryPost['label'], over: Partial<EntryPost> = {}) =>
+    putEntry(pool, TEST_WRITER, { id, storyId: story.id, occurredAt, precision: 'time', headline: `Headline ${id}`, label, sources: [], ...over });
+  const source = (label: string, n: number) => ({ label, url: `https://example.com/${n}` });
+  await add('c1', '2026-11-20T10:00:00.000Z', 'official');
+  await add('c2', '2026-11-21T10:00:00.000Z', 'single_outlet', { sources: [source('Reuters', 1), source('Axios', 2), source('Reuters', 3)] });
+  const record = (over: Record<string, unknown> = {}) =>
+    createStoryPanel(pool, TEST_WRITER, {
+      id: `${story.id}:p-check`,
+      storyId: story.id,
+      kind: 'check',
+      title: 'Last check',
+      payload: {
+        checkedAt: CHECKED_AT,
+        searches: 6,
+        sites: ['reuters.com', 'axios.com'],
+        entriesAdded: 1,
+        line: { text: 'Talks are set.', entryIds: ['c2', 'c1'] },
+        ...over,
+      } as never,
+    });
+  const check = async () => {
+    const result = await rail(pool, story.id);
+    assert.ok(result && result.removed !== true);
+    return result.check;
+  };
+  return { story, add, record, check };
+}
+
+test('check: the line, what it rests on, and what the check looked at (NEWS-523)', async (t) => {
+  const { record, check } = await checkedStory(await scratch(t));
+  await record();
+  assert.deepEqual(await check(), {
+    lastCheckedAt: '2026-12-03T02:20:00.000Z',
+    nextCheckAt: '2026-12-03T14:00:00.000Z',
+    recorded: { searches: 6, sites: ['reuters.com', 'axios.com'], entriesAdded: 1 },
+    line: {
+      text: 'Talks are set.',
+      label: 'single_outlet',
+      entries: [
+        { id: 'c2', occurredAt: '2026-11-21T10:00:00.000Z', precision: 'time', headline: 'Headline c2', label: 'single_outlet', outlets: ['Reuters', 'Axios'] },
+        { id: 'c1', occurredAt: '2026-11-20T10:00:00.000Z', precision: 'time', headline: 'Headline c1', label: 'official', outlets: [] },
+      ],
+    },
+    labels: [{ label: 'official', count: 1 }, { label: 'single_outlet', count: 1 }],
+  });
+});
+
+test('check: a record of another check is not shown for this one (NEWS-523)', async (t) => {
+  const { record, check } = await checkedStory(await scratch(t));
+  assert.equal((await check())?.recorded, null);
+  await record({ checkedAt: '2026-12-01T21:20:00-05:00' });
+  const got = await check();
+  assert.deepEqual([got?.lastCheckedAt, got?.recorded, got?.line], ['2026-12-03T02:20:00.000Z', null, null]);
+  assert.equal(got?.labels.length, 2);
+});
+
+test('check: the line goes once an entry it cites is corrected or removed, and the rest stays (NEWS-523)', async (t) => {
+  const pool = await scratch(t);
+  const { add, record, check } = await checkedStory(pool);
+  await record();
+  await add('fix', '2026-12-02T10:00:00.000Z', 'reported', { corrects: 'c2' });
+  assert.deepEqual([(await check())?.line, (await check())?.recorded?.searches], [null, 6]);
+  await softRemove(pool, TEST_WRITER, 'entry', 'fix', 'wrong');
+  assert.equal((await check())?.line?.text, 'Talks are set.');
+  await softRemove(pool, TEST_WRITER, 'entry', 'c1', 'wrong');
+  assert.equal((await check())?.line, null);
+});
+
+test('check: labels count the 10 newest entries; never checked is said, and a closed story has none (NEWS-523)', async (t) => {
+  const pool = await scratch(t);
+  const { add, check } = await checkedStory(pool);
+  for (let n = 1; n <= 9; n += 1) await add(`n${n}`, `2026-12-01T0${n}:00:00.000Z`, 'reported');
+  await add('ahead', '2026-12-09T10:00:00.000Z', 'working');
+  assert.deepEqual((await check())?.labels, [{ label: 'reported', count: 9 }, { label: 'single_outlet', count: 1 }]);
+  const plain = await rail(pool, (await hub(pool, 'Never')).id);
+  assert.deepEqual(plain && 'check' in plain && plain.check, { lastCheckedAt: null, nextCheckAt: null, recorded: null, line: null, labels: [] });
+  const closed = await rail(pool, (await hub(pool, 'Over', { status: 'closed', nowSummary: 'Over.', lastCheckedAt: CHECKED_AT })).id);
+  assert.equal(closed && 'check' in closed, false);
 });
