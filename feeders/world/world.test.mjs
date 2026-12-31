@@ -337,4 +337,5 @@ test('USGS’s quake is left out only for a row of the outlets that names its pl
 	assert.deepEqual(left(row(), quake('us1', { time: Date.parse(at(29)) })), ['us1'], 'it struck after the report');
 	assert.deepEqual(left(row(), quake('us1', { time: Date.parse(at(30 + 121)) })), ['us1'], 'too long before the report');
 	assert.deepEqual(left(row({ headline: 'Strong earthquake off the northern coast of Chile' }), quake('us1', { place: 'near the north coast of Papua' })), ['us1'], 'words such as coast name no place');
+	assert.deepEqual(left(row({ headline: 'Death toll rises after a quake, with mounting losses' }), quake('us1', { place: 'southern East Pacific Rise' }), quake('us2', { place: '5 km N of Mount Isa' })), ['us1', 'us2'], 'nor do rises and mounting');
 });

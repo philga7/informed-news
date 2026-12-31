@@ -19,7 +19,7 @@ const fresh = (at, now) => at <= now && now - at <= FRESH_MS;
 const REPORTED_MS = 2 * 3600_000;
 const QUAKE = /quake|tremor|aftershock/i;
 /** Words of USGS's place that name no place. */
-const NO_PLACE = new Set(['north', 'south', 'east', 'west', 'northern', 'southern', 'eastern', 'western', 'central', 'northeast', 'northwest', 'southeast', 'southwest', 'near', 'coast', 'offshore', 'region', 'border', 'island', 'islands', 'ocean', 'pacific', 'atlantic', 'ridge']);
+const NO_PLACE = new Set(['north', 'south', 'east', 'west', 'northern', 'southern', 'eastern', 'western', 'central', 'northeast', 'northwest', 'southeast', 'southwest', 'near', 'coast', 'offshore', 'region', 'border', 'island', 'islands', 'ocean', 'pacific', 'atlantic', 'ridge', 'rise', 'mount', 'gulf', 'strait', 'trench', 'peninsula', 'basin', 'range', 'fracture', 'zone', 'indian']);
 /** USGS's word for a place, and how a headline may have it. */
 const ALSO = { ca: 'california', turkey: 'turkiye' };
 const wordsOf = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/\p{L}+/gu) ?? [];
@@ -81,6 +81,7 @@ export function stormItems(answer, now, seen) {
 export async function readAgencies(ctx, seen, posted) {
 	const now = ctx.now().getTime();
 	const answers = await Promise.allSettled([
+		// This also marks the rows in `posted` that tell of a quake; the caller saves them with its state.
 		fetchSource('USGS earthquakes', QUAKES_URL, ctx).then((answer) => quakeItems(answer, now, seen, posted)),
 		fetchSource('National Hurricane Center storms', STORMS_URL, ctx).then((answer) => stormItems(answer, now, seen))
 	]);
