@@ -1,3 +1,9 @@
+## [0.159.0](https://github.com/philga7/informed-news/compare/v0.158.1...v0.159.0) (2026-12-31)
+
+### Features
+
+* **NEWS-556:** show USGS earthquakes on the Iran story ([#586](https://github.com/philga7/informed-news/issues/586)) ([9e9487a](https://github.com/philga7/informed-news/commit/9e9487a6ec1d14efc5812ac802a331bdc9eeb357))
+
 ## [0.158.1](https://github.com/philga7/informed-news/compare/v0.158.0...v0.158.1) (2026-12-31)
 
 ### Bug Fixes
