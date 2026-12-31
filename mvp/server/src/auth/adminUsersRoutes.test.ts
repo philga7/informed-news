@@ -245,9 +245,9 @@ test('POST /api/admin/users creates an account and returns its password once; it
   assert.deepEqual(Object.keys(made.body.user).sort(), ['createdAt', 'disabledAt', 'displayName', 'email', 'id']);
   const password = made.body.password as string;
   assert.match(password, /^[A-Za-z0-9_-]{24}$/);
-  // Stored as a bcrypt hash, not the password.
+  // Stored as a bcrypt hash, not the password. fastBcrypt.test.ts holds the real cost at 12.
   const stored = await findUserByEmail(w.pool, email);
-  assert.match(stored?.passwordHash ?? '', /^\$2[aby]\$12\$/);
+  assert.match(stored?.passwordHash ?? '', /^\$2[aby]\$/);
   assert.notEqual(stored?.passwordHash, password);
   await login(w.base, { email, password });
 
@@ -362,7 +362,7 @@ test('POST …/password sets a new password, shown once; old sessions and the ol
   assert.match(password, /^[A-Za-z0-9_-]{24}$/);
   const after = await findUserByEmail(w.pool, w.reader.email);
   assert.notEqual(after?.passwordHash, before?.passwordHash);
-  assert.match(after?.passwordHash ?? '', /^\$2[aby]\$12\$/);
+  assert.match(after?.passwordHash ?? '', /^\$2[aby]\$/);
 
   assert.equal((await send(w.base, 'GET', '/api/me', w.readerCookie)).status, 401);
   assert.equal((await tryLogin(w.base, { email: w.reader.email, password: 'secret' })).status, 401);
