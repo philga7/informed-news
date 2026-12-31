@@ -81,6 +81,13 @@ const brief = (over: Json = {}): Json => ({
 });
 const briefStory = (over: Json, panelOver: Json = {}): Json =>
   story({ id: fixtures.hub, title: 'Fixture hub', panels: [panel('brief', brief(over), panelOver)] });
+/** The record of a story's last check (NEWS-523). */
+const check = (over: Json = {}): Json => ({
+  checkedAt: '2026-01-15T05:12:00-05:00', searches: 6, sites: ['reuters.com', 'news.bbc.co.uk'], entriesAdded: 1,
+  line: { text: 'Talks resumed.', entryIds: [fixtures.entry] }, ...over,
+});
+const checkStory = (over: Json, panelOver: Json = {}): Json =>
+  story({ id: fixtures.hub, title: 'Fixture hub', panels: [panel('check', check(over), panelOver)] });
 
 const weather = (over: Json = {}, location: Json = {}): Json => ({
   unit: 'F', issuedAt: '2026-01-15T06:00:00-05:00', days: ['2026-01-15', '2026-01-16'],
@@ -306,6 +313,26 @@ const SAMPLES: Sample[] = [
   ['server', 'brief citing an entry it did not read', () => briefStory({ readEntryIds: ['other'] })],
   ['server', 'brief citing an entry that is not one', () => briefStory({ readEntryIds: ['nowhere'], points: many(3, () => point({ entryIds: ['nowhere'] })) })],
   ['server', 'brief as the lead panel', () => briefStory({}, { lead: true })],
+  ['ok', 'check', () => checkStory({})],
+  ['ok', 'check with no line, search or site', () => checkStory({ line: undefined, searches: 0, sites: [], entriesAdded: 0 })],
+  ['ok', 'check line of 240', () => checkStory({ line: { text: x(240), entryIds: [fixtures.entry] } })],
+  ['no', 'check line of 241', () => checkStory({ line: { text: x(241), entryIds: [fixtures.entry] } })],
+  ['no', 'check line that cites nothing', () => checkStory({ line: { text: 'a', entryIds: [] } })],
+  ['no', 'check line with a label', () => checkStory({ line: { text: 'a', entryIds: [fixtures.entry], label: 'official' } })],
+  ['no', 'check line of null', () => checkStory({ line: null })],
+  ['server', 'check line citing an entry that is not one', () => checkStory({ line: { text: 'a', entryIds: ['nowhere'] } })],
+  ['no', 'check with no time', () => checkStory({ checkedAt: undefined })],
+  ['no', 'check timed without a zone', () => checkStory({ checkedAt: '2026-01-15T05:00' })],
+  ['no', 'check with half a search', () => checkStory({ searches: 1.5 })],
+  ['no', 'check with 101 searches', () => checkStory({ searches: 101 })],
+  ['no', 'check without its entry count', () => checkStory({ entriesAdded: undefined })],
+  ['no', 'check site with a path', () => checkStory({ sites: ['reuters.com/iran'] })],
+  ['no', 'check site as a link', () => checkStory({ sites: ['https://reuters.com'] })],
+  ['no', 'check site with spaces', () => checkStory({ sites: ['private story name'] })],
+  ['no', 'check site twice', () => checkStory({ sites: ['a.com', 'a.com'] })],
+  ['no', 'check of 101 sites', () => checkStory({ sites: many(101, (i) => `s${i}.com`) })],
+  ['no', 'check that records its search words', () => checkStory({ queries: ['iran'] })],
+  ['server', 'check as the lead panel', () => checkStory({}, { lead: true })],
 
   // Entry.
   ['ok', 'minimal entry', () => entry()],

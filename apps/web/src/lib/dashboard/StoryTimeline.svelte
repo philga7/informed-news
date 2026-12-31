@@ -268,6 +268,12 @@
 		return `${weekday} ${clockWithZone(opened, undefined, undefined)}`;
 	}
 
+	/** "Wed Dec 30, 9:20 PM ET". */
+	function dateClock(iso: string): string {
+		const date = new Date(iso);
+		return `${weekdayDate(date, new Date(), undefined, undefined)}, ${clockWithZone(date, undefined, undefined)}`;
+	}
+
 	/**
 	 * Date column for one entry: the date, then the local time with a short zone name.
 	 * A day-precision entry keeps its UTC date and has no clock. No relative age.
@@ -352,6 +358,7 @@
 	import LeadModule from './LeadModule.svelte';
 	import NowSummary from './NowSummary.svelte';
 	import StoryBranches from './StoryBranches.svelte';
+	import SitrepBar from './SitrepBar.svelte';
 	import StoryBrief from './StoryBrief.svelte';
 	import WhatChanged, { whatChanged } from './WhatChanged.svelte';
 	import { artifactTitle, leadPanel, readArtifacts, storyRailVisible, type StoryRail as StoryRailData } from './storyRail';
@@ -441,6 +448,7 @@
 	/** NEWS-456: the panel the agent marked lead sits above the timeline. */
 	const lead = $derived(leadPanel(rail));
 	const brief = $derived(rail?.brief ?? null);
+	const check = $derived(rail?.check ?? null);
 	/** Fronts match a tag on any entry, so the chip exists whatever New only shows. */
 	const frontChip = (front: string): ChipKey | null => frontChipKey(front, entries);
 
@@ -520,7 +528,7 @@
 	}
 
 	/**
-	 * A brief's cited entry (NEWS-482): its link opens the page on that entry. A filter that hides
+	 * An entry the brief (NEWS-482) or the state line (NEWS-523) cites: its link opens the page on that entry. A filter that hides
 	 * the entry is cleared, and a second click on the same one jumps again, as its address is
 	 * already open.
 	 */
@@ -1036,8 +1044,24 @@
 			<p class="now">{@render summary(timeline.nowSummary, 'FINAL')}</p>
 		{/if}
 	</section>
-{:else if timeline.nowSummary !== null || brief !== null}
+{:else if timeline.nowSummary !== null || brief !== null || check !== null}
 	<div class="now-box">
+		{#if check !== null}
+			{#key timeline.id}
+				<SitrepBar
+					{check}
+					storyId={timeline.id}
+					entryDay={sinceDate}
+					monthDay={readerMonthDay}
+					weekdayClock={openedAtText}
+					{dateClock}
+					onCite={(event, id) => void openCited(event, id)}
+				/>
+			{/key}
+			{#if timeline.nowSummary !== null || brief !== null}
+				<hr class="after-bar" />
+			{/if}
+		{/if}
 		{#if timeline.nowSummary !== null}
 			<p class="now">{@render summary(timeline.nowSummary, 'NOW')}</p>
 		{/if}
@@ -1930,7 +1954,7 @@
 		}
 
 		/* The brief's folded row is 44px tall already. */
-		.now-box hr {
+		.now-box hr:not(.after-bar) {
 			margin-bottom: 0;
 		}
 
