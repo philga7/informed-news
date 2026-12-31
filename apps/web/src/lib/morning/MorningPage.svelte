@@ -9,6 +9,7 @@
 	import {
 		CARD_PILL,
 		CARD_TITLE,
+		CURRENT_CARDS,
 		cardSummary,
 		dayLabel,
 		etTime,
@@ -32,9 +33,9 @@
 
 	/**
 	 * The Morning detail page at /shell/morning/<card>/<date> (NEWS-368): one card's post
-	 * for one ET day, one template for the four cards, from the Round 3 mockup. It reads
-	 * GET /api/morning/<card>/<date> (NEWS-367) and writes nothing. BLUF also reads the
-	 * other three cards for the same day.
+	 * for one ET day, one template for every card, from the Round 3 mockup. It reads
+	 * GET /api/morning/<card>/<date> (NEWS-367) and writes nothing. A past BLUF
+	 * (the card ended with NEWS-559) also reads the other three cards for the same day.
 	 */
 
 	type View =
@@ -86,7 +87,7 @@
 				else {
 					view = { kind: 'ready', data };
 					if (card === 'bluf') {
-						const rest = (['weather', 'market', 'osint'] as const).map(async (other) => {
+						const rest = CURRENT_CARDS.map(async (other) => {
 							try {
 								return { card: other, data: (await read(other, data.date)).data };
 							} catch {
@@ -169,6 +170,8 @@
 					{/if}
 					{#if data.nextDate !== null}
 						<a class="step" href={morningHref(data.card, data.nextDate)}>{dayLabel(data.nextDate)} →</a>
+					{:else if data.card === 'bluf'}
+						<span class="step off">none later →</span>
 					{:else}
 						{@const next = new Date(`${data.requestedDate}T12:00:00Z`)}
 						{@const nextDay = new Date(next.getTime() + 86_400_000).toISOString().slice(0, 10)}
@@ -184,6 +187,9 @@
 						{/each}
 					</nav>
 				</div>
+				{#if data.card === 'bluf'}
+					<p class="mp-aside">The BLUF is no longer written. Past ones stay here.</p>
+				{/if}
 				{#if data.asOf}
 					<p class="as-of">As of {dayLabel(data.date)}: no {CARD_TITLE[data.card]} on {dayLabel(data.requestedDate)}.</p>
 				{/if}
@@ -292,10 +298,10 @@
 						<div role="region" class="mp-box" aria-labelledby="cards-h">
 							<div class="mp-box-head">
 								<h2 id="cards-h" class="mp-label">That day's cards</h2>
-								<span class="mp-aside">the BLUF is built from these</span>
+								<span class="mp-aside">the BLUF was built from these</span>
 							</div>
 							<div class="cards">
-								{#each ['weather', 'market', 'osint'] as const as card (card)}
+								{#each CURRENT_CARDS as card (card)}
 									{@const other = others.find((entry) => entry.card === card)}
 									<div class="mini">
 										<div class="mini-head">
