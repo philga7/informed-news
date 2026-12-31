@@ -1,0 +1,220 @@
+// World events feeder (NEWS-553): an event two outlets report, or an agency's own report, becomes one Breaking item.
+// Rules: docs/feeders/world.md.
+import { isId, isText, isZonedTime } from '../lib/checks.mjs';
+import { ConfigError } from '../lib/env.mjs';
+import { DataError } from '../lib/http.mjs';
+import { EXIT } from '../lib/run.mjs';
+import { etIso } from '../lib/time.mjs';
+import { ClaudeError, costUsd, pricesFrom } from '../runner/claude.mjs';
+import { RUNNER_KEYS } from '../runner/job.mjs';
+import { spendLedger } from '../runner/spend.mjs';
+import { readAgencies } from './agencies.mjs';
+import { groupPosts } from './group.mjs';
+import { judge } from './judge.mjs';
+import { OUTLETS, OUTLETS_MIN, readOutlets, stillUp } from './outlets.mjs';
+
+const HOUR = 3600_000;
+/** How long a post waits for a second outlet. */
+const WINDOW_MS = 12 * HOUR;
+/** A group is checked while its newest unread post is this recent, so a first run or a day at the limit leaves no backlog. */
+const FRESH_MS = 2 * HOUR;
+/** Claude is told the headlines of this long, so a follow-up is not posted as a new event. */
+const POSTED_MS = 48 * HOUR;
+/** An item the site could not take is tried again this long. */
+const PENDING_MS = 2 * HOUR;
+/** Posts in one call to Claude, whole groups together. */
+const CALL_POSTS = 40;
+/** No Claude call starts after this long, and none runs past it: the next run starts at five minutes. */
+const RUN_MS = 180_000;
+const CALL_MIN_MS = 30_000;
+const SEEN_MAX = 500;
+const HEADLINE_MAX = 200;
+
+const ago = (at, now) => now.getTime() - Date.parse(at);
+const list = (value) => (Array.isArray(value) ? value : []);
+const httpUrl = (value) => URL.canParse(value) && /^https?:$/.test(new URL(value).protocol);
+
+/** An event as a Breaking item: the first outlet to report it, and the next one with a link of its own. */
+export function toBreaking({ headline, posts }) {
+	const inOrder = [...posts].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+	const [first, second, ...rest] = inOrder.filter((p, i) => inOrder.findIndex((q) => q.outlet === p.outlet) === i);
+	return {
+		kind: 'breaking',
+		id: `world:${first.outlet}:${first.uri.split('/').at(-1)}`,
+		occurredAt: etIso(new Date(first.at)),
+		headline,
+		// Two outlets may be repeating one source, so never Reported.
+		label: 'working',
+		sourceName: OUTLETS[first.outlet],
+		url: first.url,
+		via: `Also reported by ${OUTLETS[second.outlet]}${rest.length ? ` and ${rest.length} more` : ''}`,
+		viaUrl: second.url
+	};
+}
+
+/** A Breaking item against INGEST and this feed's rules. Returns an error text or null. */
+export function validateWorld(item) {
+	if (item?.kind !== 'breaking') return 'kind must be breaking';
+	if (!isId(item.id)) return 'id breaks the id rules';
+	if (!isZonedTime(item.occurredAt)) return 'occurredAt must be a time with its zone';
+	if (!isText(item.headline, HEADLINE_MAX)) return 'headline is required, up to 200 characters';
+	if (!['official', 'working'].includes(item.label)) return 'label must be official or working';
+	if (!isText(item.sourceName) || !httpUrl(item.url)) return 'the source needs a name and a web link';
+	if (item.label === 'working' && !(isText(item.via) && httpUrl(item.viaUrl))) return 'a news event needs a second report';
+	return null;
+}
+
+function settings(env) {
+	const missing = [...RUNNER_KEYS, 'WORLD_DAILY_LIMIT_USD'].find((key) => !env[key]);
+	if (missing) throw new ConfigError(`${missing} is not set in the env file`);
+	const limit = Number(env.WORLD_DAILY_LIMIT_USD);
+	const cap = Number(env.RUNNER_DAILY_CAP_USD);
+	const prices = pricesFrom(env);
+	if (![limit, cap, ...Object.values(prices)].every((n) => n >= 0)) throw new ConfigError('the daily limits and prices must be numbers');
+	const audience = env.WORLD_AUDIENCE || 'admin';
+	if (!['admin', 'all'].includes(audience)) throw new ConfigError('WORLD_AUDIENCE must be admin or all');
+	return { limit, cap, prices, adminOnly: audience === 'admin' };
+}
+
+/** The groups to ask Claude about now: each has a recent post not asked about before. */
+export function openGroups(posts, now, freshMs = FRESH_MS) {
+	return groupPosts(posts.filter((p) => p.state !== 'done')).filter((group) => group.some((p) => p.state !== 'asked' && ago(p.at, now) <= freshMs));
+}
+
+/** Whole groups, in calls of up to CALL_POSTS posts. Of a larger group, only the newest are sent. */
+function inCalls(groups) {
+	const calls = [];
+	let size = Infinity;
+	for (const whole of groups) {
+		const group = [...whole].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, CALL_POSTS);
+		if (size + group.length > CALL_POSTS) {
+			calls.push([]);
+			size = 0;
+		}
+		calls.at(-1).push(group);
+		size += group.length;
+	}
+	return calls;
+}
+
+/** Put an item on the list to post, and its headline on the one Claude is told. A bad item is logged and left out. */
+function queue({ state: { data }, now, log }, item) {
+	const problem = validateWorld(item);
+	if (problem) return log(`dropped ${item.id}: ${problem}`);
+	const at = now().toISOString();
+	data.pending.push({ item, at });
+	data.posted.unshift({ headline: item.headline, at });
+}
+
+/** Queue the new events in the outlets' posts, and mark each post in `state.data.posts` as it is dealt with. */
+async function readNews(ctx, { limit, cap, prices, deadline }) {
+	const { env, state, now, log } = ctx;
+	const { posts, read, failed } = await readOutlets(ctx);
+	for (const line of failed) log(line);
+	ctx.good({ rows: read, atLeast: OUTLETS_MIN, coversTo: posts.map((p) => p.at.slice(0, 10)).sort().at(-1) });
+
+	const known = new Map(list(state.data.posts).map((p) => [p.uri, p]));
+	const kept = [...known.values(), ...posts.filter((p) => !known.has(p.uri))].filter(
+		// An outlet taken off the list goes with the posts kept from it.
+		(p) => OUTLETS[p.outlet] && ago(p.at, now()) >= 0 && ago(p.at, now()) <= WINDOW_MS
+	);
+	state.data.posts = kept;
+	// A dry run shows what half a day would give, whatever was asked about before.
+	let groups = ctx.dryRun ? openGroups(kept.map((p) => ({ ...p, state: undefined })), now(), WINDOW_MS) : openGroups(kept, now());
+	if (!groups.length) return;
+
+	const up = await stillUp(groups.flat().map((p) => p.uri), ctx);
+	const gone = new Set(groups.flat().filter((p) => !up.has(p.uri)).map((p) => p.uri));
+	if (gone.size) {
+		log(`${gone.size} post(s) were deleted and are not used`);
+		state.data.posts = kept.filter((p) => !gone.has(p.uri));
+		groups = groups.map((g) => g.filter((p) => !gone.has(p.uri))).filter((g) => new Set(g.map((p) => p.outlet)).size > 1);
+	}
+
+	const spend = spendLedger(env.FEEDERS_STATE_DIR, 'world');
+	/** Why no Claude call may be made now, or null. */
+	const outOfMoney = async () => {
+		if (await spend.capReached(cap, now())) return 'the daily spend cap is reached';
+		return (await spend.spent(now(), 'world')) >= limit ? `the feed's daily limit of $${limit.toFixed(2)} is reached` : null;
+	};
+	// A ledger that can't be written stops the run here, before a call whose cost would go uncounted.
+	await spend.add(0, now());
+	for (const call of inCalls(groups)) {
+		if (deadline - Date.now() < CALL_MIN_MS) {
+			log('out of time; the rest waits for the next run');
+			break;
+		}
+		const stop = await outOfMoney();
+		if (stop) {
+			log(`${stop}; no more news events today`);
+			break;
+		}
+		let cost = 0;
+		const { events, problem, error } = await judge(call, {
+			posted: state.data.posted.map((e) => e.headline),
+			model: env.RUNNER_MODEL,
+			mayAsk: async () => !(await outOfMoney()),
+			onUsage: async (usage) => {
+				const usd = costUsd(usage, prices);
+				cost += usd;
+				await spend.add(usd, now());
+			},
+			deadline,
+			env,
+			now,
+			fetch: ctx.fetch,
+			sleep: ctx.sleep
+		});
+		log(`${call.length} group(s), ${call.flat().length} posts; Claude cost $${cost.toFixed(4)}`);
+		if (problem) log(`refused: ${problem}`);
+		// The whole group, with any posts too many to send, or it would be asked about again every run.
+		for (const group of groups.filter((g) => call.flat().some((p) => g.includes(p)))) for (const post of group) post.state = 'asked';
+		for (const event of events) {
+			for (const post of event.posts) post.state = 'done';
+			log(`${event.verdict}: ${event.headline || event.posts[0].text.slice(0, 80)} (${[...new Set(event.posts.map((p) => OUTLETS[p.outlet]))].join(', ')})`);
+			if (event.verdict === 'new') queue(ctx, toBreaking(event));
+		}
+		// Kept at once: a paid answer must outlast a failure in a later call or at the site.
+		await ctx.keep();
+		if (error) throw error;
+	}
+}
+
+async function build(ctx) {
+	const { env, now } = ctx;
+	const deadline = Date.now() + RUN_MS;
+	const { adminOnly, ...money } = settings(env);
+	const { data } = ctx.state;
+	data.pending = list(data.pending).filter((p) => ago(p.at, now()) <= PENDING_MS);
+	data.posted = list(data.posted).filter((p) => ago(p.at, now()) <= POSTED_MS);
+	data.seen = list(data.seen);
+
+	const agencies = await readAgencies(ctx, new Set([...data.seen, ...data.pending.map((p) => p.item.id)]));
+	for (const item of agencies.items) queue(ctx, item);
+	// One source failing holds back nothing the others gave: their items post, and then the run fails with the reason.
+	const problems = agencies.problems.map((reason) => ({ code: EXIT.DATA, reason }));
+	try {
+		await readNews(ctx, { ...money, deadline });
+	} catch (err) {
+		const code = err instanceof ClaudeError ? EXIT.CLAUDE : err instanceof DataError ? EXIT.DATA : EXIT.ERROR;
+		problems.push({ code, reason: code === EXIT.ERROR ? `unexpected error while reading the news (${err?.message ?? 'unknown'})` : err.message });
+	}
+
+	const items = data.pending.map(({ item }) => (adminOnly ? { ...item, adminOnly } : item));
+	return { items, problem: problems.length ? { code: problems[0].code, reason: problems.map((p) => p.reason).join('; ') } : undefined };
+}
+
+export const worldSpec = Object.freeze({
+	name: 'world',
+	tokenKey: 'WORLD_FEEDER_TOKEN',
+	reports: true,
+	oneFailureLine: true,
+	build,
+	validate: validateWorld,
+	// 201 and 200 are posted; a 409 is left as is.
+	onPosted(results, { state: { data } }) {
+		const ids = new Set(results.map((r) => r.id));
+		data.pending = data.pending.filter((p) => !ids.has(p.item.id));
+		data.seen = [...new Set([...ids, ...data.seen])].slice(0, SEEN_MAX);
+	}
+});

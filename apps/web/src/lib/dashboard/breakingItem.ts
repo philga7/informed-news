@@ -15,7 +15,7 @@ export type BreakingItem = {
 	storyId: string | null;
 	entryId: string | null;
 	private: boolean;
-	/** The page `via` links to, for a service that asks for a credit; `via` is then its own words (NEWS-552). */
+	/** A second report of the event; `via` is then its link text, such as "Also reported by AP" (NEWS-553). */
 	viaUrl?: string;
 	/** Set when no one but the admin gets this item (NEWS-552). */
 	adminOnly?: true;

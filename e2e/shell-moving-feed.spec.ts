@@ -144,26 +144,26 @@ for (const width of [1280, 390]) {
 }
 
 for (const width of [1280, 390, 375, 320]) {
-	test(`an admin-only event fits with its credit link at ${width} (NEWS-552)`, async ({ page }) => {
+	test(`an admin-only event fits with its second report at ${width} (NEWS-552, NEWS-553)`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 });
 		await page.clock.setFixedTime(NOW);
 		await serve(page);
 		const event = {
 			...breaking(1, 5),
-			id: 'mts:1',
+			id: 'world:1',
 			headline: 'Missile strike reported near the port of Bandar Abbas',
 			label: 'working',
-			via: 'Events by Monitor the Situation',
-			viaUrl: 'https://monitor-the-situation.com/event/1',
+			via: 'Also reported by AP and 3 more',
+			viaUrl: 'https://ap.example/1',
 			adminOnly: true,
 		};
 		await page.route('**/api/dashboard', (route) => route.fulfill({ json: { ...dashboard, breaking: [event, breaking(2, 40)] } }));
 		await page.goto('/shell');
-		const row = page.locator('[data-key="b:mts:1"]');
+		const row = page.locator('[data-key="b:world:1"]');
 		await expect(row.getByText('Only you')).toBeVisible();
 		await expect(row.getByRole('link', { name: 'Reuters' })).toBeVisible();
-		await expect(row.getByRole('link', { name: 'Events by Monitor the Situation' })).toHaveAttribute('href', event.viaUrl);
+		await expect(row.getByRole('link', { name: 'Also reported by AP and 3 more' })).toHaveAttribute('href', event.viaUrl);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-		if (process.env.SHOTS) await row.locator('xpath=..').screenshot({ path: `${process.env.SHOTS}/mts-${width}.png` });
+		if (process.env.SHOTS) await row.locator('xpath=..').screenshot({ path: `${process.env.SHOTS}/world-${width}.png` });
 	});
 }

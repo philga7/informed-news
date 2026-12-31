@@ -230,7 +230,7 @@ A primary record, such as a court filing or a ruling ([NEWS-515](https://informe
 | `headline` | text, up to 200 characters | Required |
 | `label` | entry label | Required |
 | `sourceName`, `via`, `url` | text | Optional |
-| `viaUrl` | text | Optional. Needs `via`. The page `via` links to, for a service that asks for a credit. `via` is then the credit's own words, such as "Events by Monitor the Situation", and is shown without "via" before it |
+| `viaUrl` | text | Optional. Needs `via`. A second report of the same event. `via` is then its link text, such as "Also reported by AP", and is shown without "via" before it |
 | `adminOnly` | true, false or null | Optional. `true`: only the admin sees the item. The site never matches it to a story, it is not in search, and it reads back only for the agent that posted it. Fixed like the rest |
 | `storyId` | story id | Optional. The ping opens this story |
 | `entryId` | entry id | Optional. Needs `storyId`, and must be an entry of that story |

@@ -109,6 +109,12 @@ describe('feed Breaking rows', () => {
 });
 
 describe('feed Breaking label explainer (NEWS-461)', () => {
+	it('counts a linked second report as a source (NEWS-553)', async () => {
+		renderList([item('a', { label: 'working', sourceName: 'Reuters', url: 'https://r.example/a', via: 'Also reported by AP', viaUrl: 'https://ap.example/1' })]);
+		await fireEvent.click(within(row()).getByRole('button', { name: /WORKING/ }));
+		expect(within(row()).getByText('This update: 2 sources.')).toBeVisible();
+	});
+
 	it('opens the same explainer from the chip, counting the one source', async () => {
 		renderList([item('a', { label: 'working', sourceName: 'Reuters', url: 'https://r.example/a' })]);
 		await fireEvent.click(within(row()).getByRole('button', { name: /WORKING/ }));
@@ -212,14 +218,14 @@ describe('feed Breaking source', () => {
 		expect(row().textContent).toContain('via Grok Bot');
 	});
 
-	it('links a credit in its own words beside the source, and marks an item only the admin gets (NEWS-552)', () => {
-		const via = 'Events by Monitor the Situation';
+	it('links a second report beside the source and counts it, and marks an item only the admin gets (NEWS-552, NEWS-553)', () => {
+		const via = 'Also reported by AP';
 		renderList([
-			item('a', { sourceName: 'Reuters', url: 'https://r.example/a', via, viaUrl: 'https://monitor-the-situation.com/event/1', adminOnly: true }),
+			item('a', { sourceName: 'Reuters', url: 'https://r.example/a', via, viaUrl: 'https://ap.example/1', adminOnly: true }),
 			item('b', { sourceName: 'AP', via, viaUrl: 'javascript:alert(1)' }),
 		]);
 		expect(within(row(0)).getByRole('link', { name: 'Reuters' })).toHaveAttribute('href', 'https://r.example/a');
-		expect(within(row(0)).getByRole('link', { name: via })).toHaveAttribute('href', 'https://monitor-the-situation.com/event/1');
+		expect(within(row(0)).getByRole('link', { name: via })).toHaveAttribute('href', 'https://ap.example/1');
 		expect(row(0).textContent).not.toMatch(/\bvia\b/);
 		expect(within(row(0)).getByText('Only you')).toBeVisible();
 		expect(within(row(1)).queryByRole('link')).not.toBeInTheDocument();
