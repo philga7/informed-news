@@ -127,6 +127,8 @@ export const DATA_FIELDS = {
   watch: ['items'],
   brief: ['writtenAt', 'readEntryIds', 'points'],
   briefPoint: ['text', 'entryIds'],
+  check: ['checkedAt', 'searches', 'sites', 'entriesAdded', 'line'],
+  checkLine: ['text', 'entryIds'],
 } as const;
 
 function checkSourceUrl(s: Shape, url: JsonValue, path: string): void {
@@ -491,6 +493,48 @@ function checkBrief(payload: JsonObject): void {
   });
 }
 
+/**
+ * The record of a story's last check (NEWS-523): when it ran, how much it searched, the sites its
+ * results came from and the entries it added, with the state line it wrote. Never the search words.
+ * The line's label is not in the payload, as for a brief: the site works it out on each read.
+ */
+export const CHECK_LINE_MAX = 240;
+export const CHECK_CITES_MAX = 5;
+export const CHECK_SITES_MAX = 100;
+export const CHECK_COUNT_MAX = 100;
+/** A bare host name, so a path or a search can't be stored. */
+export const HOST_NAME = /^(?=.{1,253}$)[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+
+function checkStoryCheck(payload: JsonObject): void {
+  const s = new Shape('check payload');
+  s.only(payload, 'payload', DATA_FIELDS.check);
+  s.run('payload.checkedAt', () => asInstant(s.text(payload.checkedAt, 'payload.checkedAt'), 'time'));
+  for (const field of ['searches', 'entriesAdded'] as const) {
+    if (!Number.isInteger(s.number(payload[field], `payload.${field}`, 0, CHECK_COUNT_MAX))) {
+      s.fail(`payload.${field} must be a whole number`);
+    }
+  }
+  const sites = s.array(payload.sites, 'payload.sites', 0, CHECK_SITES_MAX).map((site, i) => {
+    if (typeof site !== 'string' || !HOST_NAME.test(site)) s.fail(`payload.sites[${i}] must be a host name such as example.com`);
+    return site;
+  });
+  if (new Set(sites).size !== sites.length) s.fail('payload.sites repeats a site');
+  if (payload.line === undefined) return;
+  const line = s.object(payload.line, 'payload.line');
+  s.only(line, 'payload.line', DATA_FIELDS.checkLine);
+  s.text(line.text, 'payload.line.text', CHECK_LINE_MAX);
+  idList(s, line.entryIds, 'payload.line.entryIds', CHECK_CITES_MAX);
+}
+
+/** The shape above, once `checkPanelPayload` has passed it. */
+export type CheckPayload = {
+  checkedAt: string;
+  searches: number;
+  sites: string[];
+  entriesAdded: number;
+  line?: { text: string; entryIds: string[] };
+};
+
 const MODULE_CHECKS: Record<string, ((payload: JsonObject) => void) | undefined> = {
   fronts: checkFronts,
   claims: checkClaims,
@@ -498,6 +542,7 @@ const MODULE_CHECKS: Record<string, ((payload: JsonObject) => void) | undefined>
   actors: checkActors,
   watch: checkWatch,
   brief: checkBrief,
+  check: checkStoryCheck,
 };
 
 /** The entries a brief's points cite, each once. The payload has passed `checkPanelPayload`. */
@@ -509,6 +554,7 @@ export function briefCitedIds(payload: JsonObject): string[] {
 /** The branch and entry ids a module's rows point at, for the store to check against the story. */
 export function panelModuleRefs(kind: string, payload: JsonObject): { branchIds: string[]; entryIds: string[] } {
   if (kind === 'brief') return { branchIds: [], entryIds: briefCitedIds(payload) };
+  if (kind === 'check') return { branchIds: [], entryIds: (payload as CheckPayload).line?.entryIds ?? [] };
   const rows = Array.isArray(payload.rows) ? payload.rows : [];
   const pick = (field: string): string[] =>
     rows.flatMap((raw) => {

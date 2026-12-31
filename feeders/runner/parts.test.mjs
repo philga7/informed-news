@@ -44,10 +44,14 @@ const OTHERS = () => [
 
 const ENTRY = { headline: 'Talks get a date', label: 'official', precision: 'day', occurredAt: '2026-12-14', sources: [{ url: 'https://news.example/1', label: 'Reuters' }] };
 const RECORD = { type: 'report', title: 'Safeguards report', issuer: 'IAEA', url: 'https://www.iaea.example/report?utm_source=x', date: '2026-12-13' };
+/** The panels a check changed, without its own record, which goes out every time (NEWS-523). */
+const changed = (post) => (post.panels ?? []).filter((p) => p.kind !== 'check');
+const record = (post) => post.panels?.find((p) => p.kind === 'check')?.payload;
+
 const NEW_RECORD_ID = artifactId(RECORD.url);
 
 /** A site that keeps what is posted, by the ingest rules these tests need. */
-function site(reply, { refuseStory, refuseStoryParts, artifacts = [structuredClone(EO)], entries = [], storyList = 200 } = {}) {
+function site(reply, { refuseStory, refuseStoryParts, searched = [], artifacts = [structuredClone(EO)], entries = [], storyList = 200 } = {}) {
 	const stories = new Map([IRAN(), ...OTHERS()].map((s) => [s.id, s]));
 	const db = { stories, artifacts: new Map(artifacts.map((a) => [a.id, a])), entries: new Map(entries.map((e) => [e.id, e])) };
 	const posts = [];
@@ -83,7 +87,8 @@ function site(reply, { refuseStory, refuseStoryParts, artifacts = [structuredClo
 		if (u.hostname === 'api.anthropic.com') {
 			prompt = JSON.parse(init.body);
 			for (const change of during) change(db);
-			return json({ content: [{ type: 'text', text: '```json\n' + JSON.stringify(reply) + '\n```' }], stop_reason: 'end_turn', usage: { input_tokens: 10_000, output_tokens: 1_000 } });
+			const found = searched.map((url) => ({ type: 'web_search_result', url, title: 't' }));
+			return json({ content: [{ type: 'web_search_tool_result', tool_use_id: 's1', content: found }, { type: 'text', text: '```json\n' + JSON.stringify(reply) + '\n```' }], stop_reason: 'end_turn', usage: { input_tokens: 10_000, output_tokens: 1_000, server_tool_use: { web_search_requests: searched.length } } });
 		}
 		if (u.hostname === 'api.telegram.org') return json({ ok: true });
 		if (init.method === 'POST') {
@@ -136,7 +141,7 @@ test('a check posts artifacts, then the entry, then the story with its links and
 	const story = s.posts[4];
 	assert.deepEqual(story.links, FULL.links);
 	assert.equal(story.artifactIds.length, 1);
-	assert.deepEqual(story.panels.map((p) => p.id), ['iran:p-figures', `${ID}:p-claims`]);
+	assert.deepEqual(changed(story).map((p) => p.id), ['iran:p-figures', `${ID}:p-claims`]);
 	// The stored panel keeps its id, title, place and the row that was not sent.
 	assert.equal(story.panels[0].title, 'Costs');
 	assert.equal(story.panels[0].sort, 7);
@@ -155,7 +160,7 @@ test('a dry run prints all four parts and posts nothing', async () => {
 	const printed = JSON.parse(lines.find((l) => l.startsWith('[')));
 	assert.deepEqual(printed.map((p) => p.kind), ['story', 'artifact', 'artifact', 'artifact', 'entry']);
 	assert.equal(printed[0].links.length, 1);
-	assert.equal(printed[0].panels.length, 2);
+	assert.equal(changed(printed[0]).length, 2);
 	assert.equal(printed[4].tags.length, 2);
 	assert.match(lines.join('\n'), /Claude cost/);
 });
@@ -188,7 +193,7 @@ test('a bad part is dropped with a log line, and the rest is posted', async () =
 	assert.deepEqual(s.posts[0].tags, [{ slug: 'talks', name: 'Talks' }]);
 	assert.equal(s.posts[0].artifactIds, undefined);
 	assert.deepEqual(s.posts[1].links.map((l) => l.toStoryId), ['desk:story:gulf', 'desk:story:un']);
-	assert.deepEqual(s.posts[1].panels.map((p) => p.kind), ['watch']);
+	assert.deepEqual(changed(s.posts[1]).map((p) => p.kind), ['watch']);
 	for (const why of [/"invented" is not a tag in use/, /press|type must be one of/, /secret": not a story it may link to/, /nato": over the limit of 2/, /not a list/, /panel "map": kind/, /panel "figures": asOf/]) assert.match(out, why);
 });
 
@@ -227,7 +232,7 @@ test('a quiet check updates a stored panel only: no new panel, link or artifact'
 	const { code, out } = await check(s);
 	assert.equal(code, EXIT.OK);
 	assert.deepEqual(s.posts.map((p) => p.kind), ['story']);
-	assert.deepEqual(s.posts[0].panels.map((p) => p.id), ['iran:p-figures']);
+	assert.deepEqual(changed(s.posts[0]).map((p) => p.id), ['iran:p-figures']);
 	assert.equal(s.posts[0].links, undefined);
 	assert.equal(s.posts[0].artifactIds, undefined);
 	assert.equal(s.posts[0].nowSummary, 'Old line.');
@@ -235,7 +240,7 @@ test('a quiet check updates a stored panel only: no new panel, link or artifact'
 	// With nothing to change it posts only the check times.
 	const quiet = site({ entries: [], panels: [{ kind: 'figures', rows: [FIGURES.payload.rows[0]] }] });
 	await check(quiet);
-	assert.equal(quiet.posts[0].panels, undefined);
+	assert.deepEqual(changed(quiet.posts[0]), []);
 });
 
 test('a stored lead panel stays the lead, and a dead pointer comes off while its row stays', async () => {
@@ -325,12 +330,12 @@ test('null fields and later dates in stored rows do not block a change', async (
 	figures.payload.rows[0].asOf = '2026-12-15';
 	const { out } = await check(s);
 	assert.doesNotMatch(out, /dropped/);
-	assert.equal(s.posts[0].panels.length, 2);
+	assert.equal(changed(s.posts[0]).length, 2);
 	// A stored null is no change of its own.
 	const quiet = site({ entries: [], panels: [{ kind: 'seats', segments: [{ name: 'A', value: 3 }] }] });
 	quiet.db.stories.get(ID).panels.push({ id: 'p-seats', kind: 'seats', title: 'Seats', sort: 0, payload: { segments: [{ name: 'A', value: 3 }], total: null } });
 	await check(quiet);
-	assert.equal(quiet.posts[0].panels, undefined);
+	assert.deepEqual(changed(quiet.posts[0]), []);
 });
 
 test('a wrong pointer from Claude leaves the stored one in place', async () => {
@@ -411,7 +416,7 @@ test("a check never changes or copies the Official figures panel, which its feed
 	named.db.stories.get(ID).panels.push(structuredClone(official));
 	const { out } = await check(named);
 	assert.match(out, /belongs to its feeder/);
-	assert.equal(named.posts[0].panels, undefined);
+	assert.deepEqual(changed(named.posts[0]), []);
 	const user = named.prompt().messages[0].content;
 	assert.match(user, /"officialFigures"/);
 	assert.ok(!user.includes(official.id));
@@ -420,13 +425,13 @@ test("a check never changes or copies the Official figures panel, which its feed
 	const own = site({ entries: [], panels: [{ kind: 'figures', rows: [{ row: 'Oil price', value: '$90', source: 'Reuters', asOf: '2026-12-14' }] }] });
 	own.db.stories.get(ID).panels.push(structuredClone(official));
 	await check(own);
-	assert.deepEqual(own.posts[0].panels.map((p) => p.id), ['iran:p-figures']);
+	assert.deepEqual(changed(own.posts[0]).map((p) => p.id), ['iran:p-figures']);
 
 	// With only the official one, a check still adds the story's own.
 	const only = site({ entries: [ENTRY], panels: [{ kind: 'figures', rows: [row] }] });
 	only.db.stories.get(ID).panels = [structuredClone(official)];
 	await check(only);
-	assert.deepEqual(only.posts.at(-1).panels.map((p) => p.id), [`${ID}:p-figures`]);
+	assert.deepEqual(changed(only.posts.at(-1)).map((p) => p.id), [`${ID}:p-figures`]);
 	assert.match(only.prompt().messages[0].content, /does not have yet: [^.]*figures/);
 });
 
@@ -456,4 +461,91 @@ test('the prompt shows figures without their links and limits (NEWS-532)', () =>
 	assert.match(system, /- figures: "rows", each with "row", "value", "source", "asOf", named by "row"/);
 	assert.ok(user.includes('Stocks') && user.includes('Crude'));
 	assert.doesNotMatch(user, /example\.gov|staleAfterDays|Agency notice/);
+});
+
+// ---------- the state line and the record of the check (NEWS-523) ----------
+
+const OLD = { id: 'e:1', storyId: ID, headline: 'Two ships turned back', label: 'reported', precision: 'time', occurredAt: '2026-12-13T12:00:00Z', removedAt: null };
+const LAST = '2026-12-13T14:00:00.000Z';
+const storedCheck = (over = {}) => ({ id: `${ID}:p-check`, kind: 'check', title: 'Last check', sort: 9, payload: { checkedAt: LAST, searches: 1, sites: [], entriesAdded: 0, line: { text: 'Two ships were turned back.', entryIds: ['e:1'] }, ...over } });
+
+test('a check records its line, how much it searched and which sites answered, never the links or words', async () => {
+	const line = { text: ' Talks have a date.  Two ships were turned back. ', entries: ['new:1', 'e:1'] };
+	const s = site({ entries: [ENTRY], line }, { entries: [OLD], searched: ['https://www.reuters.com/iran-secret', 'https://reuters.com/b', 'https://news.bbc.co.uk/x', 'not a link'] });
+	const { code, out } = await check(s);
+	assert.equal(code, EXIT.OK, out);
+	const [entry, story] = s.posts;
+	assert.deepEqual(record(story), {
+		checkedAt: story.lastCheckedAt, searches: 4, sites: ['reuters.com', 'news.bbc.co.uk'], entriesAdded: 1,
+		line: { text: 'Talks have a date. Two ships were turned back.', entryIds: [entry.id, 'e:1'] }
+	});
+	assert.doesNotMatch(out, /state line|panel/);
+});
+
+test('a quiet check keeps the line readers see, and Claude is shown it', async () => {
+	const s = site({ entries: [] }, { entries: [OLD] });
+	s.db.stories.get(ID).panels.push(storedCheck());
+	const { out } = await check(s);
+	assert.deepEqual(record(s.posts[0]).line, { text: 'Two ships were turned back.', entryIds: ['e:1'] });
+	assert.equal(record(s.posts[0]).entriesAdded, 0);
+	assert.match(s.prompt().messages[0].content, /"line": \{\s+"text": "Two ships were turned back\./);
+	assert.doesNotMatch(out, /state line/);
+});
+
+test('a line readers no longer see is not brought back: from before another check, or on an entry since removed', async () => {
+	for (const [panel, entry] of [[storedCheck({ checkedAt: '2026-12-12T14:00:00Z' }), OLD], [storedCheck(), { ...OLD, removedAt: '2026-12-14T00:00:00Z' }]]) {
+		const s = site({ entries: [] }, { entries: [entry] });
+		s.db.stories.get(ID).panels.push(panel);
+		const { code, out } = await check(s);
+		assert.equal(code, EXIT.OK, out);
+		assert.equal(record(s.posts[0]).line, undefined);
+		assert.doesNotMatch(s.prompt().messages[0].content, /Two ships were turned back/);
+		assert.match(out, /no state line/);
+	}
+});
+
+test('the prompt shows which entry corrects which, as a corrected one can not carry the line', async () => {
+	const s = site({ entries: [] }, { entries: [OLD, { ...OLD, id: 'e:2', headline: 'Fix', corrects: 'e:1' }] });
+	await check(s);
+	assert.match(s.prompt().messages[0].content, /"corrects": "e:1"/);
+	assert.match(s.prompt().system, /never one that a later entry "corrects"/);
+});
+
+test('new entries without a line leave none: the old one may no longer hold', async () => {
+	const s = site({ entries: [ENTRY] }, { entries: [OLD] });
+	s.db.stories.get(ID).panels.push(storedCheck());
+	const { out } = await check(s);
+	assert.equal(record(s.posts[1]).line, undefined);
+	assert.match(out, /1 new entry, no state line/);
+});
+
+test('a line that can not be used is dropped with its reason, and the check still counts', async () => {
+	const other = { ...OLD, id: 'e:other', storyId: 'desk:story:oil' };
+	const corrected = { ...OLD, id: 'e:corrected', correctedBy: 'e:1' };
+	const ahead = { ...OLD, id: 'e:ahead', occurredAt: '2026-12-20T12:00:00Z' };
+	const cases = [
+		['text', /not an object/],
+		[{ text: 'Open.', entries: ['e:1'], label: 'official' }, /only text and entries/],
+		[{ text: ' ', entries: ['e:1'] }, /1 to 240 characters/],
+		[{ text: 'x'.repeat(241), entries: ['e:1'] }, /not 241/],
+		[{ text: 'See https://a.example', entries: ['e:1'] }, /has a link/],
+		[{ text: 'Open.', entries: [] }, /1 to 5 entries/],
+		[{ text: 'Open.', entries: ['new:2'] }, /"new:2" is not an entry/],
+		[{ text: 'Open.', entries: [7] }, /"7" is not an entry/],
+		[{ text: 'Open.', entries: ['nowhere'] }, /"nowhere" is not an entry/],
+		[{ text: 'Open.', entries: ['e:other'] }, /"e:other" is not an entry/],
+		[{ text: 'Open.', entries: ['e:ahead'] }, /"e:ahead" is not an entry/],
+		[{ text: 'Open\u0000.', entries: ['e:1'] }, /not text/],
+		[{ text: 'Open\ud800.', entries: ['e:1'] }, /not text/],
+		[{ text: 'Open.', entries: ['e:corrected'] }, /"e:corrected" is not an entry/],
+		[{ text: 'Three ships were turned back.', entries: ['e:1'] }, /the number 3/]
+	];
+	for (const [line, why] of cases) {
+		const s = site({ entries: [ENTRY], line }, { entries: [OLD, other, corrected, ahead] });
+		const { code, out } = await check(s);
+		assert.equal(code, EXIT.OK, out);
+		assert.match(out, new RegExp(`dropped the state line: .*${why.source}`));
+		assert.equal(record(s.posts[1]).entriesAdded, 1);
+		assert.equal(record(s.posts[1]).line, undefined);
+	}
 });

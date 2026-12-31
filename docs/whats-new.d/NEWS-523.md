@@ -1,0 +1,3 @@
+date: 2026-12-31
+
+A story's page now opens with one or two bold sentences on where the story stands, with the evidence label of the weakest update they rest on. Under them you see when the story was last checked and when the next check is due. "How we know" opens a box with the updates behind those sentences, how much the last check searched and which sites its results came from, and the labels on the newest updates. If a check is more than an hour late, the page says so and dates the sentences, and a page you left open tells you to reload. The bold sentences appear after a story's next check.

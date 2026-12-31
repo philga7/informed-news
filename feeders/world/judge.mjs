@@ -1,5 +1,5 @@
 // Claude's part of the world events feeder (NEWS-553): which posts are one event, whether it is news, and our headline.
-import { numbersIn } from '../runner/brief.mjs';
+import { numbersIn } from '../runner/entries.mjs';
 import { ClaudeError, askClaude } from '../runner/claude.mjs';
 import { etIso } from '../lib/time.mjs';
 import { OUTLETS } from './outlets.mjs';
@@ -26,9 +26,10 @@ List each event that posts from two or more different outlets report. For each, 
 An event only one outlet reports is left out. With none to list, give an empty list.
 
 Headline rules:
-- One plain sentence of at most ${HEADLINE_AIM} characters, in your own words and in English. Never copy a post's or an article's wording.
+- One plain sentence of at most ${HEADLINE_AIM} characters, in your own words and in English. Never copy a post's or an article's wording: adding or dropping a small word is still copying, so build the sentence differently.
 - Say what happened, who did it and where. Use only what the posts say; add nothing you know from elsewhere.
 - Keep a claim with whoever makes it: "Houthis say they struck …". Never turn a claim, a plan or an allegation into a fact.
+- Use neutral verbs for what someone says: "says" or "acknowledges", never "admits", "boasts" or, for a plain statement, "claims" ("claims responsibility" is fine).
 - Use a number only as the posts have it. Where they give different figures, leave the figure out.
 - Sentence case. No "breaking", no outlet's name, no link, hashtag or emoji.
 
@@ -66,7 +67,21 @@ function promptFor(groups, refs, posted, now) {
 /** Amounts without a figure, which numbersIn does not see. */
 const AMOUNTS = /\b(?:dozen|hundreds|thousands|millions|billions|trillions)/gi;
 const saidIn = (post) => [post.text, post.title, post.about].filter(Boolean);
-const plainWords = (text) => text.toLowerCase().replace(/[’']/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+const plainWords = (text) => text.toLowerCase().replace(/[’']|(?<=\b\p{L})\./gu, '').match(/[\p{L}\p{N}]+/gu) ?? []; // "U.S." is "us"
+/** Words that headlines leave out: adding them does not make a post's wording ours. */
+const SMALL_WORDS = new Set(['a', 'an', 'the', 'is', 'are', 'was', 'were', 'be', 'been', 'has', 'have', 'had', 'and']);
+const tellingWords = (text) => plainWords(text).filter((w) => !SMALL_WORDS.has(w));
+
+/** Whether `headline` has COPY_WORDS words in a row from one of `texts`, or, when it is shorter, all of its own. */
+function copies(headline, texts, wordsOf) {
+	const words = wordsOf(headline);
+	const sources = texts.map((t) => ` ${wordsOf(t).join(' ')} `);
+	const run = Math.min(COPY_WORDS, words.length);
+	for (let i = 0; i + run <= words.length; i += 1) {
+		if (sources.some((s) => s.includes(` ${words.slice(i, i + run).join(' ')} `))) return true;
+	}
+	return false;
+}
 
 /** What is wrong with a headline written from `posts`, or null. */
 export function headlineProblem(headline, posts) {
@@ -79,12 +94,8 @@ export function headlineProblem(headline, posts) {
 	const known = new Set(texts.flatMap((t) => [...numbersIn(t)]));
 	const loose = [...numbersIn(headline)].find((n) => !known.has(n));
 	if (loose !== undefined) return `has the number ${loose}, which is not in its posts`;
-	const words = plainWords(headline);
-	const sources = texts.map((t) => ` ${plainWords(t).join(' ')} `);
-	const run = Math.min(COPY_WORDS, words.length);
-	for (let i = 0; i + run <= words.length; i += 1) {
-		if (sources.some((s) => s.includes(` ${words.slice(i, i + run).join(' ')} `))) return "copies a post's wording";
-	}
+	// With the small words too, or a run of eight that holds some would count as fewer.
+	if ([plainWords, tellingWords].some((wordsOf) => copies(headline, texts, wordsOf))) return "copies a post's wording";
 	return null;
 }
 

@@ -6,6 +6,7 @@ import { askClaude, costUsd, pricesFrom } from './claude.mjs';
 import { buildPrompt } from './prompt.mjs';
 import { buildContext, checkPointers, planParts, storeArtifacts } from './parts.mjs';
 import { parseReply, buildPosts, allocateEntryIds, requireCited } from './reply.mjs';
+import { checkPanel, lineShown } from './line.mjs';
 import { siteClient } from './site.mjs';
 import { runJob, exitFor, defaults } from './job.mjs';
 
@@ -21,14 +22,15 @@ function sameInstant(a, b) {
 	return a != null && b != null && Date.parse(a) === Date.parse(b);
 }
 
-/** What a check added besides entries, for the log: ", 1 link, 2 panels". */
+/** What a check added besides entries and its own record, for the log: ", 1 link, 2 panels". */
 function partsText(storyPost, artifacts) {
 	const counts = [
 		[storyPost.links?.length, 'link'],
 		[artifacts.length, 'new artifact'],
-		[storyPost.panels?.length, 'panel']
+		[storyPost.panels?.filter((p) => p.kind !== 'check').length, 'panel']
 	];
-	return counts.map(([n, what]) => (n ? `, ${n} ${what}${n === 1 ? '' : 's'}` : '')).join('');
+	const record = storyPost.panels?.find((p) => p.kind === 'check');
+	return counts.map(([n, what]) => (n ? `, ${n} ${what}${n === 1 ? '' : 's'}` : '')).join('') + (record?.payload.line ? '' : ', no state line');
 }
 
 /** `fn` over `items`, a few at a time, in order. */
@@ -105,7 +107,8 @@ function missingParts(back, storyPost) {
 	const has = {
 		links: (l) => (back.links ?? []).some((x) => x.toStoryId === l.toStoryId),
 		artifactIds: (id) => (back.artifactIds ?? []).includes(id),
-		panels: (p) => (back.panels ?? []).some((x) => x.id === p.id)
+		// The record of the check has one id for good, so it is known by its time.
+		panels: (p) => (back.panels ?? []).some((x) => x.id === p.id && (p.kind !== 'check' || sameInstant(x.payload?.checkedAt, p.payload.checkedAt)))
 	};
 	return PART_FIELDS.find((k) => !(storyPost[k] ?? []).every(has[k])) ?? null;
 }
@@ -139,20 +142,23 @@ async function checkStory(due, job, site, directory) {
 
 	const shown = await withRecords(story, recent.slice(0, RECENT_KEEP), site);
 	const context = buildContext({ story, directory: await directory(), artifacts: shown.artifacts });
+	context.line = await lineShown(story, site, now);
 	const prompt = buildPrompt({ story, recent: shown.entries, now, context });
 	const prices = pricesFrom(env);
 	let cost = 0;
 	let text;
+	let usage;
+	let sites;
 	try {
-		({ text } = await askClaude({
+		({ text, usage, sites } = await askClaude({
 			...prompt,
 			env,
 			fetch: d.fetch,
 			sleep: d.sleep,
 			deadline: Date.now() + CLAUDE_BUDGET_MS,
 			maxTokens: MAX_TOKENS,
-			onUsage: async (usage) => {
-				const usd = costUsd(usage, prices);
+			onUsage: async (step) => {
+				const usd = costUsd(step, prices);
 				cost += usd;
 				await spend.add(usd, d.now());
 				await job.touch();
@@ -188,6 +194,8 @@ async function checkStory(due, job, site, directory) {
 	try {
 		requireCited(parsed.reply, plan.entryArtifacts); // before anything is posted
 		await checkPointers(plan, { story, site, newIds: ids });
+		const record = await checkPanel({ story, reply: parsed.reply, ids, now, searches: usage.server_tool_use.web_search_requests, sites, site, dropped: plan.dropped });
+		if (record) plan.panels.push(record);
 		// Artifacts first: an entry or story can only name a stored one. One left unattached by a later
 		// failure shows nowhere, and the next check finds it again by its link.
 		const { posts, ...stored } = await storeArtifacts(plan, { site, post, dryRun });

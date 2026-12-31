@@ -1,4 +1,5 @@
-// Feeder settings come only from the env file named by FEEDERS_ENV_FILE (mode 600, on the VPS).
+// Feeder settings come only from the env file named by FEEDERS_ENV_FILE (mode 600, on the VPS). The one exception is
+// EMBED_URL, which the cron line looks up at each run (scripts/embed-url.sh) because the address can change.
 import { readFile } from 'node:fs/promises';
 
 /** Parse KEY=value lines. `#` comments, blank lines, an optional `export ` and matching quotes are allowed. */
@@ -30,7 +31,7 @@ export async function loadEnv(processEnv) {
 	} catch {
 		throw new ConfigError('the env file named by FEEDERS_ENV_FILE could not be read');
 	}
-	return parseEnv(text);
+	return { ...parseEnv(text), ...(processEnv.EMBED_URL && { EMBED_URL: processEnv.EMBED_URL }) };
 }
 
 /** Keys whose values are secrets and must never be printed or sent. */

@@ -6,8 +6,13 @@ import {
   BRIEF_POINTS,
   BRIEF_READ_MAX,
   BRIEF_TEXT_MAX,
+  CHECK_CITES_MAX,
+  CHECK_COUNT_MAX,
+  CHECK_LINE_MAX,
+  CHECK_SITES_MAX,
   DATA_FIELDS,
   FIGURE_STALE_DAYS_MAX,
+  HOST_NAME,
   HTTP_URL,
   MARKET_NOTES_MAX,
   MODULE_ROWS_MAX,
@@ -544,6 +549,22 @@ const briefPayload = object(
   ['writtenAt', 'readEntryIds', 'points'],
 );
 
+const checkPayload = object(
+  DATA_FIELDS.check,
+  {
+    checkedAt: { ...instant, maxLength: TEXT_MAX },
+    searches: { type: 'integer', minimum: 0, maximum: CHECK_COUNT_MAX },
+    sites: { ...list({ type: 'string', pattern: source(HOST_NAME) }, CHECK_SITES_MAX), uniqueItems: true },
+    entriesAdded: { type: 'integer', minimum: 0, maximum: CHECK_COUNT_MAX },
+    line: object(
+      DATA_FIELDS.checkLine,
+      { text: text(CHECK_LINE_MAX), entryIds: uniqueTexts(CHECK_CITES_MAX) },
+      ['text', 'entryIds'],
+    ),
+  },
+  ['checkedAt', 'searches', 'sites', 'entriesAdded'],
+);
+
 /** One item of any kind: `kind` picks the schema that applies. */
 const item: Schema = {
   type: 'object',
@@ -592,6 +613,7 @@ export function buildIngestSchema(): Schema {
       actorsPayload,
       watchPayload,
       briefPayload,
+      checkPayload,
       blufData,
       weatherData,
       marketData,

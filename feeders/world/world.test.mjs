@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EXIT, runFeeder } from '../lib/run.mjs';
 import { quakeItems, stormItems } from './agencies.mjs';
-import { worldSpec } from './events.mjs';
-import { groupPosts } from './group.mjs';
+import { MODEL } from './embed.mjs';
+import { ALIKE, KNOWN, openGroups, worldSpec } from './events.mjs';
+import { alreadyPosted, groupByMeaning, groupPosts } from './group.mjs';
 import { checkReply, headlineProblem } from './judge.mjs';
 import { OUTLETS, toPost } from './outlets.mjs';
 
@@ -43,13 +44,13 @@ const refs = (body, ...handles) => JSON.parse(/The groups of posts:\n```json\n([
 const truce = (body) => reply([{ posts: refs(body), verdict: 'new', headline: TRUCE_HEADLINE }]);
 
 /** Run the feeder. State carries over with `dir`. */
-async function run({ feed = [...TRUCE, ...NOISE], claude = truce, quakes = [], storms = [], deleted = [], down = () => false, site = 201, argv = [], env = '', dir = mkdtempSync(join(tmpdir(), 'world-')), now = NOW } = {}) {
+async function run({ feed = [...TRUCE, ...NOISE], claude = truce, embed, quakes = [], storms = [], deleted = [], down = () => false, site = 201, argv = [], env = '', dir = mkdtempSync(join(tmpdir(), 'world-')), now = NOW } = {}) {
 	const file = join(dir, 'env');
 	writeFileSync(
 		file,
 		`INGEST_BASE_URL=https://site.example\nWORLD_FEEDER_TOKEN=tok-1234\nANTHROPIC_API_KEY=${KEY}\nRUNNER_MODEL=claude-sonnet-5-5\nRUNNER_DAILY_CAP_USD=5\nWORLD_DAILY_LIMIT_USD=1\nRUNNER_PRICE_INPUT_PER_MTOK=2\nRUNNER_PRICE_CACHE_READ_PER_MTOK=0.10\nRUNNER_PRICE_OUTPUT_PER_MTOK=10\nRUNNER_PRICE_SEARCH_PER_1K=10\nTELEGRAM_BOT_TOKEN=bot-1234\nTELEGRAM_CHAT_ID=5678\nFEEDERS_STATE_DIR=${dir}\n${env}\n`
 	);
-	const r = { posted: [], reports: [], telegram: [], asked: [], out: '', dir };
+	const r = { posted: [], reports: [], telegram: [], asked: [], embedded: [], out: '', dir };
 	const print = (s) => (r.out += `${s}\n`);
 	const json = (body) => new Response(JSON.stringify(body));
 	const fetch = async (url, init) => {
@@ -67,13 +68,20 @@ async function run({ feed = [...TRUCE, ...NOISE], claude = truce, quakes = [], s
 		if (pathname.endsWith('getPosts')) return json({ posts: searchParams.getAll('uris').filter((u) => !deleted.includes(u.split('/').at(-1))).map((uri) => ({ uri })) });
 		if (hostname === 'earthquake.usgs.gov') return json({ features: quakes });
 		if (hostname === 'www.nhc.noaa.gov') return json({ activeStorms: storms });
+		if (hostname === '172.20.0.2') {
+			if (pathname === '/v1/models') return json({ data: [{ id: MODEL }] });
+			const { input } = JSON.parse(init.body);
+			r.embedded.push(...input);
+			const data = input.map((text, index) => ({ index, embedding: embed(text) }));
+			return data.every((d) => d.embedding) ? json({ data }) : new Response('', { status: 500 });
+		}
 		assert.equal(url, 'https://api.anthropic.com/v1/messages');
 		const body = JSON.parse(init.body);
 		r.asked.push(body);
 		const answer = claude(body, r.asked.length);
 		return answer instanceof Response ? answer : json(answer);
 	};
-	r.code = await runFeeder(worldSpec, { argv, processEnv: { FEEDERS_ENV_FILE: file }, fetch, now: () => new Date(now), sleep: async () => {}, stdout: print, stderr: print });
+	r.code = await runFeeder(worldSpec, { argv, processEnv: { FEEDERS_ENV_FILE: file, EMBED_URL: embed ? 'http://172.20.0.2:8080' : '' }, fetch, now: () => new Date(now), sleep: async () => {}, stdout: print, stderr: print });
 	assert.ok(!r.out.includes(KEY) && !JSON.stringify([r.reports, r.telegram]).includes(KEY), 'the key is never printed or sent on');
 	return r;
 }
@@ -274,6 +282,16 @@ test('a headline is refused for a copied run of words, a number its posts lack, 
 	assert.match(headlineProblem('', posts), /empty/);
 });
 
+test('a post’s wording with small words added is still a copy', () => {
+	// Two headlines of the first dry run on real posts, Dec 30, 2026.
+	const sudan = [{ text: 'Al Jazeera says its cameraman killed in drone attack on hotel in eastern Sudan' }];
+	assert.match(headlineProblem('Al Jazeera says its cameraman was killed in a drone attack on a hotel in Gadarif, eastern Sudan', sudan), /copies/);
+	const spies = [{ text: '', title: 'Chinese Intelligence Used WilmerHale Lawyer to Target U.S. Diplomats With Sex' }];
+	assert.match(headlineProblem('Justice Department investigates how Chinese intelligence used a WilmerHale lawyer to target US diplomats in Beijing', spies), /copies/);
+	assert.match(headlineProblem('Cameraman was killed in a drone attack', sudan), /copies/, 'a short one too');
+	assert.equal(headlineProblem('Drone strike on a hotel in Gadarif, Sudan, kills an Al Jazeera cameraman, the network says', sudan), null);
+});
+
 test('a reply that names unknown posts, or one post twice, keeps only what holds', () => {
 	const posts = new Map(TRUCE.map((e, i) => [`p${i + 1}`, toPost(e, e.post.author.handle)]));
 	const event = (named, over = {}) => ({ posts: named, verdict: 'minor', headline: '', ...over });
@@ -332,10 +350,90 @@ test('USGS’s quake is left out only for a row of the outlets that names its pl
 	assert.deepEqual(left(row(), quake('us1', { place: '34 km ESE of Erciş, Turkey' })), ['us1'], 'another country');
 	assert.deepEqual(left(row({ headline: 'Türkiye earthquake kills several people in Ercis' }), quake('us1', { place: '34 km ESE of Erciş, Turkey' })), []);
 	assert.deepEqual(left(row({ headline: 'Earthquake jolts the Los Angeles area in California' }), quake('us1', { place: '9 km WSW of Hermosa Beach, CA' })), []);
+	for (const [headline, place] of [['Chinese', 'southern Sichuan, China'], ['Mexican', '12 km S of Oaxaca, Mexico'], ['Greek', '20 km N of Fry, Greece'], ['Turkish', '34 km ESE of Erciş, Turkey'], ['Philippine', '9 km E of Baculin, Philippines'], ['Filipino', '9 km E of Baculin, Philippines']]) {
+		assert.deepEqual(left(row({ headline: `${headline} officials count the damage after a strong quake` }), quake('us1', { place })), [], headline);
+	}
 	assert.deepEqual(left(row({ headline: 'Japan votes in a snap election' }), quake('us1')), ['us1'], 'no quake in the headline');
 	assert.deepEqual(left(row({ first: undefined, headline: 'Magnitude 7.1 earthquake, East of Hokkaido, Japan' }), quake('us2')), ['us2'], 'a row of USGS’s own');
 	assert.deepEqual(left(row(), quake('us1', { time: Date.parse(at(29)) })), ['us1'], 'it struck after the report');
 	assert.deepEqual(left(row(), quake('us1', { time: Date.parse(at(30 + 121)) })), ['us1'], 'too long before the report');
 	assert.deepEqual(left(row({ headline: 'Strong earthquake off the northern coast of Chile' }), quake('us1', { place: 'near the north coast of Papua' })), ['us1'], 'words such as coast name no place');
 	assert.deepEqual(left(row({ headline: 'Death toll rises after a quake, with mounting losses' }), quake('us1', { place: 'southern East Pacific Rise' }), quake('us2', { place: '5 km N of Mount Isa' })), ['us1', 'us2'], 'nor do rises and mounting');
+});
+
+/** A fake model: a text's vector points at the first of `topics` it names, or at a place of its own. */
+const fakeModel = (...topics) => {
+	const own = new Map();
+	return (text) => {
+		const topic = topics.findIndex((re) => re.test(text));
+		if (topic < 0 && !own.has(text)) own.set(text, topics.length + own.size);
+		const vector = Array(768).fill(0);
+		vector[topic < 0 ? own.get(text) : topic] = 1;
+		return vector;
+	};
+};
+const QUAKE = [
+	entry('reuters.com', 'q1', 50, 'Strong tremor shakes Hokkaido, homes damaged'),
+	entry('france24.com', 'q2', 30, 'Un puissant séisme frappe le nord du Japon')
+];
+const quakeModel = fakeModel(/Hokkaido|séisme|northern Japan/);
+const quakeNews = (body) => reply([{ posts: refs(body), verdict: 'new', headline: 'Homes damaged as a quake hits northern Japan' }]);
+
+test('two outlets that word one event differently are one group, and a shared common word is not enough (NEWS-554)', async () => {
+	const other = entry('cnn.com', 'q3', 20, 'Strong homes market lifts Hokkaido resorts, survey shows');
+	const model = fakeModel(/tremor|séisme/);
+	const r = await run({ feed: [...QUAKE, other, ...NOISE], embed: model, claude: quakeNews });
+	assert.deepEqual(ids(r), ['world:reuters.com:q1'], r.out);
+	assert.deepEqual(refs(r.asked[0]).length, 2, 'the post that only shares words is not sent');
+	assert.equal(r.embedded.length, 75, 'each post is embedded once');
+	const next = await run({ dir: r.dir, now: at(-5), feed: [...QUAKE, other, ...NOISE], embed: model });
+	assert.deepEqual([next.asked.length, next.embedded.length], [0, 1], 'only the new headline is left to embed');
+});
+
+test('a group about a posted headline is known without asking Claude (NEWS-554)', async () => {
+	const { dir } = await run({ feed: [...QUAKE, ...NOISE], embed: quakeModel, claude: quakeNews });
+	const later = [entry('apnews.com', 'q4', 2, 'Hokkaido counts the damage', { now: at(-30) }), entry('cnn.com', 'q5', 1, 'Rescuers reach Hokkaido villages', { now: at(-30) })];
+	const next = await run({ dir, now: at(-30), feed: [...QUAKE, ...later, ...NOISE], embed: quakeModel });
+	assert.deepEqual([next.code, next.asked.length, next.posted.length], [EXIT.OK, 0, 0], next.out);
+	assert.match(next.out, /known \(local\): Rescuers reach Hokkaido villages \(CNN, AP\), as "Homes damaged as a quake hits northern Japan"/);
+	assert.match(next.out, /1 group\(s\) formed by meaning, 1 known \(local\), 0 sent to Claude \(0 posts\), Claude cost \$0\.0000/);
+});
+
+test('vectors of another model are made again (NEWS-554)', async () => {
+	const { dir } = await run({ feed: [...QUAKE, ...NOISE], embed: quakeModel, claude: quakeNews });
+	const file = join(dir, 'world.json');
+	const state = JSON.parse(readFileSync(file, 'utf8'));
+	writeFileSync(file, JSON.stringify(state).replace(MODEL, 'an-older-model'));
+	const next = await run({ dir, now: at(-5), feed: [...QUAKE, ...NOISE], embed: quakeModel });
+	assert.equal(next.embedded.length, 73, 'every post still open, and the headline');
+});
+
+test('without the local model, posts are matched by words and the run finishes (NEWS-554)', async () => {
+	for (const broken of [{ embed: () => null }, { embed: quakeModel, down: (url) => url.includes('172.20.0.2') }, {}]) {
+		const r = await run(broken);
+		assert.deepEqual([r.code, ids(r)], [EXIT.OK, ['world:reuters.com:r1']], r.out);
+		assert.equal(r.out.match(/posts are matched by shared words/g).length, 1);
+		assert.match(r.out, /1 group\(s\) formed by shared words, 0 known \(local\), 1 sent to Claude \(3 posts\), Claude cost \$0\.0040/);
+	}
+});
+
+test('the first dry run’s posts: fewer go to Claude, and none about an event already posted (NEWS-554)', () => {
+	const { now, posts: saved, events } = JSON.parse(readFileSync(new URL('./fixtures/dry-run-2026-12-30.json', import.meta.url), 'utf8'));
+	const posts = saved.map(({ words, ...p }) => ({ ...p, text: words, title: '' }));
+	const day = 12 * 3600_000;
+	const byWords = openGroups(posts, new Date(now), day);
+	assert.deepEqual([byWords.length, byWords.flat().length], [21, 67], 'what v0.156.0 sent');
+	const groups = openGroups(posts, new Date(now), day, (list) => groupByMeaning(list, ALIKE));
+	assert.deepEqual([groups.length, groups.flat().length], [21, 60]);
+	const held = events.filter((e) => groups.some((g) => new Set(e.posts.map((i) => posts[i]).filter((p) => g.includes(p)).map((p) => p.outlet)).size > 1));
+	assert.equal(held.length, 10, 'all but one of the events are still found');
+
+	// Each event's own posts match its headline, and no other event's.
+	for (const event of events) {
+		const own = event.posts.map((i) => posts[i]);
+		assert.equal(alreadyPosted(own, events, KNOWN), event, event.headline);
+		assert.equal(alreadyPosted(own, events.filter((e) => e !== event), KNOWN), undefined, event.headline);
+	}
+	const left = groups.filter((g) => !alreadyPosted(g, events, KNOWN));
+	assert.ok(left.flat().length <= 35, `${left.flat().length} posts left once the events are posted`);
 });

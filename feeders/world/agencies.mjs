@@ -21,12 +21,19 @@ const QUAKE = /quake|tremor|aftershock/i;
 /** Words of USGS's place that name no place. */
 const NO_PLACE = new Set(['north', 'south', 'east', 'west', 'northern', 'southern', 'eastern', 'western', 'central', 'northeast', 'northwest', 'southeast', 'southwest', 'near', 'coast', 'offshore', 'region', 'border', 'island', 'islands', 'ocean', 'pacific', 'atlantic', 'ridge', 'rise', 'mount', 'gulf', 'strait', 'trench', 'peninsula', 'basin', 'range', 'fracture', 'zone', 'indian']);
 /** USGS's word for a place, and how a headline may have it. */
-const ALSO = { ca: 'california', turkey: 'turkiye' };
+const ALSO = {
+	ca: ['california'],
+	china: ['chinese'],
+	greece: ['greek'],
+	mexico: ['mexican'],
+	philippines: ['philippine', 'filipino'],
+	turkey: ['turkiye', 'turkish']
+};
 const wordsOf = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/\p{L}+/gu) ?? [];
 
 /** Whether `headline` names a place that USGS's `place` does ("Japanese" names Japan). */
 function samePlace(headline, place) {
-	const names = wordsOf(place).flatMap((w) => [w, ALSO[w] ?? w]).filter((w) => w.length > 3 && !NO_PLACE.has(w));
+	const names = wordsOf(place).flatMap((w) => [w, ...(ALSO[w] ?? [])]).filter((w) => w.length > 3 && !NO_PLACE.has(w));
 	return wordsOf(headline).some((word) => names.some((name) => word.startsWith(name)));
 }
 

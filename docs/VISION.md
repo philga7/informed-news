@@ -96,6 +96,6 @@ The site has to beat the setup Phil started from, which was Telegram pings plus 
 2. Stories that update in place, with a timeline and what changed since you last looked.
 3. Visible sources and filters.
 
-After the infrastructure pause, the story page's NOW header gets a Sitrep Bar: the current state in plain English, when it was last checked, and a "How we know" drawer ([decision](decisions/2026-12-26-post-pause-additions.md)).
+The story page's NOW box opens with a Sitrep Bar: the current state in plain English, when it was last checked, and a "How we know" drawer ([decision](decisions/2026-12-30-sitrep-bar.md)).
 
 The home screen, the story page, the per-tracker new count, CFP, and the morning messages are recorded in [DECISIONS.md](DECISIONS.md).
