@@ -1,3 +1,9 @@
+## [0.155.0](https://github.com/philga7/informed-news/compare/v0.154.0...v0.155.0) (2026-12-31)
+
+### Features
+
+* **NEWS-552:** show Monitor the Situation's bigger events in Breaking, for the admin only ([#582](https://github.com/philga7/informed-news/issues/582)) ([a317349](https://github.com/philga7/informed-news/commit/a3173495890b22b760c952b1053d18f68026d03f))
+
 ## [0.154.0](https://github.com/philga7/informed-news/compare/v0.153.0...v0.154.0) (2026-12-30)
 
 ### Features
