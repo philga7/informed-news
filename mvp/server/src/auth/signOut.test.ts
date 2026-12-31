@@ -1636,7 +1636,7 @@ test('the first read and the wait for a place share one limit, and giving up the
     release();
     const { error, ms } = await pending;
     assert.match(error.message, /account check/);
-    assert.ok(ms < LIMIT_MS + 300, `gave up in ${ms} ms`);
+    assert.ok(ms < LIMIT_MS * 1.5, `gave up in ${ms} ms`);
     assert.ok(!asked.some((sql) => STORE.test(sql)), 'it never had a place');
     assert.ok(await check(), 'the other sessions are still checked');
     await Promise.all(writes);
