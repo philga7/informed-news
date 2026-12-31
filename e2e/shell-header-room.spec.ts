@@ -69,6 +69,51 @@ async function watchShifts(page: Page) {
 	});
 }
 
+type HeaderMove = { at: number; value: number; sources: Array<{ node: string; from: string; to: string }> };
+
+/**
+ * NEWS-412: every layout shift that moved the header, or might have, with what moved, so a
+ * failure says so. An entry counts when a source is in the header (a text node by its parent),
+ * and also when the header cannot be ruled out: no sources, a source whose node is gone, or a
+ * full list of sources (Chrome names at most five, so a header part may be the one left out).
+ */
+async function watchHeaderMoves(page: Page) {
+	await page.addInitScript(() => {
+		const moves: unknown[] = [];
+		(window as unknown as { __headerMoves: unknown[] }).__headerMoves = moves;
+		const box = (r: DOMRectReadOnly) => `x${r.x} y${r.y} ${r.width}x${r.height}`;
+		const element = (node?: Node | null) => (node instanceof Element ? node : (node?.parentElement ?? null));
+		new PerformanceObserver((list) => {
+			for (const entry of list.getEntries() as unknown as Array<{
+				startTime: number;
+				value: number;
+				hadRecentInput: boolean;
+				sources?: Array<{ node?: Node | null; previousRect: DOMRectReadOnly; currentRect: DOMRectReadOnly }>;
+			}>) {
+				if (entry.hadRecentInput) continue;
+				const sources = entry.sources ?? [];
+				const mayBeHeader =
+					sources.length === 0 ||
+					sources.length >= 5 ||
+					sources.some((source) => {
+						const el = element(source.node);
+						return !el?.isConnected || el.closest('header.shell-header') !== null;
+					});
+				if (!mayBeHeader) continue;
+				moves.push({
+					at: entry.startTime,
+					value: entry.value,
+					sources: sources.map((source) => ({
+						node: element(source.node)?.outerHTML.slice(0, 120) ?? 'no node',
+						from: box(source.previousRect),
+						to: box(source.currentRect),
+					})),
+				});
+			}
+		}).observe({ type: 'layout-shift', buffered: true });
+	});
+}
+
 /**
  * Two widest rows, on a fixed clock in the browser's zone (two-digit hours throughout):
  * - the grill's case: every time from today but the next run (tomorrow, so "Sun"), and the
@@ -295,7 +340,7 @@ for (const width of [1280, 390]) {
 	for (const target of LATE_READ) {
 		test(`${target.name} at ${width}, signed in: nothing in the header moves when the page read lands after the overview (NEWS-403)`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 900 });
-			await watchShifts(page);
+			await watchHeaderMoves(page);
 			// A stream that connects and stays up, so the chip holds LIVE through the window.
 			await page.addInitScript(() => {
 				class StandIn {
@@ -326,15 +371,31 @@ for (const width of [1280, 390]) {
 			);
 			await page.route('**/api/stories/*/rail', (route) => route.fulfill({ json: { ok: true, items: [] } }));
 			await page.route('**/api/stories/*/read-marker', (route) => route.fulfill({ json: { ok: true } }));
+			// NEWS-412: the page read is held until the test lets it go, not for a set time.
+			let release = () => {};
+			const released = new Promise<void>((resolve) => (release = resolve));
 			await page.route(target.read, async (route) => {
-				await delay(HOLD_MS);
+				await released;
 				await route.fulfill({ json: target.body() });
 			});
+			const overview = page.waitForResponse('**/api/brief/overview');
 			await page.goto(target.path);
+			await overview;
+			await expect(page.locator('header.shell-header')).toBeVisible();
+			// NEWS-412: the web fonts can land after the first paint (font-display: swap), and then the
+			// wider fallback text gives way and the links and Search move a few pixels. That is not the
+			// page read moving anything, so count only from a frame drawn after both fonts are in.
+			const since = await page.evaluate(async () => {
+				await Promise.all([document.fonts.load('13px Geist'), document.fonts.load('12px "Geist Mono"')]);
+				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+				return performance.now();
+			});
+			await expect(page.locator('header .fetch button')).toHaveCount(0);
+			release();
 			await expect(page.locator('header .fetch button')).toBeVisible({ timeout: 10_000 });
 			await page.waitForTimeout(400);
-			const shifts = await page.evaluate(() => (window as unknown as { __headerShift: number[] }).__headerShift);
-			expect(shifts).toEqual([]);
+			const moves = await page.evaluate(() => (window as unknown as { __headerMoves: HeaderMove[] }).__headerMoves);
+			expect(moves.filter((move) => move.at >= since)).toEqual([]);
 		});
 	}
 }
