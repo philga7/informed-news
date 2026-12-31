@@ -274,6 +274,15 @@ test('a headline is refused for a copied run of words, a number its posts lack, 
 	assert.match(headlineProblem('', posts), /empty/);
 });
 
+test('a post’s wording with small words added is still a copy', () => {
+	// Two headlines of the first dry run on real posts, Dec 30, 2026.
+	const sudan = [{ text: 'Al Jazeera says its cameraman killed in drone attack on hotel in eastern Sudan' }];
+	assert.match(headlineProblem('Al Jazeera says its cameraman was killed in a drone attack on a hotel in Gadarif, eastern Sudan', sudan), /copies/);
+	const spies = [{ text: '', title: 'Chinese Intelligence Used WilmerHale Lawyer to Target U.S. Diplomats With Sex' }];
+	assert.match(headlineProblem('Justice Department investigates how Chinese intelligence used a WilmerHale lawyer to target US diplomats in Beijing', spies), /copies/);
+	assert.equal(headlineProblem('Drone strike on a hotel in Gadarif, Sudan, kills an Al Jazeera cameraman, the network says', sudan), null);
+});
+
 test('a reply that names unknown posts, or one post twice, keeps only what holds', () => {
 	const posts = new Map(TRUCE.map((e, i) => [`p${i + 1}`, toPost(e, e.post.author.handle)]));
 	const event = (named, over = {}) => ({ posts: named, verdict: 'minor', headline: '', ...over });
