@@ -100,4 +100,27 @@ describe('NEWS-475 the tests run once per merge', () => {
 		assert.match(jobBlock(ci, 'shell'), /path: ~\/\.bun\/install\/cache\n\s+key: bun-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('apps\/web\/bun\.lock'\) \}\}/);
 		assert.match(ci, /if command -v psql >\/dev\/null 2>&1; then/);
 	});
+
+	it('skips disk syncs only on the throwaway test Postgres, before the tests, and nowhere else', () => {
+		const server = jobBlock(ci, 'server');
+		const off = server.indexOf('ALTER SYSTEM SET fsync = off');
+		assert.ok(off !== -1 && off < server.indexOf('run: npm test\n'), 'fsync off before npm test');
+		assert.match(server, /pg_reload_conf\(\)/);
+		assert.match(server, /pg_isready -h 127\.0\.0\.1 /, 'healthy only once Postgres answers over TCP');
+		// On live or QA a crash would lose data.
+		const elsewhere = [
+			...readdirSync(root).filter((name) => /^compose.*\.yaml$/.test(name)),
+			'mvp/server/src/store/postgres/schema.sql',
+		];
+		for (const file of elsewhere) assert.doesNotMatch(read(file), /fsync|full_page_writes/i, file);
+	});
+
+	it('hashes test passwords at the lowest bcrypt cost through a preload the server never loads', () => {
+		const { scripts } = JSON.parse(read('mvp/server/package.json'));
+		const preload = './src/testing/fastBcrypt.ts';
+		for (const [name, command] of Object.entries(scripts)) {
+			assert.equal(command.includes(`--import ${preload}`), name === 'test', name);
+		}
+		assert.match(read('mvp/server/tsconfig.build.json'), /"src\/testing\/fastBcrypt\.ts"/, 'left out of the build');
+	});
 });

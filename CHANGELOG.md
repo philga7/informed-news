@@ -1,3 +1,9 @@
+## [0.157.0](https://github.com/philga7/informed-news/compare/v0.156.0...v0.157.0) (2026-12-31)
+
+### Features
+
+* **NEWS-523:** open a story with where it stands, when it was checked and how we know ([#587](https://github.com/philga7/informed-news/issues/587)) ([64aa383](https://github.com/philga7/informed-news/commit/64aa383293d3ee12a43785a9d5b5ab964f46243b))
+
 ## [0.156.0](https://github.com/philga7/informed-news/compare/v0.155.0...v0.156.0) (2026-12-31)
 
 ### Features

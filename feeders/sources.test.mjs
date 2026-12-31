@@ -87,7 +87,8 @@ test('every source record is whole', () => {
 });
 
 test("each feed's schedule and agent are the RUNBOOK's", () => {
-	const runbook = read('../docs/RUNBOOK.md');
+	// A line may also look up the local model's address (NEWS-554).
+	const runbook = read('../docs/RUNBOOK.md').replaceAll(' EMBED_URL=$(/opt/informed-news/scripts/embed-url.sh)', '');
 	for (const feed of feeds) {
 		assert.ok(runbook.includes(`\n${feed.cron} root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/${feed.id}/post.mjs `), `${feed.id}: cron line`);
 		assert.ok(runbook.includes(`\`feeders/${feed.id}/post.mjs\` | ${feed.agent} |`), `${feed.id}: agent name`);
