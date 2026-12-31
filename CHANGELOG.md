@@ -1,3 +1,9 @@
+## [0.156.0](https://github.com/philga7/informed-news/compare/v0.155.0...v0.156.0) (2026-12-31)
+
+### Features
+
+* **NEWS-553:** post Breaking events from news outlets and US agencies ([#583](https://github.com/philga7/informed-news/issues/583)) ([f913156](https://github.com/philga7/informed-news/commit/f913156fe419d2365e3b8ba7cf8c66f94b803434))
+
 ## [0.155.0](https://github.com/philga7/informed-news/compare/v0.154.0...v0.155.0) (2026-12-31)
 
 ### Features
