@@ -295,12 +295,14 @@ const breaking = object(
     label: oneOf(ENTRY_LABELS),
     sourceName: anyText,
     via: anyText,
+    viaUrl: anyText,
     url: anyText,
     storyId: optionalPointer,
     entryId: optionalPointer,
+    adminOnly: { type: ['boolean', 'null'] },
   },
   ['kind', 'id', 'occurredAt', 'headline', 'label'],
-  { allOf: [when('entryId', required, { required: ['storyId'], properties: { storyId: required } })] },
+  { allOf: [when('viaUrl', required, { required: ['via'], properties: { via: required } }), when('entryId', required, { required: ['storyId'], properties: { storyId: required } })] },
 );
 
 const cfpItem = object(

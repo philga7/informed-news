@@ -5,7 +5,7 @@ import { setFollowState } from '../store/postgres/followStore.js';
 import { addBreaking, addCfp, addEntry, addStory, scratchVectorPool } from '../testing/vectorTestDb.js';
 import { EMBED_DIMS } from './embedClient.js';
 import type { EmbedItem } from './embedText.js';
-import { ITEM_KINDS, type KindSpecs } from './itemKinds.js';
+import { ITEM_KINDS, type KindSpecs, storedItemsSql, unnamedItemsSql } from './itemKinds.js';
 import { createItemSearch, type FoundItem } from './itemSearch.js';
 import { openVectorStore, type VectorStore } from './vectorStore.js';
 
@@ -96,6 +96,17 @@ test('each kind says what it is and where it opens', async (t) => {
     { ...row, kind: 'breaking', label: 'Breaking', id: 'b-link', title: 'Match', at: '2026-12-03T00:00:00.000Z', storyId: null, entryId: null, url: 'https://ap.org/1' },
     { ...row, kind: 'cfp_item', label: 'CFP', id: 'c', title: 'Match', at: '2026-12-02T00:00:00.000Z', storyId: null, entryId: null, url: 'https://cnn.com/c' },
   ]);
+});
+
+test('an admin-only Breaking item gets no vector, no story link and no search result (NEWS-552)', async (t) => {
+  const { pool, search } = await open(t);
+  await addBreaking(pool, 'b-mine', null, '2026-12-03T00:00:00Z');
+  await pool.query("UPDATE breaking_items SET headline = 'Match', url = 'https://ap.org/1'");
+  assert.deepEqual(ids(await search(ADMIN, 'match', 5, NOW)), ['b-mine']);
+  await pool.query('UPDATE breaking_items SET admin_only = true');
+  assert.deepEqual(ids(await search(ADMIN, 'match', 5, NOW)), []);
+  assert.equal((await pool.query(storedItemsSql())).rowCount, 0);
+  assert.equal((await pool.query(unnamedItemsSql(['breaking']))).rowCount, 0);
 });
 
 /** One item of each kind in each story, all matching by word and by meaning. */

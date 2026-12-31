@@ -40,6 +40,8 @@ function defaults(deps) {
  * Run one feeder.
  * spec: { name, tokenKey, build(ctx) → item | { items } | { skip }, validate?(item) → error text | null,
  *         fix?(item, error) → item | null, onPosted?(results, ctx),
+ *         oneFailureLine? — true for a feed that runs every few minutes: Telegram gets a line for the first failure
+ *         in a row only (the site's Feeds box shows the rest; needs FEEDERS_STATE_DIR),
  *         reports? — true for a feed in feeders/sources.json: each run then reports to the site under `name` }
  * ctx:  { env, argv, now, fetch, sleep, log, dryRun, state: { data } }  — `state.data` is saved on success.
  *       ctx.good({ rows, atLeast, coversTo }) — the source was read whole: rows over the whole feed (before any
@@ -53,6 +55,9 @@ export async function runFeeder(spec, deps = {}) {
 	let env = {};
 	const log = (s) => d.stdout(redact(`${spec.name}: ${s}`, env));
 
+	/** The state file as this run found it, for a feed with one failure line; null before it is read. */
+	let stored = null;
+	let store;
 	/** What the source gave this run, once it was read. */
 	let reading = null;
 	/** Tell the site how the run went. Never on a dry run, and never a reason for the run to fail. */
@@ -69,8 +74,13 @@ export async function runFeeder(spec, deps = {}) {
 		const text = `informed-news ${spec.name} feeder failed: ${reason}`;
 		d.stderr(redact(text, env));
 		if (dryRun) return code;
-		const sent = await sendFailureLine(text, { env, fetch: d.fetch });
-		if (!sent) d.stderr(`${spec.name}: the Telegram failure line was not sent`);
+		if (stored?.failing) {
+			log('still failing; Telegram already has a line');
+		} else {
+			const sent = await sendFailureLine(text, { env, fetch: d.fetch });
+			if (!sent) d.stderr(`${spec.name}: the Telegram failure line was not sent`);
+			if (sent && stored) await store.write({ ...stored, failing: true }).catch(() => {});
+		}
 		await report('failed', reason);
 		return code;
 	}
@@ -82,13 +92,17 @@ export async function runFeeder(spec, deps = {}) {
 		return EXIT.CONFIG;
 	}
 
+	store = stateStore(env.FEEDERS_STATE_DIR, spec.name);
+	const data = await store.read();
+	if (spec.oneFailureLine) stored = structuredClone(data);
+	delete data.failing;
+
 	const token = env[spec.tokenKey];
 	if (!dryRun) {
 		if (!env.INGEST_BASE_URL) return fail(EXIT.CONFIG, 'INGEST_BASE_URL is not set in the env file');
 		if (!token) return fail(EXIT.CONFIG, `${spec.tokenKey} is not set in the env file`);
 	}
 
-	const store = stateStore(env.FEEDERS_STATE_DIR, spec.name);
 	if (!store.file && !dryRun) d.stderr(`${spec.name}: FEEDERS_STATE_DIR is not set, so no state file is kept`);
 	const saveState = async (extra = {}) => {
 		if (dryRun) return;
@@ -98,7 +112,7 @@ export async function runFeeder(spec, deps = {}) {
 			d.stderr(`${spec.name}: the state file could not be written`);
 		}
 	};
-	const ctx = { env, argv: d.argv, now: d.now, fetch: d.fetch, sleep: d.sleep, log, dryRun, state: { data: await store.read() } };
+	const ctx = { env, argv: d.argv, now: d.now, fetch: d.fetch, sleep: d.sleep, log, dryRun, state: { data } };
 	ctx.good = ({ rows, atLeast, coversTo }) => {
 		if (!(rows >= atLeast)) throw new DataError(`the source gave ${rows} rows, and at least ${atLeast} are expected`);
 		reading = { rows, atLeast, coversTo };

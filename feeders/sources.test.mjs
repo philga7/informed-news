@@ -7,12 +7,13 @@ import { blsSpec } from './bls/figure.mjs';
 import { weatherSpec } from './weather/card.mjs';
 import { marketSpec } from './market/card.mjs';
 import { cfpSpec } from './cfp/feed.mjs';
+import { mtsSpec } from './mts/events.mjs';
 import { isRealDate } from './lib/checks.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const { sources, feeds } = JSON.parse(read('./sources.json'));
 const byId = new Map(sources.map((s) => [s.id, s]));
-const SPECS = [eiaSpec, blsSpec, weatherSpec, marketSpec, cfpSpec];
+const SPECS = [eiaSpec, blsSpec, weatherSpec, marketSpec, cfpSpec, mtsSpec];
 
 /** The Claude jobs read the web, not one source, and keep their own lists. */
 const NOT_FEEDS = ['lib', 'runner', 'osint'];
@@ -89,6 +90,19 @@ test("each feed's schedule and agent are the RUNBOOK's", () => {
 	for (const feed of feeds) {
 		assert.ok(runbook.includes(`\n${feed.cron} root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/${feed.id}/post.mjs `), `${feed.id}: cron line`);
 		assert.ok(runbook.includes(`\`feeders/${feed.id}/post.mjs\` | ${feed.agent} |`), `${feed.id}: agent name`);
+	}
+});
+
+test('no schedule uses a form the server reads wrongly: a step of 0, or weekday 7 for Sunday', () => {
+	for (const { id, cron } of feeds) {
+		assert.doesNotMatch(cron, /\/0(\D|$)/, id);
+		assert.doesNotMatch(cron.split(' ')[4], /7/, id);
+	}
+});
+
+test('an admin-only source posts admin-only items (NEWS-552)', () => {
+	for (const feed of feeds) {
+		if (feed.sources.some((id) => byId.get(id).audience === 'admin')) assert.match(read(`./${feed.id}/events.mjs`), /adminOnly: true/, feed.id);
 	}
 });
 

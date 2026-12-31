@@ -62,7 +62,7 @@ export const FIELDS = {
     'changes', 'sources', 'tags', 'corrects', 'artifactIds',
   ],
   entrySource: ['sourceId', 'url', 'label'],
-  breaking: ['kind', 'id', 'occurredAt', 'headline', 'label', 'sourceName', 'via', 'url', 'storyId', 'entryId'],
+  breaking: ['kind', 'id', 'occurredAt', 'headline', 'label', 'sourceName', 'via', 'viaUrl', 'url', 'storyId', 'entryId', 'adminOnly'],
   cfp_item: ['kind', 'id', 'roundupAt', 'title', 'url', 'topic', 'sourceName', 'status', 'storyId'],
   cfp_day_note: ['kind', 'day', 'stillWorking', 'dropped'],
   morning: ['kind', 'id', 'card', 'body', 'link', 'postedAt', 'data'],
@@ -278,9 +278,11 @@ function parseBreaking(r: Reader): ParsedItem {
     label: r.text('label') as EntryLabel,
     sourceName: r.optionalText('sourceName'),
     via: r.optionalText('via'),
+    viaUrl: r.optionalText('viaUrl'),
     url: r.optionalText('url'),
     storyId: r.optionalText('storyId'),
     entryId: r.optionalText('entryId'),
+    adminOnly: r.optionalBoolean('adminOnly'),
   };
   return { kind: 'breaking', id, rows: 1, put: (pool, writer) => putBreakingItem(pool, writer, post) };
 }

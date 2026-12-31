@@ -169,9 +169,13 @@ export type BreakingItemRecord = {
   label: BreakingLabel;
   sourceName: string | null;
   via: string | null;
+  /** Where `via` links to (NEWS-552): a service that found the item and asks for a credit. */
+  viaUrl: string | null;
   url: string | null;
   storyId: string | null;
   entryId: string | null;
+  /** True for an item only the admin may see, such as one from a source licensed for personal use (NEWS-552). */
+  adminOnly: boolean;
 };
 
 export type CfpDayNoteRecord = {
@@ -246,9 +250,11 @@ type BreakingRow = {
   label: string;
   source_name: string | null;
   via: string | null;
+  via_url: string | null;
   url: string | null;
   story_id: string | null;
   entry_id: string | null;
+  admin_only: boolean;
 };
 
 type CfpDayNoteRow = {
@@ -283,12 +289,13 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * was 15, the story list and entry tag indexes (NEWS-287) were 16, artifacts (NEWS-515)
  * were 17, the signed-out sessions (NEWS-371) were 18, the completed operator
  * sessions (NEWS-535) were 19, assistant keys with an entry's received time
- * (NEWS-544) were 20, the Claude apps' connections (NEWS-545) were 21, and the feeds'
- * run reports (NEWS-551) are 22. Bump it in the same change as any edit to
+ * (NEWS-544) were 20, the Claude apps' connections (NEWS-545) were 21, the feeds'
+ * run reports (NEWS-551) were 22, and a Breaking item's credit link and admin-only mark
+ * (NEWS-552) are 23. Bump it in the same change as any edit to
  * schema.sql: a database whose version row is current runs nothing, so an edit
  * without a bump never reaches it. A test pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 22;
+export const DASHBOARD_SCHEMA_VERSION = 23;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an
@@ -881,9 +888,11 @@ export type BreakingItemInput = {
   label: BreakingLabel;
   sourceName?: string | null;
   via?: string | null;
+  viaUrl?: string | null;
   url?: string | null;
   storyId?: string | null;
   entryId?: string | null;
+  adminOnly?: boolean | null;
 };
 
 export function prepareBreakingItem(input: BreakingItemInput): BreakingItemRecord {
@@ -894,10 +903,15 @@ export function prepareBreakingItem(input: BreakingItemInput): BreakingItemRecor
     label: entryLabel(input.label),
     sourceName: optionalText(input.sourceName),
     via: optionalText(input.via),
+    viaUrl: optionalText(input.viaUrl),
     url: optionalText(input.url),
     storyId: optionalPointer(input.storyId, 'storyId'),
     entryId: optionalPointer(input.entryId, 'entryId'),
+    adminOnly: input.adminOnly ?? false,
   };
+  if (record.viaUrl !== null && record.via === null) {
+    throw new DashboardStoreError('a Breaking item with a viaUrl must have a via');
+  }
   if (record.entryId !== null && record.storyId === null) {
     throw new DashboardStoreError('a Breaking item with an entry must name its story');
   }
@@ -931,9 +945,9 @@ export async function insertBreakingItem(
   }
   await client.query(
     `INSERT INTO breaking_items
-       (id, occurred_at, headline, label, source_name, via, url, story_id, entry_id,
+       (id, occurred_at, headline, label, source_name, via, via_url, url, story_id, entry_id, admin_only,
         written_by_agent_id, written_by_user_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
     [
       record.id,
       record.occurredAt,
@@ -941,9 +955,11 @@ export async function insertBreakingItem(
       record.label,
       record.sourceName,
       record.via,
+      record.viaUrl,
       record.url,
       record.storyId,
       record.entryId,
+      record.adminOnly,
       ...writerParams(writer),
     ],
   );
@@ -968,7 +984,7 @@ export async function readBreakingItem(
   id: string,
 ): Promise<BreakingItemRecord | null> {
   const result = await db.query<BreakingRow>(
-    `SELECT id, occurred_at, headline, label, source_name, via, url, story_id, entry_id
+    `SELECT id, occurred_at, headline, label, source_name, via, via_url, url, story_id, entry_id, admin_only
      FROM breaking_items WHERE id = $1`,
     [id],
   );
@@ -981,9 +997,11 @@ export async function readBreakingItem(
     label: entryLabel(row.label),
     sourceName: row.source_name,
     via: row.via,
+    viaUrl: row.via_url,
     url: row.url,
     storyId: row.story_id,
     entryId: row.entry_id,
+    adminOnly: row.admin_only,
   };
 }
 

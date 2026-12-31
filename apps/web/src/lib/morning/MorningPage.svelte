@@ -328,6 +328,8 @@
 									{#each data.breaking ?? [] as row (row.id)}
 										{@const href = breakingHref(row)}
 										{@const source = safeHref(row.url)}
+										{@const credit = safeHref(row.viaUrl ?? null)}
+										{@const via = credit === null ? row.via : null}
 										<li>
 											<time datetime={row.occurredAt}>{etTime(row.occurredAt).replace(' ET', '')}</time>
 											<span class="headline">
@@ -337,8 +339,8 @@
 											{#if row.sourceName || row.via}
 												<span class="source"
 													>{#if source !== null}<a href={source} target="_blank" rel="noopener noreferrer"
-															>{row.sourceName ?? 'Source'}{#if row.via}{' via '}{row.via}{/if} ↗</a
-														>{:else}{row.sourceName ?? ''}{#if row.via}{row.sourceName ? ' ' : ''}via {row.via}{/if}{/if}</span
+															>{row.sourceName ?? 'Source'}{#if via}{' via '}{via}{/if} ↗</a
+														>{:else}{row.sourceName ?? ''}{#if via}{row.sourceName ? ' ' : ''}via {via}{/if}{/if}{#if credit !== null}{' '}<a href={credit} target="_blank" rel="noopener noreferrer">{row.via} ↗</a>{/if}</span
 												>
 											{/if}
 										</li>

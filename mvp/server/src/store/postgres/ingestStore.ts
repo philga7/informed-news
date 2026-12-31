@@ -1188,6 +1188,7 @@ export async function readIngested(
       if (item === null) return null;
       const who = await attribution(pool, 'breaking_items', id);
       const ownItem = who.writtenBy !== null && 'agent' in who.writtenBy && who.writtenBy.agent === reader.agentId;
+      if (item.adminOnly && !ownItem) return null;
       if (item.storyId !== null && !ownItem && hiddenFrom(reader, await storyAccess(pool, item.storyId))) {
         return null;
       }

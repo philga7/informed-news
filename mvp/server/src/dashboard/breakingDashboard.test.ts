@@ -14,7 +14,7 @@ import {
   type BreakingItemInput,
   type StoryRecord,
 } from '../store/postgres/dashboardStore.js';
-import { readBreaking } from '../store/postgres/breakingRead.js';
+import { readBreaking, readBreakingForDay } from '../store/postgres/breakingRead.js';
 import { setFollowState } from '../store/postgres/followStore.js';
 import { softRemove } from '../store/postgres/softRemove.js';
 import { createUser, type UserRecord } from '../store/postgres/userStore.js';
@@ -363,4 +363,21 @@ test('an item dated just after the read shows once its time comes, with the wind
   assert.deepEqual((await readBreaking(pool, viewer, NOW)).map((i) => i.id), ['past']);
   const later = new Date(NOW.getTime() + 90_000);
   assert.deepEqual((await readBreaking(pool, viewer, later)).map((i) => i.id), ['ahead', 'past']);
+});
+
+test('an admin-only item is for the admin alone, on every read; its credit link comes with it (NEWS-552)', async (t) => {
+  const pool = await scratch(t);
+  await brk(pool, 'mine', ago(HOUR), { via: 'Finder', viaUrl: 'https://finder.example/1', adminOnly: true });
+  await brk(pool, 'all', ago(2 * HOUR));
+  const day = '2026-12-02';
+  for (const read of [
+    (who: { userId: string | null; admin: boolean }) => readBreaking(pool, who, NOW),
+    (who: { userId: string | null; admin: boolean }) => readBreakingForDay(pool, who, day, NOW),
+  ]) {
+    assert.deepEqual((await read(viewer)).map((i) => i.id), ['all']);
+    assert.deepEqual((await read({ userId: 'someone', admin: false })).map((i) => i.id), ['all']);
+    const [mine, all] = await read({ userId: null, admin: true });
+    assert.deepEqual([mine?.id, mine?.viaUrl, mine?.adminOnly], ['mine', 'https://finder.example/1', true]);
+    assert.equal(all !== undefined && ('viaUrl' in all || 'adminOnly' in all), false);
+  }
 });

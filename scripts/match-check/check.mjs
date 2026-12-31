@@ -55,7 +55,7 @@ const SHARED = `
     UNION ALL
     SELECT 'breaking', b.id, b.story_id, b.occurred_at, b.headline, '', array_remove(ARRAY[b.url], NULL)
       FROM breaking_items b LEFT JOIN shared s ON s.id = b.story_id
-     WHERE b.removed_at IS NULL AND (b.story_id IS NULL OR s.id IS NOT NULL)
+     WHERE b.removed_at IS NULL AND NOT b.admin_only AND (b.story_id IS NULL OR s.id IS NOT NULL)
     UNION ALL
     SELECT 'cfp_item', c.id, c.story_id, c.roundup_at, c.title, '', ARRAY[c.url]
       FROM cfp_roundup_items c LEFT JOIN shared s ON s.id = c.story_id
