@@ -261,7 +261,7 @@
 								</span>
 							</span>
 							<span class="meta">
-								<LabelExplainer label={entry.label} sourceCount={entry.sourceName || linked ? 1 : 0} />
+								<LabelExplainer label={entry.label} sourceCount={(entry.sourceName || linked ? 1 : 0) + (isHttpUrl(entry.viaUrl ?? null) ? 1 : 0)} />
 								{#if entry.sourceName || entry.via || (linked && !entry.sourceName)}
 									<span class="source" data-source
 										>{#if entry.sourceName}{#if linked}<a href={entry.url}>{entry.sourceName}</a>{:else}{entry.sourceName}{/if}{/if}{#if entry.sourceName && entry.via}{' '}{/if}{#if entry.via}{#if isHttpUrl(entry.viaUrl ?? null)}<a class="credit" href={entry.viaUrl}>{entry.via}</a>{:else}via {entry.via}{/if}{/if}{#if linked && !entry.sourceName}{entry.via ? ' ' : ''}<a href={entry.url} aria-label="Open source">↗</a>{/if}</span
@@ -546,7 +546,7 @@
 		min-width: 0;
 	}
 
-	/* The credit is a sentence of its own, under the source. */
+	/* The second report is a sentence of its own, under the source. */
 	.source .credit {
 		display: block;
 		text-decoration: underline;

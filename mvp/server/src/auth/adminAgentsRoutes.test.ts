@@ -336,7 +336,7 @@ test('the feed list shows every feed, problems first, with its source records (N
   assert.equal(res.cacheControl, 'private, no-store');
   assert.deepEqual(
     res.body.feeds.map((feed: { id: string; state: string }) => [feed.id, feed.state]),
-    [['bls', 'failing'], ['cfp', 'stopped'], ['weather', 'waiting'], ['market', 'waiting'], ['mts', 'waiting'], ['eia', 'ok']],
+    [['bls', 'failing'], ['cfp', 'stopped'], ['weather', 'waiting'], ['market', 'waiting'], ['world', 'waiting'], ['eia', 'ok']],
   );
   const eia = res.body.feeds.at(-1);
   assert.deepEqual([eia.name, eia.rows, eia.atLeast, eia.coversTo, eia.lastGoodAt], ['EIA figure', 60, 52, '2026-12-25', now.toISOString()]);

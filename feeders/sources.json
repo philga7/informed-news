@@ -74,16 +74,40 @@
       "audience": "unsettled"
     },
     {
-      "id": "monitor-the-situation",
-      "name": "Monitor the Situation",
-      "publisher": "Monitor the Situation",
-      "addresses": ["https://monitor-the-situation.com/v1/events"],
-      "links": [],
-      "termsUrl": "https://monitor-the-situation.com/developers",
+      "id": "bluesky",
+      "name": "News outlets on Bluesky",
+      "publisher": "18 news outlets, from their verified Bluesky accounts",
+      "addresses": ["https://public.api.bsky.app/xrpc/"],
+      "links": ["https://bsky.app/profile/"],
+      "termsUrl": "https://docs.bsky.app/docs/support/developer-guidelines",
       "checkedOn": "2026-12-30",
-      "credit": "Link \"Events by Monitor the Situation\" to the event's page.",
-      "limits": "The free key is for personal, noncommercial use: 1 request a minute, the last 24 hours. No republishing without written permission.",
-      "audience": "admin"
+      "credit": "Name each outlet and link its own report. Our own headline, never the post's words.",
+      "limits": "Deleted posts must be honored: one deleted before the event posts is not used. No outlet's site is opened.",
+      "audience": "all"
+    },
+    {
+      "id": "usgs",
+      "name": "USGS earthquakes",
+      "publisher": "U.S. Geological Survey",
+      "addresses": ["https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_week.geojson"],
+      "links": [],
+      "termsUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "checkedOn": "2026-12-30",
+      "credit": "Name USGS.",
+      "limits": null,
+      "audience": "all"
+    },
+    {
+      "id": "nhc",
+      "name": "National Hurricane Center",
+      "publisher": "U.S. National Weather Service",
+      "addresses": ["https://www.nhc.noaa.gov/CurrentStorms.json"],
+      "links": ["https://www.nhc.noaa.gov/"],
+      "termsUrl": "https://www.weather.gov/disclaimer",
+      "checkedOn": "2026-12-30",
+      "credit": "None required. Don't imply endorsement, or present changed text as official.",
+      "limits": null,
+      "audience": "all"
     }
   ],
   "feeds": [
@@ -92,6 +116,6 @@
     { "id": "cfp", "name": "CFP", "agent": "CFP feeder", "sources": ["citizen-free-press"], "cron": "*/15 * * * *" },
     { "id": "eia", "name": "EIA figure", "agent": "EIA feeder", "sources": ["eia"], "cron": "0 18 * * 1-5" },
     { "id": "bls", "name": "BLS figure", "agent": "BLS feeder", "sources": ["bls"], "cron": "30 18 * * 1-5" },
-    { "id": "mts", "name": "Monitor the Situation", "agent": "Monitor the Situation feeder", "sources": ["monitor-the-situation"], "cron": "*/5 * * * *" }
+    { "id": "world", "name": "World events", "agent": "World events feeder", "sources": ["bluesky", "usgs", "nhc"], "cron": "*/5 * * * *" }
   ]
 }

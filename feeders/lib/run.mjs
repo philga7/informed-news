@@ -38,7 +38,7 @@ function defaults(deps) {
 
 /**
  * Run one feeder.
- * spec: { name, tokenKey, build(ctx) → item | { items } | { skip }, validate?(item) → error text | null,
+ * spec: { name, tokenKey, build(ctx) → item | { items, problem? } | { skip }, validate?(item) → error text | null,
  *         fix?(item, error) → item | null, onPosted?(results, ctx),
  *         oneFailureLine? — true for a feed that runs every few minutes: Telegram gets a line for the first failure
  *         in a row only (the site's Feeds box shows the rest; needs FEEDERS_STATE_DIR),
@@ -46,6 +46,9 @@ function defaults(deps) {
  * ctx:  { env, argv, now, fetch, sleep, log, dryRun, state: { data } }  — `state.data` is saved on success.
  *       ctx.good({ rows, atLeast, coversTo }) — the source was read whole: rows over the whole feed (before any
  *       is picked out), the fewest expected, and the last date covered. Fewer rows than that is a DataError.
+ *       ctx.keep() — save `state.data` now, so work already paid for outlasts a later failure.
+ * `problem` ({ code, reason }) is for a feed of several sources when one of them failed: what the others gave is
+ * posted and the state kept, and then the run fails with that reason.
  * Resolves to the exit code; never throws.
  */
 export async function runFeeder(spec, deps = {}) {
@@ -118,6 +121,23 @@ export async function runFeeder(spec, deps = {}) {
 		reading = { rows, atLeast, coversTo };
 	};
 
+	ctx.keep = async () => {
+		if (dryRun) return;
+		const next = { ...structuredClone(ctx.state.data), ...(stored?.failing ? { failing: true } : {}) };
+		if (stored) stored = next;
+		await store.write(next);
+	};
+	/** The end of a run that posted what it had. */
+	async function finish(extra) {
+		if (built?.problem) {
+			await ctx.keep().catch(() => d.stderr(`${spec.name}: the state file could not be written`));
+			return fail(built.problem.code, built.problem.reason);
+		}
+		await saveState(extra);
+		await done();
+		return EXIT.OK;
+	}
+
 	let built;
 	try {
 		built = await spec.build(ctx);
@@ -137,9 +157,7 @@ export async function runFeeder(spec, deps = {}) {
 	const items = Array.isArray(built?.items) ? built.items : built ? [built] : [];
 	if (!items.length) {
 		log('nothing new to post');
-		await saveState();
-		await done();
-		return EXIT.OK;
+		return finish();
 	}
 
 	if (spec.validate) {
@@ -152,7 +170,7 @@ export async function runFeeder(spec, deps = {}) {
 	if (dryRun) {
 		log(`dry run, ${items.length} item(s), nothing posted`);
 		d.stdout(JSON.stringify(items.length === 1 ? items[0] : items, null, 2));
-		return EXIT.OK;
+		return finish();
 	}
 
 	let results;
@@ -176,7 +194,5 @@ export async function runFeeder(spec, deps = {}) {
 	} catch (err) {
 		return fail(EXIT.ERROR, `unexpected error after posting (${err?.message ?? 'unknown'})`);
 	}
-	await saveState({ lastIds: results.slice(0, 20).map((r) => r.id) });
-	await done();
-	return EXIT.OK;
+	return finish({ lastIds: results.slice(0, 20).map((r) => r.id) });
 }

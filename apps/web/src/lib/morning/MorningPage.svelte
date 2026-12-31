@@ -335,6 +335,7 @@
 											<span class="headline">
 												{#if row.removed}<span class="removed">{row.removed.text}</span>{/if}
 												{#if href !== null}<a {href}>{row.headline}</a>{:else}{row.headline}{/if}
+												{#if row.adminOnly}<span class="only-you">Only you</span>{/if}
 											</span>
 											{#if row.sourceName || row.via}
 												<span class="source"
@@ -754,6 +755,12 @@
 		grid-column: 2;
 		font-size: 0.78rem;
 		color: #a6a6ad;
+	}
+
+	.morning-page .only-you {
+		margin-left: 0.4em;
+		font-size: 0.75rem;
+		color: #9a9aa2;
 	}
 
 	.morning-page .removed {
