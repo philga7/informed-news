@@ -396,7 +396,26 @@ All three follow the Home rules: a private story is for its owner and the operat
 
 **Scenario:** Given a story whose only entry tagged "talks" is removed, and another story with the same tag, when anyone reads either story's rail, then `alsoIn` does not list the other.
 
-**The brief (NEWS-482).** The story page's NOW box can hold a brief under the NOW line: 3 to 5 points on where the story stands, written by Claude from the story's own entries, once a day at most. The operator can switch the daily job on or off. While it is off no new brief is written, and a story that has never had one shows only its NOW line. Only shared, open stories get one; a private story is never sent to Claude.
+**Where it stands and how we know (NEWS-523).** An open story's NOW box starts with the state of the story and its last check, above the NOW line.
+
+- **The line** is one or two bold sentences on where the story stands, written by Claude with each check. Its evidence label is the weakest among the 1 to 5 entries it rests on, worked out by the site each time the page is read. When a check finds nothing new the line stays.
+- **Checked:** when the story was last checked and when the next check is, such as "Checked Wed 9:20 PM ET · next Thu 9:00 AM ET", in your local zone. A time more than six days off carries its date. When the last check added no entries it reads "Checked Wed 9:20 PM ET, nothing new".
+- **How we know** is a button that opens a box in place. It lists the entries the line rests on, each with its label, outlets and a link that jumps to it; what the label rests on; the last check's time, how many web searches it made, how many entries it added and up to five of the sites its results came from, then "and 7 other sites"; and how many of the 10 newest entries carry each label, with a link to how labels are set. The words searched for are never kept.
+- **Late:** once the next check is an hour past due, as on the admin's Checks page, the times turn amber and read "Check late · last checked Mon Dec 28, 8:55 AM ET · was due Wed 9:00 AM ET", and the line turns grey and starts "As of Dec 28:". A page left open does not read the story again: once the check is an hour past due there, it greys the line the same way and says "Last checked … · was due …, reload for the latest".
+- **Not recorded:** when the agent that made the last check did not say what it looked at, there is no line, and the box says "What it looked at was not recorded." A story with no check on record says "No checks recorded for this story". The label counts show either way.
+- **Not shown:** the line, while an entry it rests on is removed, corrected or dated ahead; the whole part, on a closed story.
+- On a phone the two times are on lines of their own, the button is full width and 44px tall, and the box is one column.
+- The rail read carries it as `check`, and leaves it out for a closed story.
+
+**Scenario:** Given a line that rests on an entry labeled Official and one labeled Single outlet, when you open the story, then the line shows Single outlet, and "How we know" lists both entries.
+
+**Scenario:** Given a story whose check was due at 9:00 AM, when it is 10:00 AM and no check has run, then the page says "Check late" in amber and the line starts with the day of the last check. Given the page was opened at 8:00 AM and left open, then at 10:00 AM it says to reload for the latest instead.
+
+**Scenario:** Given a story last checked by an agent that keeps no record of its checks, when you open "How we know", then it says what the check looked at was not recorded, and shows no line from an earlier check.
+
+**Scenario:** Given a private story, when Claude checks it, then its line and record show only on that story's own page, to those who can open it.
+
+**The brief (NEWS-482).** The story page's NOW box can hold a brief under the NOW line: 3 to 5 points on where the story stands, written by Claude from the story's own entries, once a day at most. The operator can switch the daily job on or off. While it is off no new brief is written, and a story that has never had one shows only its NOW line. Only shared, open stories get one; a private story is never sent to Claude for a brief.
 
 - **A point** is a sentence or two, with an evidence label and links to the 1 to 5 entries it rests on, each by its date ("Dec 28 ↓"). A link jumps to that entry, and clears a chip or "New only" that was hiding it. The label is the weakest among those entries, worked out by the site each time the page is read, never chosen by Claude.
 - **Under the points:** "Written by Claude from 31 entries", the day and time, and "2 newer entries since" when the timeline has moved on, with a Report link of its own.

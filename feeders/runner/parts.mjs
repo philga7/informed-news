@@ -17,8 +17,8 @@ const NOTE_MAX = 200;
 const ARTIFACT_FIELDS = ['type', 'title', 'issuer', 'url', 'date', 'reference'];
 /** The field of a row that points at a branch or an entry. */
 const POINTERS = { fronts: 'branchId', claims: 'entryId' };
-/** `entryId` of a claims row that points at an entry of the same reply: `new:1` is the first. */
-const NEW_ENTRY = /^new:([1-9]\d?)$/;
+/** A claims row or the state line points at an entry of the same reply this way: `new:1` is the first. */
+export const NEW_ENTRY = /^new:([1-9]\d?)$/;
 
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const quote = (x) => JSON.stringify(typeof x === 'string' ? x.slice(0, 80) : (x ?? null))?.slice(0, 82);

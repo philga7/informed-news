@@ -6,9 +6,9 @@ import { readStory } from './dashboardStore.js';
 import { listFeedReports } from './feedReports.js';
 import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
 import { readStoryAssociations, type StoryAssociations } from './storyAssociationsRead.js';
-import { briefCitedIds, checkPanelPayload } from './jsonShapes.js';
+import { briefCitedIds, checkPanelPayload, type CheckPayload } from './jsonShapes.js';
 import { asInstant, type JsonObject } from './storeSupport.js';
-import { entryLabel, entryPrecision, weakestLabel, type EntryLabel, type EntryPrecision } from './vocabulary.js';
+import { ENTRY_LABELS, entryLabel, entryPrecision, weakestLabel, type EntryLabel, type EntryPrecision } from './vocabulary.js';
 
 /**
  * The story page's right rail (NEWS-281): seat panels, next dates, source
@@ -77,6 +77,32 @@ export type StoryBrief = {
   newerCount: number;
 };
 
+/** One entry the state line rests on, with the outlets it cites. */
+export type StoryCheckEntry = {
+  id: string;
+  occurredAt: string;
+  precision: EntryPrecision;
+  headline: string;
+  label: EntryLabel;
+  outlets: string[];
+};
+
+/**
+ * What the top of an open story's NOW box is drawn from (NEWS-523): when the story was last
+ * checked, what that check recorded, and the labels on its newest entries.
+ */
+export type StoryRailCheck = {
+  /** Null when the site has no record of a check. */
+  lastCheckedAt: string | null;
+  nextCheckAt: string | null;
+  /** What the last check looked at, or null when the agent that made it did not record it. */
+  recorded: { searches: number; sites: string[]; entriesAdded: number } | null;
+  /** Where the story stands, as that check wrote it. Null while an entry it cites is off the timeline. */
+  line: { text: string; label: EntryLabel; entries: StoryCheckEntry[] } | null;
+  /** Up to `NEWEST_LABELS` newest entries, counted by label, strongest label first. */
+  labels: { label: EntryLabel; count: number }[];
+};
+
 export type StoryRailDate = { startsOn: string; endsOn: string | null; label: string };
 
 export type StoryRailOutlet = { name: string; count: number; url: string | null };
@@ -97,6 +123,8 @@ export type StoryRail = StoryAssociations & {
   modules: StoryRailModule[];
   /** Left out when there is none, or while an entry it cites is removed, corrected or dated ahead. */
   brief?: StoryBrief;
+  /** Left out for a closed story, which has no more checks. */
+  check?: StoryRailCheck;
   dates: StoryRailDate[];
   /** The primary records behind the story, newest first (NEWS-515). */
   artifacts: ShownArtifact[];
@@ -237,11 +265,29 @@ function withoutListedQuakes(breaking: StoryAssociations['breaking'], modules: S
   return breaking.filter((item) => !listed.has(item.id));
 }
 
+type StandingRow = { id: string; headline: string; label: string; occurred_at: Date; occurred_precision: string };
+
+/** The entries that stand on the timeline, newest first: not removed, not dated ahead and not corrected. */
+async function listStanding(pool: Pool, storyId: string, now: Date): Promise<StandingRow[]> {
+  const result = await pool.query<StandingRow>(
+    `SELECT e.id, e.headline, e.label, e.occurred_at, e.occurred_precision
+     FROM story_entries e
+     WHERE e.story_id = $1 AND e.removed_at IS NULL AND e.occurred_at <= $2
+       AND NOT EXISTS (
+         SELECT 1 FROM story_entries c
+         WHERE c.story_id = e.story_id AND c.corrects = e.id AND c.removed_at IS NULL AND c.occurred_at <= $2
+       )
+     ORDER BY e.occurred_at DESC, e.id DESC`,
+    [storyId, now.toISOString()],
+  );
+  return result.rows;
+}
+
 type BriefPayload = { writtenAt: string; readEntryIds: string[]; points: { text: string; entryIds: string[] }[] };
 
 /**
  * The story's newest brief, or null. It shows only while every entry it cites stands on the
- * timeline: not removed, not dated ahead and not corrected (as `readFeaturedStory` has it).
+ * timeline (as `readFeaturedStory` has it).
  */
 async function readBrief(pool: Pool, storyId: string, now: Date): Promise<StoryBrief | null> {
   const panels = await pool.query<{ payload: unknown }>(
@@ -262,18 +308,8 @@ async function readBrief(pool: Pool, storyId: string, now: Date): Promise<StoryB
   }
   if (brief === null) return null;
 
-  const result = await pool.query<{ id: string; label: string; occurred_at: Date; occurred_precision: string }>(
-    `SELECT e.id, e.label, e.occurred_at, e.occurred_precision
-     FROM story_entries e
-     WHERE e.story_id = $1 AND e.removed_at IS NULL AND e.occurred_at <= $2
-       AND NOT EXISTS (
-         SELECT 1 FROM story_entries c
-         WHERE c.story_id = e.story_id AND c.corrects = e.id AND c.removed_at IS NULL AND c.occurred_at <= $2
-       )
-     ORDER BY e.occurred_at DESC, e.id DESC`,
-    [storyId, now.toISOString()],
-  );
-  const standing = new Map(result.rows.map((row) => [row.id, row]));
+  const rows = await listStanding(pool, storyId, now);
+  const standing = new Map(rows.map((row) => [row.id, row]));
   if (!briefCitedIds(brief).every((id) => standing.has(id))) return null;
 
   const points = brief.points.map(({ text, entryIds }): StoryBriefPoint => {
@@ -290,9 +326,86 @@ async function readBrief(pool: Pool, storyId: string, now: Date): Promise<StoryB
   });
   // The writer reads the latest entries only, so one listed after all of those is not news. By place,
   // not by time: day-only entries share one time.
-  const isRead = result.rows.map((row) => brief.readEntryIds.includes(row.id));
+  const isRead = rows.map((row) => brief.readEntryIds.includes(row.id));
   const newerCount = isRead.slice(0, isRead.lastIndexOf(true) + 1).filter((read) => !read).length;
   return { writtenAt: brief.writtenAt, points, entryCount: brief.readEntryIds.length, newerCount };
+}
+
+/** How many of the newest entries the label counts cover. */
+export const NEWEST_LABELS = 10;
+
+/** The outlets each entry cites, in the order cited and once each. */
+async function outletsOf(pool: Pool, entryIds: string[]): Promise<Map<string, string[]>> {
+  const result = await pool.query<{ entry_id: string; label: string }>(
+    `SELECT entry_id, label FROM story_entry_sources WHERE entry_id = ANY($1::text[]) ORDER BY position, id`,
+    [entryIds],
+  );
+  const outlets = new Map<string, string[]>();
+  for (const { entry_id: id, label } of result.rows) {
+    const names = outlets.get(id) ?? [];
+    if (!names.includes(label)) names.push(label);
+    outlets.set(id, names);
+  }
+  return outlets;
+}
+
+/** The record of the check made at `lastCheckedAt`, or null: an older record says nothing about a later check. */
+async function readCheckRecord(pool: Pool, storyId: string, lastCheckedAt: string): Promise<CheckPayload | null> {
+  const panels = await pool.query<{ payload: unknown }>(
+    `SELECT payload FROM story_panels WHERE story_id = $1 AND kind = 'check' ORDER BY id`,
+    [storyId],
+  );
+  for (const { payload } of panels.rows) {
+    if (!isRecord(payload)) continue;
+    try {
+      checkPanelPayload('check', payload as JsonObject);
+    } catch {
+      continue;
+    }
+    const record = payload as CheckPayload;
+    if (Date.parse(record.checkedAt) === Date.parse(lastCheckedAt)) return record;
+  }
+  return null;
+}
+
+async function readCheck(
+  pool: Pool,
+  story: { id: string; lastCheckedAt: string | null; nextCheckAt: string | null },
+  now: Date,
+): Promise<StoryRailCheck> {
+  const { lastCheckedAt, nextCheckAt } = story;
+  const rows = await listStanding(pool, story.id, now);
+  const newest = rows.slice(0, NEWEST_LABELS).map((row) => entryLabel(row.label));
+  const labels = ENTRY_LABELS.map((label) => ({ label, count: newest.filter((l) => l === label).length }));
+  const check: StoryRailCheck = {
+    lastCheckedAt,
+    nextCheckAt,
+    recorded: null,
+    line: null,
+    labels: labels.filter(({ count }) => count > 0),
+  };
+  const record = lastCheckedAt === null ? null : await readCheckRecord(pool, story.id, lastCheckedAt);
+  if (record === null) return check;
+  check.recorded = { searches: record.searches, sites: record.sites, entriesAdded: record.entriesAdded };
+  if (record.line === undefined) return check;
+
+  const standing = new Map(rows.map((row) => [row.id, row]));
+  const cited = record.line.entryIds.flatMap((id) => standing.get(id) ?? []);
+  if (cited.length < record.line.entryIds.length) return check;
+  const outlets = await outletsOf(pool, record.line.entryIds);
+  check.line = {
+    text: record.line.text,
+    label: weakestLabel(cited.map((row) => entryLabel(row.label))),
+    entries: cited.map((row) => ({
+      id: row.id,
+      occurredAt: row.occurred_at.toISOString(),
+      precision: entryPrecision(row.occurred_precision),
+      headline: row.headline,
+      label: entryLabel(row.label),
+      outlets: outlets.get(row.id) ?? [],
+    })),
+  };
+  return check;
 }
 
 async function listUpcomingDates(pool: Pool, storyId: string, today: string): Promise<StoryRailDate[]> {
@@ -468,6 +581,7 @@ export async function readStoryRail(
     seats: await listSeats(pool, storyId),
     modules,
     ...(brief === null ? {} : { brief }),
+    ...(story.status === 'closed' ? {} : { check: await readCheck(pool, story, now) }),
     dates: await listUpcomingDates(pool, storyId, today),
     artifacts: await listStoryArtifacts(pool, storyId, viewer.admin, now),
     sources: { groups: await listSourceGroups(pool, storyId, viewer.admin, now), note: story.sourcesNote },

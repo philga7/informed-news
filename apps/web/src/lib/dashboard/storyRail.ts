@@ -35,6 +35,8 @@ export type StoryRail = {
 	modules?: RailModule[];
 	/** The AI-written brief for the NOW box (NEWS-482). Absent: none, or it is hidden just now. */
 	brief?: StoryBrief | null;
+	/** The last check and the state line it wrote (NEWS-523). Absent for a closed story or from an older server. */
+	check?: StoryCheck | null;
 	/** A hub's branches with their NOW lines (NEWS-455). */
 	branches?: RailBranch[];
 	/** Breaking items about this story (NEWS-455). */
@@ -55,6 +57,18 @@ export type StoryBrief = {
 	points: { text: string; label: EntryLabel; entries: BriefEntry[] }[];
 	entryCount: number;
 	newerCount: number;
+};
+
+export type StoryCheck = {
+	/** Null when the site has no record of a check. */
+	lastCheckedAt: string | null;
+	nextCheckAt: string | null;
+	/** Null when the agent that made the check did not say what it looked at. */
+	recorded: { searches: number; sites: string[]; entriesAdded: number } | null;
+	/** `label` is the weakest of its entries' labels, worked out by the server. */
+	line: { text: string; label: EntryLabel; entries: (BriefEntry & { headline: string; label: EntryLabel; outlets: string[] })[] } | null;
+	/** The newest entries, counted by label. */
+	labels: { label: EntryLabel; count: number }[];
 };
 
 export type FrontRow = { front: string; summary: string; branchId?: string; label?: string };
@@ -331,6 +345,35 @@ function briefFrom(value: unknown): StoryBrief | null {
 	return { writtenAt: value.writtenAt, points, entryCount: value.entryCount, newerCount: value.newerCount };
 }
 
+/** All or nothing, as a brief: a line with an entry left out is not shown. */
+function checkLineFrom(value: unknown): StoryCheck['line'] {
+	if (!isRecord(value) || !isText(value.text) || !isEntryLabel(value.label) || !Array.isArray(value.entries)) return null;
+	const entries = listOf(value.entries, (raw) => {
+		const entry = briefEntryFrom(raw);
+		if (entry === null || !isRecord(raw) || !isText(raw.headline) || !isEntryLabel(raw.label)) return null;
+		return { ...entry, headline: raw.headline, label: raw.label, outlets: listOf(raw.outlets, (name) => (isText(name) ? name : null)) };
+	});
+	if (entries.length === 0 || entries.length !== value.entries.length) return null;
+	return { text: value.text, label: value.label, entries };
+}
+
+function checkFrom(value: unknown): StoryCheck | null {
+	if (!isRecord(value)) return null;
+	const time = (raw: unknown): string | null => (isText(raw) && !Number.isNaN(Date.parse(raw)) ? raw : null);
+	const lastCheckedAt = time(value.lastCheckedAt);
+	// A time the page can't read is not "never checked", so nothing is said.
+	if (value.lastCheckedAt !== null && lastCheckedAt === null) return null;
+	const raw = value.recorded;
+	const recorded =
+		isRecord(raw) && typeof raw.searches === 'number' && typeof raw.entriesAdded === 'number'
+			? { searches: raw.searches, entriesAdded: raw.entriesAdded, sites: listOf(raw.sites, (site) => (isText(site) ? site : null)) }
+			: null;
+	const labels = listOf(value.labels, (row) =>
+		isRecord(row) && isEntryLabel(row.label) && typeof row.count === 'number' ? { label: row.label, count: row.count } : null,
+	);
+	return { lastCheckedAt, nextCheckAt: time(value.nextCheckAt), recorded, line: checkLineFrom(value.line), labels };
+}
+
 function branchFrom(value: unknown): RailBranch | null {
 	if (!isRecord(value) || !isText(value.id) || !isText(value.title)) return null;
 	// A removed branch (sent to the operator only) is not drawn as live: its front shows the agent's summary.
@@ -448,6 +491,7 @@ export function readStoryRail(value: unknown): StoryRail | null {
 		related: value.related,
 		modules: listOf(raw.modules, moduleFrom),
 		brief: briefFrom(raw.brief),
+		check: checkFrom(raw.check),
 		branches: listOf(raw.branches, branchFrom),
 		breaking: listOf(raw.breaking, breakingFrom),
 		cfp: listOf(raw.cfp, cfpFrom),

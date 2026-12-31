@@ -1,5 +1,5 @@
 // Claude's part of the world events feeder (NEWS-553): which posts are one event, whether it is news, and our headline.
-import { numbersIn } from '../runner/brief.mjs';
+import { numbersIn } from '../runner/entries.mjs';
 import { ClaudeError, askClaude } from '../runner/claude.mjs';
 import { etIso } from '../lib/time.mjs';
 import { OUTLETS } from './outlets.mjs';

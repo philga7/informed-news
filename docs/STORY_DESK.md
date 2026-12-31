@@ -69,6 +69,17 @@ A refutation is labeled by what refutes it (an official record is `official`, a 
 
 With new entries, write a new NOW line: two or three plain sentences on where the story stands now, at most 1,000 characters. It replaces the old one, so it must stand on its own. With no new entries, leave the NOW line as it is.
 
+## The state line
+
+The story page opens with one line on where the story stands, in bold above the NOW line. Send it as `line` with every new entry. With nothing new, send one only when the story shows no `line` or the one it shows no longer holds; leave it out and the one it shows stays.
+
+- One or two plain sentences, at most 200 characters, that a reader new to the story understands. Say where things stand, not what this check did.
+- Name the 1 to 5 entries of this story it rests on, new or listed. Everything it says must be in them, with every number as they have it.
+- The site shows the weakest label among those entries beside the line, so rest it on the strongest that carry it, and never write a label or a date of checking in the text.
+- Keep a claim with whoever made it: "The ministry says …". Never turn one into a fact.
+- Plain text, with no links. A line that breaks these rules is dropped and the page shows none until the next check.
+- An agent that posts to the site itself has no `line` field: its line goes in the story's `check` panel ([INGEST.md](INGEST.md)).
+
 ## Status
 
 A story's status is one of `developing`, `active`, `stalled` or `waiting`. Change it only when the check shows a real change: `stalled` when nothing has moved for a long while, `waiting` when the story waits on a known date or decision, `active` or `developing` when it is moving again. Closing a story is not part of a check: the operator closes it (`npm run checks -- close`).
@@ -136,7 +147,7 @@ A panel is one entry in the story's `panels`: `{ "id", "kind", "title", "payload
 - A story has at most one lead. The site draws it above the timeline and the other panels beside it.
 - Leave out a panel you have nothing sourced for. A panel left out of a post keeps what is stored, so send one again only to change it.
 - A panel's `id` stays the same for the life of the story (`iran:p-fronts`), so a new post updates it instead of adding a second one.
-- A panel whose id ends in `:p-official` ("Official figures") belongs to a feeder that reads the agency's own data. Never post one, and don't repeat its rows in `figures`. The same goes for `:p-brief` (kind `brief`), which belongs to the briefs feeder, and for `:p-quakes` (kind `quakes`), the Earthquakes card, which lists what USGS measured in the story's area.
+- A panel whose id ends in `:p-official` ("Official figures") belongs to a feeder that reads the agency's own data. Never post one, and don't repeat its rows in `figures`. The same goes for `:p-brief` (kind `brief`), which belongs to the briefs feeder, for `:p-quakes` (kind `quakes`), the Earthquakes card, which lists what USGS measured in the story's area, and for `:p-check` (kind `check`), the record of the last check, which the runner fills in from the reply.
 
 What each kind holds (the full rules are under Panels in INGEST.md):
 

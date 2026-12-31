@@ -9,6 +9,7 @@ import { etDate, etIso, etParts } from '../lib/time.mjs';
 import { ClaudeError, askClaude, costUsd } from './claude.mjs';
 import { namedStories } from './checks.mjs';
 import { defaults, exitFor, runJob } from './job.mjs';
+import { LINK, day, gone, looseNumber } from './entries.mjs';
 import { LABELS } from './labels.mjs';
 import { siteClient } from './site.mjs';
 
@@ -69,14 +70,6 @@ export function unread(entries, brief) {
 	return (last < 0 ? entries : entries.slice(0, last)).filter((e) => !read.has(e.id));
 }
 
-/** True when a read-back entry is off the timeline. A correction counts only from its own time, as on the page. */
-async function gone(entry, site, now) {
-	if (!entry || entry.removedAt) return true;
-	if (!entry.correctedBy) return false;
-	const correction = await site.entry(entry.correctedBy);
-	return !correction || Date.parse(correction.occurredAt) <= now.getTime();
-}
-
 /** True when an entry the brief cites was removed or corrected, so the page is hiding the brief. */
 async function citesChanged(brief, site, now) {
 	for (const id of new Set(brief.points.flatMap((p) => p.entryIds))) {
@@ -101,8 +94,6 @@ async function dueStories(site, now) {
 }
 
 // ---------- what Claude is sent ----------
-
-const day = (entry) => (entry.precision === 'day' ? entry.occurredAt.slice(0, 10) : etDate(new Date(entry.occurredAt)));
 
 /** The story's latest standing entries in full, each under a short name Claude cites it by. */
 async function readEntries(id, site, now) {
@@ -180,40 +171,6 @@ function promptFor(story, entries, now) {
 
 // ---------- checking the reply ----------
 
-const SCALES = { hundred: 1e2, thousand: 1e3, million: 1e6, billion: 1e9, trillion: 1e12, k: 1e3, m: 1e6, b: 1e9, bn: 1e9, t: 1e12, tn: 1e12 };
-const WORDS = new Map(
-	['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'].map((w, i) => [w, i])
-);
-['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'].forEach((w, i) => WORDS.set(w, 20 + 10 * i));
-const TENS = 'twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety';
-const NUMBER = new RegExp(
-	// "47", "1,200", "1.5", then "47B" or "47 billion"; or "three", "twenty-one", then "three million".
-	String.raw`(\d[\d,]*(?:\.\d+)?)(?:(k|m|bn|b|tn|t)\b|[\s-]?(hundred|thousand|million|billion|trillion)\b)?` +
-		String.raw`|\b(?:(${TENS})-(one|two|three|four|five|six|seven|eight|nine)|(${[...WORDS.keys()].join('|')}))\b(?:[\s-](hundred|thousand|million|billion|trillion)\b)?`,
-	'gi'
-);
-
-/** Every number in `text` as its value, so "1.2 million", "1.2M" and "1,200,000" are one. "One" alone is rarely a count. */
-export function numbersIn(text) {
-	const out = new Set();
-	for (const [, digits, letter, word, tens, unit, single, wordScale] of String(text).matchAll(NUMBER)) {
-		const scale = SCALES[(letter ?? word ?? wordScale)?.toLowerCase()] ?? 1;
-		if (single && scale === 1 && single.toLowerCase() === 'one') continue;
-		const value = digits ? Number(digits.replace(/,/g, '')) : tens ? WORDS.get(tens.toLowerCase()) + WORDS.get(unit.toLowerCase()) : WORDS.get(single.toLowerCase());
-		out.add(Number((value * scale).toPrecision(12)));
-	}
-	return out;
-}
-
-/** The numbers an entry supports: those it states, the year and day of its date, and how many sources it has ("two outlets"). */
-function supported(entry) {
-	const said = [entry.headline, entry.body, ...(entry.changes ?? []), ...(entry.records ?? [])].filter(Boolean).join('\n');
-	const [year, , dayOfMonth] = entry.date.split('-').map(Number);
-	return [...numbersIn(said), year, dayOfMonth, entry.sources?.length ?? 0];
-}
-
-const LINK = /https?:\/\/|\bwww\.|\]\(/i;
-
 /** Check a reply against the entries it was written from. Returns { points } with real entry ids, or { problem }. */
 export function checkReply(text, entries) {
 	let reply;
@@ -239,8 +196,7 @@ export function checkReply(text, entries) {
 		const unknown = refs.find((ref) => !byRef.has(ref));
 		if (unknown !== undefined) return refuse(`cites ${JSON.stringify(unknown)}, which is not one of the entries`);
 		const cited = refs.map((ref) => byRef.get(ref));
-		const known = new Set(cited.flatMap(supported));
-		const loose = [...numbersIn(said)].find((n) => !known.has(n));
+		const loose = looseNumber(said, cited);
 		if (loose !== undefined) return refuse(`has the number ${loose}, which is not in the entries it cites`);
 		points.push({ text: said, entryIds: cited.map((e) => e.id) });
 	}
