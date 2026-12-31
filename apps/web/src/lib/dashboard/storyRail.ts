@@ -79,6 +79,10 @@ export type ClaimRow = { claim: string; who: string; date: string; label: EntryL
  */
 export type FigureRow = { row: string; value: string; source: string; asOf: string; url?: string; staleAfterDays?: number; note?: string };
 export type ActorRow = { group: string; names: string[] };
+/** An earthquake as USGS lists it. `type` is USGS's word when it is not an earthquake (NEWS-556). */
+export type QuakeRow = { magnitude: number; place: string; at: string; url: string; reviewed: boolean; type?: string };
+/** `total` counts the quakes past the last row; `checkedAt` is when the list last matched USGS's, or null when unknown. */
+export type QuakesModule = { kind: 'quakes'; minMagnitude: number; days: number; total: number; rows: QuakeRow[]; checkedAt: string | null };
 
 type ModuleBase = { id: string; title: string; lead?: boolean };
 
@@ -88,7 +92,8 @@ export type RailModule =
 	| (ModuleBase & { kind: 'claims'; rows: ClaimRow[] })
 	| (ModuleBase & { kind: 'figures'; rows: FigureRow[] })
 	| (ModuleBase & { kind: 'actors'; rows: ActorRow[] })
-	| (ModuleBase & { kind: 'watch'; items: string[] });
+	| (ModuleBase & { kind: 'watch'; items: string[] })
+	| (ModuleBase & QuakesModule);
 
 const BRANCH_STATUSES = ['developing', 'active', 'stalled', 'waiting', 'closed'] as const;
 export type BranchStatus = (typeof BRANCH_STATUSES)[number];
@@ -259,6 +264,25 @@ function figureRow(row: Record<string, unknown>): FigureRow {
 	return out;
 }
 
+const isInstant = (value: unknown): value is string => isText(value) && !Number.isNaN(Date.parse(value));
+
+function quakeRow(row: Record<string, unknown>): QuakeRow | null {
+	if (typeof row.magnitude !== 'number' || !isText(row.place) || !isInstant(row.at) || !isText(row.url) || !isHttpUrl(row.url)) return null;
+	const out: QuakeRow = { magnitude: row.magnitude, place: row.place, at: row.at, url: row.url, reviewed: row.reviewed === true };
+	const type = textOrAbsent(row.type);
+	if (type !== undefined) out.type = type;
+	return out;
+}
+
+/** All or nothing: a list with a row left out would say less was measured than USGS did. */
+function quakesFrom(payload: Record<string, unknown>, checkedAt: unknown): QuakesModule | null {
+	const { minMagnitude, days, total } = payload;
+	if (typeof minMagnitude !== 'number' || typeof days !== 'number' || typeof total !== 'number' || !Array.isArray(payload.rows)) return null;
+	const rows = listOf(payload.rows, (row) => (isRecord(row) ? quakeRow(row) : null));
+	if (rows.length !== payload.rows.length) return null;
+	return { kind: 'quakes', minMagnitude, days, total, rows, checkedAt: isInstant(checkedAt) ? checkedAt : null };
+}
+
 function moduleFrom(value: unknown): RailModule | null {
 	if (!isRecord(value) || !isText(value.id) || !isText(value.title) || !isRecord(value.payload)) return null;
 	const base: ModuleBase = { id: value.id, title: value.title };
@@ -268,6 +292,10 @@ function moduleFrom(value: unknown): RailModule | null {
 		const items = payload.items;
 		if (!Array.isArray(items) || !items.every(isText) || items.length === 0) return null;
 		return { ...base, kind: 'watch', items };
+	}
+	if (value.kind === 'quakes') {
+		const quakes = quakesFrom(payload, value.checkedAt);
+		return quakes === null ? null : { ...base, ...quakes };
 	}
 	const rows = payload.rows;
 	if (!Array.isArray(rows) || rows.length === 0 || !rows.every(isRecord)) return null;
@@ -683,6 +711,32 @@ export function figureStale(asOf: string, now: Date, limitDays: number = FIGURE_
 export function formatModuleDate(iso: string, now: Date): string {
 	const { year } = dateParts(iso);
 	return year === yearInNewYork(now) ? monthDay(iso) : `${monthDay(iso)}, ${year}`;
+}
+
+/** How long the Earthquakes card may go without a good check before it says so: six missed runs (NEWS-556). */
+const QUAKES_UNCHECKED_MS = 3 * 60 * 60_000;
+
+function newYorkClock(instant: Date): string {
+	return `${instant.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' })} ET`;
+}
+
+/** "Sun Dec 20, 9:37 AM ET", with the year when it is not the current year in New York. */
+export function formatQuakeTime(iso: string, now: Date): string {
+	const at = new Date(iso);
+	return `${formatStoryDate(newYorkDay(at), now)}, ${newYorkClock(at)}`;
+}
+
+/**
+ * "Checked with USGS at 9:30 PM ET", with the day once that is not today, or that it has not been checked.
+ * `loaded` is when the page read the list: a page left open grows old, which does not mean the feed stopped.
+ */
+export function quakesChecked(checkedAt: string | null, loaded: Date, now: Date = loaded): { text: string; late: boolean } {
+	if (checkedAt === null) return { text: 'Last check with USGS not known', late: true };
+	const at = new Date(checkedAt);
+	const day = newYorkDay(at);
+	const dated = `${formatModuleDate(day, now)}, ${newYorkClock(at)}`;
+	if (loaded.getTime() - at.getTime() > QUAKES_UNCHECKED_MS) return { text: `Not checked since ${dated}`, late: true };
+	return { text: `Checked with USGS ${day === newYorkDay(now) ? `at ${newYorkClock(at)}` : dated}`, late: false };
 }
 
 export function storyRailVisible(rail: StoryRail | null, entries: RailEntry[]): boolean {

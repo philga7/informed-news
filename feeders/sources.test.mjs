@@ -8,12 +8,13 @@ import { weatherSpec } from './weather/card.mjs';
 import { marketSpec } from './market/card.mjs';
 import { cfpSpec } from './cfp/feed.mjs';
 import { worldSpec } from './world/events.mjs';
+import { placesSpec } from './places/quakes.mjs';
 import { isRealDate } from './lib/checks.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const { sources, feeds } = JSON.parse(read('./sources.json'));
 const byId = new Map(sources.map((s) => [s.id, s]));
-const SPECS = [eiaSpec, blsSpec, weatherSpec, marketSpec, cfpSpec, worldSpec];
+const SPECS = [eiaSpec, blsSpec, weatherSpec, marketSpec, cfpSpec, worldSpec, placesSpec];
 
 /** The Claude jobs read the web, not one source, and keep their own lists. */
 const NOT_FEEDS = ['lib', 'runner', 'osint'];

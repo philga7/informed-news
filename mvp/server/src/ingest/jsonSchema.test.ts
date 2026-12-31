@@ -72,6 +72,11 @@ const parties = (list: unknown, value = 3): Json => ({ segments: [{ name: 'A', v
 const front = (over: Json = {}): Json => ({ front: 'North', summary: 'Quiet', ...over });
 const claim = (over: Json = {}): Json => ({ claim: 'It happened', who: 'Ministry', date: '2026-01-15', label: 'official', ...over });
 const figure = (over: Json = {}): Json => ({ row: 'Dead', value: '10-12', source: 'UN', asOf: '2026-01-15', ...over });
+const quake = (over: Json = {}): Json => ({
+  ids: ['us7000u7fl'], magnitude: 4.6, place: '117 km SSE of Kuh Sefid, Iran', at: '2026-12-20T14:37:03.001Z',
+  url: 'https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7fl', reviewed: true, ...over,
+});
+const quakes = (rows: Json[], over: Json = {}): Json => ({ minMagnitude: 4.5, days: 30, total: rows.length, rows, ...over });
 const actor = (over: Json = {}): Json => ({ group: 'Mediators', names: ['Qatar'], ...over });
 
 /** Functions, since the fixture entry exists only once the tests run. */
@@ -276,6 +281,22 @@ const SAMPLES: Sample[] = [
   ['no', 'claim without a date', withPanel('claims', { rows: [claim({ date: undefined })] })],
   ['server', 'claim dated Feb 30', withPanel('claims', { rows: [claim({ date: '2026-02-30' })] })],
   ['server', 'entry that is not one', withPanel('claims', { rows: [claim({ entryId: 'nowhere' })] })],
+  ['ok', 'quakes', withPanel('quakes', quakes([quake(), quake({ type: 'explosion', reviewed: false }), quake({ type: null })]))],
+  ['ok', 'no quakes in the area', withPanel('quakes', quakes([]))],
+  ['ok', '100 quakes of 152', withPanel('quakes', quakes(many(100, () => quake()), { total: 152 }))],
+  ['no', '101 quakes', withPanel('quakes', quakes(many(101, () => quake())))],
+  ['no', 'quakes with an unknown field', withPanel('quakes', quakes([], { x: 1 }))],
+  ['no', 'quakes with no total', withPanel('quakes', quakes([], { total: undefined }))],
+  ['no', 'quakes over part of a day', withPanel('quakes', quakes([], { days: 1.5 }))],
+  ['no', 'part of a quake in the total', withPanel('quakes', quakes([], { total: 0.5 }))],
+  ['server', 'fewer quakes in the total than rows', withPanel('quakes', quakes([quake()], { total: 0 }))],
+  ['no', 'quake with an unknown field', withPanel('quakes', quakes([quake({ depth: 10 })]))],
+  ['no', 'quake with no ids', withPanel('quakes', quakes([quake({ ids: [] })]))],
+  ['no', 'quake of magnitude 11', withPanel('quakes', quakes([quake({ magnitude: 11 })]))],
+  ['no', 'quake with a day for its time', withPanel('quakes', quakes([quake({ at: '2026-12-20' })]))],
+  ['no', 'quake link that is not http', withPanel('quakes', quakes([quake({ url: 'javascript:alert(1)' })]))],
+  ['no', 'quake that does not say if it was reviewed', withPanel('quakes', quakes([quake({ reviewed: undefined })]))],
+
   ['ok', 'figures', withPanel('figures', { rows: [figure()] })],
   ['no', 'figure as a number', withPanel('figures', { rows: [figure({ value: 10 })] })],
   ['no', 'figure without a source', withPanel('figures', { rows: [figure({ source: undefined })] })],

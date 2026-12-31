@@ -9,7 +9,9 @@ import StoryTimeline from './StoryTimeline.svelte';
 import { frontChipKey } from './storyFilters';
 import {
 	figureStale,
+	formatQuakeTime,
 	leadPanel,
+	quakesChecked,
 	railPanels,
 	readStoryRail,
 	storyRailVisible,
@@ -523,5 +525,97 @@ describe('the lead above the timeline (NEWS-456)', () => {
 	it('looks as today when no panel is marked lead', () => {
 		render(StoryTimeline, { props: { timeline, highlightId: null, rail: { ...empty, modules: [fronts] } } });
 		expect(document.querySelector('[data-lead]')).toBeNull();
+	});
+});
+
+describe('the Earthquakes card (NEWS-556)', () => {
+	const NIGHT = new Date('2026-12-31T02:45:00.000Z'); // 9:45 PM ET on Dec 30
+	const row = (n: number, more: Record<string, unknown> = {}) => ({
+		ids: [`us${n}`],
+		magnitude: 5,
+		place: `Place ${n}, Iran`,
+		at: '2026-12-20T14:37:03.001Z',
+		url: `https://earthquake.usgs.gov/earthquakes/eventpage/us${n}`,
+		reviewed: true,
+		...more,
+	});
+	const sent = (rows: unknown[], more: Record<string, unknown> = {}, payload: Record<string, unknown> = {}) => ({
+		ok: true,
+		...empty,
+		modules: [
+			{
+				id: 'q',
+				kind: 'quakes',
+				title: 'Earthquakes · Iran and the Strait of Hormuz',
+				payload: { minMagnitude: 4.5, days: 30, total: rows.length, rows, ...payload },
+				checkedAt: '2026-12-31T02:30:00.000Z',
+				...more,
+			},
+		],
+	});
+	const draw = (body: unknown) => render(StoryRail, { props: { rail: readStoryRail(body), entries: [], now: NIGHT } });
+
+	it('shows size, place, time in ET and a link to USGS, and when it was checked', () => {
+		draw(sent([row(1), row(2, { reviewed: false, type: 'explosion' })]));
+		expect(screen.getByRole('heading', { name: 'Earthquakes · Iran and the Strait of Hormuz' })).toBeVisible();
+		const [first, second] = screen.getAllByRole('listitem');
+		expect(first).toHaveTextContent('Magnitude 5.0 Place 1, Iran Sun Dec 20, 9:37 AM ET USGS');
+		expect(first).not.toHaveTextContent('reviewed');
+		expect(second).toHaveTextContent('Sun Dec 20, 9:37 AM ET · explosion · not yet reviewed');
+		const link = within(first!).getByRole('link', { name: 'USGS' });
+		expect(link).toHaveAttribute('href', 'https://earthquake.usgs.gov/earthquakes/eventpage/us1');
+		expect(link).toHaveAttribute('target', '_blank');
+		expect(screen.getByText('Magnitude 4.5 and up, last 30 days')).toBeVisible();
+		expect(screen.getByText('Checked with USGS at 9:30 PM ET')).toBeVisible();
+	});
+
+	it('shows five rows, then all of them, and says when more were measured than it holds', async () => {
+		draw(sent(Array.from({ length: 7 }, (_, i) => row(i)), {}, { total: 9 }));
+		expect(screen.getAllByRole('listitem')).toHaveLength(5);
+		await fireEvent.click(screen.getByRole('button', { name: 'Show all 7' }));
+		expect(screen.getAllByRole('listitem')).toHaveLength(7);
+		expect(screen.getByRole('button', { name: 'Show fewer' })).toBeVisible();
+		expect(screen.getByText('Magnitude 4.5 and up, last 30 days (the newest 7 of 9)')).toBeVisible();
+	});
+
+	it('a quiet month and a stopped feed never look the same', () => {
+		draw(sent([]));
+		expect(screen.getByText('None of magnitude 4.5 or more in the last 30 days')).toBeVisible();
+		expect(screen.getByText('Checked with USGS at 9:30 PM ET')).toBeVisible();
+		cleanup();
+		draw(sent([], { checkedAt: '2026-12-30T19:00:00.000Z' }));
+		expect(screen.getByText('Not checked since Dec 30, 2:00 PM ET')).toBeVisible();
+	});
+
+	it('a page left open past midnight dates its check, and does not call the feed stopped', async () => {
+		vi.useFakeTimers({ now: NIGHT });
+		try {
+			draw(sent([]));
+			await vi.advanceTimersByTimeAsync(15 * 3600_000);
+			expect(screen.getByText('Checked with USGS Dec 30, 9:30 PM ET')).toBeVisible();
+			expect(screen.queryByText(/Not checked/)).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('says so when the time of the last check is missing, a day old, or from last year', () => {
+		expect(quakesChecked(null, NIGHT)).toEqual({ text: 'Last check with USGS not known', late: true });
+		const midnight = new Date('2026-12-31T05:20:00.000Z'); // 12:20 AM ET on Dec 31
+		expect(quakesChecked('2026-12-31T04:50:00.000Z', midnight).text).toBe('Checked with USGS Dec 30, 11:50 PM ET');
+		expect(quakesChecked('2026-12-31T02:20:00.000Z', midnight).late).toBe(false);
+		expect(quakesChecked('2026-12-31T02:19:59.000Z', midnight).late).toBe(true);
+		expect(formatQuakeTime('2026-12-20T14:37:03.001Z', new Date('2027-01-02T12:00:00Z'))).toBe('Sun Dec 20, 2026, 9:37 AM ET');
+	});
+
+	it('draws a quake listed twice, rather than break the page', () => {
+		draw(sent([row(1), row(1)]));
+		expect(screen.getAllByRole('listitem')).toHaveLength(2);
+	});
+
+	it('leaves the card out when it cannot read a row, rather than list fewer', () => {
+		for (const bad of [{ url: 'javascript:alert(1)' }, { at: 'yesterday' }, { magnitude: null }]) {
+			expect(readStoryRail(sent([row(1), row(2, bad)]))?.modules).toEqual([]);
+		}
 	});
 });

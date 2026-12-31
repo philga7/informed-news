@@ -1,10 +1,11 @@
 <script lang="ts">
 	/**
 	 * One story module's body (NEWS-456, drawings SDPHub, SDPElection and PhoneSDP): fronts,
-	 * claims, figures, actors or watch. At most five rows, then "All N ›". The card and its
+	 * claims, figures, actors, watch or earthquakes. At most five rows, then "All N ›". The card and its
 	 * heading belong to the caller: the rail folds it on a phone, the lead sits above the timeline.
 	 */
 	import EntryLabelChip from './EntryLabelChip.svelte';
+	import StoryQuakes from './StoryQuakes.svelte';
 	import type { ChipKey } from './storyFilters';
 	import {
 		MODULE_ROWS_SHOWN,
@@ -29,7 +30,7 @@
 
 	let showAll = $state(false);
 
-	const total = $derived(module.kind === 'watch' ? module.items.length : module.rows.length);
+	const total = $derived(module.kind === 'watch' ? module.items.length : module.kind === 'quakes' ? 0 : module.rows.length);
 	const shown = $derived(showAll ? total : Math.min(total, MODULE_ROWS_SHOWN));
 
 	function branchOf(id: string | undefined): RailBranch | null {
@@ -117,6 +118,8 @@
 				<li>{item}</li>
 			{/each}
 		</ol>
+	{:else if module.kind === 'quakes'}
+		<StoryQuakes {module} {now} />
 	{/if}
 	{#if total > MODULE_ROWS_SHOWN}
 		<button type="button" class="all" data-tl-control aria-expanded={showAll ? 'true' : 'false'} onclick={() => (showAll = !showAll)}>
