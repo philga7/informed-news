@@ -1,4 +1,7 @@
-// Which posts from different outlets may be about one event, by the telling words they share (NEWS-553). No AI.
+// Which posts from different outlets may be about one event: by meaning, with the local model's vectors (NEWS-554), or by
+// the telling words they share when that model is down (NEWS-553).
+import { unpack } from './embed.mjs';
+
 const STOP = new Set(
 	('about after again against amid among because been before being between could during every first from have here into just last like live make more most much news only over says said some than that their them then there these they this those through time today under until what when where which while will with would year your breaking president people report update wednesday tuesday thursday monday friday saturday sunday january february march april june july august september october november december also were according officials official').split(' ')
 );
@@ -13,6 +16,8 @@ export function wordsOf({ text, title }) {
 	const plain = `${text} ${title}`.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/https?:\S+|\S+\.\w+\/\S+/g, ' ').replace(/[’']s\b/g, '');
 	return new Set((plain.match(/[a-z]{4,}|\d{3,}/g) ?? []).map((w) => w.replace(/s$/, '')).filter((w) => !STOP.has(w)));
 }
+
+const twoOutlets = (group) => new Set(group.map((p) => p.outlet)).size > 1;
 
 /** Groups of posts linked by shared words, each with two outlets or more. A word counts for more the rarer it is in `posts`. */
 export function groupPosts(posts) {
@@ -34,5 +39,46 @@ export function groupPosts(posts) {
 	}
 	const groups = new Map();
 	posts.forEach((post, i) => groups.set(root(i), [...(groups.get(root(i)) ?? []), post]));
-	return [...groups.values()].filter((group) => new Set(group.map((p) => p.outlet)).size > 1);
+	return [...groups.values()].filter(twoOutlets);
+}
+
+const dot = (a, b) => a.reduce((sum, x, i) => sum + x * b[i], 0);
+
+/**
+ * Groups of posts whose vectors are at least `alike` (cosine) on average, each with two outlets or more. The closest
+ * pairs join first. Going by the average keeps a chain of near misses from joining one event to the next.
+ */
+export function groupByMeaning(posts, alike) {
+	const vectors = posts.map((p) => unpack(p.vec));
+	const near = vectors.map((v, i) => vectors.slice(0, i).map((w) => dot(v, w)));
+	const between = (i, j) => near[Math.max(i, j)][Math.min(i, j)];
+	const pairs = [];
+	for (let i = 0; i < posts.length; i += 1) {
+		for (let j = 0; j < i; j += 1) if (posts[i].outlet !== posts[j].outlet && near[i][j] >= alike) pairs.push([i, j]);
+	}
+	pairs.sort((a, b) => between(...b) - between(...a));
+	const groupOf = posts.map((_, i) => [i]);
+	for (const [i, j] of pairs) {
+		const [a, b] = [groupOf[i], groupOf[j]];
+		if (a === b) continue;
+		const total = a.reduce((sum, x) => sum + b.reduce((part, y) => part + between(x, y), 0), 0);
+		if (total / (a.length * b.length) < alike) continue;
+		a.push(...b);
+		for (const x of b) groupOf[x] = a;
+	}
+	return [...new Set(groupOf)].map((group) => group.map((i) => posts[i])).filter(twoOutlets);
+}
+
+/** The headline of `posted` closest to the middle of `group`, when it is at least `known` close (cosine). */
+export function alreadyPosted(group, posted, known) {
+	const vectors = group.map((p) => unpack(p.vec));
+	const middle = vectors[0].map((_, k) => vectors.reduce((sum, v) => sum + v[k], 0));
+	const length = Math.hypot(...middle);
+	let best;
+	let closest = known;
+	for (const headline of posted) {
+		const near = dot(middle, unpack(headline.vec)) / length;
+		if (near >= closest) [best, closest] = [headline, near];
+	}
+	return best;
 }
