@@ -365,33 +365,43 @@ for (const width of [1280, 390]) {
 			await page.route('**/api/me', (route) =>
 				route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }),
 			);
-			await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { version: 'test', ...STATUS } }));
+			// NEWS-412: both reads are held until the test lets them go, not for a set time.
+			let releaseOverview = () => {};
+			const overviewReleased = new Promise<void>((resolve) => (releaseOverview = resolve));
+			await page.route('**/api/brief/overview', async (route) => {
+				await overviewReleased;
+				await route.fulfill({ json: { version: 'test', ...STATUS } });
+			});
 			await page.route('**/api/dashboard/updates', (route) =>
 				route.fulfill({ json: { ok: true, updates: dashboard().updates } }),
 			);
 			await page.route('**/api/stories/*/rail', (route) => route.fulfill({ json: { ok: true, items: [] } }));
 			await page.route('**/api/stories/*/read-marker', (route) => route.fulfill({ json: { ok: true } }));
-			// NEWS-412: the page read is held until the test lets it go, not for a set time.
-			let release = () => {};
-			const released = new Promise<void>((resolve) => (release = resolve));
+			let releaseRead = () => {};
+			const readReleased = new Promise<void>((resolve) => (releaseRead = resolve));
 			await page.route(target.read, async (route) => {
-				await released;
+				await readReleased;
 				await route.fulfill({ json: target.body() });
 			});
-			const overview = page.waitForResponse('**/api/brief/overview');
+			const twoFrames = () =>
+				page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 			await page.goto(target.path);
-			await overview;
 			await expect(page.locator('header.shell-header')).toBeVisible();
 			// NEWS-412: the web fonts can land after the first paint (font-display: swap), and then the
-			// wider fallback text gives way and the links and Search move a few pixels. That is not the
-			// page read moving anything, so count only from a frame drawn after both fonts are in.
-			const since = await page.evaluate(async () => {
-				await Promise.all([document.fonts.load('13px Geist'), document.fonts.load('12px "Geist Mono"')]);
-				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-				return performance.now();
-			});
+			// wider fallback text gives way and the links and Search move a few pixels. That is not a
+			// read moving anything, so count only from a frame drawn after both fonts are in. The
+			// overview lands after that, so a move it causes is counted too.
+			await page.evaluate(() =>
+				Promise.all([document.fonts.load('13px Geist'), document.fonts.load('12px "Geist Mono"')]).then(() => {}),
+			);
+			await twoFrames();
+			const since = await page.evaluate(() => performance.now());
+			const overview = page.waitForResponse('**/api/brief/overview');
+			releaseOverview();
+			await overview;
+			await twoFrames();
 			await expect(page.locator('header .fetch button')).toHaveCount(0);
-			release();
+			releaseRead();
 			await expect(page.locator('header .fetch button')).toBeVisible({ timeout: 10_000 });
 			await page.waitForTimeout(400);
 			const moves = await page.evaluate(() => (window as unknown as { __headerMoves: HeaderMove[] }).__headerMoves);
