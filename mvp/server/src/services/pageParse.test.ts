@@ -191,7 +191,8 @@ test('the Google News parser has the same size cap as the other two', async () =
 test('a page cannot hand back a huge title, caption or address', async (t) => {
   const huge = 900_000;
   const page = (head: string) => `<html><head>${head}</head><body><article><p>${SENTENCE.repeat(8)}</p>
-    <a href="https://origin.example.org/${'a'.repeat(3_000)}">Long</a><a href="https://origin.example.org/a">Short</a></article></body></html>`;
+    <a href="https://origin.example.org/${'a'.repeat(3_000)}">Long</a>
+    <a href="https://origin.example.org/${'é'.repeat(1_000)}">Long once encoded</a><a href="https://origin.example.org/a">Short</a></article></body></html>`;
 
   // The emoji sits across the cut and must not be halved.
   servePage(t, page(`<title>${'t'.repeat(499)}\u{1f600}${'word '.repeat(huge / 5)}</title>

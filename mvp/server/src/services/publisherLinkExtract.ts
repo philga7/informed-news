@@ -29,7 +29,8 @@ function isExternalHttpLink(href: string | undefined, sourceDomain: string): boo
 
 function resolveHref(href: string, pageUrl: string): string | null {
   try {
-    return new URL(href, pageUrl).href;
+    const resolved = new URL(href, pageUrl).href;
+    return resolved.length > MAX_PAGE_URL_CHARS ? null : resolved;
   } catch {
     return href.startsWith('http') ? href : null;
   }
