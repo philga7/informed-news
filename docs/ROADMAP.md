@@ -40,7 +40,7 @@ As of Dec 27, 2026.
 
 **Removed on Jan 1, 2027:** the morning OSINT card ([NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419), [decision](decisions/2027-01-01-end-the-osint-card.md)), and Ollama Cloud and TypeSafe with everything they wrote or scored ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572), [decision](decisions/2027-01-01-anthropic-only.md)). Anthropic is the only paid AI provider. CFP and the World events rows ([NEWS-567](https://informedcrew.atlassian.net/browse/NEWS-567), [decision](decisions/2027-01-01-news-triggers-checks-cfp-goes.md)) go the same day.
 
-**Next for moving stories** (approved by Phil, Jan 1, 2027, in this order; same decision): a watcher reads the outlets' posts and lists the story checks it would move up, for a few days; then it is switched on, with watch words on each story's Edit page; then big news that fits no story goes to the suggestions list, at most 3 a day.
+**Next for moving stories** (approved by Phil, Jan 1, 2027, in this order; same decision): a watcher reads the outlets' posts and lists the story checks it would move up, for a few days (built on Bluesky, [feeders/watch.md](feeders/watch.md); its backup source is still open); then it is switched on, with watch words on each story's Edit page; then big news that fits no story goes to the suggestions list, at most 3 a day.
 
 **Other open items:**
 

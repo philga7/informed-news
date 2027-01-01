@@ -72,6 +72,18 @@
       "credit": "Name USGS.",
       "limits": null,
       "audience": "all"
+    },
+    {
+      "id": "bluesky",
+      "name": "News outlets on Bluesky",
+      "publisher": "18 news outlets, from their verified Bluesky accounts",
+      "addresses": ["https://public.api.bsky.app/xrpc/"],
+      "links": ["https://bsky.app/profile/"],
+      "termsUrl": "https://docs.bsky.app/docs/support/developer-guidelines",
+      "checkedOn": "2026-12-30",
+      "credit": "None on the site: the posts only tell which story to check. The admin's list names each outlet and links its report.",
+      "limits": "Deleted posts must be honored: one deleted before the event is listed is not used. No outlet's site is opened.",
+      "audience": "admin"
     }
   ],
   "feeds": [
@@ -79,6 +91,7 @@
     { "id": "market", "name": "Market", "agent": "Market feeder", "sources": ["yahoo-finance"], "cron": "45 10,11 * * 1-5" },
     { "id": "eia", "name": "EIA figure", "agent": "EIA feeder", "sources": ["eia"], "cron": "0 18 * * 1-5" },
     { "id": "bls", "name": "BLS figure", "agent": "BLS feeder", "sources": ["bls"], "cron": "30 18 * * 1-5" },
-    { "id": "places", "name": "Earthquakes", "agent": "Places feeder", "sources": ["usgs"], "cron": "*/30 * * * *" }
+    { "id": "places", "name": "Earthquakes", "agent": "Places feeder", "sources": ["usgs"], "cron": "*/30 * * * *" },
+    { "id": "watch", "name": "Story watcher", "agent": "Story watcher", "sources": ["bluesky"], "cron": "*/5 * * * *" }
   ]
 }

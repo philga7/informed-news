@@ -7,12 +7,13 @@ import { blsSpec } from './bls/figure.mjs';
 import { weatherSpec } from './weather/card.mjs';
 import { marketSpec } from './market/card.mjs';
 import { placesSpec } from './places/quakes.mjs';
+import { watchSpec } from './watch/watch.mjs';
 import { isRealDate } from './lib/checks.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const { sources, feeds } = JSON.parse(read('./sources.json'));
 const byId = new Map(sources.map((s) => [s.id, s]));
-const SPECS = [eiaSpec, blsSpec, weatherSpec, marketSpec, placesSpec];
+const SPECS = [eiaSpec, blsSpec, weatherSpec, marketSpec, placesSpec, watchSpec];
 
 /** The Claude jobs read the web, not one source, and keep their own lists. */
 const NOT_FEEDS = ['lib', 'runner'];
@@ -85,7 +86,8 @@ test('every source record is whole', () => {
 });
 
 test("each feed's schedule and agent are the RUNBOOK's", () => {
-	const runbook = read('../docs/RUNBOOK.md');
+	// A line may also look up the local model's address.
+	const runbook = read('../docs/RUNBOOK.md').replaceAll(' EMBED_URL=$(/opt/informed-news/scripts/embed-url.sh)', '');
 	for (const feed of feeds) {
 		assert.ok(runbook.includes(`\n${feed.cron} root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/${feed.id}/post.mjs `), `${feed.id}: cron line`);
 		assert.ok(runbook.includes(`\`feeders/${feed.id}/post.mjs\` | ${feed.agent} |`), `${feed.id}: agent name`);

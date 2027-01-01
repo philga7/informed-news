@@ -25,7 +25,7 @@ test('lastRunDue finds the last scheduled run in UTC (NEWS-551)', () => {
 
 test('every schedule in feeders/sources.json can be read', () => {
   const feeds = feedRecords();
-  assert.deepEqual(feeds.map((feed) => feed.id), ['weather', 'market', 'eia', 'bls', 'places']);
+  assert.deepEqual(feeds.map((feed) => feed.id), ['weather', 'market', 'eia', 'bls', 'places', 'watch']);
   for (const feed of feeds) assert.ok(lastRunDue(feed.cron, at('2026-12-30T00:00:00Z')), feed.id);
 });
 
@@ -86,7 +86,7 @@ test('problems come first, and a feed that never reported or never read its sour
   );
   assert.deepEqual(
     feeds.map((feed) => [feed.id, feed.state]),
-    [['bls', 'failing'], ['weather', 'stopped'], ['market', 'waiting'], ['eia', 'waiting'], ['places', 'ok']],
+    [['bls', 'failing'], ['weather', 'stopped'], ['market', 'waiting'], ['eia', 'waiting'], ['watch', 'waiting'], ['places', 'ok']],
   );
   assert.equal(feeds[0]?.failureReason, 'BLS did not answer');
   assert.equal(feeds[0]?.sources[0]?.publisher, 'U.S. Bureau of Labor Statistics');
