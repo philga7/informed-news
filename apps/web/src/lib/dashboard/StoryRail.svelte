@@ -80,7 +80,7 @@
 			breaking: breaking.length,
 			cfp: cfp.length,
 			artifacts: artifacts.length,
-			outlets: sourceGroups.flatMap((group) => group.outlets).length,
+			outlets: new Set(sourceGroups.flatMap((group) => group.outlets.map((outlet) => outlet.name))).size,
 			chart: buckets.length > 0 ? `Entries per ${unitWord}` : null,
 			stories: [...related.map((row) => row.id), ...alsoIn.flatMap((group) => group.stories.map((story) => story.id))],
 			now,
