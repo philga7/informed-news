@@ -203,6 +203,12 @@ test('the Search button does not move the header when it lands (NEWS-387)', asyn
 	expect(shift).toBeLessThan(0.001);
 });
 
+/** Every row's height, read in one go, so a redraw cannot take a row away between two reads. */
+const rowHeights = (page: Page): Promise<number[]> =>
+	dialog(page)
+		.getByRole('option')
+		.evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
+
 for (const width of [390, 375, 320]) {
 	test(`on a phone at ${width}px the search is a full-width sheet with 52px rows and no sideways scroll (NEWS-387)`, async ({
 		page,
@@ -216,12 +222,15 @@ for (const width of [390, 375, 320]) {
 		expect(await sideways(page)).toBe(false);
 		await button(page).click();
 		await expect(box(page)).toBeFocused();
-		await box(page).fill('iran');
+		// The empty box: the seven Go to rows, which need no read.
 		const options = dialog(page).getByRole('option');
-		await expect(options.first()).toBeVisible();
-		for (const option of await options.all()) {
-			expect((await option.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(52);
-		}
+		await expect(options).toHaveCount(7);
+		for (const height of await rowHeights(page)) expect(height).toBeGreaterThanOrEqual(52);
+		await box(page).fill('iran');
+		// The Go to rows stay drawn until the answer lands (also seven rows), so wait for one of its rows.
+		await expect(dialog(page).getByRole('option', { name: /^Iran war Topic/ })).toBeVisible();
+		await expect(options).toHaveCount(7);
+		for (const height of await rowHeights(page)) expect(height).toBeGreaterThanOrEqual(52);
 		const sheet = await dialog(page).boundingBox();
 		expect(sheet?.width ?? 0).toBeGreaterThanOrEqual(width - 18);
 		const close = dialog(page).getByRole('button', { name: 'Close' });

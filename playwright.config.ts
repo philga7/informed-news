@@ -11,7 +11,9 @@ export default defineConfig({
 	fullyParallel: false,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,
-	workers: 1,
+	// Three spec files run at once against the one stack (NEWS-560); the tests in a file stay in order.
+	// Use --workers=1 to debug.
+	workers: 3,
 	timeout: 120_000,
 	use: {
 		baseURL,
