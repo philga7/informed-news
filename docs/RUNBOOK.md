@@ -326,7 +326,7 @@ QA Bot refreshes from the shell header's Refresh button, not a raw POST. Sign in
 
 ### Sample stories
 
-QA's provider keys are off, so Refresh is disabled and no new topic stories arrive. `qa-seed` ([NEWS-351](https://informedcrew.atlassian.net/browse/NEWS-351)) writes made-up ones instead. It calls no provider, costs nothing and needs no restart. Run it after the release build and before the browser checks:
+QA's provider keys are off, so Refresh is disabled and no new topic stories arrive. `qa-seed` ([NEWS-351](https://informedcrew.atlassian.net/browse/NEWS-351)) writes made-up ones instead. It calls no provider, costs nothing and needs no restart. Run it after the release build and before the browser checks, with no QA tab open: a Like or read mark saved at the same moment could be lost, or undo part of the seeding:
 
 ```bash
 docker exec -w /app informed-news-qa-app-1 npm run qa-seed --prefix mvp/server -- seed
