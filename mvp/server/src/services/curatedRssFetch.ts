@@ -127,9 +127,6 @@ export async function fetchCuratedRss(
           imageCredit: body.imageCredit,
           clusterId: null,
           fetchedAt,
-          classification: null,
-          classifiedAt: null,
-          classifyError: null,
         });
       }
 

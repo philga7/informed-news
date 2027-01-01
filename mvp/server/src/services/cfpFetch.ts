@@ -79,9 +79,6 @@ export async function fetchCfpArticles(
         clusterId: null,
         fetchedAt,
         // Store upsert keeps existing analysis when title/snippet/canonical URL match.
-        classification: null,
-        classifiedAt: null,
-        classifyError: null,
       });
     }
 

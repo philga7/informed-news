@@ -39,9 +39,6 @@ function article(id: string, overrides: Partial<Article> = {}): Article {
     imageCredit: null,
     clusterId: null,
     fetchedAt: ISO,
-    classification: { framingSummary: 'Framing context.' } as Article['classification'],
-    classifiedAt: null,
-    classifyError: null,
     ...overrides,
   };
 }
@@ -220,14 +217,12 @@ test('matching cached full story is reused without enrichment or limiter', async
       publisherDomain: 'main.example.com',
       publishedAt: ISO,
       bodyOrSnippet: 'Publisher body for main.',
-      framingSummary: 'Framing context.',
     },
     {
       title: 'Headline duplicate',
       publisherDomain: 'duplicate.example.com',
       publishedAt: ISO,
       bodyOrSnippet: 'Publisher body for duplicate.',
-      framingSummary: 'Framing context.',
     },
   ], ['business']);
   const cached: BriefFullStoryRecord = {
@@ -441,14 +436,12 @@ test('citation guard still runs on cache-hit reuse', async () => {
       publisherDomain: 'main.example.com',
       publishedAt: ISO,
       bodyOrSnippet: 'Publisher body for main.',
-      framingSummary: 'Framing context.',
     },
     {
       title: 'Headline duplicate',
       publisherDomain: 'duplicate.example.com',
       publishedAt: ISO,
       bodyOrSnippet: 'Publisher body for duplicate.',
-      framingSummary: 'Framing context.',
     },
   ], ['business']);
   const cached: BriefFullStoryRecord = {
@@ -540,4 +533,42 @@ test('NEWS-215 a valid enrichment payload still produces an ok record', async ()
   const result = await generateFullStory('main', { now: NOW }, h.deps);
   assert.equal(result.ok, true);
   assert.equal(h.puts[0]!.status, 'ok');
+});
+
+// NEWS-569: these hashes were taken from main before the framing summary left the prompt input.
+// A change here means every saved full story is written again by the AI.
+const MAIN_HASH_ONE_MEMBER = '3cf79e1602f325ab';
+const MAIN_HASH_TWO_MEMBERS = '426290277c992f23';
+/** The same two-member story on main, when its old rows carried a framing summary. */
+const MAIN_HASH_TWO_MEMBERS_FRAMED = '24dc88b7818e429c';
+
+function savedStory(sourceHash: string): BriefFullStoryRecord {
+  return {
+    articleId: 'main', status: 'ok', enrichment: { talking_points: ['Cached'], timeline: [], suggested_qna: [] },
+    deterministic: {}, sourceHash, topicSections: ['business'], model: 'm', error: null,
+    generatedAt: ISO, trigger: 'refresh',
+  };
+}
+
+for (const [name, records, hash] of [
+  ['one member', [kept('main')], MAIN_HASH_ONE_MEMBER],
+  ['two members', [kept('main', ['duplicate']), duplicate('duplicate')], MAIN_HASH_TWO_MEMBERS],
+] as const) {
+  test(`NEWS-569 a full story saved before, with ${name}, is not written again`, async () => {
+    const h = harness(undefined, [...records]);
+    h.store.fullStories.main = savedStory(hash);
+    const result = await generateFullStory('main', { now: NOW }, h.deps);
+    assert.deepEqual(result, { ok: true, record: savedStory(hash) });
+    assert.equal(h.calls, 0);
+  });
+}
+
+test('NEWS-569 a story saved with an old framing summary is written once more, then reused', async () => {
+  const h = harness();
+  h.store.fullStories.main = savedStory(MAIN_HASH_TWO_MEMBERS_FRAMED);
+  const first = await generateFullStory('main', { now: NOW }, h.deps);
+  assert.equal(first.ok, true);
+  if (first.ok) assert.equal(first.record.sourceHash, MAIN_HASH_TWO_MEMBERS);
+  await generateFullStory('main', { now: NOW }, h.deps);
+  assert.equal(h.calls, 1);
 });

@@ -28,13 +28,6 @@ function okRecord(articleId: string, overrides: Partial<BriefFullStoryRecord> = 
     },
     deterministic: {
       perspectives: [{ text: 'Headline angle', sources: [{ name: 'example.com', url: 'https://example.com/a' }] }],
-      quote: {
-        quote: 'A quoted line.',
-        quote_author: null,
-        quote_attribution: 'Example',
-        quote_source_url: 'https://example.com/a',
-        quote_source_domain: 'example.com',
-      },
     },
     sourceHash: '0123456789abcdef',
     topicSections: ['business', 'history'],
@@ -224,4 +217,33 @@ test('readBriefFullStories drops malformed records', async () => {
     fullStories: { good: okRecord('good') },
     updatedAt: null,
   });
+});
+
+test('NEWS-569 a saved full story with an old pull quote loads without it, the rest unchanged', async () => {
+  const fullStoriesPath = tempFullStoriesPath();
+  const record = okRecord('a');
+  await mkdir(path.dirname(fullStoriesPath), { recursive: true });
+  await writeFile(
+    fullStoriesPath,
+    JSON.stringify({
+      fullStories: {
+        a: {
+          ...record,
+          deterministic: {
+            ...record.deterministic,
+            quote: {
+              quote: 'A quoted line.',
+              quote_author: null,
+              quote_attribution: 'Example',
+              quote_source_url: 'https://example.com/a',
+              quote_source_domain: 'example.com',
+            },
+          },
+        },
+      },
+      updatedAt: null,
+    }),
+    'utf8',
+  );
+  assert.deepEqual((await readBriefFullStories(fullStoriesPath)).fullStories.a, record);
 });

@@ -26,9 +26,6 @@ function article(overrides: Partial<Article> & Pick<Article, 'id' | 'title'>): A
     imageCredit: null,
     clusterId: null,
     fetchedAt: '2026-08-16T12:05:00.000Z',
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
     ...overrides,
   };
 }

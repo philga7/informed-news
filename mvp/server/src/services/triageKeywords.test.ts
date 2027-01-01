@@ -52,9 +52,6 @@ function makeArticle(overrides: Partial<Article> = {}): Article {
     imageCredit: null,
     clusterId: null,
     fetchedAt: '2026-09-30T12:00:00.000Z',
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
     ...overrides,
   };
 }

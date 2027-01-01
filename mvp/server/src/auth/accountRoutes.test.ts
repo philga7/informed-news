@@ -799,9 +799,6 @@ async function serveApp(t: TestContext, accounts?: Accounts, empty = false, extr
     imageCredit: null,
     clusterId: null,
     fetchedAt: at,
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
   };
   const app = createApp({
     accounts,

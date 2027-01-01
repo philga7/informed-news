@@ -716,7 +716,6 @@ export function createApp(deps: CreateAppDeps = {}): Express {
           status,
           ...(enrichment ?? {}),
           ...(deterministic.perspectives ? { perspectives: deterministic.perspectives } : {}),
-          ...(deterministic.quote ?? {}),
           ...(changeSummary ? { changeSummary } : {}),
         },
       });

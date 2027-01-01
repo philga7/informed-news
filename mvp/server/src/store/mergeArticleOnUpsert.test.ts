@@ -1,23 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Article, FramingAnalysis } from '../types/article.js';
+import type { Article } from '../types/article.js';
 import { mergeArticleOnUpsert } from './mergeArticleOnUpsert.js';
-
-const ANALYSIS: FramingAnalysis = {
-  genre: 'news_blurb',
-  headlineDevices: ['loaded adjective'],
-  dimensions: {
-    loadedLanguage: 0.4,
-    emotionalAppeal: 0.2,
-    certaintyClaiming: 0.1,
-    omissionOrSelectionRisk: 0.3,
-    attributionClarity: 0.8,
-  },
-  framingSummary: 'Headline emphasizes conflict.',
-  evidenceQuotes: ['crisis'],
-  openQuestions: ['Who is the source?'],
-  confidence: 0.7,
-};
 
 function article(overrides: Partial<Article> = {}): Article {
   return {
@@ -39,9 +23,6 @@ function article(overrides: Partial<Article> = {}): Article {
     imageCredit: null,
     clusterId: null,
     fetchedAt: '2026-08-16T12:05:00.000Z',
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
     ...overrides,
   };
 }
@@ -54,15 +35,6 @@ test('fetch placeholder keeps existing clusterId', () => {
   });
   const merged = mergeArticleOnUpsert(existing, incoming, existing.id);
   assert.equal(merged.clusterId, 'cluster-abc');
-});
-
-test('new items stay unclassified', () => {
-  const incoming = article({ fetchedAt: '2026-08-16T13:00:00.000Z' });
-  const merged = mergeArticleOnUpsert(undefined, incoming, incoming.id);
-  assert.equal(merged.classification, null);
-  assert.equal(merged.classifiedAt, null);
-  assert.equal(merged.classifyError, null);
-  assert.equal(merged.fetchedAt, incoming.fetchedAt);
 });
 
 test('new items default sourceTier to sensor', () => {
@@ -85,92 +57,11 @@ test('incoming sourceTier overwrites existing', () => {
   assert.equal(merged.sourceTier, 'sensor');
 });
 
-test('unchanged title, snippet, and canonical URL keep classification', () => {
-  const existing = article({
-    classification: ANALYSIS,
-    classifiedAt: '2026-08-16T12:10:00.000Z',
-  });
-  const incoming = article({
-    fetchedAt: '2026-08-16T13:00:00.000Z',
-    publisherUrl: 'https://example.com/updated-scrape',
-    publisherDomain: 'example.com',
-  });
-  const merged = mergeArticleOnUpsert(existing, incoming, existing.id);
-  assert.deepEqual(merged.classification, ANALYSIS);
-  assert.equal(merged.classifiedAt, existing.classifiedAt);
-  assert.equal(merged.classifyError, null);
-  assert.equal(merged.fetchedAt, incoming.fetchedAt);
-  assert.equal(merged.publisherUrl, incoming.publisherUrl);
-});
-
-test('changed title clears classification', () => {
-  const existing = article({
-    classification: ANALYSIS,
-    classifiedAt: '2026-08-16T12:10:00.000Z',
-  });
-  const incoming = article({ title: 'Senate fails bill' });
-  const merged = mergeArticleOnUpsert(existing, incoming, existing.id);
-  assert.equal(merged.classification, null);
-  assert.equal(merged.classifiedAt, null);
-  assert.equal(merged.title, 'Senate fails bill');
-});
-
-test('changed snippet clears classification', () => {
-  const existing = article({
-    classification: ANALYSIS,
-    classifiedAt: '2026-08-16T12:10:00.000Z',
-    classifyError: null,
-  });
-  const incoming = article({ snippet: 'Revised blurb from RSS.' });
-  const merged = mergeArticleOnUpsert(existing, incoming, existing.id);
-  assert.equal(merged.classification, null);
-  assert.equal(merged.classifiedAt, null);
-  assert.equal(merged.classifyError, null);
-});
-
-test('classify write applies incoming analysis even when content is unchanged', () => {
-  const existing = article();
-  const incoming = article({
-    classification: ANALYSIS,
-    classifiedAt: '2026-08-16T12:10:00.000Z',
-    classifyError: null,
-  });
-  const merged = mergeArticleOnUpsert(existing, incoming, existing.id);
-  assert.deepEqual(merged.classification, ANALYSIS);
-  assert.equal(merged.classifiedAt, incoming.classifiedAt);
-});
-
-test('classify failure overwrites prior analysis', () => {
-  const existing = article({
-    classification: ANALYSIS,
-    classifiedAt: '2026-08-16T12:10:00.000Z',
-  });
-  const incoming = article({
-    classification: null,
-    classifiedAt: null,
-    classifyError: 'model timeout',
-  });
-  const merged = mergeArticleOnUpsert(existing, incoming, existing.id);
-  assert.equal(merged.classification, null);
-  assert.equal(merged.classifiedAt, null);
-  assert.equal(merged.classifyError, 'model timeout');
-});
-
-test('unchanged refetch keeps a prior classifyError', () => {
-  const existing = article({ classifyError: 'parse failed' });
-  const incoming = article({ fetchedAt: '2026-08-16T13:00:00.000Z' });
-  const merged = mergeArticleOnUpsert(existing, incoming, existing.id);
-  assert.equal(merged.classifyError, 'parse failed');
-  assert.equal(merged.fetchedAt, incoming.fetchedAt);
-});
-
 test('CFP fetch placeholder preserves scraped body fields', () => {
   const existing = article({
     bodyText: 'Full publisher article text…',
     bodyStatus: 'ok',
     publisherTitle: 'Publisher headline',
-    classification: ANALYSIS,
-    classifiedAt: '2026-08-16T12:10:00.000Z',
   });
   const incoming = article({
     fetchedAt: '2026-08-16T13:00:00.000Z',
@@ -182,7 +73,6 @@ test('CFP fetch placeholder preserves scraped body fields', () => {
   assert.equal(merged.bodyText, existing.bodyText);
   assert.equal(merged.bodyStatus, 'ok');
   assert.equal(merged.publisherTitle, 'Publisher headline');
-  assert.deepEqual(merged.classification, ANALYSIS);
 });
 
 test('xcancel body write applies tweet text on upsert', () => {
@@ -202,7 +92,6 @@ test('xcancel body write applies tweet text on upsert', () => {
   const merged = mergeArticleOnUpsert(existing, incoming, existing.id);
   assert.equal(merged.bodyText, 'Updated tweet text');
   assert.equal(merged.bodyStatus, 'not_applicable');
-  assert.equal(merged.classification, null);
 });
 
 test('flaky unavailable does not wipe prior ok body', () => {
@@ -289,65 +178,6 @@ test('changed snippet does not preserve existing image when incoming has none', 
   assert.equal(merged.imageUrl, null);
   assert.equal(merged.imageCaption, null);
   assert.equal(merged.imageCredit, null);
-});
-
-test('body newly ok clears prior snippet-based classification', () => {
-  const existing = article({
-    bodyText: null,
-    bodyStatus: 'pending',
-    classification: ANALYSIS,
-    classifiedAt: '2026-08-16T12:10:00.000Z',
-  });
-  const incoming = article({
-    bodyText: 'Full publisher article with enough detail for framing.',
-    bodyStatus: 'ok',
-    publisherTitle: 'Publisher headline',
-    fetchedAt: '2026-08-16T13:00:00.000Z',
-  });
-  const merged = mergeArticleOnUpsert(existing, incoming, existing.id);
-  assert.equal(merged.bodyStatus, 'ok');
-  assert.equal(merged.classification, null);
-  assert.equal(merged.classifiedAt, null);
-  assert.equal(merged.classifyError, null);
-});
-
-test('unchanged ok body keeps classification on refetch', () => {
-  const existing = article({
-    bodyText: 'Full publisher article with enough detail for framing.',
-    bodyStatus: 'ok',
-    publisherTitle: 'Publisher headline',
-    classification: ANALYSIS,
-    classifiedAt: '2026-08-16T12:10:00.000Z',
-  });
-  const incoming = article({
-    bodyText: 'Full publisher article with enough detail for framing.',
-    bodyStatus: 'ok',
-    publisherTitle: 'Publisher headline',
-    fetchedAt: '2026-08-16T13:00:00.000Z',
-  });
-  const merged = mergeArticleOnUpsert(existing, incoming, existing.id);
-  assert.deepEqual(merged.classification, ANALYSIS);
-  assert.equal(merged.classifiedAt, existing.classifiedAt);
-});
-
-test('xcancel not_applicable body counts as newly usable', () => {
-  const existing = article({
-    sourceKind: 'xcancel',
-    snippet: 'Tweet text here',
-    bodyText: null,
-    bodyStatus: 'pending',
-    classification: ANALYSIS,
-    classifiedAt: '2026-08-16T12:10:00.000Z',
-  });
-  const incoming = article({
-    sourceKind: 'xcancel',
-    snippet: 'Tweet text here',
-    bodyText: 'Tweet text here',
-    bodyStatus: 'not_applicable',
-  });
-  const merged = mergeArticleOnUpsert(existing, incoming, existing.id);
-  assert.equal(merged.bodyStatus, 'not_applicable');
-  assert.equal(merged.classification, null);
 });
 
 test('CFP re-upsert keeps topic search provenance from the existing row', () => {

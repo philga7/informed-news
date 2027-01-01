@@ -3,7 +3,6 @@ import type {
   BriefFullStoryDeterministic,
   BriefFullStoryEnrichment,
   BriefFullStoryPerspective,
-  BriefFullStoryQuote,
   BriefFullStoryRecord,
   BriefFullStoriesStore,
   FullStoryStatus,
@@ -100,25 +99,6 @@ function normalizePerspective(raw: unknown): BriefFullStoryPerspective | null {
   return { text: raw.text, sources };
 }
 
-function normalizeQuote(raw: unknown): BriefFullStoryQuote | null {
-  if (!isRecord(raw) || typeof raw.quote !== 'string') return null;
-  if (
-    !isStringOrNull(raw.quote_author) ||
-    !isStringOrNull(raw.quote_attribution) ||
-    !isStringOrNull(raw.quote_source_url) ||
-    !isStringOrNull(raw.quote_source_domain)
-  ) {
-    return null;
-  }
-  return {
-    quote: raw.quote,
-    quote_author: raw.quote_author,
-    quote_attribution: raw.quote_attribution,
-    quote_source_url: raw.quote_source_url,
-    quote_source_domain: raw.quote_source_domain,
-  };
-}
-
 function normalizeDeterministic(raw: unknown): BriefFullStoryDeterministic {
   if (!isRecord(raw)) return {};
   const deterministic: BriefFullStoryDeterministic = {};
@@ -127,12 +107,6 @@ function normalizeDeterministic(raw: unknown): BriefFullStoryDeterministic {
       .map((item) => normalizePerspective(item))
       .filter((item): item is BriefFullStoryPerspective => item !== null);
     if (perspectives.length > 0) deterministic.perspectives = perspectives;
-  }
-  if (raw.quote === null) {
-    deterministic.quote = null;
-  } else if (raw.quote !== undefined) {
-    const quote = normalizeQuote(raw.quote);
-    if (quote) deterministic.quote = quote;
   }
   return deterministic;
 }

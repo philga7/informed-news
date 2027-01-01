@@ -17,7 +17,6 @@ export type FullStoryMemberInput = {
   publisherDomain: string;
   publishedAt: string;
   bodyOrSnippet: string;
-  framingSummary?: string;
 };
 
 export type FullStoryRequestedSection = 'business' | 'technical' | 'action' | 'history';
@@ -136,18 +135,12 @@ export function buildFullStoryEnrichmentPrompt(req: FullStoryEnrichRequest): str
       const domain = m.publisherDomain.trim() || 'unknown';
       const publishedAt = m.publishedAt.trim() || 'unknown';
       const body = truncate(m.bodyOrSnippet || '', FULL_STORY_BODY_MAX_CHARS) || '(no text)';
-      const framingSummary =
-        typeof m.framingSummary === 'string' && m.framingSummary.trim()
-          ? m.framingSummary.trim()
-          : null;
-
       return [
         `Member ${idx + 1}:`,
         `Title: ${title}`,
         `PublishedAt: ${publishedAt}`,
         `Publisher domain: ${domain}`,
         `Body excerpt: ${body}`,
-        ...(framingSummary ? [`Framing summary: ${framingSummary}`] : []),
       ].join('\n');
     })
     .join('\n\n');

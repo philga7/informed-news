@@ -44,7 +44,7 @@ import {
   registerSourcesAndRunCitationGuard,
   type RegisterAndGuardDeps,
 } from './citationGuard/runCitationGuard.js';
-import { pickStoryQuote, storyPerspectives } from './briefAdapter.js';
+import { storyPerspectives } from './briefAdapter.js';
 import { getOllamaClient, getOllamaModelName } from './ollamaClient.js';
 
 export type GenerateFullStoryResult =
@@ -152,13 +152,11 @@ function inputForMembers(members: Article[]): FullStoryMemberInput[] {
   return members.flatMap((article) => {
     const bodyOrSnippet = textForMember(article);
     if (!bodyOrSnippet) return [];
-    const framingSummary = article.classification?.framingSummary?.trim() || undefined;
     return [{
       title: article.title,
       publisherDomain: articleDomain(article),
       publishedAt: article.publishedAt ?? article.fetchedAt,
       bodyOrSnippet,
-      ...(framingSummary ? { framingSummary } : {}),
     }];
   });
 }
@@ -230,7 +228,8 @@ export function sourceHashForMembers(
       member.publisherDomain,
       member.publishedAt,
       member.bodyOrSnippet,
-      member.framingSummary ?? '',
+      // Was the framing summary (NEWS-569). The empty line keeps saved stories' hashes.
+      '',
     ].join('\n'),
   );
   const keys = requestedSections(sections).sort();
@@ -309,7 +308,6 @@ export function mergeLivingFullStory(
     enrichment,
     deterministic: {
       perspectives: next.deterministic.perspectives ?? prior.deterministic.perspectives,
-      quote: next.deterministic.quote ?? prior.deterministic.quote,
     },
     updatedAt: next.generatedAt,
     changeSummary: additions.length > 0
@@ -423,14 +421,12 @@ async function generateFullStoryOnce(
       trigger === 'on_demand'
         ? await retryThrowOnTimeout(() => enrich(enrichRequest, { timeoutMs: ON_DEMAND_OLLAMA_TIMEOUT_MS, abortOnTimeout: true }))
         : await enrich(enrichRequest);
-    const quote = pickStoryQuote(members);
     const next: BriefFullStoryRecord = {
       articleId,
       status: 'ok',
       enrichment,
       deterministic: {
         ...(storyPerspectives(members) ? { perspectives: storyPerspectives(members) } : {}),
-        quote,
       },
       sourceHash,
       topicSections: sections,

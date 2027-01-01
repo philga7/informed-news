@@ -14,7 +14,6 @@ const baseMember = {
   publisherDomain: 'example.com',
   publishedAt: '2026-09-12T12:00:00.000Z',
   bodyOrSnippet: 'Unique body excerpt for prompt test.',
-  framingSummary: 'Prior framing',
 };
 
 test('buildFullStoryEnrichmentPrompt includes requested sections and body excerpt', () => {

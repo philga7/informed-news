@@ -24,18 +24,9 @@ export type BriefFullStoryPerspective = {
   sources: Array<{ name: string; url: string }>;
 };
 
-export type BriefFullStoryQuote = {
-  quote: string;
-  quote_author: string | null;
-  quote_attribution: string | null;
-  quote_source_url: string | null;
-  quote_source_domain: string | null;
-};
-
 /** Non-AI snapshot persisted with each full-story record. */
 export type BriefFullStoryDeterministic = {
   perspectives?: BriefFullStoryPerspective[];
-  quote?: BriefFullStoryQuote | null;
 };
 
 /** Triage values captured when the full story was last successfully generated. */

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { articleIdFromCanonicalUrl, readArticles, updateArticles } from '../store/index.js';
 import type { FeedbackEntry } from '../store/feedbackStore.js';
 import type { MuteRule } from '../store/muteRulesStore.js';
-import type { Article, FramingAnalysis, StoreMeta } from '../types/article.js';
+import type { Article, StoreMeta } from '../types/article.js';
 import type { LoadedRadarSourcesFile } from '../types/radarSource.js';
 import type { Topic } from '../types/topic.js';
 import type { TriageRecord, TriageStore } from '../types/triage.js';
@@ -65,9 +65,6 @@ function article(id: string, title: string, over: Partial<Article> = {}): Articl
     imageCredit: null,
     clusterId: null,
     fetchedAt: hoursAgo(1),
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
     ...over,
   };
 }
@@ -914,32 +911,9 @@ test('a failed article write skips the triage write, so the stories are triaged 
   assert.equal(state.meta.length, 1);
 });
 
-function framing(framingSummary: string): FramingAnalysis {
-  return {
-    genre: 'news_blurb',
-    headlineDevices: [],
-    dimensions: {
-      loadedLanguage: 0.1,
-      emotionalAppeal: 0.1,
-      certaintyClaiming: 0.1,
-      omissionOrSelectionRisk: 0.1,
-      attributionClarity: 0.9,
-    },
-    framingSummary,
-    evidenceQuotes: [],
-    openQuestions: [],
-    confidence: 0.8,
-  };
-}
-
-test('survivor write-back keeps fields written while triage runs, but clears a headline-only classification once the body lands', async () => {
+test('survivor write-back keeps fields written while triage runs, and the scraped body lands', async () => {
   const articlesPath = path.join(mkdtempSync(path.join(tmpdir(), 'triage-write-back-')), 'articles.json');
-  const older = framing('Older framing.');
-  const newer = framing('Newer framing.');
-  const base = article('a', 'Tariff ruling hits steel imports', {
-    classification: older,
-    classifiedAt: hoursAgo(5),
-  });
+  const base = article('a', 'Tariff ruling hits steel imports');
   const copy = { ...base, id: articleIdFromCanonicalUrl(base.canonicalUrl) };
   await updateArticles(() => [copy], articlesPath);
 
@@ -949,13 +923,7 @@ test('survivor write-back keeps fields written while triage runs, but clears a h
     overrides: {
       prepareSurvivor: async (a) => {
         await updateArticles(
-          (rows) =>
-            rows.map((r) => ({
-              ...r,
-              clusterId: 'c-steel',
-              classification: newer,
-              classifiedAt: NOW.toISOString(),
-            })),
+          (rows) => rows.map((r) => ({ ...r, clusterId: 'c-steel' })),
           articlesPath,
         );
         return {
@@ -974,8 +942,6 @@ test('survivor write-back keeps fields written while triage runs, but clears a h
   assert.equal(stored!.bodyText, 'Full ruling text.');
   assert.equal(stored!.publisherTitle, 'Steel ruling');
   assert.equal(stored!.clusterId, 'c-steel');
-  assert.equal(stored!.classification, null);
-  assert.equal(stored!.classifiedAt, null);
 });
 
 function seedRecord(articleId: string, over: Partial<TriageRecord> = {}): TriageRecord {

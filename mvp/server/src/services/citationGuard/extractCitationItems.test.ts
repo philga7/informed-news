@@ -18,7 +18,7 @@ test('extractCitationItems pulls URLs and quoted spans from summary text', () =>
   );
 });
 
-test('extractCitationItems covers pull quote, perspectives, talking points, timeline, living update', () => {
+test('extractCitationItems covers perspectives, talking points, timeline, living update', () => {
   const items = extractCitationItems({
     fullStory: {
       enrichment: {
@@ -30,10 +30,6 @@ test('extractCitationItems covers pull quote, perspectives, talking points, time
         suggested_qna: [],
       },
       deterministic: {
-        quote: {
-          quote: 'We will continue.',
-          quote_source_url: 'https://quote.example/source',
-        },
         perspectives: [
           {
             text: 'Analysts called it "premature".',
@@ -51,12 +47,10 @@ test('extractCitationItems covers pull quote, perspectives, talking points, time
   assert.deepEqual(urls, [
     'https://live.example/note',
     'https://persp.example/op',
-    'https://quote.example/source',
     'https://tl.example/b',
     'https://tp.example/a',
   ]);
   assert.deepEqual(quotes, [
-    'We will continue.',
     'a breakthrough',
     'day one',
     'new outlet',
@@ -164,7 +158,6 @@ test('extractCitationItems scans court cites in every full-story surface', () =>
         suggested_qna: [],
       },
       deterministic: {
-        quote: { quote: 'x', quote_source_url: null },
         perspectives: [{ text: 'Cited 7 So. 2d 8.', sources: [] }],
       },
       changeSummary: 'Now cites 1 N.Y.3d 2.',

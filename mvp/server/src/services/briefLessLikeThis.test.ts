@@ -50,9 +50,6 @@ function article(id: string, over: Partial<Article> = {}): Article {
     imageCredit: null,
     clusterId: null,
     fetchedAt: AT,
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
     ...over,
   };
 }

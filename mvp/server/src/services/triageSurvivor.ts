@@ -1,5 +1,5 @@
 import { updateArticles } from '../store/index.js';
-import { UNCLASSIFIED, bodyNewlyUsable, type Article } from '../types/article.js';
+import type { Article } from '../types/article.js';
 import { resolveGoogleNewsUrl } from './googleNewsResolve.js';
 import { scrapePublisherBody, type PublisherBodyResult } from './publisherBodyScrape.js';
 import { publisherDomainFromUrl } from './publisherScrape.js';
@@ -112,11 +112,10 @@ export async function prepareSurvivor(
 /**
  * The fields survivor prep owns, from `prepared` onto the stored row: publisher link, citations,
  * body, publisherTitle, image, and publishedAt only when the stored one is empty. Everything else
- * (classification, cluster, topic search stamps, fetchedAt) keeps its stored value, except that a
- * body newly usable for framing clears an old classification, which was made without the body.
+ * (cluster, topic search stamps, fetchedAt) keeps its stored value.
  */
 export function withSurvivorFields(stored: Article, prepared: Article): Article {
-  const patched: Article = {
+  return {
     ...stored,
     publisherUrl: prepared.publisherUrl,
     publisherDomain: prepared.publisherDomain,
@@ -129,7 +128,6 @@ export function withSurvivorFields(stored: Article, prepared: Article): Article 
     imageCredit: prepared.imageCredit,
     publishedAt: stored.publishedAt ?? prepared.publishedAt,
   };
-  return bodyNewlyUsable(stored, patched) ? { ...patched, ...UNCLASSIFIED } : patched;
 }
 
 /**

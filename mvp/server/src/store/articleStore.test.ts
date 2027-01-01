@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -42,9 +42,6 @@ function article(slug: string): Article {
     imageCredit: null,
     clusterId: null,
     fetchedAt: '2026-10-10T12:00:00.000Z',
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
   };
 }
 
@@ -142,4 +139,25 @@ test('concurrent upsertArticle and upsertArticles calls keep every write', async
     'Headline d',
     'Headline e',
   ]);
+});
+
+/** An article row as it was stored while the classifier still filled the framing fields. */
+function oldRow(): Record<string, unknown> {
+  return {
+    ...article('old'),
+    classification: { framingSummary: 'Old framing.', evidenceQuotes: ['Old quote'] },
+    classifiedAt: '2026-10-10T12:10:00.000Z',
+    classifyError: 'model timeout',
+  };
+}
+
+test('NEWS-569 an old row with the framing fields loads, and the next save leaves them out', async () => {
+  const articlesPath = tempArticlesPath();
+  await mkdir(path.dirname(articlesPath), { recursive: true });
+  await writeFile(articlesPath, JSON.stringify([oldRow()]), 'utf8');
+
+  assert.deepEqual(await readArticles(articlesPath), [article('old')]);
+
+  await updateArticles((articles) => articles, articlesPath);
+  assert.deepEqual(JSON.parse(await readFile(articlesPath, 'utf8')), [article('old')]);
 });

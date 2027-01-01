@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { articleIdFromCanonicalUrl, readArticles, updateArticles } from '../store/index.js';
-import type { Article, FramingAnalysis } from '../types/article.js';
+import type { Article } from '../types/article.js';
 import type { PublisherBodyResult } from './publisherBodyScrape.js';
 import {
   prepareSurvivor,
@@ -38,9 +38,6 @@ function makeArticle(overrides: Partial<Article> = {}): Article {
     imageCredit: null,
     clusterId: null,
     fetchedAt: '2026-09-30T11:00:00.000Z',
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
     topicIds: ['t-ports'],
     googleNewsUrl: GOOGLE_URL,
     ...overrides,
@@ -343,8 +340,6 @@ test('withSurvivorFields takes only the fields survivor prep owns; publishedAt o
   const stored = makeArticle({
     title: 'Port strike enters third week',
     clusterId: 'c-ports',
-    classifiedAt: '2026-09-30T11:30:00.000Z',
-    classifyError: 'model timeout',
     searchSeenAt: '2026-09-30T11:45:00.000Z',
     topicIds: ['t-ports', 't-labor'],
   });
@@ -377,14 +372,7 @@ test('withSurvivorFields takes only the fields survivor prep owns; publishedAt o
     imageCaption: 'Idle cranes',
     imageCredit: 'Reuters',
     publishedAt: '2026-09-30T09:00:00.000Z',
-    classifiedAt: null,
-    classifyError: null,
   });
-
-  const failedScrape = { ...prepared, bodyText: null, bodyStatus: 'unavailable' as const };
-  const keptClassify = withSurvivorFields(stored, failedScrape);
-  assert.equal(keptClassify.classifiedAt, '2026-09-30T11:30:00.000Z');
-  assert.equal(keptClassify.classifyError, 'model timeout');
 
   const dated = makeArticle({ publishedAt: '2026-09-30T10:00:00.000Z' });
   assert.equal(withSurvivorFields(dated, prepared).publishedAt, '2026-09-30T10:00:00.000Z');
@@ -421,60 +409,4 @@ test('writeBackSurvivors patches rows still pending and leaves rows another writ
   assert.equal(patched!.bodyStatus, 'unavailable');
   assert.equal(patched!.publisherUrl, PUBLISHER_URL);
   assert.deepEqual(untouched, scrapedMeanwhile);
-});
-
-function framing(framingSummary: string): FramingAnalysis {
-  return {
-    genre: 'news_blurb',
-    headlineDevices: [],
-    dimensions: {
-      loadedLanguage: 0.1,
-      emotionalAppeal: 0.1,
-      certaintyClaiming: 0.1,
-      omissionOrSelectionRisk: 0.1,
-      attributionClarity: 0.9,
-    },
-    framingSummary,
-    evidenceQuotes: [],
-    openQuestions: [],
-    confidence: 0.8,
-  };
-}
-
-test('an old classification made without the body is cleared once triage scrapes the body', async () => {
-  const articlesPath = path.join(mkdtempSync(path.join(tmpdir(), 'survivor-clear-classify-')), 'articles.json');
-  const headlineOnly = storedArticle('headline-only', {
-    sourceKind: 'cfp',
-    classification: framing('From the headline'),
-    classifiedAt: '2026-09-30T11:30:00.000Z',
-  });
-  await updateArticles(() => [headlineOnly], articlesPath);
-
-  await writeBackSurvivors(
-    [{ ...headlineOnly, publisherUrl: PUBLISHER_URL, bodyText: 'Full body text.', bodyStatus: 'ok' }],
-    articlesPath,
-  );
-  const [stored] = await readArticles(articlesPath);
-  assert.equal(stored!.bodyText, 'Full body text.');
-  assert.equal(stored!.classification, null);
-  assert.equal(stored!.classifiedAt, null);
-});
-
-test('an article classified with its body keeps that classification through triage write-back', async () => {
-  const articlesPath = path.join(mkdtempSync(path.join(tmpdir(), 'survivor-keep-classify-')), 'articles.json');
-  const triageCopy = storedArticle('with-body', { sourceKind: 'cfp' });
-  const classifiedWithBody: Article = {
-    ...triageCopy,
-    bodyText: 'Body another writer scraped.',
-    bodyStatus: 'ok',
-    classification: framing('From the body'),
-    classifiedAt: '2026-09-30T11:30:00.000Z',
-  };
-  await updateArticles(() => [classifiedWithBody], articlesPath);
-
-  await writeBackSurvivors(
-    [{ ...triageCopy, publisherUrl: PUBLISHER_URL, bodyText: 'Full body text.', bodyStatus: 'ok' }],
-    articlesPath,
-  );
-  assert.deepEqual(await readArticles(articlesPath), [classifiedWithBody]);
 });

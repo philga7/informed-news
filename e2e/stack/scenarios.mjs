@@ -191,9 +191,6 @@ function article(now, { slug, title, domain, topicId, hours, body, imageBaseUrl 
 		imageCredit: imageBaseUrl ? domain : null,
 		clusterId: null,
 		fetchedAt: hoursAgo(now, hours),
-		classification: null,
-		classifiedAt: null,
-		classifyError: null,
 		topicIds: [topicId],
 		searchProviders: ['searxng'],
 	};

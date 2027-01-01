@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -44,6 +44,7 @@ import { createManualSeed, removeManualSeed } from './services/manualBriefSeed.j
 import { composeTopicBrief } from './services/topicBrief.js';
 import { articleIdFromCanonicalUrl } from './store/articleId.js';
 import { readAppVersion } from './appVersion.js';
+import { getArticleById, readArticles } from './store/articleStore.js';
 
 function tempMuteRulesPath(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'mute-rules-'));
@@ -1921,9 +1922,6 @@ function briefArticle(id: string, overrides: Partial<Article> = {}): Article {
     imageCredit: null,
     clusterId: null,
     fetchedAt: BRIEF_RECENT,
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
     ...overrides,
   };
 }
@@ -2909,5 +2907,54 @@ test('CORS: a CORS_ORIGINS entry with trailing slashes still allows that origin 
   } finally {
     if (prior === undefined) delete process.env.CORS_ORIGINS;
     else process.env.CORS_ORIGINS = prior;
+  }
+});
+
+test('NEWS-569 GET /api/articles and /api/articles/:id carry no framing fields, also for a stored row that has them', async () => {
+  const id = articleIdFromCanonicalUrl('https://example.com/old-row');
+  const articlesPath = path.join(mkdtempSync(path.join(tmpdir(), 'old-row-')), 'articles.json');
+  writeFileSync(
+    articlesPath,
+    JSON.stringify([
+      {
+        id,
+        title: 'Old row',
+        sourceKind: 'rss',
+        canonicalUrl: 'https://example.com/old-row',
+        citations: [],
+        classification: { framingSummary: 'Old framing.', evidenceQuotes: ['Old quote'] },
+        classifiedAt: '2026-09-30T12:00:00.000Z',
+        classifyError: 'model timeout',
+      },
+    ]),
+  );
+  process.env.MVP_PASSWORD = 'pw';
+  process.env.SESSION_SECRET = 'test-session-secret';
+  const { createApp } = await import('./app.js');
+  const app = createApp({
+    readArticles: () => readArticles(articlesPath),
+    getArticleById: (articleId: string) => getArticleById(articleId, articlesPath),
+    readMeta: async () => ({ lastFetchAt: null, lastError: null }),
+  });
+  const { baseUrl, close } = await startServer(app);
+  try {
+    const cookie = await login(baseUrl);
+    const get = async (url: string) => {
+      const res = await fetch(`${baseUrl}${url}`, { headers: { cookie } });
+      assert.equal(res.status, 200, url);
+      return (await res.json()) as { articles?: object[]; article?: object };
+    };
+    const rows = [
+      (await get('/api/articles')).articles![0]!,
+      (await get(`/api/articles/${id}`)).article!,
+    ];
+    for (const row of rows) {
+      assert.equal((row as { title?: string }).title, 'Old row');
+      for (const field of ['classification', 'classifiedAt', 'classifyError']) {
+        assert.equal(field in row, false, field);
+      }
+    }
+  } finally {
+    await close();
   }
 });

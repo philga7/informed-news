@@ -87,7 +87,7 @@ Session-gated CFP article routes remain on the same server — see [MVP_API_COMP
 
 ### Owned story fields from the MVP store
 
-> **Topic Brief stories (NEWS-88 / NEWS-89)** use `title`, `short_summary`, `articles[]` / `domains` from the card's links, `primary_image` from the kept article's image (caption falls back to the headline, credit to the domain), and the `informed_*` fields listed in [MVP_API_COMPAT.md](MVP_API_COMPAT.md#topic-brief-news-88). A cached NEWS-89 full story additionally hydrates its supported rich fields (`talking_points`, timeline, suggested Q&A, deterministic perspectives / quote, and requested topic extras); no empty fields or map data are emitted. The fields below otherwise describe the fixture / cluster path.
+> **Topic Brief stories (NEWS-88 / NEWS-89)** use `title`, `short_summary`, `articles[]` / `domains` from the card's links, `primary_image` from the kept article's image (caption falls back to the headline, credit to the domain), and the `informed_*` fields listed in [MVP_API_COMPAT.md](MVP_API_COMPAT.md#topic-brief-news-88). A cached NEWS-89 full story additionally hydrates its supported rich fields (`talking_points`, timeline, suggested Q&A, deterministic perspectives, and requested topic extras); no empty fields or map data are emitted. The fields below otherwise describe the fixture / cluster path.
 
 The owned brief adapter (`mvp/server/src/services/briefAdapter.ts`) also fills a small set of **story-level** fields directly from the MVP article store:
 
@@ -95,13 +95,6 @@ The owned brief adapter (`mvp/server/src/services/briefAdapter.ts`) also fills a
   - Computed from the unique publisher domains of all member articles in the cluster.  
   - Uses `publisherDomain` when present; otherwise falls back to the hostname of the publisher or canonical URL (stripping `www.`).  
   - If URL parsing fails, the fallback hostname is the literal string `unknown` (so story `domains` is typically present whenever the cluster has member articles).
-- **`quote`**: optional pull-quote text for the story, taken from the first non-empty `classification.evidenceQuotes[]` value across cluster members (newest articles are checked first; whitespace is trimmed). Only the sample stories, and articles classified before [NEWS-563](https://informedcrew.atlassian.net/browse/NEWS-563), have one.
-- **`quote_author`**: when a quote is present, this field is always emitted as `null` (reserved for future use). When no usable evidence quote exists, `quote_author` and all other `quote*` fields are omitted from the story.
-- **`quote_attribution`**: set when a quote is present; describes where the quote comes from.  
-  - Prefers the article’s `publisherTitle` when available, otherwise falls back to the quote source domain.
-- **`quote_source_url`**: set when a quote is present; URL pointing to the page the quote was taken from.  
-  - Prefers `publisherUrl`, then the first `citations[0].url`, then `canonicalUrl`.
-- **`quote_source_domain`**: set when a quote is present; hostname for the quote source, derived from `publisherDomain` or the `quote_source_url` (with the same `unknown` fallback on parse failure).
 - **`perspectives`**: optional array of `{ text: string; sources: { name: string; url: string }[] }` describing additional viewpoints on the story.  
   - Built **deterministically (no LLM)** from cluster members: each member with a non-empty `title` or `snippet` becomes one perspective, with `sources[0]` pointing at that member’s domain and URL.  
   - Only emitted for **multi-member clusters** (stories where multiple articles share a `clusterId`); solo-member stories leave `perspectives` undefined rather than an empty array.  

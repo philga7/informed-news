@@ -684,7 +684,7 @@ Summaries for the top stories in each section are prepared during refresh. The r
 
 Every topic Brief card can open a **Full story**. Opening the card loads it when it is not already saved. While it loads, the card says “Loading full story…”; that line shows only while a request for that card is in flight. A card auto-loads only when it is the one open card. When several cards are open, whether opened together or one after another while an earlier card is still open, the newly opened card does not load on its own and shows a **Load full story** button instead. You must be signed in; otherwise the card links to Topics.
 
-A full story can include talking points, a timeline, and questions about what to verify or what is still unknown. When the articles support them, it can also show perspectives and a pull quote. If the topic asked for them, it can add a business angle, technical details, practical follow-ups, or history. Empty sections are left out. No map is shown. Generated sections are labeled **AI-assisted — not ground truth.**
+A full story can include talking points, a timeline, and questions about what to verify or what is still unknown. When the articles support them, it can also show perspectives. If the topic asked for them, it can add a business angle, technical details, practical follow-ups, or history. Empty sections are left out. No map is shown. Generated sections are labeled **AI-assisted — not ground truth.**
 
 When the underlying articles change in a meaningful way, an updated full story can show **Updated: …**.
 

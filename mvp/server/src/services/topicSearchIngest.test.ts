@@ -792,7 +792,6 @@ test('toArticleInput omits the Google citation when it equals the first citation
   assert.equal(input.handle, null);
   assert.equal(input.bodyText, null);
   assert.equal(input.clusterId, null);
-  assert.equal(input.classification, null);
   assert.equal(input.fetchedAt, NOW.toISOString());
   assert.deepEqual(input.topicIds, ['t1']);
   assert.deepEqual(input.searchProviders, ['google_news']);

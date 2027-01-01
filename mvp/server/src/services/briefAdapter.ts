@@ -75,11 +75,6 @@ export type KiteBriefStory = {
   articles: KiteBriefArticle[];
   primary_image?: KiteBriefPrimaryImage;
   domains?: Array<{ name: string }>;
-  quote?: string;
-  quote_author?: string | null;
-  quote_attribution?: string | null;
-  quote_source_url?: string | null;
-  quote_source_domain?: string | null;
   talking_points?: string[];
   timeline?: Array<{ date: string; content: string; date_iso?: string }>;
   suggested_qna?: Array<{ question: string; answer: string }>;
@@ -191,26 +186,6 @@ export function ownedBriefFixtureArticles(
       imageCredit: 'picsum.photos',
       clusterId: 'owned-fixture-cluster',
       fetchedAt: iso,
-      classification: {
-        genre: 'news_blurb',
-        headlineDevices: [],
-        dimensions: {
-          loadedLanguage: 0.1,
-          emotionalAppeal: 0.1,
-          certaintyClaiming: 0.1,
-          omissionOrSelectionRisk: 0.1,
-          attributionClarity: 0.9,
-        },
-        framingSummary:
-          'Fixture framing summary for the owned brief sample cluster.',
-        evidenceQuotes: [
-          'Fixture sample quote for the owned brief.',
-        ],
-        openQuestions: [],
-        confidence: 0.5,
-      },
-      classifiedAt: null,
-      classifyError: null,
     },
     {
       id: 'owned-fixture-cfp-2',
@@ -241,26 +216,6 @@ export function ownedBriefFixtureArticles(
       imageCredit: null,
       clusterId: 'owned-fixture-cluster',
       fetchedAt: iso,
-      classification: {
-        genre: 'news_blurb',
-        headlineDevices: [],
-        dimensions: {
-          loadedLanguage: 0.1,
-          emotionalAppeal: 0.1,
-          certaintyClaiming: 0.1,
-          omissionOrSelectionRisk: 0.1,
-          attributionClarity: 0.9,
-        },
-        framingSummary:
-          'Secondary fixture framing summary for the owned brief sample cluster.',
-        evidenceQuotes: [
-          'Secondary fixture sample quote for the owned brief.',
-        ],
-        openQuestions: [],
-        confidence: 0.5,
-      },
-      classifiedAt: null,
-      classifyError: null,
     },
   ];
 }
@@ -328,8 +283,6 @@ function shortSummary(article: Article): string {
     if (snippet) return snippet;
     return MANUAL_SEED_EMPTY_NOTE_SUMMARY;
   }
-  const framing = article.classification?.framingSummary?.trim();
-  if (framing) return framing;
   const snippet = article.snippet?.trim();
   if (snippet) return snippet;
   return article.title;
@@ -402,42 +355,6 @@ function pickStoryPrimaryImage(
   return undefined;
 }
 
-export type StoryQuoteFields = {
-  quote: string;
-  quote_author: string | null;
-  quote_attribution: string | null;
-  quote_source_url: string | null;
-  quote_source_domain: string | null;
-};
-
-export function pickStoryQuote(members: Article[]): StoryQuoteFields | null {
-  for (const article of members) {
-    const quoteText =
-      article.classification?.evidenceQuotes?.find(
-        (q) => q && q.trim().length > 0,
-      ) ?? null;
-    if (!quoteText) continue;
-
-    const sourceUrl =
-      article.publisherUrl ??
-      article.citations[0]?.url ??
-      article.canonicalUrl;
-    const sourceDomain =
-      article.publisherDomain ??
-      (sourceUrl ? domainFromUrl(sourceUrl) : null);
-    const attribution = article.publisherTitle ?? sourceDomain ?? null;
-
-    return {
-      quote: quoteText.trim(),
-      quote_author: null,
-      quote_attribution: attribution,
-      quote_source_url: sourceUrl ?? null,
-      quote_source_domain: sourceDomain,
-    };
-  }
-  return null;
-}
-
 /**
  * Group flat MVP articles into Kite-shaped stories.
  * Shared `clusterId` → one story; null → one story per article.
@@ -477,7 +394,6 @@ export function articlesToKiteStories(
       return tb - ta;
     });
     const primary = members[0]!;
-    const quote = pickStoryQuote(members);
     const domains = storyDomains(members);
     const perspectives = storyPerspectives(members);
     const primaryImage = pickStoryPrimaryImage(members);
@@ -517,13 +433,6 @@ export function articlesToKiteStories(
     }
     if (perspectives && perspectives.length > 0) {
       story.perspectives = perspectives;
-    }
-    if (quote) {
-      story.quote = quote.quote;
-      story.quote_author = quote.quote_author;
-      story.quote_attribution = quote.quote_attribution;
-      story.quote_source_url = quote.quote_source_url;
-      story.quote_source_domain = quote.quote_source_domain;
     }
     if (enrichment?.talking_points && enrichment.talking_points.length > 0) {
       story.talking_points = enrichment.talking_points;
@@ -761,9 +670,6 @@ function topicStoryToKite(
     }
     if (fullStory.deterministic.perspectives) {
       kite.perspectives = fullStory.deterministic.perspectives;
-    }
-    if (fullStory.deterministic.quote) {
-      Object.assign(kite, fullStory.deterministic.quote);
     }
   }
   return kite;

@@ -65,9 +65,6 @@ function makeArticle(id: string, overrides: Partial<Article> = {}): Article {
     imageCredit: null,
     clusterId: null,
     fetchedAt: HOURS_AGO(1),
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
     ...overrides,
   };
 }

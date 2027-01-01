@@ -112,7 +112,6 @@ test('NEWS-211 on-demand full story: timeout aborts the HTTP request', () =>
               publisherDomain: 'example.com',
               publishedAt: '2026-09-12T12:00:00.000Z',
               bodyOrSnippet: 'b',
-              framingSummary: 'f',
             },
           ],
           requestedSections: [],

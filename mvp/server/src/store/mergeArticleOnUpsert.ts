@@ -1,14 +1,6 @@
-import { UNCLASSIFIED, bodyNewlyUsable, type Article } from '../types/article.js';
+import type { Article } from '../types/article.js';
 
 export type ArticleUpsertInput = Omit<Article, 'id'> & { id?: string };
-
-function incomingWritesClassification(incoming: ArticleUpsertInput): boolean {
-  return (
-    incoming.classification !== null ||
-    incoming.classifiedAt !== null ||
-    incoming.classifyError !== null
-  );
-}
 
 function contentUnchanged(existing: Article, incoming: ArticleUpsertInput): boolean {
   return (
@@ -95,15 +87,6 @@ function withTopicSearchProvenance(existing: Article, merged: Article): Article 
 /**
  * Merge an incoming upsert onto an existing article (if any).
  *
- * Fetch paths send `classification` / `classifiedAt` / `classifyError` as null.
- * An incoming row that carries one of them (analysis, timestamp, or error) wins.
- *
- * When the caller did not write classification:
- * - same canonical URL, title, and snippet → keep existing analysis
- * - changed title or snippet → clear analysis
- * - body newly becomes usable (ok / not_applicable with text) → clear analysis
- * - no existing row → no analysis
- *
  * Body fields: placeholders and flaky unavailable do not wipe a prior ok scrape;
  * intentional ok/blocked (and legacy xcancel tweet text) apply from incoming.
  *
@@ -145,26 +128,5 @@ export function mergeArticleOnUpsert(
       ? { ...withImage, clusterId: existing.clusterId }
       : withImage;
 
-  const merged: Article = existing
-    ? withTopicSearchProvenance(existing, withCluster)
-    : withCluster;
-
-  if (incomingWritesClassification(incoming) || !existing) {
-    return merged;
-  }
-
-  if (bodyNewlyUsable(existing, merged)) {
-    return { ...merged, ...UNCLASSIFIED };
-  }
-
-  if (contentUnchanged(existing, incoming)) {
-    return {
-      ...merged,
-      classification: existing.classification,
-      classifiedAt: existing.classifiedAt,
-      classifyError: existing.classifyError,
-    };
-  }
-
-  return { ...merged, ...UNCLASSIFIED };
+  return existing ? withTopicSearchProvenance(existing, withCluster) : withCluster;
 }

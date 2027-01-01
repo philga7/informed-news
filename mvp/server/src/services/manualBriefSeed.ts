@@ -178,9 +178,6 @@ export function buildManualSeedArticle(
     imageCredit: null,
     clusterId: id,
     fetchedAt: now,
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
   };
 }
 

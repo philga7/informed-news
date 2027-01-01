@@ -8,10 +8,6 @@ export type ExtractCitationFullStory = {
     suggested_qna?: Array<{ question?: string; answer?: string }>;
   } | null;
   deterministic?: {
-    quote?: {
-      quote?: string;
-      quote_source_url?: string | null;
-    } | null;
     perspectives?: Array<{
       text?: string;
       sources?: Array<{ url?: string }>;
@@ -176,7 +172,7 @@ function extractRefutedClaims(
 
 /**
  * Extract citation check items from card summary text and/or a full-story record.
- * Covers: summary URLs/quotes; pull quote; perspectives; talking points;
+ * Covers: summary URLs/quotes; perspectives; talking points;
  * timeline content; living-update notes; link-backed refute language → claim.
  */
 export function extractCitationItems(input: ExtractCitationItemsInput): CitationCheckItem[] {
@@ -187,22 +183,6 @@ export function extractCitationItems(input: ExtractCitationItemsInput): Citation
 
   const fullStory = input.fullStory;
   if (!fullStory) return items;
-
-  const quote = fullStory.deterministic?.quote;
-  if (quote?.quote?.trim()) {
-    pushUnique(
-      items,
-      seen,
-      { kind: 'quote', quote: quote.quote.trim() },
-      `quote:${quote.quote.trim()}`,
-    );
-  }
-  if (quote?.quote?.trim()) extractCourtCitesFromText(quote.quote, items, seen);
-  if (typeof quote?.quote_source_url === 'string' && quote.quote_source_url.trim()) {
-    const url = trimUrl(quote.quote_source_url.trim());
-    pushUnique(items, seen, { kind: 'url', url }, `url:${url}`);
-    pushCourtUrl(url, items, seen);
-  }
 
   for (const perspective of fullStory.deterministic?.perspectives ?? []) {
     extractQuotesFromText(perspective.text ?? '', items, seen);

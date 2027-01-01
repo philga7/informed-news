@@ -171,9 +171,6 @@ function makeArticle(id: string, overrides: Partial<Article> = {}): Article {
     imageCredit: null,
     clusterId: null,
     fetchedAt: HOURS_BEFORE_NOW(3),
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
     ...overrides,
   };
 }

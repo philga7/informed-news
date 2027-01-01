@@ -1,37 +1,6 @@
-/**
- * Structured framing / bias analysis from Ollama Cloud. Nothing writes it since the batch classifier
- * was removed (NEWS-563); articles stored before then may still carry it.
- */
 import type { BriefRunMeta, RefreshMeta } from './brief.js';
 import type { SearchProvider, TopicSearchMeta } from './topicSearch.js';
 import type { TriageRunMeta } from './triage.js';
-
-export type FramingGenre = 'news_blurb' | 'opinion' | 'analysis' | 'unclear';
-
-export type FramingDimensions = {
-  loadedLanguage: number; // 0–1
-  emotionalAppeal: number;
-  certaintyClaiming: number;
-  /** Aggregator/headline selection framing */
-  omissionOrSelectionRisk: number;
-  /** How clear the underlying source is */
-  attributionClarity: number;
-};
-
-export type FramingAnalysis = {
-  genre: FramingGenre;
-  /** e.g. "loaded adjective", "sarcasm" */
-  headlineDevices: string[];
-  dimensions: FramingDimensions;
-  /** 2–3 sentences */
-  framingSummary: string;
-  /** Short quotes from title/snippet */
-  evidenceQuotes: string[];
-  /** What a reader should verify */
-  openQuestions: string[];
-  /** Model self-assessed 0–1 */
-  confidence: number;
-};
 
 /** How close a source is to the event; the refresh counts each tier. */
 export type SourceTier = 'primary' | 'sensor';
@@ -92,10 +61,6 @@ export type Article = {
    */
   clusterId: string | null;
   fetchedAt: string;
-  classification: FramingAnalysis | null;
-  classifiedAt: string | null;
-  /** Human-readable error; may include raw model text after a delimiter for debugging */
-  classifyError: string | null;
   /** Desired topics whose search found this article; absent when never found by topic search */
   topicIds?: string[];
   /** Search providers that returned this article; absent when never found by topic search */
@@ -131,18 +96,6 @@ export function usableBodyText(article: ArticleBody): string | null {
   }
   return article.bodyText?.trim() || null;
 }
-
-/** True when `after` has a body usable for framing and `before` didn't. */
-export function bodyNewlyUsable(before: ArticleBody, after: ArticleBody): boolean {
-  return usableBodyText(after) !== null && usableBodyText(before) === null;
-}
-
-/** Field values of an article with no framing analysis. */
-export const UNCLASSIFIED = {
-  classification: null,
-  classifiedAt: null,
-  classifyError: null,
-} as const satisfies Pick<Article, 'classification' | 'classifiedAt' | 'classifyError'>;
 
 /** Optional fetch/run metadata stored alongside articles */
 export type StoreMeta = {

@@ -32,9 +32,6 @@ function article(
     imageCredit: null,
     clusterId: null,
     fetchedAt: times.fetchedAt,
-    classification: null,
-    classifiedAt: null,
-    classifyError: null,
   };
 }
 

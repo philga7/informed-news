@@ -2,7 +2,6 @@ import type {
   Article,
   ArticleCitation,
   BodyStatus,
-  FramingAnalysis,
   SourceKind,
   SourceTier,
 } from '../types/article.js';
@@ -72,16 +71,6 @@ export function citationsFromRss(
   articleUrl: string,
 ): ArticleCitation[] {
   return [{ label: sourceName, url: articleUrl }];
-}
-
-function parseClassification(value: unknown): FramingAnalysis | null {
-  if (value === null || value === undefined) {
-    return null;
-  }
-  if (!isRecord(value)) {
-    return null;
-  }
-  return value as FramingAnalysis;
 }
 
 function parseBodyStatus(
@@ -209,9 +198,6 @@ export function migrateArticle(raw: unknown): Article {
     imageCredit: asNullableString(raw.imageCredit),
     clusterId: asNullableString(raw.clusterId),
     fetchedAt: asString(raw.fetchedAt) ?? new Date().toISOString(),
-    classification: parseClassification(raw.classification),
-    classifiedAt: asNullableString(raw.classifiedAt),
-    classifyError: asNullableString(raw.classifyError),
     ...parseTopicSearchFields(raw),
   };
 }
