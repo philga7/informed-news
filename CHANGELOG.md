@@ -1,3 +1,9 @@
+## [0.161.0](https://github.com/philga7/informed-news/compare/v0.160.2...v0.161.0) (2027-01-01)
+
+### Features
+
+* **NEWS-557:** ask Claude about World events less often ([#594](https://github.com/philga7/informed-news/issues/594)) ([1096708](https://github.com/philga7/informed-news/commit/10967082455c38c2a1fe5b8c0974aed58b839219))
+
 ## [0.160.2](https://github.com/philga7/informed-news/compare/v0.160.1...v0.160.2) (2027-01-01)
 
 ### Bug Fixes
