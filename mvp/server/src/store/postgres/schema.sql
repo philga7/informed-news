@@ -796,3 +796,25 @@ ALTER TABLE stories
   ADD COLUMN IF NOT EXISTS draft_hub_id text,
   ADD COLUMN IF NOT EXISTS admin_kept text[] NOT NULL DEFAULT '{}',
   ADD COLUMN IF NOT EXISTS watch_instructions text;
+
+-- Schema v25 (NEWS-522): readers suggest stories. A suggestion waits until the admin declines it, with
+-- a note if they write one, or publishes the story they made from it (story_id, set while that story
+-- is still a draft). No row of another table is changed. Everything below can be applied again safely.
+CREATE TABLE IF NOT EXISTS story_suggestions (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users (id),
+  subject text NOT NULL,
+  reason text,
+  link text,
+  state text NOT NULL DEFAULT 'waiting',
+  created_at timestamptz NOT NULL,
+  answered_at timestamptz,
+  note text,
+  story_id text REFERENCES stories (id) ON DELETE SET NULL,
+  CONSTRAINT story_suggestions_subject_check CHECK (subject <> ''),
+  CONSTRAINT story_suggestions_state_check CHECK (state IN ('waiting', 'added', 'declined')),
+  CONSTRAINT story_suggestions_answered_check CHECK ((state = 'waiting') = (answered_at IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS story_suggestions_user_idx ON story_suggestions (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS story_suggestions_story_idx ON story_suggestions (story_id);

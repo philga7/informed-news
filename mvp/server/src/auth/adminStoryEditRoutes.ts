@@ -35,7 +35,8 @@ import { storyStatus } from '../store/postgres/vocabulary.js';
  * session made with the MVP password alone.
  *
  *   POST   /api/admin/stories                 a new draft: { title, status, nowSummary?, categoryIds?,
- *                                             cadence?, watchInstructions?, hubId? }
+ *                                             cadence?, watchInstructions?, hubId?, suggestionId? }
+ *                                             (suggestionId: the reader's suggestion it answers)
  *   GET    /api/admin/stories/:id             what the Edit page shows
  *   PATCH  /api/admin/stories/:id             the fields that change, of those but hubId
  *   POST   /api/admin/stories/:id/publish     {}  everyone sees the draft, and its checks start
@@ -147,7 +148,7 @@ export function createAdminStoryEditRouter(deps: {
     '/admin/stories',
     handle('create', async (pool, adminUserId, req, res) => {
       const fields = body(req);
-      only(fields, [...EDIT_BODY, 'hubId']);
+      only(fields, [...EDIT_BODY, 'hubId', 'suggestionId']);
       const edit = await editFields(pool, fields);
       if (edit.title === undefined) refuse('title is required');
       if (edit.status === undefined) refuse('status is required');
@@ -159,6 +160,7 @@ export function createAdminStoryEditRouter(deps: {
         cadence: edit.cadence ?? null,
         watchInstructions: edit.watchInstructions ?? null,
         hubId: optionalTextField(fields, 'hubId'),
+        suggestionId: optionalTextField(fields, 'suggestionId'),
       });
       if (outcome.result === 'refused') refused(outcome);
       res.status(201).json({ ok: true, id: outcome.id });

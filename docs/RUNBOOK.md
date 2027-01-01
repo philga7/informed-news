@@ -492,12 +492,24 @@ A draft (a story made on the site and not published) answers `409 { ok: false, e
 
 | Method | Path | Answer |
 |--------|------|--------|
-| POST | `/api/admin/stories` | Body `{ title, status, nowSummary?, categoryIds?, cadence?, watchInstructions?, hubId? }`. `201 { ok, id }`: a draft, created by the agent named **Claude runner**, which must exist and be on, or it is `409` |
+| POST | `/api/admin/stories` | Body `{ title, status, nowSummary?, categoryIds?, cadence?, watchInstructions?, hubId?, suggestionId? }`. `201 { ok, id }`: a draft, created by the agent named **Claude runner**, which must exist and be on, or it is `409` |
 | GET | `/api/admin/stories/:id` | `{ ok, story }`: what the Edit page shows, with `watchInstructions`, `kept` (fields agents can't change: `title`, `categories`, `cadence`), `draft`, `hub`, `agentName`, `nextCheckAt` and `writers` (who wrote each entry) |
 | PATCH | `/api/admin/stories/:id` | Only the fields to change, of `title`, `status`, `nowSummary`, `categoryIds`, `cadence` and `watchInstructions`. A title, categories or cadence that changed is kept from then on |
 | POST | `/api/admin/stories/:id/publish` | Body `{}`. Shared from now on, a branch when it was made part of a larger story, and the first check is due at once unless its cadence is empty |
 | POST | `/api/admin/stories/:id/entries` | An entry, with the fields of a private story's entry, `corrects` included |
 | POST | `/api/admin/stories/:id/entries/:entryId/remove` | Body `{ reason }`. A soft remove, recorded as the admin's |
+
+**Readers' suggestions** (table `story_suggestions`, schema v25). Every change needs an email sign-in, or it is `403`.
+
+| Method | Path | Answer |
+|--------|------|--------|
+| GET | `/api/suggestions` | `{ ok, limit, suggestions }`: the caller's own, waiting first, then newest first, each `waiting`, `added` or `declined` |
+| POST | `/api/suggestions` | Body `{ subject, reason?, link? }` (200, 1000 and 1000 characters; the link is http or https). `409` with three waiting |
+| POST | `/api/suggestions/:id/take-back` | Body `{}`. Deletes one of the caller's that still waits |
+| GET | `/api/admin/suggestions` | Admin only. `{ ok, counts, suggestions }`, with `from` (the reader's name) and `draftId` |
+| POST | `/api/admin/suggestions/:id/decline` | Admin only. Body `{ note? }`, up to 500 characters. `409` when it is already answered or has a draft |
+
+A `suggestionId` on `POST /api/admin/stories` ties the draft to the suggestion, and publishing the draft marks it added. An older server ignores the table, so a draft published while rolled back leaves its suggestion waiting; once back on v25, decline it with a note.
 
 To let agents set a kept field again: `UPDATE stories SET admin_kept = array_remove(admin_kept, 'title') WHERE id = '<id>'` (or `'categories'`, `'cadence'`).
 
