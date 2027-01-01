@@ -893,6 +893,12 @@
 			});
 		};
 
+		// A card opened or closed (NEWS-571) changes the page's height, as a filter does. `toggle` does not bubble.
+		const onCardToggle = (event: Event): void => {
+			if (event.target instanceof HTMLDetailsElement) afterListChange?.();
+		};
+
+		document.addEventListener('toggle', onCardToggle, true);
 		window.addEventListener('scroll', onWindowScroll, { passive: true });
 		window.addEventListener('pagehide', onPageHide);
 
@@ -907,6 +913,7 @@
 			fitTimer = null;
 			// Home is an in-app link, so pagehide does not run. Flush the queued clear.
 			flushPending();
+			document.removeEventListener('toggle', onCardToggle, true);
 			window.removeEventListener('scroll', onWindowScroll);
 			window.removeEventListener('pagehide', onPageHide);
 		};
@@ -1078,6 +1085,7 @@
 					entryDay={sinceDate}
 					written={{ day: readerMonthDay(brief.writtenAt), clock: clockWithZone(new Date(brief.writtenAt), undefined, undefined) }}
 					onCite={(event, id) => void openCited(event, id)}
+					onToggle={() => afterListChange?.()}
 				/>
 			{/key}
 		{/if}
@@ -1113,7 +1121,9 @@
 <div class="story-frame" class:has-rail={showRail}>
 <div class="story-main tl-scope">
 {#if digest !== null}
-	<WhatChanged {digest} since={digestSince} unchangedNote={timeline.unchangedNote} />
+	{#key timeline.id}
+		<WhatChanged {digest} since={digestSince} unchangedNote={timeline.unchangedNote} onToggle={() => afterListChange?.()} />
+	{/key}
 {/if}
 {#if lead !== null}
 	<LeadModule {lead} storyId={timeline.id} branches={rail?.branches ?? []} chipFor={frontChip} onPick={pickFront} />

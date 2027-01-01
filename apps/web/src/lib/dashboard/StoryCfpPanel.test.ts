@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
+import { renderOpen } from './openCards';
 import StoryRail from './StoryRail.svelte';
 import { readStoryRail, storyRailVisible, type RailCfpItem, type RailCfpStub, type StoryRail as Rail } from './storyRail';
 
@@ -16,7 +17,7 @@ const item = (index: number, extra: Partial<RailCfpItem> = {}): RailCfpItem => (
 });
 
 function draw(cfp: (RailCfpItem | RailCfpStub)[], extra: Partial<Rail> = {}) {
-	return render(StoryRail, {
+	return renderOpen(StoryRail, {
 		props: { rail: { ...empty, cfp, ...extra }, entries: [], now: NOW, storyId: 's' },
 	});
 }
@@ -93,7 +94,7 @@ describe('CFP about this story (NEWS-489)', () => {
 
 	it('sits directly under Breaking', () => {
 		draw([item(0)], { breaking: [{ id: 'b', occurredAt: '2026-11-18T10:00:00Z', headline: 'B', label: 'on_record', storyId: null, entryId: null }] });
-		const order = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+		const order = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
 		expect(order).toEqual(['BREAKING ABOUT THIS STORY', 'CFP ABOUT THIS STORY']);
 	});
 });

@@ -680,6 +680,41 @@ export function railPanels(rail: StoryRail | null): { seats: RailSeat[]; modules
 	};
 }
 
+type RailCardId = 'details' | 'dates' | 'news' | 'sources' | 'related';
+
+/** What each rail card says while it is closed (NEWS-571). Null: nothing in it, so no card. */
+export function railHints(rail: {
+	panels: { title: string }[];
+	dates: RailDate[];
+	breaking: number;
+	cfp: number;
+	artifacts: number;
+	outlets: number;
+	chart: string | null;
+	/** Ids, where a story both related and sharing a tag counts once. */
+	stories: string[];
+	now: Date;
+}): Record<RailCardId, string | null> {
+	const line = (parts: (string | false | null | undefined)[]): string | null => parts.filter(Boolean).join(' · ') || null;
+	const counted = (count: number, one: string, many: string): string | false => count > 0 && `${count} ${count === 1 ? one : many}`;
+	const next = rail.dates[0];
+	return {
+		// "Earthquakes · Iran and the Strait of Hormuz" is "Earthquakes" here, as the line has its own dots.
+		details: line(rail.panels.map((panel) => panel.title.split(' · ')[0])),
+		dates:
+			next === undefined
+				? null
+				: line([
+						formatStoryDateRange(next.startsOn, next.endsOn, rail.now),
+						next.label,
+						rail.dates.length > 1 && `${rail.dates.length - 1} more`,
+					]),
+		news: line([rail.breaking > 0 && `${rail.breaking} breaking`, counted(rail.cfp, 'CFP item', 'CFP items')]),
+		sources: line([counted(rail.artifacts, 'record', 'records'), counted(rail.outlets, 'outlet', 'outlets'), rail.chart]),
+		related: line([counted(new Set(rail.stories).size, 'story', 'stories')]),
+	};
+}
+
 /** A hub's branches as its page lists them (NEWS-550): newest update first, undated ones after, closed ones last. */
 export function listedBranches(branches: readonly RailBranch[]): RailBranch[] {
 	const closed = (branch: RailBranch) => (branch.status === 'closed' ? 1 : 0);

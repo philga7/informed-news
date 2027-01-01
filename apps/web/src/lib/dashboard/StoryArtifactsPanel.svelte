@@ -10,13 +10,9 @@
 
 	let {
 		items,
-		folded = false,
-		onSummaryClick = () => {},
 	}: {
 		/** Newest record first, as the rail sends them. */
 		items: (Artifact | ArtifactStub)[];
-		folded?: boolean;
-		onSummaryClick?: (event: MouseEvent) => void;
 	} = $props();
 
 	let expanded = $state(false);
@@ -26,65 +22,50 @@
 </script>
 
 {#if items.length > 0}
-	<section class="card" aria-labelledby="rail-artifacts">
-		<details class="fold" open={!folded}>
-			<summary class="head" onclick={onSummaryClick}>
-				<span class="h3" role="heading" aria-level="3" id="rail-artifacts">ARTIFACTS</span>
-				{#if overflow && !expanded}<span class="count">{FIRST_VIEW} of {items.length}</span>{/if}
-			</summary>
-			<ul class="rows" id="rail-artifacts-rows">
-				{#each shown as item (item.id)}
-					{#if 'removed' in item}
-						<li class="removal">{item.removed.text}</li>
-					{:else}
-						<li>
-							<span class="kind">
-								<span>{item.type}</span>
-								{#if item.date !== null}<time datetime={item.date}>{formatChartDay(item.date, true)}</time>{/if}
-							</span>
-							<a class="title" href={item.url} target="_blank" rel="noopener noreferrer"><span>{artifactTitle(item)} <span aria-hidden="true">↗</span></span></a>
-							<span class="issuer">{item.issuer}</span>
-						</li>
-					{/if}
-				{/each}
-			</ul>
-			{#if overflow}
-				<button
-					type="button"
-					class="toggle"
-					aria-expanded={expanded}
-					aria-controls="rail-artifacts-rows"
-					onclick={() => (expanded = !expanded)}>
-					{expanded ? 'Show fewer' : `Show all ${items.length}`}
-				</button>
-			{/if}
-		</details>
+	<section aria-labelledby="rail-artifacts">
+		<div class="head">
+			<h4 id="rail-artifacts">ARTIFACTS</h4>
+			{#if overflow && !expanded}<span class="count">{FIRST_VIEW} of {items.length}</span>{/if}
+		</div>
+		<ul class="rows" id="rail-artifacts-rows">
+			{#each shown as item (item.id)}
+				{#if 'removed' in item}
+					<li class="removal">{item.removed.text}</li>
+				{:else}
+					<li>
+						<span class="kind">
+							<span>{item.type}</span>
+							{#if item.date !== null}<time datetime={item.date}>{formatChartDay(item.date, true)}</time>{/if}
+						</span>
+						<a class="title" href={item.url} target="_blank" rel="noopener noreferrer"><span>{artifactTitle(item)} <span aria-hidden="true">↗</span></span></a>
+						<span class="issuer">{item.issuer}</span>
+					</li>
+				{/if}
+			{/each}
+		</ul>
+		{#if overflow}
+			<button
+				type="button"
+				class="toggle"
+				aria-expanded={expanded}
+				aria-controls="rail-artifacts-rows"
+				onclick={() => (expanded = !expanded)}>
+				{expanded ? 'Show fewer' : `Show all ${items.length}`}
+			</button>
+		{/if}
 	</section>
 {/if}
 
 <style>
-	/* The rail's card look; custom properties come from .story-rail. */
-	.card {
-		background: var(--tl-card);
-		border: 1px solid var(--tl-line);
-		border-radius: 8px;
-		padding: 0.75rem 0.8rem 0.85rem;
-		min-width: 0;
-	}
-
+	/* Custom properties come from .story-rail. */
 	.head {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 0.5rem;
-		list-style: none;
 	}
 
-	.head::-webkit-details-marker {
-		display: none;
-	}
-
-	.h3,
+	h4,
 	.count {
 		font-family: var(--font-mono);
 		font-variant-caps: all-small-caps;
@@ -95,8 +76,7 @@
 		color: var(--tl-muted);
 	}
 
-	.h3 {
-		display: block;
+	h4 {
 		margin: 0 0 0.55rem;
 		overflow-wrap: anywhere;
 	}
@@ -104,22 +84,6 @@
 	.count {
 		letter-spacing: 0;
 		white-space: nowrap;
-	}
-
-	/* Closed on any width (a phone turned to landscape), as the rail's other panels. */
-	.fold:not([open]) > .head {
-		align-items: center;
-		cursor: pointer;
-	}
-
-	.fold:not([open]) > .head .h3 {
-		margin: 0;
-	}
-
-	.fold:not([open]) > .head::after {
-		content: '▾';
-		color: var(--tl-muted);
-		font-size: 0.75rem;
 	}
 
 	.rows {
@@ -184,28 +148,8 @@
 		cursor: pointer;
 	}
 
-	/* A phone: the section is a 44px row that folds, the button spans the card. */
+	/* A phone: the button spans the card. */
 	@media (max-width: 39.99rem) {
-		.head {
-			align-items: center;
-			min-height: 44px;
-			cursor: pointer;
-		}
-
-		.head .h3 {
-			margin: 0;
-		}
-
-		.head::after {
-			content: '▾';
-			color: var(--tl-muted);
-			font-size: 0.75rem;
-		}
-
-		details[open] > .head::after {
-			content: '▴';
-		}
-
 		a.title {
 			display: flex;
 			align-items: center;

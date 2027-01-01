@@ -2,7 +2,7 @@
 	/**
 	 * The AI-written brief inside the story's NOW box (NEWS-482, drawing "In the NOW box"): points
 	 * in two columns, each with the label the server worked out and links to the entries it rests
-	 * on. On a phone it is one row until tapped. The links are `noscroll`: the timeline scrolls to
+	 * on. It is one row until opened, at every width (NEWS-571). The links are `noscroll`: the timeline scrolls to
 	 * the entry itself, and the router would then put the page back at the top.
 	 */
 	import EntryLabelChip from './EntryLabelChip.svelte';
@@ -18,12 +18,19 @@
 		written: { day: string; clock: string };
 		/** A cited entry's link was clicked. */
 		onCite?: (event: MouseEvent, entryId: string) => void;
+		/** It opened or closed, so the page's height changed. */
+		onToggle?: () => void;
 	}
 
-	let { brief, storyId, entryDay, written, onCite }: Props = $props();
+	let { brief, storyId, entryDay, written, onCite, onToggle }: Props = $props();
 
 	const uid = $props.id();
 	let open = $state(false);
+
+	function toggle(): void {
+		open = !open;
+		onToggle?.();
+	}
 
 	const entries = (count: number): string => `${count} ${count === 1 ? 'entry' : 'entries'}`;
 
@@ -40,8 +47,7 @@
 
 <section class="brief" class:open aria-label="Brief">
 	<h3>
-		<span class="wide">Brief</span>
-		<button type="button" aria-expanded={open} aria-controls="{uid}-body" onclick={() => (open = !open)}>
+		<button type="button" data-tl-control aria-expanded={open} aria-controls="{uid}-body" onclick={toggle}>
 			<span><span class="word">Brief</span> <span class="meta">· {brief.points.length} points · {written.day}</span></span>
 			<span class="mark" aria-hidden="true">{open ? '▴' : '▾'}</span>
 		</button>
@@ -89,13 +95,37 @@
 		color: #8b8b93;
 	}
 
-	.wide,
 	.word {
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 	}
 
 	button {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		width: 100%;
+		min-height: 36px;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		font-size: 0.8rem;
+		color: #ececee;
+		text-align: left;
+		cursor: pointer;
+	}
+
+	button:hover .word {
+		color: #8fb0ff;
+	}
+
+	.meta,
+	.mark {
+		color: #8b8b93;
+	}
+
+	.brief:not(.open) .content {
 		display: none;
 	}
 
@@ -164,35 +194,10 @@
 		color: #8fb0ff;
 	}
 
-	/* A phone: one 44px row until tapped, then one column. */
+	/* A phone: a 44px row, then one column. */
 	@media (max-width: 39.99rem) {
-		.wide {
-			display: none;
-		}
-
 		button {
-			display: flex;
-			justify-content: space-between;
-			align-items: center;
-			width: 100%;
 			min-height: 44px;
-			padding: 0;
-			border: 0;
-			background: none;
-			font: inherit;
-			font-size: 0.8rem;
-			color: #ececee;
-			text-align: left;
-			cursor: pointer;
-		}
-
-		.meta,
-		.mark {
-			color: #8b8b93;
-		}
-
-		.brief:not(.open) .content {
-			display: none;
 		}
 
 		ul {

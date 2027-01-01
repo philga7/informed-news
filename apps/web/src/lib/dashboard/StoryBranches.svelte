@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
 	 * A hub's branches (NEWS-550): a box under the NOW box, on every width, so it does not
-	 * depend on the rail having anything else to show. Five rows first; the rest open in place.
+	 * depend on the rail having anything else to show. Closed until opened (NEWS-571), then five
+	 * rows first; the rest open in place.
 	 */
 	import { listedBranches, type BranchStatus, type RailBranch } from './storyRail';
 
@@ -25,47 +26,77 @@
 
 {#if listed.length > 0}
 	<section class="branches" aria-labelledby="story-branches">
-		<div class="head">
-			<h3 id="story-branches">Branches</h3>
-			<span>{overflow && !expanded ? `${FIRST_VIEW} of ${listed.length}` : listed.length}</span>
-		</div>
-		<ul id="story-branches-rows">
-			{#each shown as branch (branch.id)}
-				<li>
-					<span class="status-cell">
-						{#if branch.status !== undefined}<span class="status" data-status={branch.status}>{statusWord(branch.status)}</span>{/if}
-					</span>
-					<a href="/shell/story/{encodeURIComponent(branch.id)}">{branch.title}</a>
-					{#if branch.updatedAt !== undefined}
-						<time datetime={branch.updatedAt}>updated {monthDay(branch.updatedAt)}</time>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-		{#if overflow}
-			<button type="button" aria-expanded={expanded} aria-controls="story-branches-rows" onclick={() => (expanded = !expanded)}>
-				{expanded ? 'Show fewer' : `Show all ${listed.length}`}
-			</button>
-		{/if}
+		<details>
+			<summary data-tl-control>
+				<h3><span id="story-branches">Branches</span> <span class="count">· {listed.length}</span></h3>
+			</summary>
+			<ul id="story-branches-rows">
+				{#each shown as branch (branch.id)}
+					<li>
+						<span class="status-cell">
+							{#if branch.status !== undefined}<span class="status" data-status={branch.status}>{statusWord(branch.status)}</span>{/if}
+						</span>
+						<a href="/shell/story/{encodeURIComponent(branch.id)}">{branch.title}</a>
+						{#if branch.updatedAt !== undefined}
+							<time datetime={branch.updatedAt}>updated {monthDay(branch.updatedAt)}</time>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if overflow}
+				<button type="button" data-tl-control aria-expanded={expanded} aria-controls="story-branches-rows" onclick={() => (expanded = !expanded)}>
+					{expanded ? 'Show fewer' : `Show all ${listed.length}`}
+				</button>
+			{/if}
+		</details>
 	</section>
 {/if}
 
 <style>
 	.branches {
 		margin: 0.7rem 0 0;
-		padding: 0.75rem 0.95rem 0.35rem;
+		padding: 0 0.95rem;
 		background: #111114;
 		border: 1px solid #232328;
 		border-radius: 8px;
 	}
 
-	.head {
+	summary {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
+		min-height: 44px;
 		font-family: var(--font-mono);
-		font-size: 0.75rem;
+		font-size: 0.8rem;
+		color: #ececee;
+		list-style: none;
+		cursor: pointer;
+	}
+
+	summary::-webkit-details-marker {
+		display: none;
+	}
+
+	summary::after {
+		content: '▾';
+		color: #8b8b93;
+	}
+
+	details[open] > summary::after {
+		content: '▴';
+	}
+
+	summary:hover h3 {
+		color: #8fb0ff;
+	}
+
+	summary:focus-visible {
+		outline: 2px solid #8fb0ff;
+		outline-offset: 2px;
+	}
+
+	.count {
 		color: #8b8b93;
 	}
 
@@ -79,8 +110,8 @@
 
 	ul {
 		list-style: none;
-		margin: 0.25rem 0 0;
-		padding: 0;
+		margin: 0;
+		padding: 0 0 0.35rem;
 	}
 
 	li {

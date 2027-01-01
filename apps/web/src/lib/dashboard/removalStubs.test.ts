@@ -6,6 +6,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { page } from '$app/state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openCards } from './openCards';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import StoryPage from '../../routes/shell/story/[id]/+page.svelte';
 import DashboardHome from './DashboardHome.svelte';
@@ -277,6 +278,7 @@ describe('shapes only some readers get', () => {
 			rail: { ...emptyRail, removed, related: [{ id: 'o', title: 'Other', note: 'n', removed: { text: REMOVED } }] },
 		});
 		expect(await screen.findByText('Row 0')).toBeVisible();
+		openCards();
 		expect(screen.getByText('Other')).toBeVisible();
 	});
 });

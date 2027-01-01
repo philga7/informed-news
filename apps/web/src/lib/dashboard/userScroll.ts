@@ -28,7 +28,7 @@ export type UserScrollOptions = {
 	keys: ReadonlySet<string>;
 	/**
 	 * `controls`: a key pressed on any button, link or field is not a scroll.
-	 * `fields`: a key in a field is not a scroll, and Space on a button or link presses it.
+	 * `fields`: a key in a field is not a scroll, and Space on a button, link or card heading presses it.
 	 */
 	keyIgnore: 'controls' | 'fields';
 	/** A press that starts on this selector never counts as a small move. */
@@ -93,7 +93,7 @@ export function trackUserScroll(options: UserScrollOptions): UserScroll {
 				if (target.closest('button, a, input, textarea, select')) return;
 			} else {
 				if (target.closest('input, textarea, select')) return;
-				if (event.key === ' ' && target.closest('button, a')) return;
+				if (event.key === ' ' && target.closest('button, a, summary')) return;
 			}
 		}
 		scrolled();

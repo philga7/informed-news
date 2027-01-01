@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openCards } from './open-cards';
 
 /**
  * CFP about this story (NEWS-489): the rail panel's place and layout, which jsdom
@@ -85,6 +86,7 @@ for (const width of [1280, 390, 375, 320]) {
 		await page.setViewportSize({ width, height: 900 });
 		await install(page);
 		await page.goto('/shell/story/story-1');
+		await openCards(page);
 		const breaking = page.getByRole('heading', { name: 'BREAKING ABOUT THIS STORY' });
 		const heading = page.getByRole('heading', { name: 'CFP ABOUT THIS STORY' });
 		await expect(heading).toBeVisible();
@@ -101,10 +103,6 @@ for (const width of [1280, 390, 375, 320]) {
 			expect(headingBox.y).toBeGreaterThan(timelineBox.y + timelineBox.height - 1);
 		}
 		const panel = page.getByRole('region', { name: /cfp about this story/i });
-		if (width < 640) {
-			const closed = page.locator('.story-rail details:not([open]) > summary');
-			while ((await closed.count()) > 0) await closed.first().click();
-		}
 		await expect(panel.getByText('5 of 12')).toBeVisible();
 		const button = panel.getByRole('button', { name: 'Show all 12' });
 		await expect(button).toBeVisible();

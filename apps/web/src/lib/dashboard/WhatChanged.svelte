@@ -42,13 +42,26 @@
 		/** Already formatted by the page, or null when no last-opened time is known. */
 		since: string | null;
 		unchangedNote: string | null;
+		/** The rest opened or closed, so the page's height changed. */
+		onToggle?: () => void;
 	}
 
-	let { digest, since, unchangedNote }: Props = $props();
+	let { digest, since, unchangedNote, onToggle }: Props = $props();
 
 	const count = $derived(entryCount(digest.count));
 	const range = $derived(since === null ? count : `${since} → now · ${count}`);
 	const unchanged = $derived(unchangedLine(unchangedNote));
+
+	/** Lines shown until the rest are opened (NEWS-571). */
+	const FIRST_VIEW = 3;
+	let expanded = $state(false);
+	const overflow = $derived(digest.lines.length > FIRST_VIEW);
+	const shown = $derived(expanded ? digest.lines : digest.lines.slice(0, FIRST_VIEW));
+
+	function toggle(): void {
+		expanded = !expanded;
+		onToggle?.();
+	}
 </script>
 
 <section class="digest" aria-labelledby="what-changed-heading">
@@ -56,14 +69,19 @@
 		<h3 id="what-changed-heading">What changed since you last opened this story</h3>
 		<p class="range">{range}</p>
 	</div>
-	<ul>
-		{#each digest.lines as line, index (index)}
+	<ul id="what-changed-lines">
+		{#each shown as line, index (index)}
 			<li><span class="mark plus" aria-hidden="true">+</span><span class="text">{line}</span></li>
 		{/each}
 		{#if unchanged !== null}
 			<li class="unchanged"><span class="mark" aria-hidden="true">=</span><span class="text">{unchanged}</span></li>
 		{/if}
 	</ul>
+	{#if overflow}
+		<button type="button" data-tl-control aria-expanded={expanded} aria-controls="what-changed-lines" onclick={toggle}>
+			{expanded ? 'Show fewer' : `Show all ${digest.lines.length} changes`}
+		</button>
+	{/if}
 </section>
 
 <style>
@@ -132,6 +150,19 @@
 		color: var(--tl-muted);
 	}
 
+	button {
+		min-height: 36px;
+		margin-top: 0.2rem;
+		padding: 0 0.75rem;
+		border: 1px solid #3f3f46;
+		border-radius: 6px;
+		background: transparent;
+		color: var(--tl-text);
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		cursor: pointer;
+	}
+
 	.text {
 		min-width: 0;
 		overflow-wrap: anywhere;
@@ -141,6 +172,11 @@
 	@media (max-width: 640px) {
 		.digest {
 			padding: 0.85rem 0.7rem;
+		}
+
+		button {
+			width: 100%;
+			min-height: 44px;
 		}
 	}
 </style>

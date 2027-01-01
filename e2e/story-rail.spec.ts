@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openCards } from './open-cards';
 
 /**
  * Story page right rail (NEWS-281). Layout that jsdom cannot measure.
@@ -93,6 +94,7 @@ for (const width of [1280, 833]) {
 		await page.setViewportSize({ width, height: 900 });
 		await install(page, rail, entries);
 		await page.goto('/shell/story/story-1');
+		await openCards(page);
 		await expect(page.getByRole('heading', { name: 'Seats - 26th Knesset' })).toBeVisible();
 		const box = await boxes(page);
 		expect(box.rail.x).toBeGreaterThan(box.timeline.x);
@@ -104,6 +106,7 @@ for (const width of [640, 390, 375]) {
 		await page.setViewportSize({ width, height: 900 });
 		await install(page, rail, entries);
 		await page.goto('/shell/story/story-1');
+		await openCards(page);
 		await expect(page.getByRole('heading', { name: 'Seats - 26th Knesset' })).toBeVisible();
 		const box = await boxes(page);
 		expect(box.rail.y).toBeGreaterThanOrEqual(box.timeline.bottom - 1);
@@ -114,12 +117,40 @@ test('a long unspaced string does not widen a 375px page, and a reload keeps the
 	await page.setViewportSize({ width: 375, height: 800 });
 	await install(page, rail, entries);
 	await page.goto('/shell/story/story-1');
+	await openCards(page);
 	await expect(page.getByRole('heading', { name: 'Seats - 26th Knesset' })).toBeVisible();
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 	expect(overflow).toBeLessThanOrEqual(1);
 	await page.reload();
+	await openCards(page);
 	await expect(page.getByRole('heading', { name: 'Seats - 26th Knesset' })).toBeVisible();
 });
+
+/** NEWS-571: every card starts closed, says what is inside, and opens by mouse or keyboard. */
+for (const width of [1280, 390]) {
+	test(`at ${width}px the rail is closed cards that open in place and never mark the story read`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		const reads: string[] = [];
+		await install(page, rail, entries);
+		page.on('request', (request) => {
+			if (request.url().includes('/read-marker') && (request.postData() ?? '').includes('readUpTo')) reads.push(request.postData()!);
+		});
+		await page.goto('/shell/story/story-1');
+		const headings = page.locator('.story-rail summary');
+		await expect(headings).toHaveCount(4);
+		await expect(page.locator('.story-rail details[open]')).toHaveCount(0);
+		await expect(headings.first()).toContainText('Seats - 26th Knesset');
+		for (const heading of await headings.all()) expect((await heading.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+		await headings.first().focus();
+		await page.keyboard.press('Space');
+		await expect(page.getByRole('heading', { name: 'Seats - 26th Knesset' })).toBeVisible();
+		await headings.nth(1).click();
+		await expect(page.locator('.story-rail details[open]')).toHaveCount(2);
+		await headings.nth(1).click();
+		await expect(page.locator('.story-rail details[open]')).toHaveCount(1);
+		expect(reads).toEqual([]);
+	});
+}
 
 /** NEWS-456: the seats panel draws as a chamber at 360px and wider, the bar below. */
 const chamberRail = {
@@ -148,10 +179,9 @@ for (const [width, kind] of [
 		await page.setViewportSize({ width, height: 900 });
 		await install(page, chamberRail, entries);
 		await page.goto('/shell/story/story-1');
+		await openCards(page);
 		const heading = page.getByRole('heading', { name: 'Seats - 26th Knesset' });
 		await expect(heading).toBeVisible();
-		// A phone folds the rail: open the seats card.
-		if (width < 640) await heading.click();
 		await expect(page.locator(`[data-seats="${kind}"]`)).toBeVisible();
 		if (kind === 'chamber') {
 			await expect(page.locator('[data-seat]')).toHaveCount(120);
@@ -211,9 +241,9 @@ for (const [width, kind] of [
 		await page.setViewportSize({ width, height: 900 });
 		await install(page, partyRail, entries);
 		await page.goto('/shell/story/story-1');
+		await openCards(page);
 		const heading = page.getByRole('heading', { name: 'Seats - 26th Knesset' });
 		await expect(heading).toBeVisible();
-		if (width < 640) await heading.click();
 		await expect(page.locator(`[data-seats="${kind}"]`)).toBeVisible();
 		if (kind === 'chamber') {
 			await expect(page.locator('[data-seat]')).toHaveCount(120);

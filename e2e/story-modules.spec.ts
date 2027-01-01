@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openCards } from './open-cards';
 
 /**
  * Story page modules (NEWS-456): the lead module above the timeline, the rest in the
@@ -135,6 +136,7 @@ for (const width of [1280, 390, 375, 320]) {
 		await page.setViewportSize({ width, height: 900 });
 		await install(page, rail, entries);
 		await page.goto('/shell/story/story-1');
+		await openCards(page);
 		const lead = page.locator('[data-lead="fronts"]');
 		await expect(lead).toBeVisible();
 		const leadBox = await lead.boundingBox();
@@ -145,11 +147,6 @@ for (const width of [1280, 390, 375, 320]) {
 		await expect(page.getByRole('heading', { name: 'What to watch' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'BREAKING ABOUT THIS STORY' })).toBeVisible();
 		await expect(page.getByRole('heading', { name: 'ALSO IN' })).toBeVisible();
-		// Open every folded rail card on a phone, then measure.
-		if (width < 640) {
-			const closed = page.locator('.story-rail details:not([open]) > summary');
-			while ((await closed.count()) > 0) await closed.first().click();
-		}
 		await lead.getByRole('button', { name: 'All 6 ›' }).click();
 		const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 		expect(overflow).toBeLessThanOrEqual(1);
@@ -160,6 +157,7 @@ test('a tap on a front filters the timeline to its tag', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await install(page, rail, entries);
 	await page.goto('/shell/story/story-1');
+	await openCards(page);
 	await page.getByRole('button', { name: /^Hormuz: ADNOC/ }).click();
 	await expect(page.getByRole('button', { name: /^Hormuz/, pressed: true })).toBeVisible();
 	const timeline = page.locator('section.timeline');

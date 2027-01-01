@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	/**
-	 * Right rail of the story page. Empty panels are left out. The root is
-	 * omitted when every panel is empty, so the page stays one column.
+	 * Right rail of the story page: its panels in up to five cards, each closed until opened
+	 * (NEWS-571). Empty panels and cards are left out. The root is omitted when every panel is
+	 * empty, so the page stays one column.
 	 */
 	import {
 		entryChart,
@@ -12,10 +13,12 @@
 		formatModuleDate,
 		httpCitation,
 		newYorkDay,
+		railHints,
 		railPanels,
 		type RailEntry,
 		type StoryRail,
 	} from './storyRail';
+	import RailCard from './RailCard.svelte';
 	import StoryArtifactsPanel from './StoryArtifactsPanel.svelte';
 	import StoryCfpPanel from './StoryCfpPanel.svelte';
 	import MatchedNote from './MatchedNote.svelte';
@@ -26,27 +29,14 @@
 	import { CHAMBER_MIN_WIDTH_PX } from './seatsChamber';
 
 	/**
-	 * NEWS-344 (PhoneStory): on a phone the rail sits under the timeline with each section
-	 * folded until tapped. Wide screens open every section. Decided once, when the page opens.
-	 */
-	let folded = $state(false);
-	/**
 	 * NEWS-456: a screen 360px wide or more can draw seats as a chamber. Decided once, too.
 	 * It starts true, so only a phone under 360px swaps (chamber to bar) after the page opens.
 	 */
 	let wide = $state(true);
 	onMount(() => {
 		const media = typeof window.matchMedia === 'function' ? window.matchMedia.bind(window) : null;
-		folded = media !== null && media('(max-width: 39.99rem)').matches;
 		wide = media !== null && media(`(min-width: ${CHAMBER_MIN_WIDTH_PX}px)`).matches;
 	});
-
-	/** Wide screens keep the rail open: a click on an open heading does nothing there. */
-	function keepOpenWhenWide(event: MouseEvent): void {
-		const fold = (event.currentTarget as HTMLElement).parentElement;
-		const phone = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 39.99rem)').matches;
-		if (!phone && fold instanceof HTMLDetailsElement && fold.open) event.preventDefault();
-	}
 
 	interface Props {
 		rail: StoryRail | null;
@@ -82,18 +72,21 @@
 	const sourceGroups = $derived((rail?.sources.groups ?? []).filter((group) => group.outlets.length > 0));
 	const sourceNote = $derived(sourceGroups.length > 0 ? (rail?.sources.note ?? null) : null);
 	const related = $derived(rail?.related ?? []);
-	const visible = $derived(
-		seats.length > 0 ||
-			modules.length > 0 ||
-			breaking.length > 0 ||
-			cfp.length > 0 ||
-			artifacts.length > 0 ||
-			dates.length > 0 ||
-			buckets.length > 0 ||
-			sourceGroups.length > 0 ||
-			related.length > 0 ||
-			alsoIn.length > 0,
+	/** Each card's line, or null when the card has nothing in it. */
+	const hints = $derived(
+		railHints({
+			panels: [...seats, ...modules],
+			dates,
+			breaking: breaking.length,
+			cfp: cfp.length,
+			artifacts: artifacts.length,
+			outlets: new Set(sourceGroups.flatMap((group) => group.outlets.map((outlet) => outlet.name))).size,
+			chart: buckets.length > 0 ? `Entries per ${unitWord}` : null,
+			stories: [...related.map((row) => row.id), ...alsoIn.flatMap((group) => group.stories.map((story) => story.id))],
+			now,
+		}),
 	);
+	const visible = $derived(Object.values(hints).some((hint) => hint !== null));
 
 	const chartEnds = $derived.by(() => {
 		const first = buckets[0]?.date;
@@ -109,161 +102,157 @@
 
 {#if visible}
 	<aside class="story-rail" aria-label="Story details">
-		{#each seats as panel, panelIndex (panel.title + String(panelIndex))}
-			<section class="card" aria-labelledby="rail-seats-{panelIndex}">
-				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-seats-{panelIndex}">{panel.title}</span></summary>
-				<SeatsChart {panel} {wide} />
-				</details>
-			</section>
-		{/each}
-
-		{#each modules as module (module.id)}
-			<section class="card" aria-labelledby="rail-module-{module.id}" data-rail-module={module.kind}>
-				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-module-{module.id}">{module.title}</span></summary>
-				<StoryModule {module} {storyId} {branches} {now} {chipFor} {onPick} />
-				</details>
-			</section>
-		{/each}
-
-		{#if breaking.length > 0}
-			<section class="card" aria-labelledby="rail-breaking">
-				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-breaking">BREAKING ABOUT THIS STORY</span></summary>
-				<ul class="breaking">
-					{#each breaking as item (item.id)}
-						<li>
-							<span class="when">{formatModuleDate(newYorkDay(new Date(item.occurredAt)), now)}</span>
-							<EntryLabelChip label={item.label} />
-							{#if item.entryId !== null && item.storyId !== null}
-								<a href="/shell/story/{encodeURIComponent(item.storyId)}?entry={encodeURIComponent(item.entryId)}">{item.headline}</a>
-							{:else}
-								<span class="what">{item.headline}</span>
-							{/if}
-							{#if item.matched}
-								<MatchedNote kind="breaking" id={item.id} title={item.headline} {admin} onUnlinked={() => unlinked.push(`breaking:${item.id}`)} />
-							{/if}
-						</li>
-					{/each}
-				</ul>
-				</details>
-			</section>
-		{/if}
-
-		<!-- Keyed by story, so "Show all" on one story never carries over to the next. -->
+		<!-- Keyed by story, so a card or list opened on one story is closed on the next. -->
 		{#key storyId}
-			<StoryCfpPanel items={cfp} {now} {folded} onSummaryClick={keepOpenWhenWide} {admin} onUnlinked={(id) => unlinked.push(`cfp_item:${id}`)} />
-		{/key}
-
-		{#if dates.length > 0}
-			<section class="card" aria-labelledby="rail-dates">
-				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-dates">NEXT DATES</span></summary>
-				<ul class="dates">
-					{#each dates as date, index (`${date.startsOn}-${date.label}-${index}`)}
-						<li>
-							<span class="when">{formatStoryDateRange(date.startsOn, date.endsOn, now)}</span>
-							<span class="what">{date.label}</span>
-						</li>
+			{#if hints.details !== null}
+				<RailCard id="details" title="Key details" hint={hints.details}>
+					{#each seats as panel, panelIndex (panel.title + String(panelIndex))}
+						<section aria-labelledby="rail-seats-{panelIndex}">
+							<h4 id="rail-seats-{panelIndex}">{panel.title}</h4>
+							<SeatsChart {panel} {wide} />
+						</section>
 					{/each}
-				</ul>
-				</details>
-			</section>
-		{/if}
 
-		{#if buckets.length > 0 && chartEnds !== null}
-			<section class="card" aria-labelledby="rail-chart">
-				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-chart">ENTRIES PER {unitWord.toUpperCase()}</span></summary>
-				<div
-					class="chart"
-					role="img"
-					aria-label="Entries per {unitWord} from {chartEnds.first} to {chartEnds.last}"
-				>
-					<div class="bars">
-						{#each buckets as bucket, index (bucket.date)}
-							<div class="slot">
-								<div
-									class="bar"
-									class:latest={index === buckets.length - 1}
-									data-day={bucket.date}
-									data-latest={index === buckets.length - 1 ? 'true' : undefined}
-									style:height={bucket.count === 0 ? '0' : `${(bucket.count / chartMax) * 100}%`}
-								></div>
-							</div>
+					{#each modules as module (module.id)}
+						<section aria-labelledby="rail-module-{module.id}" data-rail-module={module.kind}>
+							<h4 id="rail-module-{module.id}">{module.title}</h4>
+							<StoryModule {module} {storyId} {branches} {now} {chipFor} {onPick} />
+						</section>
+					{/each}
+				</RailCard>
+			{/if}
+
+			{#if hints.dates !== null}
+				<RailCard id="dates" title="Next dates" hint={hints.dates}>
+					<ul class="dates">
+						{#each dates as date, index (`${date.startsOn}-${date.label}-${index}`)}
+							<li>
+								<span class="when">{formatStoryDateRange(date.startsOn, date.endsOn, now)}</span>
+								<span class="what">{date.label}</span>
+							</li>
 						{/each}
-					</div>
-					<div class="axis">
-						<span>{chartEnds.first}</span>
-						<span>{chartEnds.last}</span>
-					</div>
-				</div>
-				</details>
-			</section>
-		{/if}
+					</ul>
+				</RailCard>
+			{/if}
 
-		<!-- Primary records, just above the news reporting (NEWS-515). Keyed as the CFP panel is. -->
-		{#key storyId}
-			<StoryArtifactsPanel items={artifacts} {folded} onSummaryClick={keepOpenWhenWide} />
-		{/key}
-
-		{#if sourceGroups.length > 0}
-			<section class="card" aria-labelledby="rail-sources">
-				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-sources">SOURCES - CITED IN THESE ENTRIES</span></summary>
-				{#each sourceGroups as group, index (`${group.label ?? 'ungrouped'}-${index}`)}
-					{#if group.label !== null}
-						<p class="group">{group.label}</p>
+			{#if hints.news !== null}
+				<RailCard id="news" title="In the news" hint={hints.news}>
+					{#if breaking.length > 0}
+						<section aria-labelledby="rail-breaking">
+							<h4 id="rail-breaking">BREAKING ABOUT THIS STORY</h4>
+							<ul class="breaking">
+								{#each breaking as item (item.id)}
+									<li>
+										<span class="when">{formatModuleDate(newYorkDay(new Date(item.occurredAt)), now)}</span>
+										<EntryLabelChip label={item.label} />
+										{#if item.entryId !== null && item.storyId !== null}
+											<a href="/shell/story/{encodeURIComponent(item.storyId)}?entry={encodeURIComponent(item.entryId)}">{item.headline}</a>
+										{:else}
+											<span class="what">{item.headline}</span>
+										{/if}
+										{#if item.matched}
+											<MatchedNote kind="breaking" id={item.id} title={item.headline} {admin} onUnlinked={() => unlinked.push(`breaking:${item.id}`)} />
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						</section>
 					{/if}
-					<p class="outlets">
-						{#each group.outlets as outlet (outlet.name)}
-							{#if httpCitation(outlet.url)}
-								<a href={outlet.url}>{outlet.name} {outlet.count}</a>
-							{:else}
-								<span>{outlet.name} {outlet.count}</span>
+
+					<StoryCfpPanel items={cfp} {now} {admin} onUnlinked={(id) => unlinked.push(`cfp_item:${id}`)} />
+				</RailCard>
+			{/if}
+
+			{#if hints.sources !== null}
+				<RailCard id="sources" title="Sources and records" hint={hints.sources}>
+					<StoryArtifactsPanel items={artifacts} />
+
+					{#if sourceGroups.length > 0}
+						<section aria-labelledby="rail-sources">
+							<h4 id="rail-sources">SOURCES - CITED IN THESE ENTRIES</h4>
+							{#each sourceGroups as group, index (`${group.label ?? 'ungrouped'}-${index}`)}
+								{#if group.label !== null}
+									<p class="group">{group.label}</p>
+								{/if}
+								<p class="outlets">
+									{#each group.outlets as outlet (outlet.name)}
+										{#if httpCitation(outlet.url)}
+											<a href={outlet.url}>{outlet.name} {outlet.count}</a>
+										{:else}
+											<span>{outlet.name} {outlet.count}</span>
+										{/if}
+									{/each}
+								</p>
+							{/each}
+							{#if sourceNote !== null}
+								<p class="note">{sourceNote}</p>
 							{/if}
-						{/each}
-					</p>
-				{/each}
-				{#if sourceNote !== null}
-					<p class="note">{sourceNote}</p>
-				{/if}
-				</details>
-			</section>
-		{/if}
+						</section>
+					{/if}
 
-		{#if related.length > 0}
-			<section class="card" aria-labelledby="rail-related">
-				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-related">RELATED</span></summary>
-				<ul class="related">
-					{#each related as row (row.id)}
-						<li>
-							<a href="/shell/story/{encodeURIComponent(row.id)}">{row.title} <span aria-hidden="true">↗</span></a>
-							<p class="note">{row.note}</p>
-						</li>
-					{/each}
-				</ul>
-				</details>
-			</section>
-		{/if}
+					{#if buckets.length > 0 && chartEnds !== null}
+						<section aria-labelledby="rail-chart">
+							<h4 id="rail-chart">ENTRIES PER {unitWord.toUpperCase()}</h4>
+							<div
+								class="chart"
+								role="img"
+								aria-label="Entries per {unitWord} from {chartEnds.first} to {chartEnds.last}"
+							>
+								<div class="bars">
+									{#each buckets as bucket, index (bucket.date)}
+										<div class="slot">
+											<div
+												class="bar"
+												class:latest={index === buckets.length - 1}
+												data-day={bucket.date}
+												data-latest={index === buckets.length - 1 ? 'true' : undefined}
+												style:height={bucket.count === 0 ? '0' : `${(bucket.count / chartMax) * 100}%`}
+											></div>
+										</div>
+									{/each}
+								</div>
+								<div class="axis">
+									<span>{chartEnds.first}</span>
+									<span>{chartEnds.last}</span>
+								</div>
+							</div>
+						</section>
+					{/if}
+				</RailCard>
+			{/if}
 
-		{#if alsoIn.length > 0}
-			<section class="card" aria-labelledby="rail-also-in">
-				<details class="fold" open={!folded}>
-					<summary onclick={keepOpenWhenWide}><span class="h3" role="heading" aria-level="3" id="rail-also-in">ALSO IN</span></summary>
-				<ul class="also-in">
-					{#each alsoIn as group (group.tag.slug)}
-						<li>
-							<span class="tag">{group.tag.name.replace(/^#+/, '')}</span>
-							{#each group.stories as story, index (story.id)}{#if index > 0}<span class="sep">, </span>{/if}<a href="/shell/story/{encodeURIComponent(story.id)}">{story.title}</a>{/each}
-						</li>
-					{/each}
-				</ul>
-				</details>
-			</section>
-		{/if}
+			{#if hints.related !== null}
+				<RailCard id="related" title="Related stories" hint={hints.related}>
+					{#if related.length > 0}
+						<section aria-labelledby="rail-related">
+							<h4 id="rail-related">RELATED</h4>
+							<ul class="related">
+								{#each related as row (row.id)}
+									<li>
+										<a href="/shell/story/{encodeURIComponent(row.id)}">{row.title} <span aria-hidden="true">↗</span></a>
+										<p class="note">{row.note}</p>
+									</li>
+								{/each}
+							</ul>
+						</section>
+					{/if}
+
+					{#if alsoIn.length > 0}
+						<section aria-labelledby="rail-also-in">
+							<h4 id="rail-also-in">ALSO IN</h4>
+							<ul class="also-in">
+								{#each alsoIn as group (group.tag.slug)}
+									<li>
+										<span class="tag">{group.tag.name.replace(/^#+/, '')}</span>
+										{#each group.stories as story, index (story.id)}{#if index > 0}<span class="sep">, </span>{/if}<a href="/shell/story/{encodeURIComponent(story.id)}">{story.title}</a>{/each}
+									</li>
+								{/each}
+							</ul>
+						</section>
+					{/if}
+				</RailCard>
+			{/if}
+		{/key}
 	</aside>
 {/if}
 
@@ -281,15 +270,7 @@
 		min-width: 0;
 	}
 
-	.card {
-		background: var(--tl-card);
-		border: 1px solid var(--tl-line);
-		border-radius: 8px;
-		padding: 0.75rem 0.8rem 0.85rem;
-		min-width: 0;
-	}
-
-	.h3,
+	h4,
 	.group,
 	.when {
 		font-family: var(--font-mono);
@@ -298,7 +279,7 @@
 		text-transform: uppercase;
 	}
 
-	.h3 {
+	h4 {
 		display: block;
 		margin: 0 0 0.55rem;
 		color: var(--tl-muted);
@@ -454,62 +435,6 @@
 
 	.related li {
 		margin-top: 0.55rem;
-	}
-
-	.fold > summary {
-		display: block;
-		list-style: none;
-	}
-
-	.fold > summary::-webkit-details-marker {
-		display: none;
-	}
-
-	/* Closed on any width (a phone turned to landscape), the row shows it opens. */
-	.fold:not([open]) > summary {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		cursor: pointer;
-	}
-
-	.fold:not([open]) > summary .h3 {
-		margin: 0;
-	}
-
-	.fold:not([open]) > summary::after {
-		content: '▾';
-		color: var(--tl-muted);
-		font-size: 0.75rem;
-	}
-
-	/* NEWS-344 (PhoneStory): each section is a 44px row that opens when tapped. */
-	@media (max-width: 39.99rem) {
-		.fold > summary {
-			display: flex;
-			align-items: center;
-			justify-content: space-between;
-			min-height: 44px;
-			cursor: pointer;
-		}
-
-		.fold > summary .h3 {
-			margin: 0;
-		}
-
-		.fold > summary::after {
-			content: '▾';
-			color: var(--tl-muted);
-			font-size: 0.75rem;
-		}
-
-		.fold[open] > summary::after {
-			content: '▴';
-		}
-
-		.fold[open] > summary {
-			margin-bottom: 0.4rem;
-		}
 	}
 
 	/* NEWS-344: standalone links are 44px targets on a phone. */

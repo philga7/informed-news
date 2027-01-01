@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { openCards } from './open-cards';
 
 /**
  * Scroll clearing on /shell/story/:id. The hermetic stack serves the built shell.
@@ -296,6 +297,7 @@ test('a short timeline under a taller rail still clears after about five seconds
 		}),
 	);
 	await page.goto('/shell/story/story-1?entry=only');
+	await openCards(page);
 	await expect(page.getByRole('heading', { name: 'RELATED', exact: true })).toBeVisible();
 	const span = await page.evaluate(() => {
 		const root = document.scrollingElement ?? document.documentElement;

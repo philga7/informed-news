@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
+import { renderOpen } from './openCards';
 import StoryRail from './StoryRail.svelte';
 import { artifactTitle, readStoryRail, storyRailVisible, type Artifact, type ArtifactStub, type StoryRail as Rail } from './storyRail';
 
@@ -17,7 +18,7 @@ const item = (index: number, extra: Partial<Artifact> = {}): Artifact => ({
 });
 
 function draw(artifacts: (Artifact | ArtifactStub)[], extra: Partial<Rail> = {}, storyId = 's') {
-	return render(StoryRail, { props: { rail: { ...empty, artifacts, ...extra }, entries: [], storyId } });
+	return renderOpen(StoryRail, { props: { rail: { ...empty, artifacts, ...extra }, entries: [], storyId } });
 }
 
 const panel = () => screen.getByRole('region', { name: 'ARTIFACTS' });
@@ -60,8 +61,8 @@ describe('ARTIFACTS on the story rail (NEWS-515)', () => {
 			sources: { groups: [{ label: null, outlets: [{ name: 'AP', count: 1, url: null }] }], note: null },
 		};
 		const { unmount } = draw([item(0)], rest);
-		expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
-			'NEXT DATES', 'ARTIFACTS', 'SOURCES - CITED IN THESE ENTRIES',
+		expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual([
+			'ARTIFACTS', 'SOURCES - CITED IN THESE ENTRIES',
 		]);
 		unmount();
 		draw([], rest);
