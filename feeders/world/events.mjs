@@ -9,8 +9,8 @@ import { ClaudeError, costUsd, pricesFrom } from '../runner/claude.mjs';
 import { RUNNER_KEYS } from '../runner/job.mjs';
 import { spendLedger } from '../runner/spend.mjs';
 import { readAgencies } from './agencies.mjs';
-import { EmbedError, MODEL, addVectors, postText } from './embed.mjs';
-import { alreadyPosted, groupByMeaning, groupPosts } from './group.mjs';
+import { EmbedError, MODEL, addVectors, pack, postText } from './embed.mjs';
+import { closestEvent, groupByMeaning, groupPosts, middleOf, outletCount } from './group.mjs';
 import { judge } from './judge.mjs';
 import { OUTLETS, OUTLETS_MIN, readOutlets, stillUp } from './outlets.mjs';
 
@@ -29,6 +29,16 @@ const PENDING_MS = 2 * HOUR;
  */
 export const ALIKE = 0.9;
 export const KNOWN = 0.94;
+/**
+ * How close the middles of two groups are when the second only repeats an event Claude called minor or known. Closer
+ * than KNOWN, because reports are nearer each other than a headline is: docs/decisions/2026-12-31-world-events-fewer-calls.md.
+ */
+export const SAME = 0.96;
+/** An event this many outlets report is asked about at once; others wait for one call to cover several. */
+const WIDE = 4;
+const WAIT_MINUTES = 15;
+const WAIT_MAX = 60;
+const MINUTE = 60_000;
 /** The local model may take this long in a run; Claude gets the rest. */
 const EMBED_MS = 90_000;
 /** Posts in one call to Claude, whole groups together. */
@@ -82,12 +92,27 @@ function settings(env) {
 	if (![limit, cap, ...Object.values(prices)].every((n) => n >= 0)) throw new ConfigError('the daily limits and prices must be numbers');
 	const audience = env.WORLD_AUDIENCE || 'admin';
 	if (!['admin', 'all'].includes(audience)) throw new ConfigError('WORLD_AUDIENCE must be admin or all');
-	return { limit, cap, prices, adminOnly: audience === 'admin' };
+	const wait = Number(env.WORLD_WAIT_MINUTES || WAIT_MINUTES);
+	if (!(wait >= 0 && wait <= WAIT_MAX)) throw new ConfigError(`WORLD_WAIT_MINUTES must be a number from 0 to ${WAIT_MAX}`);
+	return { limit, cap, prices, wait, adminOnly: audience === 'admin' };
 }
 
-/** The groups to ask Claude about now: each has a recent post not asked about before. */
+/** The groups to ask Claude about: each has a post not asked about before that is recent, or was when it began to wait. */
 export function openGroups(posts, now, freshMs = FRESH_MS, groupBy = groupPosts) {
-	return groupBy(posts.filter((p) => p.state !== 'done')).filter((group) => group.some((p) => p.state !== 'asked' && ago(p.at, now) <= freshMs));
+	const recent = (p) => ago(p.at, p.waitsFrom ? new Date(p.waitsFrom) : now) <= freshMs && ago(p.at, now) <= freshMs + WAIT_MAX * MINUTE;
+	return groupBy(posts.filter((p) => p.state !== 'done')).filter((group) => group.some((p) => p.state !== 'asked' && recent(p)));
+}
+
+/** Whether a group of `groups` has waited long enough, or has just reached WIDE outlets. Notes when each began to wait. */
+function anyDue(groups, now, minutes) {
+	const due = groups.map((group) => {
+		const fresh = group.filter((p) => p.state !== 'asked');
+		for (const post of fresh) post.waitsFrom ??= now.toISOString();
+		const longest = Math.max(...fresh.map((p) => ago(p.waitsFrom, now)));
+		// A minute short, because runs are not exactly five minutes apart.
+		return longest >= (minutes - 1) * MINUTE || (outletCount(group) >= WIDE && outletCount(group.filter((p) => p.state === 'asked')) < WIDE);
+	});
+	return due.includes(true);
 }
 
 /** Whole groups, in calls of up to CALL_POSTS posts. Of a larger group, only the newest are sent. */
@@ -121,7 +146,10 @@ const outletsOf = (posts) => [...new Set(posts.map((p) => OUTLETS[p.outlet]))].j
 /** Give the open posts and the posted headlines their vectors. False when the local model can't be used now. */
 async function readMeaning({ env, state: { data }, fetch, log }, posts, deadline) {
 	// Vectors of two models can't be compared.
-	if (data.model !== MODEL) for (const item of [...data.posts, ...data.posted]) delete item.vec;
+	if (data.model !== MODEL) {
+		for (const item of [...data.posts, ...data.posted]) delete item.vec;
+		data.judged = [];
+	}
 	data.model = MODEL;
 	const how = { url: env.EMBED_URL, fetch, deadline: Math.min(deadline, Date.now() + EMBED_MS) };
 	try {
@@ -136,7 +164,7 @@ async function readMeaning({ env, state: { data }, fetch, log }, posts, deadline
 }
 
 /** Queue the new events in the outlets' posts, and mark each post in `state.data.posts` as it is dealt with. */
-async function readNews(ctx, { deadline, ...money }) {
+async function readNews(ctx, { deadline, wait, ...money }) {
 	const { state, now, log } = ctx;
 	const { posts, read, failed } = await readOutlets(ctx);
 	for (const line of failed) log(line);
@@ -154,28 +182,34 @@ async function readNews(ctx, { deadline, ...money }) {
 	const formed = ctx.dryRun ? openGroups(kept.map((p) => ({ ...p, state: undefined })), now(), WINDOW_MS, groupBy) : openGroups(kept, now(), FRESH_MS, groupBy);
 
 	const groups = [];
+	const skipped = { known: 0, minor: 0 };
 	for (const group of formed) {
-		const event = byMeaning && alreadyPosted(group, state.data.posted, KNOWN);
+		// What Claude called minor or known stays so until new reports alone come from twice as many outlets: its own posts are done, so not in the group.
+		const judged = state.data.judged.filter((e) => outletCount(group) < 2 * e.outlets);
+		const event = byMeaning && (closestEvent(group, state.data.posted, KNOWN) ?? closestEvent(group, judged, SAME));
 		if (!event) {
 			groups.push(group);
 			continue;
 		}
-		// Looked at, not done with: when more reports move the group away from that headline, Claude is asked.
+		// Looked at, not done with: when more reports move the group away from that event, Claude is asked.
 		for (const post of group) post.state = 'asked';
-		log(`known (local): ${(group[0].title || group[0].text).slice(0, 80)} (${outletsOf(group)}), as "${event.headline}"`);
+		const verdict = event.verdict ?? 'known';
+		skipped[verdict] += 1;
+		log(`${verdict} (local): ${(group[0].title || group[0].text).slice(0, 80)} (${outletsOf(group)}), as "${event.headline}"`);
 	}
-	const sent = { groups: 0, posts: 0, usd: 0 };
+	const sent = { groups: 0, posts: 0, usd: 0, waiting: groups.length };
+	const ask = groups.length > 0 && (ctx.dryRun || anyDue(groups, now(), wait));
 	try {
-		if (groups.length) await askAbout(ctx, groups, { ...money, deadline, sent });
+		if (ask) await askAbout(ctx, groups, { ...money, deadline, sent });
 	} finally {
 		log(
-			`${formed.length} group(s) formed by ${byMeaning ? 'meaning' : 'shared words'}, ${formed.length - groups.length} known (local), ` +
-				`${sent.groups} sent to Claude (${sent.posts} posts), Claude cost $${sent.usd.toFixed(4)}`
+			`${formed.length} group(s) formed by ${byMeaning ? 'meaning' : 'shared words'}, ${skipped.known} known and ${skipped.minor} minor (local), ` +
+				`${sent.waiting} waiting, ${sent.groups} sent to Claude (${sent.posts} posts), Claude cost $${sent.usd.toFixed(4)}`
 		);
 	}
 }
 
-/** Ask Claude about `groups` and queue the new events. `sent` counts what was sent and its cost, for the run's log line. */
+/** Ask Claude about `groups` and queue the new events. `sent` counts what was sent, what still waits and the cost, for the run's log line. */
 async function askAbout(ctx, groups, { limit, cap, prices, deadline, sent }) {
 	const { env, state, now, log } = ctx;
 	const up = await stillUp(groups.flat().map((p) => p.uri), ctx);
@@ -183,8 +217,10 @@ async function askAbout(ctx, groups, { limit, cap, prices, deadline, sent }) {
 	if (gone.size) {
 		log(`${gone.size} post(s) were deleted and are not used`);
 		state.data.posts = state.data.posts.filter((p) => !gone.has(p.uri));
-		groups = groups.map((g) => g.filter((p) => !gone.has(p.uri))).filter((g) => new Set(g.map((p) => p.outlet)).size > 1);
+		groups = groups.map((g) => g.filter((p) => !gone.has(p.uri))).filter((g) => outletCount(g) > 1);
 	}
+
+	sent.waiting = groups.length;
 
 	const spend = spendLedger(env.FEEDERS_STATE_DIR, 'world');
 	/** Why no Claude call may be made now, or null. */
@@ -206,6 +242,7 @@ async function askAbout(ctx, groups, { limit, cap, prices, deadline, sent }) {
 		}
 		let cost = 0;
 		sent.groups += call.length;
+		sent.waiting -= call.length;
 		sent.posts += call.flat().length;
 		const { events, problem, error } = await judge(call, {
 			posted: state.data.posted.map((e) => e.headline),
@@ -231,6 +268,10 @@ async function askAbout(ctx, groups, { limit, cap, prices, deadline, sent }) {
 			for (const post of event.posts) post.state = 'done';
 			log(`${event.verdict}: ${event.headline || event.posts[0].text.slice(0, 80)} (${outletsOf(event.posts)})`);
 			if (event.verdict === 'new') queue(ctx, toBreaking(event));
+			else if (event.posts.every((p) => p.vec)) {
+				const headline = (event.posts[0].title || event.posts[0].text).slice(0, 80);
+				state.data.judged.push({ headline, verdict: event.verdict, outlets: outletCount(event.posts), at: now().toISOString(), vec: pack(middleOf(event.posts)) });
+			}
 		}
 		// Kept at once: a paid answer must outlast a failure in a later call or at the site.
 		await ctx.keep();
@@ -245,6 +286,7 @@ async function build(ctx) {
 	const { data } = ctx.state;
 	data.pending = list(data.pending).filter((p) => ago(p.at, now()) <= PENDING_MS);
 	data.posted = list(data.posted).filter((p) => ago(p.at, now()) <= POSTED_MS);
+	data.judged = list(data.judged).filter((e) => ago(e.at, now()) <= POSTED_MS);
 	data.seen = list(data.seen);
 
 	const agencies = await readAgencies(ctx, new Set([...data.seen, ...data.pending.map((p) => p.item.id)]), data.posted);
