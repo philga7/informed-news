@@ -180,6 +180,41 @@ test('changed snippet does not preserve existing image when incoming has none', 
   assert.equal(merged.imageCredit, null);
 });
 
+test('a newly scraped body is taken, with its status', () => {
+  const body = 'Full publisher article with enough detail.';
+  const merged = mergeArticleOnUpsert(
+    article(),
+    article({ bodyText: body, bodyStatus: 'ok', publisherTitle: 'Publisher headline' }),
+    'abc123',
+  );
+  assert.equal(merged.bodyText, body);
+  assert.equal(merged.bodyStatus, 'ok');
+  assert.equal(merged.publisherTitle, 'Publisher headline');
+});
+
+test('an xcancel row takes its post text as the body', () => {
+  const post = { sourceKind: 'xcancel', snippet: 'Tweet text here' } as const;
+  const merged = mergeArticleOnUpsert(
+    article(post),
+    article({ ...post, bodyText: 'Tweet text here', bodyStatus: 'not_applicable' }),
+    'abc123',
+  );
+  assert.equal(merged.bodyText, 'Tweet text here');
+  assert.equal(merged.bodyStatus, 'not_applicable');
+});
+
+test('a refetch takes the incoming title, publisher link and fetch time', () => {
+  const fresh = {
+    title: 'Senate passes bill, House next',
+    publisherUrl: 'https://example.com/story-2',
+    fetchedAt: '2026-08-16T13:00:00.000Z',
+  };
+  const merged = mergeArticleOnUpsert(article(), article(fresh), 'abc123');
+  assert.equal(merged.title, fresh.title);
+  assert.equal(merged.publisherUrl, fresh.publisherUrl);
+  assert.equal(merged.fetchedAt, fresh.fetchedAt);
+});
+
 test('CFP re-upsert keeps topic search provenance from the existing row', () => {
   const existing = article({
     topicIds: ['iran'],
