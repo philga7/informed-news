@@ -4,6 +4,7 @@ import type { IngestConfig } from '../ingest/openIngest.js';
 import type { AdminRule } from '../auth/admin.js';
 import { NO_MORNING, morningOn } from './morningAccess.js';
 import { mayAddressStory } from './storyAccess.js';
+import { editRefusal } from '../store/postgres/storyEdit.js';
 import { mayWriteStory } from './privateStoryRoutes.js';
 import { readNewestCfpRoundupTime } from '../store/postgres/cfpRead.js';
 import {
@@ -395,8 +396,11 @@ export function createDashboardRouter(deps: {
     try {
       await config.ready();
       const writable = await mayWriteStory(config.pool, storyIdOf(req), req);
-      const includeAhead = writable && req.query.ahead === '1';
       const viewer = viewerFrom(req, res, deps.operatorEmail);
+      // The writing screen lists entries dated ahead; so does the admin's Edit page (NEWS-522).
+      const includeAhead =
+        req.query.ahead === '1' &&
+        (writable || (viewer.admin && req.session?.emailSignIn === true && (await editRefusal(config.pool, storyIdOf(req))) === null));
       const timeline = await readStoryTimeline(config.pool, storyIdOf(req), viewer, { includeAhead });
       if (timeline === null) {
         res.status(404).json(STORY_NOT_FOUND);

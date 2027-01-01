@@ -105,12 +105,20 @@ import { writerName, writerParams, type Writer, type WriterName } from './writer
  * post changes it or one of its nested rows.
  */
 
+/** What the admin can set on the site that an agent's re-post then leaves alone (NEWS-522). */
+/** The agent that checks the stories made on the site (docs/RUNBOOK.md, the Claude runner). */
+export const SITE_STORY_AGENT = 'Claude runner';
+
+export const KEPT_FIELDS = ['title', 'categories', 'cadence'] as const;
+export type KeptField = (typeof KEPT_FIELDS)[number];
+
 export type PutOutcome = 'created' | 'updated' | 'unchanged';
 /**
  * `ownerKept` (NEWS-452): the admin set who can see this story, so an agent's
  * re-post that would set, change or clear its owner kept the admin's owner.
+ * `fieldsKept` (NEWS-522): what the post would have changed of the fields the admin set.
  */
-export type PutResult = { outcome: PutOutcome; id: string; ownerKept?: true };
+export type PutResult = { outcome: PutOutcome; id: string; ownerKept?: true; fieldsKept?: KeptField[] };
 
 type Nested<T> = Omit<T, 'storyId' | 'id'> & { id: string };
 
@@ -150,6 +158,8 @@ const WRITER_FROM_EXCLUDED =
 type WriterValues = [string | null, string | null];
 
 type StoryOwner = {
+  /** NEWS-522: the admin's unpublished story, which an agent is recorded as creating. */
+  draft: boolean;
   owner_user_id: string | null;
   created_by_agent_id: string | null;
   created_by_user_id: string | null;
@@ -160,10 +170,17 @@ type StoryGuardRow = StoryOwner & {
   hub_id: string | null;
   removed_at: Date | null;
   visibility_set_at: Date | null;
+  title: string;
+  cadence: string | null;
+  next_check_at: Date | null;
+  draft: boolean;
+  admin_kept: string[];
 };
 
 const STORY_GUARD_SQL =
-  'SELECT role, hub_id, owner_user_id, created_by_agent_id, created_by_user_id, removed_at, visibility_set_at FROM stories WHERE id = $1';
+  `SELECT role, hub_id, owner_user_id, created_by_agent_id, created_by_user_id, removed_at, visibility_set_at,
+          title, cadence, next_check_at, draft, admin_kept
+     FROM stories WHERE id = $1`;
 
 function createdBy(row: StoryOwner, writer: Writer): boolean {
   const [agentId, userId] = writerParams(writer);
@@ -174,8 +191,10 @@ function createdBy(row: StoryOwner, writer: Writer): boolean {
  * A private story belongs to the agent that created it (NEWS-263): any other
  * writer is refused. A story with no creator (written before agents and not
  * claimed) has no one it belongs to, so a private one is refused for all.
+ * A draft (NEWS-522) is also open to the admin who made it, its owner.
  */
 function privateToAnother(row: StoryOwner, writer: Writer): boolean {
+  if (row.draft && 'userId' in writer && row.owner_user_id === writer.userId) return false;
   return row.owner_user_id !== null && !createdBy(row, writer);
 }
 
@@ -229,7 +248,7 @@ async function assertCanCorrect(
     throw new DashboardStoreError(`corrects ${corrects} is this entry`);
   }
   const found = await client.query<StoryOwner & { story_id: string; corrects: string | null }>(
-    `SELECT e.story_id, e.corrects, s.owner_user_id, s.created_by_agent_id, s.created_by_user_id
+    `SELECT e.story_id, e.corrects, s.draft, s.owner_user_id, s.created_by_agent_id, s.created_by_user_id
        FROM story_entries e
        JOIN stories s ON s.id = e.story_id
       WHERE e.id = $1
@@ -412,7 +431,7 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
     prepareStoryPanel({ ...panel, id: asId(panel.id, 'panel id'), storyId: id }),
   );
   const tags = (post.tags ?? []).map((tag) => prepareStoryTag({ ...tag, storyId: id }));
-  const categoryIds = (post.categoryIds ?? []).map((categoryId) =>
+  let categoryIds = (post.categoryIds ?? []).map((categoryId) =>
     requiredText(categoryId, 'category id'),
   );
   const links = (post.links ?? []).map((link) =>
@@ -457,6 +476,32 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
       ) {
         record = { ...record, ownerUserId: before.owner_user_id };
         ownerKept = true;
+      }
+      const fieldsKept: KeptField[] = [];
+      if (before && 'agentId' in writer) {
+        // What the admin set on the site stays (NEWS-522); the rest of the post is taken.
+        if (before.admin_kept.includes('title') && before.title !== record.title) {
+          record = { ...record, title: before.title };
+          fieldsKept.push('title');
+        }
+        if (before.admin_kept.includes('cadence')) {
+          if (before.cadence !== record.cadence) fieldsKept.push('cadence');
+          // Kept at "no checks": the post can't schedule one either. Kept at a schedule: a post with
+          // no next check, from an agent that had none to give, doesn't end the checks.
+          const posted = record.nextCheckAt ?? (record.status === 'closed' ? null : (before.next_check_at?.toISOString() ?? null));
+          record = { ...record, cadence: before.cadence, nextCheckAt: before.cadence === null ? null : posted };
+        }
+        if (before.admin_kept.includes('categories')) {
+          const stored = await client.query<{ category_id: string }>(
+            'SELECT category_id FROM story_categories WHERE story_id = $1',
+            [id],
+          );
+          const has = new Set(stored.rows.map((row) => row.category_id));
+          if (categoryIds.some((categoryId) => !has.has(categoryId))) fieldsKept.push('categories');
+          categoryIds = [];
+        }
+        // A draft's checks start when it is published.
+        if (before.draft) record = { ...record, nextCheckAt: null };
       }
       // Who can see a story is its creator's call: another agent may re-post a shared story,
       // but not make it private, move it to another owner, or share it.
@@ -531,7 +576,7 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
           throw storeErrorFrom(error, 'categoryIds holds an id too long to store');
         });
       }
-      if (post.replaceCategories === true) {
+      if (post.replaceCategories === true && !(before && 'agentId' in writer && before.admin_kept.includes('categories'))) {
         writes += await changed(
           client,
           'DELETE FROM story_categories WHERE story_id = $1 AND NOT (category_id = ANY($2::text[]))',
@@ -571,7 +616,12 @@ export async function putStory(pool: Pool, writer: Writer, post: StoryPost): Pro
         );
       }
       const outcome: PutOutcome = created ? 'created' : writes > 0 ? 'updated' : 'unchanged';
-      return ownerKept ? { id, outcome, ownerKept: true } : { id, outcome };
+      return {
+        id,
+        outcome,
+        ...(ownerKept ? { ownerKept: true as const } : {}),
+        ...(fieldsKept.length > 0 ? { fieldsKept } : {}),
+      };
     });
   } catch (error) {
     throw storeErrorFrom(error);
@@ -1286,7 +1336,7 @@ export async function listIngestedStories(
        WHERE e.story_id = s.id AND e.removed_at IS NULL
        ORDER BY e.occurred_at DESC, e.id DESC LIMIT 1
      ) l ON true
-     WHERE (s.owner_user_id IS NULL OR s.created_by_agent_id = $1)
+     WHERE (s.owner_user_id IS NULL OR s.created_by_agent_id = $1) AND NOT s.draft
        AND ($2::text IS NULL OR s.id COLLATE "C" > $2::text COLLATE "C")
      ORDER BY s.id COLLATE "C"
      LIMIT $3`,
@@ -1393,3 +1443,17 @@ export async function listStoryEntries(
 }
 
 export type { CfpDayNoteRecord };
+
+/**
+ * The admin's watch instructions for a story (NEWS-522), for the Claude runner alone, whichever
+ * agent created the story: a dry run may look at another agent's. Null for every other agent, and
+ * when there are none. The caller has already checked that the agent may read the story.
+ */
+export async function readWatchInstructions(pool: Pool, storyId: string, reader: IngestReader): Promise<string | null> {
+  const result = await pool.query<{ watch_instructions: string | null }>(
+    `SELECT watch_instructions FROM stories
+      WHERE id = $1 AND EXISTS (SELECT 1 FROM agents WHERE id = $2 AND name = $3)`,
+    [storyId, reader.agentId, SITE_STORY_AGENT],
+  );
+  return result.rows[0]?.watch_instructions ?? null;
+}

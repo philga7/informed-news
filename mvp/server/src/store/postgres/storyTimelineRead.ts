@@ -62,6 +62,8 @@ export type StoryTimeline = {
   hubLink?: false;
   categories: { id: string; name: string }[];
   private: boolean;
+  /** Set only on the admin's unpublished draft (NEWS-522). */
+  draft?: true;
   hasAccount: boolean;
   followState: 'follow' | 'hide' | null;
   readUpTo: string | null;
@@ -272,6 +274,7 @@ export async function readStoryTimeline(
     ...(closedAt === undefined ? {} : { closedAt }),
     categories,
     private: story.ownerUserId !== null,
+    ...(read.draft && detail === undefined ? { draft: true as const } : {}),
     hasAccount: account,
     followState: follow,
     readUpTo,

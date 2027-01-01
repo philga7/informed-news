@@ -101,6 +101,7 @@ import { createPrivateStoryRouter } from './dashboard/privateStoryRoutes.js';
 import { createAdminUsersRouter } from './auth/adminUsersRoutes.js';
 import { createAdminAgentsRouter } from './auth/adminAgentsRoutes.js';
 import { createAdminStoriesRouter } from './auth/adminStoriesRoutes.js';
+import { createAdminStoryEditRouter } from './auth/adminStoryEditRoutes.js';
 import { createPublicFeaturedRouter } from './dashboard/publicFeaturedRoutes.js';
 import { createSearchRouter } from './dashboard/searchRoutes.js';
 import type { QueryVector } from './embed/queryVector.js';
@@ -604,6 +605,11 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   app.use(
     '/api',
     createAdminStoriesRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, onChange: publicFeatured.clear }),
+  );
+  // Create and edit stories (NEWS-522): same gate.
+  app.use(
+    '/api',
+    createAdminStoryEditRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, onChange: publicFeatured.clear }),
   );
   // Cmd-K search (NEWS-387): signed in only, so after the session guard.
   app.use(

@@ -17,6 +17,7 @@ const wire = (over: Wire = {}): Wire => ({
 	hubId: null,
 	status: 'developing',
 	visibility: 'shared',
+	draft: false,
 	owner: null,
 	visibilitySetAt: null,
 	featured: false,
@@ -42,10 +43,14 @@ const STORIES = [
 ];
 
 function countsOf(stories: Wire[]) {
-	const counts = { public: 0, private: 0, closed: 0, removed: 0 };
+	const counts = { public: 0, draft: 0, private: 0, closed: 0, removed: 0 };
 	for (const story of stories) {
 		if (story.removed !== null) counts.removed += 1;
 		else {
+			if (story.draft) {
+				counts.draft += 1;
+				continue;
+			}
 			if (story.visibility === 'shared') counts.public += 1;
 			else counts.private += 1;
 			if (story.status === 'closed') counts.closed += 1;
@@ -56,8 +61,8 @@ function countsOf(stories: Wire[]) {
 
 type Call = { url: string; method: string; body: unknown };
 
-function install(options: { admin?: boolean; agentsFail?: boolean; change?: (call: Call, action: string, id: string) => Response | null } = {}) {
-	let stories = STORIES.map((story) => ({ ...story }));
+function install(options: { stories?: Wire[]; admin?: boolean; agentsFail?: boolean; change?: (call: Call, action: string, id: string) => Response | null } = {}) {
+	let stories = (options.stories ?? STORIES).map((story) => ({ ...story }));
 	const mock = installBriefFetchMock((call) => {
 		if (call.url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'u1' }, admin: options.admin ?? true });
 		if (call.url === '/api/admin/stories' && call.method === 'GET') return jsonResponse(200, { ok: true, counts: countsOf(stories), stories });
@@ -110,6 +115,12 @@ function install(options: { admin?: boolean; agentsFail?: boolean; change?: (cal
 }
 
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-story="${id}"]`)!;
+/** Opens the row's More list unless it is open, and answers the row. */
+const more = async (id: string) => {
+	const button = within(row(id)).getByRole('button', { name: /^More/ });
+	if (button.getAttribute('aria-expanded') !== 'true') await fireEvent.click(button);
+	return within(row(id));
+};
 const posts = (mock: ReturnType<typeof install>) =>
 	mock.calls.filter((call) => call.method === 'POST').map((call) => [call.url, call.body]);
 
@@ -146,7 +157,7 @@ describe('AdminStoriesPage (NEWS-464)', () => {
 		expect(within(filters).getByRole('button', { name: 'Private 2' })).toHaveAttribute('aria-pressed', 'false');
 		expect(within(filters).getByRole('button', { name: 'Closed 1' })).toBeInTheDocument();
 		expect(within(filters).getByRole('button', { name: 'Removed 1' })).toBeInTheDocument();
-		for (const name of ['Story', 'Who sees it', 'Agent', 'Next check', 'Followers']) {
+		for (const name of ['Story', 'Who sees it', 'Checked by', 'Next check', 'Followers']) {
 			expect(screen.getByRole('columnheader', { name })).toBeInTheDocument();
 		}
 		expect(row('iran')).toHaveTextContent('Iran talks');
@@ -177,17 +188,17 @@ describe('Feature on landing (NEWS-488)', () => {
 	it('shows Featured · Unfeature on the featured story and Feature on landing on the others', async () => {
 		install();
 		await ready();
-		expect(within(row('iran')).getByRole('button', { name: /^Featured · Unfeature/ })).toBeInTheDocument();
-		expect(within(row('spacex')).getByRole('button', { name: /^Feature on landing/ })).toBeInTheDocument();
-		expect(within(row('old')).getByRole('button', { name: /^Feature on landing/ })).toBeInTheDocument();
+		expect((await more('iran')).getByRole('button', { name: /^Featured · Unfeature/ })).toBeInTheDocument();
+		expect((await more('spacex')).getByRole('button', { name: /^Feature on landing/ })).toBeInTheDocument();
+		expect((await more('old')).getByRole('button', { name: /^Feature on landing/ })).toBeInTheDocument();
 	});
 
 	it('featuring one clears the other, and the rows are read again', async () => {
 		const mock = install();
 		await ready();
-		await fireEvent.click(within(row('spacex')).getByRole('button', { name: /^Feature on landing/ }));
-		await waitFor(() => expect(within(row('spacex')).getByRole('button', { name: /^Featured · Unfeature/ })).toBeInTheDocument());
-		expect(within(row('iran')).getByRole('button', { name: /^Feature on landing/ })).toBeInTheDocument();
+		await fireEvent.click((await more('spacex')).getByRole('button', { name: /^Feature on landing/ }));
+		await waitFor(async () => expect((await more('spacex')).getByRole('button', { name: /^Featured · Unfeature/ })).toBeInTheDocument());
+		expect((await more('iran')).getByRole('button', { name: /^Feature on landing/ })).toBeInTheDocument();
 		expect(posts(mock)).toEqual([['/api/admin/stories/spacex/feature', {}]]);
 		expect(mock.calls.filter((call) => call.url === '/api/admin/stories' && call.method === 'GET')).toHaveLength(2);
 	});
@@ -195,8 +206,8 @@ describe('Feature on landing (NEWS-488)', () => {
 	it('unfeatures the featured story', async () => {
 		const mock = install();
 		await ready();
-		await fireEvent.click(within(row('iran')).getByRole('button', { name: /^Featured · Unfeature/ }));
-		await waitFor(() => expect(within(row('iran')).getByRole('button', { name: /^Feature on landing/ })).toBeInTheDocument());
+		await fireEvent.click((await more('iran')).getByRole('button', { name: /^Featured · Unfeature/ }));
+		await waitFor(async () => expect((await more('iran')).getByRole('button', { name: /^Feature on landing/ })).toBeInTheDocument());
 		expect(posts(mock)).toEqual([['/api/admin/stories/iran/unfeature', {}]]);
 	});
 
@@ -215,10 +226,10 @@ describe('Feature on landing (NEWS-488)', () => {
 			change: (_call, action) => (action === 'feature' ? jsonResponse(403, { ok: false, error: 'sign in with your email to change stories' }) : null),
 		});
 		await ready();
-		await fireEvent.click(within(row('spacex')).getByRole('button', { name: /^Feature on landing/ }));
+		await fireEvent.click((await more('spacex')).getByRole('button', { name: /^Feature on landing/ }));
 		expect(await screen.findByRole('alert')).toHaveTextContent('sign in with your email to change stories');
-		expect(within(row('spacex')).getByRole('button', { name: /^Feature on landing/ })).toBeInTheDocument();
-		expect(within(row('iran')).getByRole('button', { name: /^Featured · Unfeature/ })).toBeInTheDocument();
+		expect((await more('spacex')).getByRole('button', { name: /^Feature on landing/ })).toBeInTheDocument();
+		expect((await more('iran')).getByRole('button', { name: /^Featured · Unfeature/ })).toBeInTheDocument();
 		expect(mock.calls.filter((call) => call.url === '/api/admin/stories' && call.method === 'GET')).toHaveLength(1);
 	});
 });
@@ -238,7 +249,7 @@ describe('the other row actions (NEWS-464)', () => {
 	it('Reassign previews with a dry run, then hands it over', async () => {
 		const mock = install();
 		await ready();
-		await fireEvent.click(within(row('iran')).getByRole('button', { name: /^Reassign/ }));
+		await fireEvent.click((await more('iran')).getByRole('button', { name: /^Reassign/ }));
 		const panel = screen.getByRole('region', { name: /Reassign Iran talks/ });
 		const select = await within(panel).findByLabelText('To agent');
 		// Only enabled agents other than its own are offered.
@@ -331,8 +342,42 @@ describe('the other row actions (NEWS-464)', () => {
 	it('a failed agent read says so in the panel instead of loading forever', async () => {
 		install({ agentsFail: true });
 		await ready();
-		await fireEvent.click(within(row('iran')).getByRole('button', { name: /^Reassign/ }));
+		await fireEvent.click((await more('iran')).getByRole('button', { name: /^Reassign/ }));
 		const panel = screen.getByRole('region', { name: /Reassign Iran talks/ });
 		expect(await within(panel).findByRole('alert')).toHaveTextContent('data unavailable');
+	});
+});
+
+describe('drafts and editing (NEWS-522)', () => {
+	const DRAFT = wire({ id: 'd1', title: 'The compact', visibility: 'private', draft: true, owner: { id: 'u1', displayName: 'Phil' } });
+
+	it('New story and each shared row link to their pages; a private row has no Edit', async () => {
+		install();
+		await ready();
+		expect(screen.getByRole('link', { name: 'New story' })).toHaveAttribute('href', '/shell/admin/stories/new');
+		expect(within(row('spacex')).getByRole('link', { name: /^Edit/ })).toHaveAttribute('href', '/shell/admin/stories/spacex/edit');
+		await fireEvent.click(screen.getByRole('button', { name: 'Private 2' }));
+		expect(within(row('mine')).queryByRole('link', { name: /^Edit/ })).toBeNull();
+	});
+
+	it('a draft sits above Public and alone under Drafts, never under Private', async () => {
+		install({ stories: [...STORIES, DRAFT] });
+		await ready();
+		expect(row('d1')).toHaveTextContent('DRAFT');
+		expect(within(row('d1')).getByRole('link', { name: /^Review/ })).toHaveAttribute('href', '/shell/story/d1');
+		expect(within(row('d1')).getByRole('link', { name: /^Edit/ })).toHaveAttribute('href', '/shell/admin/stories/d1/edit');
+		await fireEvent.click(screen.getByRole('button', { name: 'Private 2' }));
+		expect(row('d1')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Drafts 1' }));
+		expect(document.querySelectorAll('[data-story]')).toHaveLength(1);
+	});
+
+	it('Discard asks first', async () => {
+		const mock = install({ stories: [...STORIES, DRAFT] });
+		await ready();
+		await fireEvent.click(within(row('d1')).getByRole('button', { name: /^Discard/ }));
+		expect(posts(mock)).toEqual([]);
+		await fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }));
+		await waitFor(() => expect(posts(mock)).toEqual([['/api/admin/stories/d1/remove', { reason: 'Draft discarded' }]]));
 	});
 });

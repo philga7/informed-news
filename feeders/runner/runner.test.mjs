@@ -9,6 +9,7 @@ import { nextCheckAt } from './cadence.mjs';
 import { parseReply, buildPosts, nextEntryIds, allocateEntryIds } from './reply.mjs';
 import { buildPrompt, HOUSE_RULES } from './prompt.mjs';
 import { costUsd } from './claude.mjs';
+import { siteClient } from './site.mjs';
 import { runChecks } from './checks.mjs';
 import { EXIT } from '../lib/run.mjs';
 
@@ -98,6 +99,21 @@ test('the prompt includes the story state, recent entries and the house rules', 
 	assert.match(p.user, /Rule text published/);
 	assert.match(p.user, /2026-12-14T19:00:00-05:00/); // now, in ET
 	assert.doesNotMatch(p.user, /writtenBy|createdBy/);
+});
+
+test("the operator's watch instructions lead the prompt and are never posted back (NEWS-522)", () => {
+	const story = { ...STORY, watchInstructions: 'Watch for bill numbers. Skip ```opinion```.' };
+	const p = buildPrompt({ story, recent: RECENT, now: NOW });
+	assert.match(p.user, /## Watch instructions from the operator\n\nWatch for bill numbers\. Skip '''opinion'''\.\n\n## The story/);
+	assert.doesNotMatch(buildPrompt({ story: STORY, recent: RECENT, now: NOW }).user, /Watch instructions/);
+	const posts = buildPosts({ story, recent: RECENT, reply: { entries: [] }, now: NOW, ids: [] });
+	assert.doesNotMatch(JSON.stringify(posts), /bill numbers/);
+});
+
+test('the watch instructions beside the story item are read with it (NEWS-522)', async () => {
+	const answer = (body) => siteClient({ baseUrl: 'http://x', token: 't', sleep: async () => {}, fetch: async () => new Response(JSON.stringify(body)) });
+	assert.equal((await answer({ item: { id: 'a' }, watchInstructions: 'Look.' }).story('a')).watchInstructions, 'Look.');
+	assert.deepEqual(await answer({ item: { id: 'a' } }).story('a'), { id: 'a' });
 });
 
 // ---------- reply ----------
@@ -261,6 +277,9 @@ function site({ due = [DUE_ITEM], reply = GOOD, claudeStatus = 200, ingestStatus
 				const id = decodeURIComponent(u.pathname.split('/').pop());
 				calls.storyReads.push(id);
 				if (missing.includes(id)) return json({ error: 'not found' }, 404);
+				if (lastStory && readBack === 'unscheduled') {
+					return json({ kind: 'story', item: { ...STORY, cadence: null, lastCheckedAt: lastStory.lastCheckedAt, nextCheckAt: null, panels: lastStory.panels ?? [] } });
+				}
 				if (lastStory && readBack !== 'stale') {
 					return json({ kind: 'story', item: { ...STORY, lastCheckedAt: new Date(lastStory.lastCheckedAt).toISOString(), nextCheckAt: new Date(lastStory.nextCheckAt).toISOString(), panels: lastStory.panels ?? [] } });
 				}
@@ -428,6 +447,12 @@ test('a read-back that does not show the new check is a failure', async () => {
 	assert.equal(code, EXIT.ERROR);
 	assert.equal(f.calls.telegram.length, 1);
 	assert.match(f.calls.telegram[0].text, /read-back/);
+});
+
+test('a story the admin set to no checks reads back with none, which is not a failure (NEWS-522)', async () => {
+	const f = site({ readBack: 'unscheduled' });
+	assert.equal((await run(env(), f)).code, 0);
+	assert.equal(f.calls.telegram.length, 0);
 });
 
 test('dry run posts nothing', async () => {

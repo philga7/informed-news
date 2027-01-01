@@ -102,6 +102,21 @@ export function createAdminStoriesRouter(deps: {
   };
   router.post(`/admin/stories/:id/:action(${ACTIONS})`, emailSignInOnly);
 
+  // NEWS-522: a draft is edited, published or discarded (remove); nothing else until it is published.
+  router.post('/admin/stories/:id/:action(close|reassign|check-now|skip|visibility|feature)', async (req, res, next) => {
+    try {
+      const pool = await poolFor(res);
+      if (!pool) return;
+      if ((await readAdminStory(pool, idOf(req)))?.draft === true) {
+        res.status(409).json({ ok: false, error: 'the story is a draft; publish it first' });
+        return;
+      }
+      next();
+    } catch (error) {
+      failed(res, 'story change', error);
+    }
+  });
+
   router.post('/admin/matches/:kind/:id/remove', emailSignInOnly, async (req, res) => {
     try {
       fields(req, []);

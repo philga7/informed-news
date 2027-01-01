@@ -35,7 +35,9 @@ export function siteClient({ baseUrl, token, fetch, sleep }) {
 		},
 		async story(id) {
 			const body = await get(`/api/ingest/story/${encodeURIComponent(id)}`, { allow404: true });
-			return body?.item ?? null;
+			if (!body?.item) return null;
+			// The admin's instructions sit beside the item (NEWS-522). The posts are built field by field, so they are never sent back.
+			return body.watchInstructions ? { ...body.item, watchInstructions: body.watchInstructions } : body.item;
 		},
 		async entryExists(id) {
 			return (await get(`/api/ingest/entry/${encodeURIComponent(id)}`, { allow404: true })) !== null;

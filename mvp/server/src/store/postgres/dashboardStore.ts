@@ -295,7 +295,7 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * schema.sql: a database whose version row is current runs nothing, so an edit
  * without a bump never reaches it. A test pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 23;
+export const DASHBOARD_SCHEMA_VERSION = 24;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an
@@ -511,6 +511,8 @@ export async function readStory(db: Queryable, id: string): Promise<StoryRecord 
 export type StoryWithState = {
   story: StoryRecord;
   closedAt: Date | null;
+  /** The admin's unpublished story (NEWS-522). */
+  draft: boolean;
   removedAt: Date | null;
   removedReason: string | null;
 };
@@ -520,13 +522,13 @@ export type StoryWithState = {
  * they are from the same moment (NEWS-409). The story timeline reads it this way.
  */
 export async function readStoryWithState(db: Queryable, id: string): Promise<StoryWithState | null> {
-  const result = await db.query<StoryRow & { closed_at: Date | null; removed_at: Date | null; removed_reason: string | null }>(
-    `SELECT ${STORY_COLUMNS}, closed_at, removed_at, removed_reason FROM stories WHERE id = $1`,
+  const result = await db.query<StoryRow & { closed_at: Date | null; draft: boolean; removed_at: Date | null; removed_reason: string | null }>(
+    `SELECT ${STORY_COLUMNS}, closed_at, draft, removed_at, removed_reason FROM stories WHERE id = $1`,
     [id],
   );
   const row = result.rows[0];
   if (!row) return null;
-  return { story: storyRecord(row), closedAt: row.closed_at, removedAt: row.removed_at, removedReason: row.removed_reason };
+  return { story: storyRecord(row), closedAt: row.closed_at, draft: row.draft, removedAt: row.removed_at, removedReason: row.removed_reason };
 }
 
 function storyRecord(row: StoryRow): StoryRecord {

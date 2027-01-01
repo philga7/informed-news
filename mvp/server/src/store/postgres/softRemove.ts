@@ -301,3 +301,31 @@ export async function operatorRemoveStory(
     return { outcome: await markRemoved(client, 'story', id, at, { userId: adminUserId }, trimmed) };
   });
 }
+
+/**
+ * The admin removes an entry of a shared story, or of their own draft (NEWS-522): a soft remove
+ * like the writer's, whoever wrote it, recorded with the admin's account. Removing again keeps
+ * the first reason and time. The caller has checked that the admin may edit the story.
+ */
+export async function operatorRemoveEntry(
+  pool: Pool,
+  adminUserId: string,
+  storyId: string,
+  entryId: string,
+  reason: string,
+  now?: Date,
+): Promise<{ outcome: 'removed' | 'unchanged' | 'missing' }> {
+  const trimmed = checkedReason(reason);
+  const at = now ?? new Date();
+  return inTransaction(pool, async (client) => {
+    await storyOf(client, storyId);
+    const found = await client.query<{ removed: boolean }>(
+      'SELECT removed_at IS NOT NULL AS removed FROM story_entries WHERE id = $1 AND story_id = $2 FOR UPDATE',
+      [entryId, storyId],
+    );
+    const row = found.rows[0];
+    if (row === undefined) return { outcome: 'missing' as const };
+    if (row.removed) return { outcome: 'unchanged' as const };
+    return { outcome: await markRemoved(client, 'entry', entryId, at, { userId: adminUserId }, trimmed) };
+  });
+}

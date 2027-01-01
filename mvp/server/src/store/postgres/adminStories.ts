@@ -18,6 +18,8 @@ export type AdminStory = {
   status: StoryStatus;
   /** Private when the story has an owner. */
   visibility: 'shared' | 'private';
+  /** Made on the site and not published yet (NEWS-522); private to the admin until then. */
+  draft: boolean;
   owner: { id: string; displayName: string } | null;
   /** When the admin last set who can see it; null when the admin never has. */
   visibilitySetAt: string | null;
@@ -45,7 +47,7 @@ export type AdminStory = {
   } | null;
 };
 
-export type AdminStoryCounts = { public: number; private: number; closed: number; removed: number };
+export type AdminStoryCounts = { public: number; draft: number; private: number; closed: number; removed: number };
 
 type AdminRow = {
   id: string;
@@ -57,6 +59,7 @@ type AdminRow = {
   owner_name: string | null;
   visibility_set_at: Date | null;
   featured: boolean;
+  draft: boolean;
   created_by_agent_id: string | null;
   agent_name: string | null;
   created_by_user_id: string | null;
@@ -75,7 +78,7 @@ type AdminRow = {
 
 const ADMIN_STORY_SQL = `
   SELECT s.id, s.title, s.role, s.hub_id, s.status, s.owner_user_id, o.display_name AS owner_name,
-         s.visibility_set_at, (s.featured_at IS NOT NULL) AS featured, s.created_by_agent_id, a.name AS agent_name, s.created_by_user_id,
+         s.visibility_set_at, (s.featured_at IS NOT NULL) AS featured, s.draft, s.created_by_agent_id, a.name AS agent_name, s.created_by_user_id,
          s.last_checked_at, s.next_check_at, s.removed_at, s.removed_reason,
          s.removed_by_agent_id, ra.name AS removed_agent_name,
          s.removed_by_user_id, ru.display_name AS removed_user_name,
@@ -111,6 +114,7 @@ function adminStory(row: AdminRow): AdminStory {
     hubId: row.hub_id,
     status: storyStatus(row.status),
     visibility: row.owner_user_id === null ? 'shared' : 'private',
+    draft: row.draft,
     owner:
       row.owner_user_id === null ? null : { id: row.owner_user_id, displayName: row.owner_name ?? row.owner_user_id },
     visibilitySetAt: iso(row.visibility_set_at),
@@ -131,16 +135,21 @@ function adminStory(row: AdminRow): AdminStory {
 
 /**
  * Every story, removed ones included, by id. Counts: public and private are
- * the stories not removed, by whether they have an owner; closed is the closed
+ * the stories not removed, by whether they have an owner, drafts aside; draft is
+ * the drafts not removed; closed is the closed
  * stories not removed; removed is every removed story.
  */
 export async function listAdminStories(pool: Pool): Promise<{ stories: AdminStory[]; counts: AdminStoryCounts }> {
   const result = await pool.query<AdminRow>(`${ADMIN_STORY_SQL} ORDER BY s.id COLLATE "C"`);
   const stories = result.rows.map(adminStory);
-  const counts: AdminStoryCounts = { public: 0, private: 0, closed: 0, removed: 0 };
+  const counts: AdminStoryCounts = { public: 0, draft: 0, private: 0, closed: 0, removed: 0 };
   for (const story of stories) {
     if (story.removed !== null) {
       counts.removed += 1;
+      continue;
+    }
+    if (story.draft) {
+      counts.draft += 1;
       continue;
     }
     if (story.visibility === 'shared') counts.public += 1;

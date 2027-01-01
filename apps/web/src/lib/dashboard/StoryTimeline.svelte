@@ -55,6 +55,8 @@
 		hubLink?: false;
 		categories: TimelineCategory[];
 		private: boolean;
+		/** The admin's unpublished story (NEWS-522); the page shows its draft bar. */
+		draft?: true;
 		hasAccount: boolean;
 		followState: 'follow' | 'hide' | null;
 		readUpTo: string | null;

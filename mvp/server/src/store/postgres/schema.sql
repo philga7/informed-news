@@ -785,3 +785,14 @@ CREATE TABLE IF NOT EXISTS feed_reports (
 ALTER TABLE breaking_items
   ADD COLUMN IF NOT EXISTS via_url text,
   ADD COLUMN IF NOT EXISTS admin_only boolean NOT NULL DEFAULT false;
+
+-- Schema v24 (NEWS-522): the admin creates and edits stories on the site. A draft is private to the
+-- admin who made it, has no next check, and becomes a shared story when published; draft_hub_id is the
+-- hub it then joins. admin_kept names the fields the admin set, which an agent's re-post leaves alone.
+-- watch_instructions is the admin's note to the checker. Stored stories are not drafts, keep nothing
+-- and have no note. Everything below can be applied again safely.
+ALTER TABLE stories
+  ADD COLUMN IF NOT EXISTS draft boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS draft_hub_id text,
+  ADD COLUMN IF NOT EXISTS admin_kept text[] NOT NULL DEFAULT '{}',
+  ADD COLUMN IF NOT EXISTS watch_instructions text;

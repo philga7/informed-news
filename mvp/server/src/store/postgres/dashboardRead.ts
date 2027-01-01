@@ -109,6 +109,7 @@ const UPDATES_SQL = `SELECT
      FROM story_entries e
      JOIN stories s ON s.id = e.story_id
     WHERE e.removed_at IS NULL
+      AND NOT s.draft
       AND e.occurred_at <= $3::timestamptz
       AND ($1::boolean OR (s.removed_at IS NULL
            AND (s.owner_user_id IS NULL OR s.owner_user_id = $2::text)))) AS stories_at,
@@ -194,6 +195,8 @@ const STORY_SQL = `WITH visible AS (
   FROM stories s
   WHERE ($1::boolean OR s.owner_user_id IS NULL OR s.owner_user_id = $2::text)
     AND ($1::boolean OR s.removed_at IS NULL)
+    -- NEWS-522: an unpublished draft is reached from the admin pages only.
+    AND NOT s.draft
 ),
 latest AS (
   SELECT DISTINCT ON (story_id) story_id, occurred_at, occurred_precision
@@ -586,6 +589,7 @@ const SOURCES_SQL = `SELECT c.id AS citation_id, btrim(c.label) AS outlet, c.url
   LEFT JOIN user_follows f ON f.story_id = st.id AND f.user_id = $2::text AND f.state = 'hide'
  WHERE e.removed_at IS NULL
    AND st.removed_at IS NULL
+   AND NOT st.draft
    AND ($1::boolean OR st.owner_user_id IS NULL OR st.owner_user_id = $2::text)
    AND f.story_id IS NULL
    AND btrim(c.label) <> ''

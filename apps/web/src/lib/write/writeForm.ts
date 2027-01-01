@@ -18,7 +18,12 @@ export type StoryForm = {
 	categoryIds: string[];
 };
 
-export type SourceRow = { url: string; label: string };
+export type SourceRow = {
+	url: string;
+	label: string;
+	/** True for a source of the corrected entry that never had a link. */
+	linkless?: boolean;
+};
 
 /** An artifact a correction keeps (NEWS-517): its id, and its title for the list. */
 export type CarriedArtifact = { id: string; title: string };
@@ -96,9 +101,10 @@ export function entryFormFrom(
 ): EntryForm {
 	const at = new Date(entry.occurredAt);
 	const day = entry.precision === 'day';
-	const sources = entry.citations
-		.filter((citation) => citation.url !== null)
-		.map((citation) => ({ url: citation.url ?? '', label: citation.outlet }));
+	// A source an agent gave without a link stays, by its name (NEWS-522).
+	const sources: SourceRow[] = entry.citations.map((citation) =>
+		citation.url === null ? { url: '', label: citation.outlet, linkless: true } : { url: citation.url, label: citation.outlet },
+	);
 	// A removed artifact is not carried over.
 	const artifacts = readArtifacts(entry.artifacts).flatMap((item) =>
 		'removed' in item ? [] : [{ id: item.id, title: artifactTitle(item) }],
@@ -135,8 +141,8 @@ function commaList(value: string): string[] {
 
 function filledSources(rows: readonly SourceRow[]): SourceRow[] {
 	return rows
-		.map((row) => ({ url: row.url.trim(), label: row.label.trim() }))
-		.filter((row) => row.url !== '');
+		.filter((row) => row.url.trim() !== '' || (row.linkless === true && row.label.trim() !== ''))
+		.map((row) => ({ url: row.url.trim(), label: row.label.trim() }));
 }
 
 /** The moment typed, as the server stores it. */
@@ -204,7 +210,7 @@ export function entryProblem(form: EntryForm, now: Date, starts?: Pick<EntryForm
 		if (!kept && at > now.getTime() + FUTURE_TOLERANCE_MS) return 'That time is in the future.';
 	}
 	for (const row of filledSources(form.sources)) {
-		if (!/^https?:\/\//i.test(row.url)) return 'A source link must start with http:// or https://.';
+		if (row.url !== '' && !/^https?:\/\//i.test(row.url)) return 'A source link must start with http:// or https://.';
 	}
 	return null;
 }

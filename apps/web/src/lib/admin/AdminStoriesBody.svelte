@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { ADMIN_STORIES_HREF } from '$lib/shell/shellNav';
+	import { ADMIN_NEW_STORY_HREF, ADMIN_STORIES_HREF, adminEditHref } from '$lib/shell/shellNav';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import { readAgents } from './adminAgentsClient';
 	import { readUsers } from './adminAccountsClient';
 	import { whenText } from './adminChecksClient';
+	import { storyHref } from '$lib/write/writeLoad';
 	import {
 		UNAVAILABLE,
 		featureAction,
@@ -28,14 +29,15 @@
 	/**
 	 * The admin Stories page (NEWS-464, the AdminStories and PhoneAdmin drawings): filters Public,
 	 * Private, Closed and Removed; a table of story, who sees it, agent, next check and followers;
-	 * row actions Close, Reassign (a dry run first) and More (Make private or public, Check now,
-	 * Skip, Remove with a reason), plus NEWS-488's Feature on landing. A reader's own private story
+	 * row actions Edit (NEWS-522), Close and More (NEWS-488's Feature on landing, Reassign with a dry
+	 * run first, Make private or public, Check now, Skip, Remove with a reason). New story makes a
+	 * draft; drafts sit in their own boxes above Public, and have their own filter. A reader's own private story
 	 * and a removed story are view-only. No hard delete and no restore: both stay in SQL. A row is
 	 * a table row on a wide screen and a card below 640px.
 	 */
 
 	let stories = $state<AdminStory[] | null>(null);
-	let counts = $state<StoryCounts>({ public: 0, private: 0, closed: 0, removed: 0 });
+	let counts = $state<StoryCounts>({ public: 0, draft: 0, private: 0, closed: 0, removed: 0 });
 	let failed = $state(false);
 	let signedOut = $state(false);
 	const signIn = signInHref(ADMIN_STORIES_HREF);
@@ -48,7 +50,7 @@
 	let moreOpen = $state<string | null>(null);
 	let loadSeq = 0;
 
-	type PanelKind = 'close' | 'reassign' | 'private' | 'remove';
+	type PanelKind = 'close' | 'discard' | 'reassign' | 'private' | 'remove';
 	let panel = $state<{ kind: PanelKind; story: AdminStory } | null>(null);
 	let panelError = $state<string | null>(null);
 	let panelTrigger: HTMLElement | null = null;
@@ -62,12 +64,15 @@
 
 	const FILTERS: readonly { id: StoryFilter; label: string }[] = [
 		{ id: 'public', label: 'Public' },
+		{ id: 'draft', label: 'Drafts' },
 		{ id: 'private', label: 'Private' },
 		{ id: 'closed', label: 'Closed' },
 		{ id: 'removed', label: 'Removed' },
 	];
 
 	const shown = $derived(stories === null ? [] : filterStories(stories, filter));
+	/** NEWS-522: drafts wait above the Public list too, each in its own box. */
+	const drafts = $derived(stories === null || (filter !== 'public' && filter !== 'draft') ? [] : filterStories(stories, 'draft'));
 
 	async function load(): Promise<void> {
 		const mine = ++loadSeq;
@@ -256,6 +261,13 @@
 		await finish(story, await change(story, () => removeStory(story.id, text), true));
 	}
 
+	async function submitDiscard(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		if (panel === null) return;
+		const { story } = panel;
+		await finish(story, await change(story, () => removeStory(story.id, 'Draft discarded'), true));
+	}
+
 	function onKeydown(event: KeyboardEvent): void {
 		if (event.key !== 'Escape') return;
 		if (panel !== null) void closePanel();
@@ -276,6 +288,7 @@
 		reassign: 'Reassign',
 		private: 'Make private:',
 		remove: 'Remove',
+		discard: 'Discard',
 	};
 </script>
 
@@ -284,6 +297,7 @@
 <div class="head">
 	<h1 class="page">Stories</h1>
 	{#if stories !== null}<span class="count">{stories.length} {stories.length === 1 ? 'story' : 'stories'}</span>{/if}
+	<a class="btn primary new-story" href={ADMIN_NEW_STORY_HREF}>New story</a>
 </div>
 
 {#if signedOut}
@@ -378,6 +392,14 @@
 						<button type="button" class="btn" onclick={() => void closePanel()}>Cancel</button>
 					</div>
 				</form>
+			{:else if panel.kind === 'discard'}
+				<form class="panel-form" onsubmit={(event) => void submitDiscard(event)}>
+					<p class="preview">Discard this draft and its entries? It can’t be brought back from the site.</p>
+					<div class="panel-actions">
+						<button type="submit" class="btn danger" aria-disabled={busy.includes(story.id) ? 'true' : undefined}>Discard draft</button>
+						<button type="button" class="btn" onclick={() => void closePanel()}>Keep it</button>
+					</div>
+				</form>
 			{:else}
 				<form class="panel-form" onsubmit={(event) => void submitRemove(event)}>
 					<label class="lbl"
@@ -394,13 +416,36 @@
 	{/if}
 
 	{#if tableError !== null}<p class="error" role="alert">{tableError}</p>{/if}
+	{#each drafts as story (story.id)}
+		<section class="box draft" aria-label={`Draft ${story.title}`} data-story={story.id}>
+			<div class="draft-text">
+				<span class="title">{story.title}{' '}<span class="chip b">DRAFT</span></span>
+				<span class="sub">Only you see it · checks start when you publish</span>
+			</div>
+			<div class="panel-actions">
+				<a class="btn primary" href={storyHref(story.id)} aria-label={`Review ${story.title}`}>Review</a>
+				<a class="btn" href={adminEditHref(story.id)} aria-label={`Edit ${story.title}`}>Edit</a>
+				<button
+					type="button"
+					class="btn"
+					data-more-button
+					aria-label={`Discard ${story.title}`}
+					aria-disabled={busy.includes(story.id) ? 'true' : undefined}
+					onclick={(event) => void openPanel('discard', story, event.currentTarget)}>Discard…</button
+				>
+			</div>
+		</section>
+	{/each}
+	{#if filter === 'draft'}
+		{#if drafts.length === 0}<p class="note">No drafts. New story makes one.</p>{/if}
+	{:else}
 	<section class="box table-box" aria-label="Stories">
 		<div class="scroll">
 			<div class="table" role="table" aria-label="Stories">
 				<div class="tr th" role="row">
 					<span role="columnheader" class="c-story">Story</span>
 					<span role="columnheader" class="c-who">Who sees it</span>
-					<span role="columnheader" class="c-agent">Agent</span>
+					<span role="columnheader" class="c-agent">Checked by</span>
 					<span role="columnheader" class="c-next">Next check</span>
 					<span role="columnheader" class="c-follow">Followers</span>
 					<span role="columnheader" class="c-actions"><span class="sr">Actions</span></span>
@@ -421,7 +466,7 @@
 						>
 						<span role="cell" class="c-who">{whoSees(story)}</span>
 						<span role="cell" class="c-agent"
-							><span class="phone-lbl">agent</span>{story.agent?.name ?? (story.readerWritten ? 'a reader' : 'none')}</span
+							><span class="phone-lbl">checked by</span>{story.agent?.name ?? (story.readerWritten ? 'a reader' : 'none')}</span
 						>
 						<span role="cell" class="c-next"><span class="phone-lbl">next check</span>{nextCheckText(story)}</span>
 						<span role="cell" class="c-follow"><span class="phone-lbl">followers</span>{story.followers}</span>
@@ -429,16 +474,8 @@
 							{#if isViewOnly(story)}
 								<span class="mine">view only</span>
 							{:else}
-								{#if landing !== null}
-									<button
-										type="button"
-										class="btn"
-										class:on={story.featured}
-										data-feature
-										aria-label={`${landing.label}: ${story.title}`}
-										aria-disabled={isBusy ? 'true' : undefined}
-										onclick={() => void simple(story, landing.action)}>{landing.label}</button
-									>
+								{#if story.visibility === 'shared'}
+									<a class="btn" href={adminEditHref(story.id)} aria-label={`Edit ${story.title}`}>Edit</a>
 								{/if}
 								{#if story.status !== 'closed'}
 									<button
@@ -452,13 +489,6 @@
 								<button
 									type="button"
 									class="btn"
-									aria-label={`Reassign ${story.title}`}
-									aria-disabled={isBusy ? 'true' : undefined}
-									onclick={(event) => void openPanel('reassign', story, event.currentTarget)}>Reassign</button
-								>
-								<button
-									type="button"
-									class="btn"
 									data-more-button
 									aria-label={`More actions for ${story.title}`}
 									aria-expanded={moreOpen === story.id ? 'true' : 'false'}
@@ -468,6 +498,24 @@
 								>
 								{#if moreOpen === story.id}
 									<span class="more" data-more>
+										{#if landing !== null}
+											<button
+												type="button"
+												class="btn"
+												class:on={story.featured}
+												data-feature
+												aria-label={`${landing.label}: ${story.title}`}
+												aria-disabled={isBusy ? 'true' : undefined}
+												onclick={() => void simple(story, landing.action)}>{landing.label}</button
+											>
+										{/if}
+										<button
+											type="button"
+											class="btn"
+											aria-label={`Reassign ${story.title}`}
+											aria-disabled={isBusy ? 'true' : undefined}
+											onclick={(event) => void openPanel('reassign', story, event.currentTarget)}>Reassign</button
+										>
 										{#if story.visibility === 'shared'}
 											<button type="button" class="btn" onclick={(event) => void openPanel('private', story, event.currentTarget)}
 												>Make private…</button
@@ -501,6 +549,7 @@
 		</div>
 		<p class="cli">There is no hard delete and no restore from the site: both stay in SQL.</p>
 	</section>
+	{/if}
 {/if}
 
 <style>
@@ -768,6 +817,35 @@
 		padding: 1px 5px;
 		letter-spacing: 0.04em;
 		white-space: nowrap;
+	}
+
+	.chip.b {
+		color: #8fb3ff;
+		border-color: #2b3d66;
+	}
+
+	a.btn {
+		text-decoration: none;
+	}
+
+	.new-story {
+		margin-left: auto;
+	}
+
+	section.draft {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+		border-color: #2b3d66;
+	}
+
+	.draft-text {
+		display: grid;
+		gap: 4px;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 
 	.chip.g {
