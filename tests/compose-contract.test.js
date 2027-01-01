@@ -526,8 +526,6 @@ describe('QA instance runbook', () => {
 			'3002',
 			'mvp_qa_session',
 			'REFRESH_INTERVAL_HOURS=off',
-			'OLLAMA_API_KEY',
-			'TYPESAFE_API_KEY',
 			'tailscale serve --bg --https=8443 http://127.0.0.1:3002',
 			'tailscale serve --https=8443 off',
 			'INFORMED_NEWS_DATA_VOLUME=informed-news-qa-data \\',

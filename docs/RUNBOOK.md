@@ -303,8 +303,6 @@ POSTGRES_USER=informed_news_qa
 POSTGRES_PASSWORD=<qa role password>
 POSTGRES_DB=informed_news_qa
 POSTGRES_HOST=postgres
-OLLAMA_API_KEY=
-TYPESAFE_API_KEY=
 ```
 
 `SESSION_COOKIE_NAME` must be `mvp_qa_session` (or another name that is not `mvp_session`). Browsers ignore the port on the same hostname, so a shared cookie name would replace the live login. Unset, the app still uses `mvp_session`.
@@ -324,7 +322,7 @@ INFORMED_NEWS_IMAGE=informed-news:qa \
 docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa up -d --build
 ```
 
-That command is the first QA start and the build for each release. It builds `informed-news:qa` from the checkout. It does not retag `informed-news:local`. A recreate that only picks up `qa.env`, including turning provider keys on or off for a capped window, uses the command in [Recreate without a build](#recreate-without-a-build). That one does not build and it does not pull.
+That command is the first QA start and the build for each release. It builds `informed-news:qa` from the checkout. It does not retag `informed-news:local`. A recreate that only picks up a change to `qa.env` uses the command in [Recreate without a build](#recreate-without-a-build). That one does not build and it does not pull.
 
 - Project name: `informed-news-qa`. A second project does not mount `informed-news-data`. With no volume override, project `informed-news-qa` uses volume `informed-news-qa-data`. The prefix sets that name anyway.
 - That volume split, and the Postgres include path, need Compose to set `COMPOSE_PROJECT_NAME` from `-p` before it interpolates the file. Checked with Docker Compose v2.40.3. Before the first QA start, run `docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa config` and confirm the volume name is `informed-news-qa-data`. If it is still `informed-news-data`, stop. That Compose build would mount the live volume. Run `docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa config --services`. It must print only `app`. If `postgres` is listed, stop. The include path would have loaded the live Postgres file.
@@ -345,7 +343,7 @@ A ready QA process returns 200. This document does not claim that curl has been 
 
 ### Recreate without a build
 
-A paid window recreates the QA container so it picks up `qa.env`. Do not pull an image and do not build. The `informed-news:qa` image from the latest QA build stays. From `/opt/informed-news`, the same prefixes as the release build:
+Use this after a change to `qa.env`, so the QA container picks it up. Do not pull an image and do not build. The `informed-news:qa` image from the latest QA build stays. From `/opt/informed-news`, the same prefixes as the release build:
 
 ```bash
 COMPOSE_PROJECT_NAME=informed-news-qa \
@@ -396,14 +394,6 @@ tailscale serve status
 ```
 
 8443 is the QA HTTPS port. It is tailnet only. It is not 443.
-
-### Keys on and off
-
-Provider keys are changed only in `/opt/informed-news/qa.env`. Leave `/opt/informed-news/.env` alone. Live checks stay keys-off.
-
-- Off: `OLLAMA_API_KEY` and `TYPESAFE_API_KEY` empty, as in the placeholder block.
-- On, for a capped window: set those two values in the QA file, then run the [recreate command](#recreate-without-a-build) so the container picks them up. Do not build and do not pull.
-- Off again: clear the two values and run that same recreate command.
 
 ### Teardown
 
