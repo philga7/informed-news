@@ -1,5 +1,5 @@
 /**
- * Canonical cluster key for Brief, Radar, enrich, and Accept membership.
+ * Cluster key the Brief groups articles by.
  * Uses existing `clusterId` when set; otherwise `solo:{articleId}`.
  */
 export function briefClusterKey(article: {
@@ -8,8 +8,4 @@ export function briefClusterKey(article: {
 }): string {
   const clusterId = article.clusterId?.trim();
   return clusterId && clusterId.length > 0 ? clusterId : `solo:${article.id}`;
-}
-
-export function isSoloClusterKey(key: string): boolean {
-  return key.startsWith('solo:');
 }

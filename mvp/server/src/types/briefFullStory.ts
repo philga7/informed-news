@@ -7,7 +7,7 @@ import type { TopicSection } from './topic.js';
 export type FullStoryStatus = 'ok' | 'unavailable' | 'error';
 export type FullStoryTrigger = 'on_demand' | 'refresh';
 
-/** Ollama enrich payload for Brief full stories (extends Accept-path core sections). */
+/** Ollama enrich payload for Brief full stories. */
 export type BriefFullStoryEnrichment = {
   talking_points: string[];
   timeline: EnrichmentTimelineEvent[];

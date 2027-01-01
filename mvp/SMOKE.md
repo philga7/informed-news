@@ -1,8 +1,8 @@
 # MVP E2E smoke checklist
 
-Verify the greenfield path: **login → Refresh → classify → dual citations + depth honesty + framing + clusters / selection signal** (CFP always; curated RSS when `radar-sources.json` is present).
+Verify the greenfield path: **login → Refresh → dual citations + depth honesty + clusters / selection signal** (CFP always; curated RSS when `radar-sources.json` is present).
 
-There is no review step: a refresh runs the whole pipeline (sources → topic search → triage → Brief summaries → full stories) and the Brief at `/brief` shows triage's kept stories by topic ([docs/BRIEF.md](../docs/BRIEF.md)). Claims extraction is not part of Refresh. X/Twitter history is not part of Refresh ([NEWS-123](https://informedcrew.atlassian.net/browse/NEWS-123); [docs/BIRDCLAW.md](../docs/BIRDCLAW.md)).
+There is no review step: a refresh runs the whole pipeline (sources → topic search → triage → Brief summaries → full stories) and the Brief at `/brief` shows triage's kept stories by topic ([docs/BRIEF.md](../docs/BRIEF.md)). X/Twitter history is not part of Refresh ([NEWS-123](https://informedcrew.atlassian.net/browse/NEWS-123); [docs/BIRDCLAW.md](../docs/BIRDCLAW.md)).
 
 ## Prerequisites
 
@@ -33,15 +33,9 @@ Use curl + session cookie (see Optional API-only checks below). Interactive Reac
 | 2. Refresh | `POST /api/fetch` | Status shows fetched count; articles include CFP `sourceKind`; response has **no** `xcancel` field |
 | 3. Depth honesty | Inspect article JSON after fetch | Some `bodyStatus: ok` with `bodyText`; others unavailable/blocked — not silent |
 | 4. Publisher title / selection | Find item whose `publisherTitle` differs from CFP `title` | Both present when scrape succeeded; selection signal fields honest (not a truth verdict) |
-| 5. Classify | `POST /api/classify` | Classified count increases (needs `OLLAMA_API_KEY`) |
-| 6. Enrich | `POST /api/enrich` | Brief clusters include highlights/timeline/Q&A when available |
-| 7. Body-backed framing | Inspect a **body-ok** classified article | Evidence / summary can reflect article text |
-| 8. Dual links | Inspect `citations` | **CFP** \| **Original** when scrape succeeded |
-| 9. Framing | Inspect `classification` | Dimension scores present; treat as AI-assisted |
-| 10. Verify this | Inspect classified item | `openQuestions` / selection-risk notes when present |
-| 11. Re-fetch | `POST /api/fetch` again | Unchanged items keep framing; newly body-ok items clear framing for re-classify |
-| 11a. Topic Brief | `GET /api/brief/overview` with the session cookie after a refresh (without it: only `ok`, `version` and `signedIn: false`) | `ok: true`, `sections` per desired topic with kept stories, `refresh.lastSuccess` set (kept stories need topics + triage; Jev / Ollama keys optional) |
-| 11b. Manual seed (optional) | `POST /api/brief/seed` with `{ "title": "Smoke test seed", "topicId": "<desired topic id from GET /api/topics>", "urls": ["https://example.com/story"] }` | `ok: true` with `articleId`, `clusterId`, `topicId`; `GET /api/brief/overview` (session cookie) lists `articleId` first in that topic's section (pinned, **Added by you** on `/`). A muted or duplicate story → `409` with the reason. Undo with `POST /api/brief/stories/<articleId>/remove` → `{ "ok": true }` (NEWS-98) |
+| 5. Dual links | Inspect `citations` | **CFP** \| **Original** when scrape succeeded |
+| 6. Topic Brief | `GET /api/brief/overview` with the session cookie after a refresh (without it: only `ok`, `version` and `signedIn: false`) | `ok: true`, `sections` per desired topic with kept stories, `refresh.lastSuccess` set (kept stories need topics + triage; Jev / Ollama keys optional) |
+| 7. Manual seed (optional) | `POST /api/brief/seed` with `{ "title": "Smoke test seed", "topicId": "<desired topic id from GET /api/topics>", "urls": ["https://example.com/story"] }` | `ok: true` with `articleId`, `clusterId`, `topicId`; `GET /api/brief/overview` (session cookie) lists `articleId` first in that topic's section (pinned, **Added by you** on `/`). A muted or duplicate story → `409` with the reason. Undo with `POST /api/brief/stories/<articleId>/remove` → `{ "ok": true }` (NEWS-98) |
 
 ## Checklist (curated RSS)
 
@@ -49,15 +43,15 @@ With committed `mvp/server/config/radar-sources.json` present (default in repo),
 
 | Step | Action | Pass when |
 |------|--------|-----------|
-| 12. Refresh with curated | `POST /api/fetch` | Response includes `curated: { skipped, sources, fetched, errors, articles }`; ≥1 article has `sourceKind: "rss"` |
-| 13. Curated citations | Inspect an RSS article | Citations use the source name + article URL (not CFP labels) |
-| 14. Honest failure | If one feed fails (network / parse) | CFP still succeeds; failure appears in `curated.errors` — not silent |
+| 8. Refresh with curated | `POST /api/fetch` | Response includes `curated: { skipped, sources, fetched, errors, articles }`; ≥1 article has `sourceKind: "rss"` |
+| 9. Curated citations | Inspect an RSS article | Citations use the source name + article URL (not CFP labels) |
+| 10. Honest failure | If one feed fails (network / parse) | CFP still succeeds; failure appears in `curated.errors` — not silent |
 
 Empty or missing `radar-sources.json` keeps CFP-only Refresh green (`curated.skipped: true`); no RSS items required.
 
 ## Optional API-only checks
 
-Frozen compat surface (health + articles/fetch/classify while the shell is the UI): [docs/MVP_API_COMPAT.md](../docs/MVP_API_COMPAT.md).
+Frozen compat surface (health + articles/fetch while the shell is the UI): [docs/MVP_API_COMPAT.md](../docs/MVP_API_COMPAT.md).
 
 With a valid session cookie (after browser login), or via curl after `POST /api/login`:
 
@@ -67,7 +61,6 @@ curl -s -c /tmp/mvp-cookies -X POST http://localhost:3001/api/login \
   -H 'Content-Type: application/json' \
   -d "{\"password\":\"$MVP_PASSWORD\"}"
 curl -s -b /tmp/mvp-cookies -X POST http://localhost:3001/api/fetch
-curl -s -b /tmp/mvp-cookies -X POST http://localhost:3001/api/classify
 curl -s -b /tmp/mvp-cookies http://localhost:3001/api/articles | head
 ```
 
@@ -80,9 +73,6 @@ curl -s -b /tmp/mvp-cookies http://localhost:3001/api/articles \
 
 ## Notes
 
-- Classification requires a working Ollama Cloud API key (`OLLAMA_API_KEY` in `mvp/.env`).
 - Fetch alone confirms CFP RSS + publisher URL scrape + **best-effort body scrape** (no paywall bypass). The same `POST /api/fetch` also runs enabled curated RSS when config is present (CFP → curated → topic search).
-- A second fetch does not wipe classification when title, snippet, and canonical URL are unchanged **and** body usability did not newly become ok. Changed title/snippet, or body newly becoming usable, **clears** classification so **Classify new** can run again.
-- Framing scores are AI-assisted analysis, not ground truth (shown in the UI honesty banner).
 - Depth honesty on the card: excerpt when original text is present; honest unavailable/blocked when not.
 - Selection signal: differing CFP vs publisher headlines (and missing publisher original) are plain-language cues — not a partisan blindspot score or truth verdict.

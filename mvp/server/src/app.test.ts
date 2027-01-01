@@ -23,34 +23,10 @@ import {
   OWNED_FIXTURE_TITLE,
   buildOwnedStoriesResponse,
   ownedBriefFixtureEnrichments,
-  resolveOwnedBriefArticles,
+  ownedBriefFixture,
   type KiteBatchCategoriesResponse,
   type KiteBatchStoriesResponse,
 } from './services/briefAdapter.js';
-import { acceptCluster, readBriefMembership } from './store/briefMembershipStore.js';
-import {
-  ackTrackedUpdate,
-  readTrackedStories,
-  syncTrackedAfterFetch,
-  trackCluster,
-} from './store/trackedStoriesStore.js';
-import {
-  acceptClaim,
-  readClaimMembership,
-  unacceptClaim,
-} from './store/claimMembershipStore.js';
-import {
-  dismissClaimReview as storeDismissClaimReview,
-  enqueueClaimReview,
-  readClaimReviewQueue,
-  writeClaimReviewQueue,
-} from './store/claimReviewQueueStore.js';
-import {
-  ackTrackedClaimUpdate,
-  markTrackedClaimPending,
-  readTrackedClaims,
-  trackClaim,
-} from './store/trackedClaimsStore.js';
 import {
   addMuteRule,
   readMuteRules,
@@ -63,23 +39,11 @@ import {
   removeTopic,
   updateTopic,
 } from './store/topicsStore.js';
-import { loadBriefClaims } from './services/briefClaims.js';
-import { enrichAcceptedClaims } from './services/enrichClaims.js';
 import { createBriefOverviewRouter, createKiteBriefRouter, type CreateKiteBriefRouterDeps } from './services/briefRoutes.js';
 import { createManualSeed, removeManualSeed } from './services/manualBriefSeed.js';
 import { composeTopicBrief } from './services/topicBrief.js';
 import { articleIdFromCanonicalUrl } from './store/articleId.js';
 import { readAppVersion } from './appVersion.js';
-
-function tempMembershipPath(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'brief-membership-'));
-  return path.join(dir, 'brief-membership.json');
-}
-
-function tempTrackedPath(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'tracked-stories-'));
-  return path.join(dir, 'tracked-stories.json');
-}
 
 function tempMuteRulesPath(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'mute-rules-'));
@@ -89,21 +53,6 @@ function tempMuteRulesPath(): string {
 function tempTopicsPath(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'topics-'));
   return path.join(dir, 'topics.json');
-}
-
-function tempClaimMembershipPath(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'claim-membership-'));
-  return path.join(dir, 'claim-membership.json');
-}
-
-function tempTrackedClaimsPath(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'tracked-claims-'));
-  return path.join(dir, 'tracked-claims.json');
-}
-
-function tempClaimReviewQueuePath(): string {
-  const dir = mkdtempSync(path.join(tmpdir(), 'claim-review-queue-'));
-  return path.join(dir, 'claim-review-queue.json');
 }
 
 const BRIEF_RUN: BriefRunMeta = {
@@ -185,64 +134,6 @@ async function login(baseUrl: string): Promise<string> {
   return setCookies.map((c) => c.split(';')[0]!).join('; ');
 }
 
-test('POST /api/brief/accept default-tracks with computed memberCount', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const membershipPath = tempMembershipPath();
-  const trackedPath = tempTrackedPath();
-
-  const articles: Article[] = [
-    { id: 'a1', clusterId: 'c1' } as Article,
-    { id: 'a2', clusterId: 'c1' } as Article,
-    { id: 'solo-1', clusterId: null } as Article,
-  ];
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    readArticles: async () => articles,
-    acceptCluster: async (clusterId) => await acceptCluster(clusterId, membershipPath),
-    trackCluster: async (clusterId, memberCount) =>
-      await trackCluster(clusterId, memberCount, trackedPath),
-    readTrackedStories: async () => await readTrackedStories(trackedPath),
-    readMuteRules: async () => ({ rules: [], updatedAt: null }),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const acceptResp = await fetch(`${baseUrl}/api/brief/accept`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ clusterId: 'c1' }),
-    });
-    assert.equal(acceptResp.status, 200);
-
-    const trackedResp = await fetch(`${baseUrl}/api/brief/tracked`, {
-      headers: { cookie },
-    });
-    assert.equal(trackedResp.status, 200);
-    const tracked = (await trackedResp.json()) as {
-      ok: true;
-      entries: Array<{
-        clusterId: string;
-        memberCountSnapshot: number;
-        pendingUpdate: boolean;
-        trackedAt: string;
-      }>;
-    };
-    assert.equal(tracked.ok, true);
-    const entry = tracked.entries.find((e) => e.clusterId === 'c1');
-    assert.ok(entry);
-    assert.equal(entry.memberCountSnapshot, 2);
-    assert.equal(entry.pendingUpdate, false);
-    assert.equal(typeof entry.trackedAt, 'string');
-  } finally {
-    await close();
-  }
-});
-
 const SEED_NOW = '2026-09-21T12:00:00.000Z';
 const SEED_UUID = '11111111-2222-4333-8444-555555555555';
 const SEED_ARTICLE_ID = articleIdFromCanonicalUrl(`manual://seed/${SEED_UUID}`);
@@ -264,7 +155,7 @@ function seedTopic(id: string, overrides: Partial<Topic> = {}): Topic {
   };
 }
 
-/** Seed route over in-memory stores; accept/track spies must stay untouched. */
+/** Seed route over in-memory stores. */
 async function startSeedApp(
   options: {
     topics?: Topic[];
@@ -279,7 +170,6 @@ async function startSeedApp(
 
   const articles = [...(options.articles ?? [])];
   let triage: TriageStore = options.triage ?? { records: {}, updatedAt: null };
-  const acceptOrTrackCalls: string[] = [];
 
   const { createApp } = await import('./app.js');
   const app = createApp({
@@ -313,14 +203,6 @@ async function startSeedApp(
         readTriage: async () => triage,
         updateTriage: async (mutate) => (triage = await mutate(triage)),
       }),
-    acceptCluster: async (clusterId) => {
-      acceptOrTrackCalls.push(`accept:${clusterId}`);
-      return { acceptedClusterIds: [] };
-    },
-    trackCluster: async (clusterId) => {
-      acceptOrTrackCalls.push(`track:${clusterId}`);
-      return { entries: [] };
-    },
   });
 
   const server = await startServer(app);
@@ -349,11 +231,10 @@ async function startSeedApp(
     close: server.close,
     articles: () => articles,
     triage: () => triage,
-    acceptOrTrackCalls,
   };
 }
 
-test('POST /api/brief/seed saves a kept seed under its topic without accept or track', async () => {
+test('POST /api/brief/seed saves a kept seed under its topic', async () => {
   const seedApp = await startSeedApp();
   try {
     const resp = await seedApp.post({
@@ -373,7 +254,6 @@ test('POST /api/brief/seed saves a kept seed under its topic without accept or t
       [SEED_ARTICLE_ID],
     );
     assert.equal(seedApp.triage().records[SEED_ARTICLE_ID]?.stage, 'manual');
-    assert.deepEqual(seedApp.acceptOrTrackCalls, []);
   } finally {
     await seedApp.close();
   }
@@ -643,49 +523,6 @@ test('POST /api/brief/stories/:articleId/remove returns 500 on unexpected errors
     });
     assert.equal(resp.status, 500);
     assert.deepEqual(await resp.json(), { ok: false, error: 'disk full' });
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/brief/track does not Accept the cluster', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const membershipPath = tempMembershipPath();
-  const trackedPath = tempTrackedPath();
-
-  const articles: Article[] = [{ id: 'a1', clusterId: 'c1' } as Article];
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    readArticles: async () => articles,
-    readBriefMembership: async () => await readBriefMembership(membershipPath),
-    trackCluster: async (clusterId, memberCount) =>
-      await trackCluster(clusterId, memberCount, trackedPath),
-    readTrackedStories: async () => await readTrackedStories(trackedPath),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const trackResp = await fetch(`${baseUrl}/api/brief/track`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ clusterId: 'c1' }),
-    });
-    assert.equal(trackResp.status, 200);
-
-    const membershipResp = await fetch(`${baseUrl}/api/brief/membership`, {
-      headers: { cookie },
-    });
-    assert.equal(membershipResp.status, 200);
-    const membership = (await membershipResp.json()) as {
-      ok: true;
-      acceptedClusterIds: string[];
-    };
-    assert.deepEqual(membership.acceptedClusterIds, []);
   } finally {
     await close();
   }
@@ -1158,65 +995,6 @@ test('POST /api/fetch with an injected refresh group runs the injected full-stor
     assert.equal(fullStoriesCalls[0]?.boundaryAt, json.refresh.startedAt);
     const briefPatch = patches.find((patch) => patch.brief);
     assert.deepEqual(briefPatch?.brief?.fullStories, fullStoriesRun);
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/brief/tracked/ack clears pendingUpdate and bumps snapshot via full-store count', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const trackedPath = tempTrackedPath();
-
-  const articles: Article[] = [
-    { id: 'a1', clusterId: 'c1' } as Article,
-    { id: 'a2', clusterId: 'c1' } as Article,
-    { id: 'a3', clusterId: 'c1' } as Article,
-  ];
-
-  // Seed tracked state with a smaller snapshot, then mark pendingUpdate true.
-  await trackCluster('c1', 2, trackedPath);
-  await syncTrackedAfterFetch({ c1: 3 }, trackedPath);
-  const before = await readTrackedStories(trackedPath);
-  assert.equal(before.entries.find((e) => e.clusterId === 'c1')?.pendingUpdate, true);
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    readArticles: async () => articles,
-    ackTrackedUpdate: async (clusterId, memberCount) =>
-      await ackTrackedUpdate(clusterId, memberCount, trackedPath),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/brief/tracked/ack`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ clusterId: 'c1' }),
-    });
-    assert.equal(resp.status, 200);
-    const json = (await resp.json()) as {
-      ok: true;
-      entries: Array<{
-        clusterId: string;
-        memberCountSnapshot: number;
-        pendingUpdate: boolean;
-      }>;
-    };
-    assert.equal(json.ok, true);
-    const entry = json.entries.find((e) => e.clusterId === 'c1');
-    assert.ok(entry);
-    assert.equal(entry.pendingUpdate, false);
-    assert.equal(entry.memberCountSnapshot, 3);
-
-    const stored = await readTrackedStories(trackedPath);
-    const storedEntry = stored.entries.find((e) => e.clusterId === 'c1');
-    assert.ok(storedEntry);
-    assert.equal(storedEntry.pendingUpdate, false);
-    assert.equal(storedEntry.memberCountSnapshot, 3);
   } finally {
     await close();
   }
@@ -1793,983 +1571,6 @@ test('POST /api/brief/stories/:articleId/less-like-this store write failure → 
   }
 });
 
-test('GET /api/batches/latest/claims returns empty array when no claims are accepted', async () => {
-  const app = express();
-  app.use(
-    '/api',
-    createKiteBriefRouter({
-      loadBriefClaims: async () =>
-        await loadBriefClaims({
-          readClaims: async () => [
-            {
-              id: 'claim-1',
-              text: 'Claim text',
-              claimType: 'event_occurrence',
-              status: 'reported',
-              entities: [],
-              createdAt: '2026-09-24T00:00:00.000Z',
-              domain: 'conflict',
-            },
-          ] as any,
-          readEvidenceLinks: async () => [],
-          readArticles: async () => [],
-          readMuteRules: async () => ({ rules: [], updatedAt: null }) as any,
-          readClaimMembership: async () => ({ acceptedClaimIds: [], updatedAt: null }),
-          readClaimEnrichments: async () => [],
-        }),
-    }),
-  );
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const resp = await fetch(`${baseUrl}/api/batches/latest/claims`);
-    assert.equal(resp.status, 200);
-    const body = (await resp.json()) as { ok: true; claims: unknown[] };
-    assert.equal(body.ok, true);
-    assert.deepEqual(body.claims, []);
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/batches/latest/claims includes accepted unmuted claims and omits muted ones', async () => {
-  const app = express();
-  app.use(
-    '/api',
-    createKiteBriefRouter({
-      loadBriefClaims: async () =>
-        await loadBriefClaims({
-          readClaims: async () =>
-            [
-              {
-                id: 'claim-visible',
-                text: 'Visible claim',
-                claimType: 'event_occurrence',
-                status: 'supported_by_primary',
-                entities: [],
-                createdAt: '2026-09-24T00:00:00.000Z',
-                domain: 'conflict',
-              },
-              {
-                id: 'claim-muted',
-                text: 'Alpha muted claim',
-                claimType: 'event_occurrence',
-                status: 'reported',
-                entities: [],
-                createdAt: '2026-09-23T00:00:00.000Z',
-                domain: 'conflict',
-              },
-            ] as any,
-          readEvidenceLinks: async () => [],
-          readArticles: async () => [],
-          readMuteRules: async () =>
-            ({
-              rules: [
-                {
-                  id: 'mute-1',
-                  keyword: 'alpha',
-                  source: null,
-                  createdAt: '2026-09-24T00:00:00.000Z',
-                },
-              ],
-              updatedAt: '2026-09-24T00:00:00.000Z',
-            }) as any,
-          readClaimMembership: async () => ({
-            acceptedClaimIds: ['claim-visible', 'claim-muted'],
-            updatedAt: '2026-09-24T00:00:00.000Z',
-          }),
-          readClaimEnrichments: async () => [],
-        }),
-    }),
-  );
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const resp = await fetch(`${baseUrl}/api/batches/latest/claims`);
-    assert.equal(resp.status, 200);
-    const body = (await resp.json()) as {
-      ok: true;
-      claims: Array<{ claimId: string; status: string }>;
-    };
-    assert.equal(body.ok, true);
-    assert.deepEqual(
-      body.claims.map((claim) => claim.claimId),
-      ['claim-visible'],
-    );
-    assert.equal(body.claims[0]!.status, 'supported_by_primary');
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/extract requires session', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    extractClaimsFromArticles: async () => ({
-      ok: true,
-      limit: 10,
-      attempted: 0,
-      proposed: 0,
-      judged: 0,
-      persistedClaims: 0,
-      persistedEvidence: 0,
-      needsReview: 0,
-      failed: 0,
-      articlesProcessed: 0,
-      skippedMuted: 0,
-      claims: [],
-      evidence: [],
-      reviewQueued: [],
-    }),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const resp = await fetch(`${baseUrl}/api/claims/extract`, { method: 'POST' });
-    assert.equal(resp.status, 401);
-    const body = (await resp.json()) as { ok: false; error: string };
-    assert.equal(body.ok, false);
-    assert.equal(body.error, 'Unauthorized');
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/enrich requires session', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    enrichAcceptedClaims: async () => ({
-      attempted: 0,
-      succeeded: 0,
-      failed: 0,
-      claimIds: [],
-      skippedClaimIds: [],
-    }),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const resp = await fetch(`${baseUrl}/api/claims/enrich`, { method: 'POST' });
-    assert.equal(resp.status, 401);
-    const body = (await resp.json()) as { ok: false; error: string };
-    assert.equal(body.ok, false);
-    assert.equal(body.error, 'Unauthorized');
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/accept requires session', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp();
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const resp = await fetch(`${baseUrl}/api/claims/accept`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ claimId: 'claim-1' }),
-    });
-    assert.equal(resp.status, 401);
-    const body = (await resp.json()) as { ok: false; error: string };
-    assert.equal(body.ok, false);
-    assert.equal(body.error, 'Unauthorized');
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/review/dismiss requires session', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp();
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const resp = await fetch(`${baseUrl}/api/claims/review/dismiss`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ claimId: 'claim-1' }),
-    });
-    assert.equal(resp.status, 401);
-    const body = (await resp.json()) as { ok: false; error: string };
-    assert.equal(body.ok, false);
-    assert.equal(body.error, 'Unauthorized');
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/review/dismiss-all requires session', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp();
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const resp = await fetch(`${baseUrl}/api/claims/review/dismiss-all`, {
-      method: 'POST',
-    });
-    assert.equal(resp.status, 401);
-    const body = (await resp.json()) as { ok: false; error: string };
-    assert.equal(body.ok, false);
-    assert.equal(body.error, 'Unauthorized');
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/claims/radar requires session', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    loadClaimsRadar: async () => ({
-      claims: [],
-      needsReview: [],
-      hiddenMutedCount: 0,
-    }),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const resp = await fetch(`${baseUrl}/api/claims/radar`);
-    assert.equal(resp.status, 401);
-    const body = (await resp.json()) as { ok: false; error: string };
-    assert.equal(body.ok, false);
-    assert.equal(body.error, 'Unauthorized');
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/claims/radar returns empty payload when authenticated', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    loadClaimsRadar: async () => ({
-      claims: [],
-      needsReview: [],
-      hiddenMutedCount: 0,
-    }),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/claims/radar`, { headers: { cookie } });
-    assert.equal(resp.status, 200);
-    const body = (await resp.json()) as {
-      ok: true;
-      claims: unknown[];
-      needsReview: unknown[];
-      hiddenMutedCount: number;
-    };
-    assert.equal(body.ok, true);
-    assert.deepEqual(body.claims, []);
-    assert.deepEqual(body.needsReview, []);
-    assert.equal(body.hiddenMutedCount, 0);
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/extract returns ok payload when authenticated', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const injectedReadMuteRules = async () => ({ rules: [], updatedAt: null });
-  let capturedOptions: { readMuteRulesFn?: unknown } | undefined;
-  const app = createApp({
-    readMuteRules: injectedReadMuteRules,
-    extractClaimsFromArticles: async (options) => {
-      capturedOptions = options;
-      return {
-        ok: true,
-        limit: 5,
-        attempted: 1,
-        proposed: 2,
-        judged: 2,
-        persistedClaims: 1,
-        persistedEvidence: 1,
-        needsReview: 0,
-        failed: 0,
-        articlesProcessed: 1,
-        skippedMuted: 2,
-        claims: [],
-        evidence: [],
-        reviewQueued: [],
-      };
-    },
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/claims/extract`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ limit: 5 }),
-    });
-    assert.equal(resp.status, 200);
-    const body = (await resp.json()) as {
-      ok: true;
-      limit: number;
-      attempted: number;
-      proposed: number;
-      judged: number;
-      persistedClaims: number;
-      persistedEvidence: number;
-      needsReview: number;
-      failed: number;
-      articlesProcessed: number;
-      skippedMuted: number;
-      claims: unknown[];
-      evidence: unknown[];
-      reviewQueued: unknown[];
-    };
-    assert.equal(body.ok, true);
-    assert.equal(body.limit, 5);
-    assert.equal(body.attempted, 1);
-    assert.equal(body.proposed, 2);
-    assert.equal(body.judged, 2);
-    assert.equal(body.persistedClaims, 1);
-    assert.equal(body.persistedEvidence, 1);
-    assert.equal(body.articlesProcessed, 1);
-    assert.equal(body.skippedMuted, 2);
-    assert.deepEqual(body.claims, []);
-    assert.deepEqual(body.evidence, []);
-    assert.deepEqual(body.reviewQueued, []);
-    assert.equal(capturedOptions?.readMuteRulesFn, injectedReadMuteRules);
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/enrich skips non-accepted claim ids', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    enrichAcceptedClaims: async (options) =>
-      await enrichAcceptedClaims({
-        ...options,
-        readClaimsFn: async () =>
-          [
-            {
-              id: 'claim-1',
-              text: 'Accepted claim',
-              claimType: 'event_occurrence',
-              status: 'reported',
-              entities: [],
-              createdAt: '2026-09-24T00:00:00.000Z',
-              domain: 'conflict',
-            },
-            {
-              id: 'claim-2',
-              text: 'Unaccepted claim',
-              claimType: 'official_statement',
-              status: 'reported',
-              entities: [],
-              createdAt: '2026-09-23T00:00:00.000Z',
-              domain: 'conflict',
-            },
-          ] as any,
-        readEvidenceLinksFn: async () => [],
-        readArticlesFn: async () => [],
-        readClaimMembershipFn: async () => ({
-          acceptedClaimIds: ['claim-1'],
-          updatedAt: '2026-09-24T00:00:00.000Z',
-        }),
-        getClaimEnrichmentFn: async () => null,
-        upsertClaimEnrichmentFn: async (record) => record,
-        enrichFn: async () => ({
-          ok: true,
-          enrichment: {
-            short_summary: 'Summary.',
-            talking_points: ['Point A'],
-          },
-          model: 'glm-5.3-flash',
-          rawText: '{"short_summary":"Summary.","talking_points":["Point A"]}',
-        }),
-        nowIsoFn: () => '2026-09-24T12:00:00.000Z',
-      }),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/claims/enrich`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ claimIds: ['claim-1', 'claim-2'] }),
-    });
-    assert.equal(resp.status, 200);
-    const body = (await resp.json()) as {
-      ok: true;
-      attempted: number;
-      succeeded: number;
-      failed: number;
-      claimIds: string[];
-      skippedClaimIds: string[];
-    };
-    assert.equal(body.ok, true);
-    assert.equal(body.attempted, 1);
-    assert.equal(body.succeeded, 1);
-    assert.equal(body.failed, 0);
-    assert.deepEqual(body.claimIds, ['claim-1']);
-    assert.deepEqual(body.skippedClaimIds, ['claim-2']);
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/accept default-tracks claimId', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const membershipPath = tempClaimMembershipPath();
-  const trackedPath = tempTrackedClaimsPath();
-  const reviewQueuePath = tempClaimReviewQueuePath();
-
-  await enqueueClaimReview(
-    {
-      id: 'review-1',
-      claimId: 'claim-1',
-      evidenceLinkId: 'link-1',
-      articleId: 'article-1',
-      reviewReasons: ['needs_review'],
-      candidateText: 'Example',
-      createdAt: '2026-09-21T00:00:00.000Z',
-    },
-    reviewQueuePath,
-  );
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    getClaimById: async (claimId) =>
-      claimId === 'claim-1'
-        ? ({
-            id: 'claim-1',
-            text: 'Example',
-            claimType: 'event_occurrence',
-            status: 'reported',
-            entities: [],
-            createdAt: '2026-09-21T00:00:00.000Z',
-            domain: 'conflict',
-          } as any)
-        : null,
-    acceptClaim: async (claimId) => await acceptClaim(claimId, membershipPath),
-    readClaimMembership: async () => await readClaimMembership(membershipPath),
-    trackClaim: async (claimId) => await trackClaim(claimId, trackedPath),
-    readTrackedClaims: async () => await readTrackedClaims(trackedPath),
-    dismissClaimReview: async (claimId) =>
-      await storeDismissClaimReview(claimId, reviewQueuePath),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const acceptResp = await fetch(`${baseUrl}/api/claims/accept`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ claimId: 'claim-1' }),
-    });
-    assert.equal(acceptResp.status, 200);
-
-    const membershipResp = await fetch(`${baseUrl}/api/claims/membership`, {
-      headers: { cookie },
-    });
-    assert.equal(membershipResp.status, 200);
-    const membership = (await membershipResp.json()) as {
-      ok: true;
-      acceptedClaimIds: string[];
-    };
-    assert.equal(membership.ok, true);
-    assert.deepEqual(membership.acceptedClaimIds, ['claim-1']);
-
-    const trackedResp = await fetch(`${baseUrl}/api/claims/tracked`, {
-      headers: { cookie },
-    });
-    assert.equal(trackedResp.status, 200);
-    const tracked = (await trackedResp.json()) as {
-      ok: true;
-      entries: Array<{ claimId: string; pendingUpdate: boolean; trackedAt: string }>;
-    };
-    assert.equal(tracked.ok, true);
-    const entry = tracked.entries.find((e) => e.claimId === 'claim-1');
-    assert.ok(entry);
-    assert.equal(entry.pendingUpdate, false);
-    assert.equal(typeof entry.trackedAt, 'string');
-
-    const queue = await readClaimReviewQueue(reviewQueuePath);
-    assert.deepEqual(queue, []);
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/review/dismiss returns 404 when claimId missing from store', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    getClaimById: async () => null,
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/claims/review/dismiss`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ claimId: 'missing' }),
-    });
-    assert.equal(resp.status, 404);
-    const body = (await resp.json()) as { ok: false; error: string };
-    assert.equal(body.ok, false);
-    assert.match(body.error, /not found/i);
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/review/dismiss is idempotent when queue has no matching claim', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const reviewQueuePath = tempClaimReviewQueuePath();
-  await writeClaimReviewQueue([], reviewQueuePath);
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    getClaimById: async () =>
-      ({
-        id: 'claim-1',
-        text: 'Example',
-        claimType: 'event_occurrence',
-        status: 'reported',
-        entities: [],
-        createdAt: '2026-09-21T00:00:00.000Z',
-        domain: 'conflict',
-      } as any),
-    dismissClaimReview: async (claimId) =>
-      await storeDismissClaimReview(claimId, reviewQueuePath),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/claims/review/dismiss`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ claimId: 'claim-1' }),
-    });
-    assert.equal(resp.status, 200);
-    const body = (await resp.json()) as {
-      ok: true;
-      dismissedClaimIds: string[];
-    };
-    assert.equal(body.ok, true);
-    assert.deepEqual(body.dismissedClaimIds, []);
-
-    const queue = await readClaimReviewQueue(reviewQueuePath);
-    assert.deepEqual(queue, []);
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/review/dismiss-all only clears visible needs-review claim ids', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const reviewQueuePath = tempClaimReviewQueuePath();
-  await writeClaimReviewQueue(
-    [
-      {
-        id: 'review-1',
-        claimId: 'claim-visible',
-        evidenceLinkId: 'link-1',
-        articleId: 'article-1',
-        reviewReasons: ['needs_review'],
-        candidateText: 'Visible review item',
-        createdAt: '2026-09-21T00:00:00.000Z',
-      },
-      {
-        id: 'review-2',
-        claimId: 'claim-hidden-muted',
-        evidenceLinkId: 'link-2',
-        articleId: 'article-2',
-        reviewReasons: ['needs_review'],
-        candidateText: 'Muted review item',
-        createdAt: '2026-09-21T01:00:00.000Z',
-      },
-      {
-        id: 'review-3',
-        claimId: 'claim-other',
-        evidenceLinkId: 'link-3',
-        articleId: 'article-3',
-        reviewReasons: ['needs_review'],
-        candidateText: 'Another review item',
-        createdAt: '2026-09-21T02:00:00.000Z',
-      },
-    ],
-    reviewQueuePath,
-  );
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    loadClaimsRadar: async () => ({
-      claims: [],
-      needsReview: [
-        {
-          claimId: 'claim-visible',
-          text: 'Visible claim',
-          claimType: 'event_occurrence',
-          status: 'reported',
-          createdAt: '2026-09-21T00:00:00.000Z',
-          confidence: null,
-          accepted: false,
-          tracked: false,
-          pendingUpdate: false,
-          evidence: {
-            total: 0,
-            supports: 0,
-            contradicts: 0,
-            mentions: 0,
-            primary: 0,
-            sensor: 0,
-          },
-          clusterKeys: [],
-          linkedHeadlines: [],
-          needsReview: true,
-          reviewReasons: ['needs_review'],
-        },
-      ],
-      hiddenMutedCount: 1,
-    }),
-    dismissClaimReview: async (claimId) =>
-      await storeDismissClaimReview(claimId, reviewQueuePath),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/claims/review/dismiss-all`, {
-      method: 'POST',
-      headers: { cookie },
-    });
-    assert.equal(resp.status, 200);
-    const body = (await resp.json()) as {
-      ok: true;
-      dismissedClaimIds: string[];
-    };
-    assert.equal(body.ok, true);
-    assert.deepEqual(body.dismissedClaimIds, ['claim-visible']);
-
-    const queue = await readClaimReviewQueue(reviewQueuePath);
-    assert.deepEqual(
-      queue.map((entry) => entry.claimId).sort(),
-      ['claim-hidden-muted', 'claim-other'],
-    );
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/unaccept removes membership but does not untrack', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const membershipPath = tempClaimMembershipPath();
-  const trackedPath = tempTrackedClaimsPath();
-  const reviewQueuePath = tempClaimReviewQueuePath();
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    getClaimById: async () =>
-      ({
-        id: 'claim-1',
-        text: 'Example',
-        claimType: 'event_occurrence',
-        status: 'reported',
-        entities: [],
-        createdAt: '2026-09-21T00:00:00.000Z',
-        domain: 'conflict',
-      } as any),
-    acceptClaim: async (claimId) => await acceptClaim(claimId, membershipPath),
-    unacceptClaim: async (claimId) => await unacceptClaim(claimId, membershipPath),
-    readClaimMembership: async () => await readClaimMembership(membershipPath),
-    trackClaim: async (claimId) => await trackClaim(claimId, trackedPath),
-    readTrackedClaims: async () => await readTrackedClaims(trackedPath),
-    dismissClaimReview: async (claimId) =>
-      await storeDismissClaimReview(claimId, reviewQueuePath),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-
-    const acceptResp = await fetch(`${baseUrl}/api/claims/accept`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ claimId: 'claim-1' }),
-    });
-    assert.equal(acceptResp.status, 200);
-
-    const unacceptResp = await fetch(`${baseUrl}/api/claims/unaccept`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ claimId: 'claim-1' }),
-    });
-    assert.equal(unacceptResp.status, 200);
-
-    const membershipResp = await fetch(`${baseUrl}/api/claims/membership`, {
-      headers: { cookie },
-    });
-    const membership = (await membershipResp.json()) as {
-      ok: true;
-      acceptedClaimIds: string[];
-    };
-    assert.equal(membership.ok, true);
-    assert.deepEqual(membership.acceptedClaimIds, []);
-
-    const trackedResp = await fetch(`${baseUrl}/api/claims/tracked`, {
-      headers: { cookie },
-    });
-    const tracked = (await trackedResp.json()) as {
-      ok: true;
-      entries: Array<{ claimId: string }>;
-    };
-    assert.equal(tracked.ok, true);
-    assert.ok(tracked.entries.some((e) => e.claimId === 'claim-1'));
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/tracked/ack clears pendingUpdate for tracked claim', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const trackedPath = tempTrackedClaimsPath();
-
-  // Seed tracked + pendingUpdate.
-  await trackClaim('claim-1', trackedPath);
-  await markTrackedClaimPending('claim-1', trackedPath);
-  const before = await readTrackedClaims(trackedPath);
-  assert.equal(before.entries.find((e) => e.claimId === 'claim-1')?.pendingUpdate, true);
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    getClaimById: async () =>
-      ({
-        id: 'claim-1',
-        text: 'Example',
-        claimType: 'event_occurrence',
-        status: 'reported',
-        entities: [],
-        createdAt: '2026-09-21T00:00:00.000Z',
-        domain: 'conflict',
-      } as any),
-    ackTrackedClaimUpdate: async (claimId) => await ackTrackedClaimUpdate(claimId, trackedPath),
-    readTrackedClaims: async () => await readTrackedClaims(trackedPath),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/claims/tracked/ack`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ claimId: 'claim-1' }),
-    });
-    assert.equal(resp.status, 200);
-    const body = (await resp.json()) as {
-      ok: true;
-      entries: Array<{ claimId: string; pendingUpdate: boolean }>;
-    };
-    assert.equal(body.ok, true);
-    const entry = body.entries.find((e) => e.claimId === 'claim-1');
-    assert.ok(entry);
-    assert.equal(entry.pendingUpdate, false);
-
-    const after = await readTrackedClaims(trackedPath);
-    assert.equal(after.entries.find((e) => e.claimId === 'claim-1')?.pendingUpdate, false);
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/claims/track returns 404 when claimId missing from store', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    getClaimById: async () => null,
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/claims/track`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ claimId: 'missing' }),
-    });
-    assert.equal(resp.status, 404);
-    const body = (await resp.json()) as { ok: false; error: string };
-    assert.equal(body.ok, false);
-    assert.match(body.error, /not found/i);
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/radar hides muted clusters + counts them; tracked muted still returned', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-
-  const article = (overrides: Partial<Article> & Pick<Article, 'id' | 'title'>): Article =>
-    ({
-      sourceKind: 'cfp',
-      canonicalUrl: `https://example.com/${overrides.id}`,
-      citations: [{ label: 'Primary', url: `https://example.com/${overrides.id}` }],
-      publisherUrl: `https://publisher.com/${overrides.id}`,
-      publisherDomain: 'publisher.com',
-      handle: null,
-      publishedAt: '2026-09-10T12:00:00.000Z',
-      snippet: 'Snippet',
-      bodyText: null,
-      bodyStatus: 'ok',
-      publisherTitle: null,
-      imageUrl: null,
-      imageCaption: null,
-      imageCredit: null,
-      clusterId: null,
-      fetchedAt: '2026-09-10T12:05:00.000Z',
-      classification: null,
-      classifiedAt: null,
-      classifyError: null,
-      ...overrides,
-    }) as Article;
-
-  const articles: Article[] = [
-    article({ id: 'a1', title: 'Alpha muted story', clusterId: 'c1' }),
-    article({ id: 'a2', title: 'Alpha follow-up', clusterId: 'c1' }),
-    article({ id: 'b1', title: 'Beta visible story', clusterId: 'c2' }),
-  ];
-
-  const app = createApp({
-    readArticles: async () => articles,
-    readMeta: async () => ({ lastFetchAt: null, lastError: null }) as any,
-    readBriefMembership: async () =>
-      ({ acceptedClusterIds: [], updatedAt: null }) as any,
-    readTrackedStories: async () =>
-      ({
-        entries: [
-          {
-            clusterId: 'c1',
-            trackedAt: '2026-09-22T00:00:00.000Z',
-            memberCountSnapshot: 2,
-            pendingUpdate: false,
-          },
-        ],
-        updatedAt: '2026-09-22T00:00:00.000Z',
-      }) as any,
-    readMuteRules: async () =>
-      ({
-        rules: [
-          {
-            id: 'mute-1',
-            keyword: 'alpha',
-            source: null,
-            createdAt: '2026-09-22T00:00:00.000Z',
-          },
-        ],
-        updatedAt: '2026-09-22T00:00:00.000Z',
-      }) as any,
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-
-    const radarResp = await fetch(`${baseUrl}/api/radar`, {
-      headers: { cookie },
-    });
-    assert.equal(radarResp.status, 200);
-    const radar = (await radarResp.json()) as {
-      ok: true;
-      clusters: Array<{ clusterId: string }>;
-      hiddenMutedCount: number;
-    };
-    assert.equal(radar.ok, true);
-    assert.deepEqual(
-      radar.clusters.map((c) => c.clusterId).sort(),
-      ['c2'],
-    );
-    assert.equal(radar.hiddenMutedCount, 1);
-
-    const trackedResp = await fetch(`${baseUrl}/api/brief/tracked`, {
-      headers: { cookie },
-    });
-    assert.equal(trackedResp.status, 200);
-    const tracked = (await trackedResp.json()) as {
-      ok: true;
-      entries: Array<{ clusterId: string; muted?: boolean }>;
-    };
-    assert.equal(tracked.ok, true);
-    assert.ok(tracked.entries.some((e) => e.clusterId === 'c1'));
-    const mutedEntry = tracked.entries.find((e) => e.clusterId === 'c1');
-    assert.ok(mutedEntry);
-    assert.equal(mutedEntry.muted, true);
-  } finally {
-    await close();
-  }
-});
-
-
 function triageRecordFixture(articleId: string, triagedAt: string): TriageRecord {
   return {
     articleId,
@@ -3171,7 +1972,6 @@ type BriefFixture = {
   topics?: Topic[];
   meta?: StoreMeta;
   seen?: BriefSeenStore;
-  acceptedClusterIds?: string[];
 };
 
 /** Store reads shared by the Kite brief router and createApp (same dep names). */
@@ -3185,10 +1985,6 @@ function briefReads(f: BriefFixture) {
     readBriefSummaries: async () => ({ summaries: {}, updatedAt: null }),
     readBriefFullStories: async () => ({ fullStories: {}, updatedAt: null }),
     readMeta: async (): Promise<StoreMeta> => f.meta ?? { lastFetchAt: null, lastError: null },
-    readBriefMembership: async () => ({
-      acceptedClusterIds: f.acceptedClusterIds ?? [],
-      updatedAt: null,
-    }),
     now: () => BRIEF_NOW,
   };
 }
@@ -3205,7 +2001,6 @@ async function startBriefRouter(
   });
   const deps: CreateKiteBriefRouterDeps = {
     ...briefReads(f),
-    readClusterEnrichments: async () => [],
     isRefreshRunning: () => false,
     env: {},
     ...extra,
@@ -3249,7 +2044,7 @@ test('Kite brief: empty article store keeps the fixture path unchanged', async (
       `${baseUrl}/api/batches/latest/categories/world/stories?limit=12`,
     );
     const expected = buildOwnedStoriesResponse(
-      resolveOwnedBriefArticles([], [], BRIEF_NOW).articles,
+      ownedBriefFixture(BRIEF_NOW, []),
       'world',
       { limit: 12, enrichments: ownedBriefFixtureEnrichments() },
     )!;
@@ -3295,7 +2090,7 @@ test('Kite brief: non-empty store with no kept records → zero stories, categor
   }
 });
 
-test('Kite brief via createApp: kept stories only (accepted-but-not-kept gone), limit ignored, timestamp = last success', async () => {
+test('Kite brief via createApp: kept stories only (dropped ones gone), limit ignored, timestamp = last success', async () => {
   process.env.SESSION_SECRET = 'test-secret';
   process.env.MVP_PASSWORD = 'pw';
   delete process.env.MVP_PASSWORD_HASH;
@@ -3310,13 +2105,12 @@ test('Kite brief via createApp: kept stories only (accepted-but-not-kept gone), 
   const { createApp } = await import('./app.js');
   const app = createApp(
     briefReads({
-      articles: [briefArticle('accepted'), briefArticle('k1'), briefArticle('k2')],
+      articles: [briefArticle('dropped'), briefArticle('k1'), briefArticle('k2')],
       records: [
-        triageRecordFixture('accepted', BRIEF_RECENT),
+        triageRecordFixture('dropped', BRIEF_RECENT),
         keptRecord('k1', ['t1'], { significance: 2 }),
         keptRecord('k2', ['t1']),
       ],
-      acceptedClusterIds: ['solo:accepted'],
       meta: { lastFetchAt: null, lastError: null, refresh: { last: lastSuccess, lastSuccess } },
     }),
   );

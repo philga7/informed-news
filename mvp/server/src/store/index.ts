@@ -16,20 +16,6 @@ export {
 } from './articleStore.js';
 export { readMeta, updateMeta, writeMeta } from './metaStore.js';
 export {
-  acceptCluster,
-  readBriefMembership,
-  unacceptCluster,
-} from './briefMembershipStore.js';
-export type { BriefMembership } from './briefMembershipStore.js';
-export {
-  ackTrackedUpdate,
-  readTrackedStories,
-  syncTrackedAfterFetch,
-  trackCluster,
-  untrackCluster,
-} from './trackedStoriesStore.js';
-export type { TrackedEntry, TrackedStories } from './trackedStoriesStore.js';
-export {
   FeedbackValidationError,
   createFeedback,
   feedbackTopicNames,
@@ -102,80 +88,19 @@ export {
   putCitationCourtCacheEntries,
   readCitationCourtCache,
 } from './citationCourtCacheStore.js';
-export { acceptClaim, readClaimMembership, unacceptClaim } from './claimMembershipStore.js';
-export type { ClaimMembership } from './claimMembershipStore.js';
-export {
-  ackTrackedClaimUpdate,
-  markTrackedClaimPending,
-  readTrackedClaims,
-  trackClaim,
-  untrackClaim,
-} from './trackedClaimsStore.js';
-export type { TrackedClaimEntry, TrackedClaims } from './trackedClaimsStore.js';
-export {
-  dismissClaimReview,
-  enqueueClaimReview,
-  readClaimReviewQueue,
-  writeClaimReviewQueue,
-} from './claimReviewQueueStore.js';
-export type { ClaimReviewQueueEntry } from './claimReviewQueueStore.js';
-export {
-  isArticleExtractProcessed,
-  markArticlesExtractProcessed,
-  readClaimExtractProcessed,
-} from './claimExtractProcessedStore.js';
-export type { ClaimExtractProcessed } from './claimExtractProcessedStore.js';
 export {
   ARTICLES_PATH,
-  BRIEF_MEMBERSHIP_PATH,
   BRIEF_FULL_STORIES_PATH,
   BRIEF_SEEN_PATH,
   BRIEF_SUMMARIES_PATH,
   CITATION_CHECK_LOG_PATH,
   CITATION_COURT_CACHE_PATH,
   CITATION_SOURCES_PATH,
-  CLAIM_EXTRACT_PROCESSED_PATH,
-  CLAIM_ENRICHMENTS_PATH,
-  CLAIM_MEMBERSHIP_PATH,
-  CLAIM_REVIEW_QUEUE_PATH,
-  CLAIMS_PATH,
-  CLUSTER_ENRICHMENTS_PATH,
   DATA_DIR,
-  EVIDENCE_LINKS_PATH,
   GOOGLE_NEWS_URL_CACHE_PATH,
   MUTE_RULES_PATH,
   META_PATH,
   TOPICS_PATH,
-  TRACKED_CLAIMS_PATH,
-  TRACKED_STORIES_PATH,
   FEEDBACK_PATH,
   TRIAGE_PATH,
 } from './paths.js';
-export {
-  getClaimEnrichment,
-  readClaimEnrichments,
-  upsertClaimEnrichment,
-  writeClaimEnrichments,
-} from './claimEnrichmentStore.js';
-
-export {
-  getClusterEnrichment,
-  readClusterEnrichments,
-  upsertClusterEnrichment,
-  writeClusterEnrichments,
-} from './clusterEnrichmentStore.js';
-
-export {
-  getClaimById,
-  readClaims,
-  upsertClaim,
-  writeClaims,
-} from './claimStore.js';
-
-export {
-  listEvidenceForClaim,
-  readEvidenceLinks,
-  removeEvidenceLink,
-  upsertEvidenceLink,
-  writeEvidenceLinks,
-} from './evidenceLinkStore.js';

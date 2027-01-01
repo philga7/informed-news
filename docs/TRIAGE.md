@@ -18,7 +18,7 @@ Older articles that were never triaged are left alone and get no record; the art
 
 ## Pipeline order
 
-Cheapest step first. A story only moves on if it passes the step before, so blocklisted, muted, off-topic, and trash stories never reach scraping. Nothing in this path calls Ollama, and claims extraction is not part of it.
+Cheapest step first. A story only moves on if it passes the step before, so blocklisted, muted, off-topic, and trash stories never reach scraping. Nothing in this path calls Ollama.
 
 1. **Config blocklist (free).** Title plus snippet (case-insensitive) are checked against the global `blocklist` in `mvp/server/config/radar-sources.json`, then — for curated RSS rows only — the matching source's `blocklist`. Word-boundary match by default; the boundary is ASCII letters and digits, so an accented letter next to a term counts as a boundary (`café` matches a term `caf`). `{ "term": "…", "substring": true }` opts into contains (no plural suffixes). First hit → `blocklist:<term>` at stage `blocklist` and the story stops, before mute rules, duplicate grouping, scrape, or Jev. **Blocklist wins over mute rules** when both would match. A blocklisted copy of an already-kept story is `blocklist:<term>`, not `duplicate`, and is not added to that story's `memberIds`. See [Blocklist config](#blocklist-config-news-168).
 2. **Mute and keyword pass (free).**

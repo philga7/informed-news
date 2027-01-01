@@ -14,12 +14,6 @@ export type MuteArticleLike = {
   citations?: Array<{ label: string; url: string }> | null;
 };
 
-export type MuteClusterLike = {
-  headlines?: MuteArticleLike[] | null;
-  articles?: MuteArticleLike[] | null;
-  members?: MuteArticleLike[] | null;
-};
-
 function normalizeText(raw: string | null | undefined): string {
   return (raw ?? '').toLowerCase();
 }
@@ -81,13 +75,6 @@ function matchesSource(ruleSource: string, article: MuteArticleLike): boolean {
   return sourceCandidates(article).some((candidate) => candidate.includes(needle));
 }
 
-function headlineHaystack(article: MuteArticleLike): string {
-  return [article.title, article.snippet]
-    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
-    .join('\n')
-    .toLowerCase();
-}
-
 export function articleMatchesMute(
   article: MuteArticleLike,
   rules: Iterable<MuteRule>,
@@ -113,66 +100,3 @@ export function articleMatchesMute(
 
   return false;
 }
-
-/**
- * A claim is muted if any rule keyword matches the claim text OR any linked
- * headline title/snippet. When rule.source is set, it must match at least one
- * linked article's source candidates.
- */
-export function claimMatchesMute(
-  claim: { text: string },
-  linkedArticles: ReadonlyArray<MuteArticleLike>,
-  rules: Iterable<MuteRule>,
-): boolean {
-  const claimText = normalizeText(claim.text);
-
-  for (const rule of rules) {
-    const keyword = normalizeText(rule.keyword?.trim());
-    if (!keyword) {
-      continue;
-    }
-
-    const keywordMatched =
-      claimText.includes(keyword) ||
-      linkedArticles.some((a) => headlineHaystack(a).includes(keyword));
-
-    if (!keywordMatched) {
-      continue;
-    }
-
-    if (rule.source) {
-      const ok = linkedArticles.some((a) => matchesSource(rule.source!, a));
-      if (!ok) {
-        continue;
-      }
-    }
-
-    return true;
-  }
-
-  return false;
-}
-
-/**
- * A cluster is muted if any member headline/article matches a rule.
- * Supports Radar clusters (`headlines`) or article clusters (`articles`/`members`).
- */
-export function clusterMatchesMute(
-  cluster: MuteClusterLike,
-  rules: Iterable<MuteRule>,
-): boolean {
-  const lists: Array<ReadonlyArray<MuteArticleLike>> = [];
-  if (Array.isArray(cluster.headlines)) lists.push(cluster.headlines);
-  if (Array.isArray(cluster.articles)) lists.push(cluster.articles);
-  if (Array.isArray(cluster.members)) lists.push(cluster.members);
-
-  for (const members of lists) {
-    for (const member of members) {
-      if (articleMatchesMute(member, rules)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-

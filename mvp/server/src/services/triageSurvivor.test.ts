@@ -5,7 +5,6 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { articleIdFromCanonicalUrl, readArticles, updateArticles } from '../store/index.js';
 import type { Article, FramingAnalysis } from '../types/article.js';
-import { classifyUnclassifiedArticles } from './classifyArticles.js';
 import type { PublisherBodyResult } from './publisherBodyScrape.js';
 import {
   prepareSurvivor,
@@ -442,8 +441,8 @@ function framing(framingSummary: string): FramingAnalysis {
   };
 }
 
-test('an article classified before triage scraped its body is classified again with the body', async () => {
-  const articlesPath = path.join(mkdtempSync(path.join(tmpdir(), 'survivor-reclassify-')), 'articles.json');
+test('an old classification made without the body is cleared once triage scrapes the body', async () => {
+  const articlesPath = path.join(mkdtempSync(path.join(tmpdir(), 'survivor-clear-classify-')), 'articles.json');
   const headlineOnly = storedArticle('headline-only', {
     sourceKind: 'cfp',
     classification: framing('From the headline'),
@@ -455,21 +454,10 @@ test('an article classified before triage scraped its body is classified again w
     [{ ...headlineOnly, publisherUrl: PUBLISHER_URL, bodyText: 'Full body text.', bodyStatus: 'ok' }],
     articlesPath,
   );
-  const bodies: Array<string | null | undefined> = [];
-  await classifyUnclassifiedArticles(
-    {},
-    {
-      articlesPath,
-      classifyFraming: async (input) => {
-        bodies.push(input.bodyText);
-        return { ok: true, analysis: framing('From the body'), model: 'stub', rawText: '' };
-      },
-    },
-  );
-
   const [stored] = await readArticles(articlesPath);
-  assert.deepEqual(bodies, ['Full body text.']);
-  assert.equal(stored!.classification?.framingSummary, 'From the body');
+  assert.equal(stored!.bodyText, 'Full body text.');
+  assert.equal(stored!.classification, null);
+  assert.equal(stored!.classifiedAt, null);
 });
 
 test('an article classified with its body keeps that classification through triage write-back', async () => {
@@ -488,18 +476,5 @@ test('an article classified with its body keeps that classification through tria
     [{ ...triageCopy, publisherUrl: PUBLISHER_URL, bodyText: 'Full body text.', bodyStatus: 'ok' }],
     articlesPath,
   );
-  let calls = 0;
-  await classifyUnclassifiedArticles(
-    {},
-    {
-      articlesPath,
-      classifyFraming: async () => {
-        calls += 1;
-        return { ok: false, error: 'should not run', model: null, rawText: null };
-      },
-    },
-  );
-
-  assert.equal(calls, 0);
   assert.deepEqual(await readArticles(articlesPath), [classifiedWithBody]);
 });

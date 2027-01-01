@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Article } from '../types/article.js';
-import type { EvidenceLink } from '../types/claim.js';
 import type { TriageRecord, TriageStore } from '../types/triage.js';
 import { pruneArticleStore, type ArticleRetentionDeps } from './articleRetention.js';
 
@@ -64,7 +63,6 @@ type Harness = { deps: ArticleRetentionDeps; articles: Article[] };
 function harness(
   articles: Article[],
   records: TriageRecord[] = [],
-  links: Array<Pick<EvidenceLink, 'articleId'>> = [],
   overrides: Partial<ArticleRetentionDeps> = {},
 ): Harness {
   const triage: TriageStore = {
@@ -74,7 +72,6 @@ function harness(
   const h: Harness = { deps: {}, articles };
   h.deps = {
     readTriage: async () => triage,
-    readEvidenceLinks: async () => links as EvidenceLink[],
     pruneArticles: async (selectKept) => {
       const before = h.articles.length;
       h.articles = selectKept(h.articles);
@@ -156,33 +153,11 @@ test('articles a retained triage record names (duplicateOf, memberIds) are kept 
   assert.deepEqual(result, { articles: 3, errors: [] });
 });
 
-test('articles a stored evidence link references are never pruned', async () => {
-  const h = harness(
-    [
-      article('cited', { fetchedAt: DAYS_AGO(60) }),
-      article('citedOrphan', { fetchedAt: DAYS_AGO(60) }),
-      article('uncited', { fetchedAt: DAYS_AGO(60) }),
-    ],
-    [triageRecord('cited'), triageRecord('uncited')],
-    [{ articleId: 'cited' }, { articleId: 'citedOrphan' }, { articleId: null }],
-  );
-
-  const result = await pruneArticleStore({ now: NOW }, h.deps);
-
-  assert.deepEqual(ids(h.articles), ['cited', 'citedOrphan']);
-  assert.deepEqual(result, { articles: 1, errors: [] });
-});
-
-test('nothing is pruned when triage or evidence links are unreadable', async () => {
+test('nothing is pruned when triage is unreadable', async () => {
   const old = () => [article('old', { fetchedAt: DAYS_AGO(60) })];
-  const badTriage = harness(old(), [], [], {
+  const badTriage = harness(old(), [], {
     readTriage: async () => {
       throw new Error('triage.json must contain a JSON object');
-    },
-  });
-  const badLinks = harness(old(), [], [], {
-    readEvidenceLinks: async () => {
-      throw new Error('EACCES');
     },
   });
 
@@ -190,16 +165,11 @@ test('nothing is pruned when triage or evidence links are unreadable', async () 
     articles: 0,
     errors: ['triage: triage.json must contain a JSON object'],
   });
-  assert.deepEqual(await pruneArticleStore({ now: NOW }, badLinks.deps), {
-    articles: 0,
-    errors: ['evidence links: EACCES'],
-  });
   assert.deepEqual(ids(badTriage.articles), ['old']);
-  assert.deepEqual(ids(badLinks.articles), ['old']);
 });
 
 test('a failing article prune is reported, not thrown', async () => {
-  const h = harness([], [], [], {
+  const h = harness([], [], {
     pruneArticles: async () => {
       throw new Error('disk full');
     },
