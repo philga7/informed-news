@@ -28,7 +28,7 @@ An agent is added, listed, turned off, turned back on and given a new token with
 
 **Last used** is the last time the agent's token was accepted on an ingest request, a read or a post. A request that is accepted and then refused for its content (a **422**, say) counts. A **401** never does. The time is the database's clock, is written beside the request, and never goes back. If it can't be written, the request still goes through, the server log says so, and the next call records it. An agent added before this column existed says `never` until its next call. This is not the admin Agents page's "last wrote", which comes from the times of the rows the agent wrote.
 
-The feeders in `feeders/` ([RUNBOOK.md](RUNBOOK.md#feeders)) are agents too, one per feeder, such as "Weather feeder" ([NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)), "Market feeder" ([NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415)), "CFP feeder" ([NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416)), the "Claude runner" that checks due stories ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417), [STORY_DESK.md](STORY_DESK.md)), the "OSINT feeder" ([NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419)), the "EIA feeder" ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34)) and the "BLS feeder" ([NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541)). Each posts with its own token, read from the VPS feeders env file.
+The feeders in `feeders/` ([RUNBOOK.md](RUNBOOK.md#feeders)) are agents too, one per feeder, such as "Weather feeder" ([NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)), "Market feeder" ([NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415)), "CFP feeder" ([NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416)), the "Claude runner" that checks due stories ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417), [STORY_DESK.md](STORY_DESK.md)), the "EIA feeder" ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34)) and the "BLS feeder" ([NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541)). Each posts with its own token, read from the VPS feeders env file.
 
 ### Moving from `INGEST_TOKEN` (once per instance, QA first, then live)
 
@@ -119,7 +119,7 @@ Values are sent in the lowercase form the database stores. The definitions are i
 | Story `status` | `developing`, `active`, `stalled`, `waiting`, `closed` (see [Closing a story](#closing-a-story)) |
 | Story `role` | `hub`, `branch` |
 | CFP `status` | `working`, `unconfirmed`, `confirmed` |
-| Morning `card` | `bluf`, `weather`, `market`, `osint` |
+| Morning `card` | `bluf`, `weather`, `market`. Reads and removes also take `osint` |
 | Entry `precision` | `time`, `day` |
 | Artifact `type` | `filing`, `ruling`, `executive_order`, `statute`, `report`, `dataset`, `transcript`, `document` |
 
@@ -262,7 +262,7 @@ A CFP item is fixed once stored, so a re-post with a different `storyId` (or wit
 | Field | Type | Notes |
 |---|---|---|
 | `id` | id | Required |
-| `card` | `bluf`, `weather`, `market` or `osint` | Required. The BLUF ended with [NEWS-559](https://informedcrew.atlassian.net/browse/NEWS-559): `bluf` is still accepted, so a past one can be corrected, but no feeder posts it and Home does not show it |
+| `card` | `bluf`, `weather` or `market` | Required. The OSINT card ended with [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419): a post with `osint` is **422** (`the OSINT card is retired: osint is no longer accepted`), and stored ones still read. The BLUF ended with [NEWS-559](https://informedcrew.atlassian.net/browse/NEWS-559): `bluf` is still accepted, so a past one can be corrected, but no feeder posts it and Home does not show it |
 | `body` | text | Required. The card's text |
 | `link` | text | Optional |
 | `postedAt` | time | Required |
@@ -296,9 +296,9 @@ A CFP item is fixed once stored, so a re-post with a different `storyId` (or wit
 
 **Market** `data`: `{ "quotes": [ { "label": "S&P", "value": 7520.93, "changePct": -0.38 } ], "notes": ["Needs attention: SPG, RSI 79.6, trim candidate."] }`. There are 1 to 20 quotes, `changePct` is optional, and there are up to 6 notes.
 
-**OSINT** `data`: `{ "watch": "whether US aircraft return to UK bases." }`, the card's "Watch:" line. Optional.
+**OSINT** `data` (past posts only, no longer accepted): `{ "watch": "whether US aircraft return to UK bases." }`, the card's "Watch:" line.
 
-**Sections** (all four cards, NEWS-367): `data` may also carry `sections`, the detail shown on the card's page (see [The Morning read route](#the-morning-read-route)). On Weather, Market and OSINT it sits beside the card's own keys, whose checks do not change. A BLUF card may carry `data` only as `{ "sections": [...] }`; any other key is **422**.
+**Sections** (every card, NEWS-367): `data` may also carry `sections`, the detail shown on the card's page (see [The Morning read route](#the-morning-read-route)). On Weather and Market it sits beside the card's own keys, whose checks do not change. A BLUF card may carry `data` only as `{ "sections": [...] }`; any other key is **422**.
 
 ```json
 "sections": [
@@ -321,7 +321,7 @@ A CFP item is fixed once stored, so a re-post with a different `storyId` (or wit
 | `label` | Text, 1 to 80 characters |
 | `url` | At most 500 characters, starting `http://` or `https://`. Anything else is refused |
 
-A section that breaks a rule is **422**, with the path that is wrong (for example `osint data: data.sections[0].sources[1].url must start with http:// or https://`). A post with no sections is stored and read back as before, and posting it again unchanged is still `unchanged`.
+A section that breaks a rule is **422**, with the path that is wrong (for example `bluf data: data.sections[0].sources[1].url must start with http:// or https://`). A post with no sections is stored and read back as before, and posting it again unchanged is still `unchanged`.
 
 Text in `data` is up to 500 characters a field (a section's `body` is the one exception, at 1,500), and `data` is up to 32 KB and 100 levels deep (see [JSON Schema](#json-schema)).
 

@@ -24,7 +24,6 @@ type MorningItem = {
 type Morning = {
 	weather: MorningItem | null;
 	market: MorningItem | null;
-	osint: MorningItem | null;
 };
 
 function localNoon(dayOffset: number): string {
@@ -62,7 +61,6 @@ function renderCards(morning: Partial<Morning> = {}, extra: { weatherNew?: boole
 			morning: {
 				weather: null,
 				market: null,
-				osint: null,
 				...morning,
 			},
 			...extra,
@@ -95,44 +93,50 @@ afterEach(() => {
 });
 
 describe('MorningCards', () => {
-	it('says nothing yet for a null card, draws no BLUF, names an earlier local day, and skips latest on file for today', () => {
+	it('says nothing yet for a null card, draws no BLUF or OSINT brief, names an earlier local day, and skips latest on file for today', () => {
 		renderCards();
 
 		expect(screen.queryByRole('heading', { name: 'BLUF' })).not.toBeInTheDocument();
 		expect(block('Weather').getByText('nothing yet')).toBeVisible();
 		expect(block('Market brief').getByText('nothing yet')).toBeVisible();
-		expect(block('OSINT brief').getByText('nothing yet')).toBeVisible();
+		expect(screen.queryByRole('heading', { name: 'OSINT brief' })).not.toBeInTheDocument();
 		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market brief' }));
-		follows(screen.getByRole('heading', { name: 'Market brief' }), screen.getByRole('heading', { name: 'OSINT brief' }));
 
 		cleanup();
 		renderCards({
-			osint: item({ id: 'osint-earlier', body: 'Yesterday lead', postedAt: localNoon(-1) }),
+			market: item({ id: 'market-earlier', body: 'Yesterday lead', postedAt: localNoon(-1) }),
 		});
 
 		expect(localWeekday(-1)).toBe('Wed');
-		expect(block('OSINT brief').getByText('latest on file: Wed')).toBeVisible();
-		expect(block('OSINT brief').getByText('Yesterday lead')).toBeVisible();
-		expect(block('OSINT brief').queryByText('nothing yet')).not.toBeInTheDocument();
+		expect(block('Market brief').getByText('latest on file: Wed')).toBeVisible();
+		expect(block('Market brief').getByText('Yesterday lead')).toBeVisible();
+		expect(block('Market brief').queryByText('nothing yet')).not.toBeInTheDocument();
 
 		cleanup();
 		renderCards({
-			osint: item({ id: 'osint-today', body: 'Today lead', postedAt: localNoon(0) }),
+			market: item({ id: 'market-today', body: 'Today lead', postedAt: localNoon(0) }),
 		});
 
-		expect(block('OSINT brief').getByText('Today lead')).toBeVisible();
+		expect(block('Market brief').getByText('Today lead')).toBeVisible();
 		expect(screen.queryByText(/latest on file/)).not.toBeInTheDocument();
-		expect(block('OSINT brief').queryByText('nothing yet')).not.toBeInTheDocument();
+		expect(block('Market brief').queryByText('nothing yet')).not.toBeInTheDocument();
 	});
 
 	it('says nothing yet when a card key is missing', () => {
 		render(MorningCards, {
 			props: {
-				morning: { weather: null, market: null } as Morning,
+				morning: { weather: null } as unknown as Morning,
 			},
 		});
 
-		expect(block('OSINT brief').getByText('nothing yet')).toBeVisible();
+		expect(block('Market brief').getByText('nothing yet')).toBeVisible();
+	});
+
+	it('leaves out a stored OSINT brief, which the server still sends (NEWS-419)', () => {
+		renderCards({ osint: item({ id: 'osint:2026-11-26', body: 'Washington is pairing.' }) } as Partial<Morning>);
+
+		expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['Weather', 'Market brief']);
+		expect(screen.queryByText('Washington is pairing.')).not.toBeInTheDocument();
 	});
 
 	it('shows the weather grid and an alert, and keeps the note only when there is no alert', () => {
@@ -298,43 +302,6 @@ describe('MorningCards', () => {
 		expect(screen.getAllByText(/feed:/)).toHaveLength(1);
 	});
 
-	it('shows the OSINT body and Watch line, and omits Watch when it is missing', () => {
-		renderCards({
-			osint: item({
-				id: 'osint-watch',
-				body: 'Overnight collection',
-				data: { watch: 'Whether US aircraft return to UK bases.' },
-			}),
-		});
-
-		expect(block('OSINT brief').getByText('Overnight collection')).toBeVisible();
-		expect(block('OSINT brief').getByText('Watch: Whether US aircraft return to UK bases.')).toBeVisible();
-
-		cleanup();
-		renderCards({
-			osint: item({ id: 'osint-null', body: 'Quiet night', data: null }),
-		});
-
-		expect(block('OSINT brief').getByText('Quiet night')).toBeVisible();
-		expect(screen.queryByText(/Watch:/)).not.toBeInTheDocument();
-
-		cleanup();
-		renderCards({
-			osint: item({ id: 'osint-empty', body: 'No line', data: {} }),
-		});
-
-		expect(block('OSINT brief').getByText('No line')).toBeVisible();
-		expect(screen.queryByText(/Watch:/)).not.toBeInTheDocument();
-
-		cleanup();
-		renderCards({
-			osint: item({ id: 'osint-blank', body: 'Blank watch', data: { watch: '' } }),
-		});
-
-		expect(block('OSINT brief').getByText('Blank watch')).toBeVisible();
-		expect(screen.queryByText(/Watch:/)).not.toBeInTheDocument();
-	});
-
 	describe('weather table fit', () => {
 		// Resolved from this file, so the run folder does not matter (NEWS-319).
 		const source = readFileSync(join(import.meta.dirname, 'MorningCards.svelte'), 'utf8');
@@ -349,8 +316,8 @@ describe('MorningCards', () => {
 			return match[1];
 		}
 
-		it('gives the Weather card a wider column than the other two (NEWS-327)', () => {
-			expect(rule('.row')).toMatch(/grid-template-columns: minmax\(0, 1\.45fr\) minmax\(0, 1fr\) minmax\(0, 1fr\)/);
+		it('gives the Weather card a wider column than the Market card (NEWS-327)', () => {
+			expect(rule('.row')).toMatch(/grid-template-columns: minmax\(0, 1\.45fr\) minmax\(0, 1fr\);/);
 		});
 
 		it('stretches the weather table to the card width (NEWS-375)', () => {
@@ -416,8 +383,8 @@ describe('MorningCards', () => {
 			// At 640px two columns are too narrow for the weather table, so one column starts below 44rem.
 			expect(styles).toMatch(/@media \(max-width: 43\.99rem\) \{[^@]*grid-template-columns: minmax\(0, 1fr\);/);
 			expect(styles).toMatch(/@media \(max-width: 72rem\) \{[^@]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\);/);
-			// NEWS-559: three cards, so the last one takes the second row alone and leaves no gap.
-			expect(styles).toMatch(/@media \(max-width: 72rem\) \{[^@]*section:last-child \{\s*grid-column: 1 \/ -1;/);
+			// NEWS-419: two cards fill the row, so neither spans it.
+			expect(styles).not.toMatch(/section:last-child/);
 			// Both blocks match below 640px, so the one-column block must come last to win.
 			expect(styles.indexOf('max-width: 43.99rem')).toBeGreaterThan(styles.indexOf('max-width: 72rem'));
 			expect(styles).toMatch(/@media \(max-width: 43\.99rem\)\s*\{[^@]*row-gap:\s*0\.75rem;/);
@@ -439,7 +406,7 @@ describe('MorningCards clearing the Weather +1 (NEWS-347)', () => {
 	function renderWeather(opts: { hasAccount?: boolean; weatherNew?: boolean; onWeatherCleared?: () => void } = {}) {
 		return render(MorningCards, {
 			props: {
-				morning: { weather: card(), market: null, osint: null },
+				morning: { weather: card(), market: null },
 				hasAccount: opts.hasAccount ?? true,
 				weatherNew: opts.weatherNew ?? true,
 				onWeatherCleared: opts.onWeatherCleared ?? (() => {}),
@@ -561,13 +528,11 @@ describe('Morning card links to its detail page (NEWS-368)', () => {
 	it('each card has a quiet "Full page ›" link for the day its post names', () => {
 		renderCards({
 			weather: item({ id: 'grok:morning:weather:2026-11-12', body: 'w', data: null }),
-			market: item({ id: 'grok:morning:market:2026-11-11', body: 'Indices slipped.' }),
-			osint: item({ id: 'grok:morning:osint:2026-11-10:c1', body: 'Washington is pairing.' }),
+			market: item({ id: 'grok:morning:market:2026-11-11:c1', body: 'Indices slipped.' }),
 		});
 		expect(block('Weather').getByRole('link', { name: /Full page/ })).toHaveAttribute('href', '/shell/morning/weather/2026-11-12');
 		expect(block('Market brief').getByRole('link', { name: /Full page/ })).toHaveAttribute('href', '/shell/morning/market/2026-11-11');
-		expect(block('OSINT brief').getByRole('link', { name: /Full page/ })).toHaveAttribute('href', '/shell/morning/osint/2026-11-10');
-		expect(block('OSINT brief').getByText('Washington is pairing.')).toBeVisible();
+		expect(block('Market brief').getByText('Indices slipped.')).toBeVisible();
 	});
 
 	it('a card with nothing yet has no link', () => {
@@ -577,17 +542,17 @@ describe('Morning card links to its detail page (NEWS-368)', () => {
 
 	it('clicking anywhere on a card opens its page; a link inside the card or selecting text does not', async () => {
 		renderCards({
-			osint: item({ id: 'grok:morning:osint:2026-11-10', body: 'Washington is pairing.' }),
+			market: item({ id: 'grok:morning:market:2026-11-10', body: 'Indices slipped.' }),
 		});
-		await fireEvent.click(block('OSINT brief').getByText('Washington is pairing.'));
-		expect(goto).toHaveBeenCalledWith('/shell/morning/osint/2026-11-10');
+		await fireEvent.click(block('Market brief').getByText('Indices slipped.'));
+		expect(goto).toHaveBeenCalledWith('/shell/morning/market/2026-11-10');
 		vi.mocked(goto).mockClear();
-		const link = block('OSINT brief').getByRole('link', { name: /Full page/ });
+		const link = block('Market brief').getByRole('link', { name: /Full page/ });
 		link.addEventListener('click', (event) => event.preventDefault());
 		await fireEvent.click(link);
 		expect(goto).not.toHaveBeenCalled();
-		const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'pairing', isCollapsed: false } as unknown as Selection);
-		await fireEvent.click(block('OSINT brief').getByText('Washington is pairing.'));
+		const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'slipped', isCollapsed: false } as unknown as Selection);
+		await fireEvent.click(block('Market brief').getByText('Indices slipped.'));
 		expect(goto).not.toHaveBeenCalled();
 		selection.mockRestore();
 	});
@@ -680,18 +645,15 @@ describe('MorningCards in the Geist style (NEWS-373)', () => {
 		expect(screen.queryByText(/VIX/)).toBeNull();
 	});
 
-	it('marks a stale label amber, notes as one dim block, Watch dim, and the OSINT body at full strength', () => {
+	it('marks a stale label amber, notes as one dim block, and the body at full strength', () => {
 		renderCards({
 			market: item({ id: 'market-1', body: 'm', postedAt: localNoon(-1), data: { notes: ['First note.', 'Second note.'] } }),
-			osint: item({ id: 'osint-1', body: 'Overnight', postedAt: localNoon(-1), data: { watch: 'Hormuz' } }),
 		});
 		expect(block('Market brief').getByText(/latest on file/)).toHaveAttribute('data-tone', 'stale');
-		expect(block('OSINT brief').getByText(/latest on file/)).toHaveAttribute('data-tone', 'stale');
 		const first = block('Market brief').getByText('First note.');
 		expect(first.parentElement).toBe(block('Market brief').getByText('Second note.').parentElement);
 		expect(first.parentElement).toHaveAttribute('data-tone', 'dim');
-		expect(block('OSINT brief').getByText('Watch: Hormuz')).toHaveAttribute('data-tone', 'dim');
-		expect(block('OSINT brief').getByText('Overnight')).not.toHaveAttribute('data-tone');
+		expect(block('Market brief').getByText('m')).not.toHaveAttribute('data-tone');
 	});
 
 	it('keeps the old warm colors out of the style block', () => {
@@ -707,10 +669,10 @@ describe('MorningCards "Full page" link line (NEWS-373)', () => {
 
 	it('says what the page adds', () => {
 		renderCards({
-			osint: item({ id: 'grok:morning:osint:2026-11-26', body: 'b' }),
+			market: item({ id: 'grok:morning:market:2026-11-26', body: 'b' }),
 			weather: item({ id: 'grok:morning:weather:2026-11-26', body: 'w' }),
 		});
-		expect(label('OSINT brief')).toBe('Full page ›');
+		expect(label('Market brief')).toBe('Full page ›');
 		expect(label('Weather')).toBe('Full page: all locations, all days ›');
 	});
 
@@ -724,15 +686,16 @@ describe('MorningCards "Full page" link line (NEWS-373)', () => {
 	it('counts the sections a post carries, and skips the count when there are none', () => {
 		const sections = [1, 2, 3, 4].map((n) => ({ heading: `H${n}`, body: `Body ${n}` }));
 		renderCards({
-			osint: item({
-				id: 'grok:morning:osint:2026-11-10',
+			market: item({
+				id: 'grok:morning:market:2026-11-10',
 				body: 'o',
 				postedAt: '2026-11-10T12:00:00.000Z',
 				data: { sections },
 			}),
-			market: item({ id: 'grok:morning:market:2026-11-26', body: 'b', data: { sections: [] } }),
 		});
-		expect(label('OSINT brief')).toBe('Full page · Tue Nov 10 · 4 sections ›');
+		expect(label('Market brief')).toBe('Full page · Tue Nov 10 · 4 sections ›');
+		cleanup();
+		renderCards({ market: item({ id: 'grok:morning:market:2026-11-26', body: 'b', data: { sections: [] } }) });
 		expect(label('Market brief')).toBe('Full page ›');
 	});
 
@@ -750,7 +713,7 @@ describe('MorningCards "Full page" link line (NEWS-373)', () => {
 describe('the slim Morning strip on Home (NEWS-382)', () => {
 	function renderStrip(morning: Partial<Morning>) {
 		return render(MorningCards, {
-			props: { morning: { weather: null, market: null, osint: null, ...morning }, strip: true },
+			props: { morning: { weather: null, market: null, ...morning }, strip: true },
 		});
 	}
 
@@ -764,15 +727,6 @@ describe('the slim Morning strip on Home (NEWS-382)', () => {
 			],
 			...(index === 1 ? { alert: 'Freeze Watch: lows to 29, 2-8 AM Sat' } : {}),
 		}));
-
-	it('cuts OSINT to its first two sentences and keeps its watch line', () => {
-		renderStrip({
-			osint: item({ id: 'osint-1', body: 'Diplomacy and force. Not yet likely. Third line.', data: { watch: 'UK bases' } }),
-		});
-		expect(block('OSINT brief').queryByText(/Third line/)).not.toBeInTheDocument();
-		expect(block('OSINT brief').getByText('Diplomacy and force. Not yet likely.')).toBeVisible();
-		expect(block('OSINT brief').getByText('Watch: UK bases')).toBeVisible();
-	});
 
 	it('shows the first three places with now and today, then the first alert in amber, and no four-day table', () => {
 		renderStrip({

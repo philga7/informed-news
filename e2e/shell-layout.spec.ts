@@ -55,8 +55,8 @@ const dashboard = {
 	morning: {
 		bluf: null,
 		weather: null,
-		market: null,
-		osint: { id: 'o1', postedAt: ago(120), body: `OSINT ${LONG_WORD}`, link: null, data: null },
+		market: { id: 'm1', postedAt: ago(120), body: `Market ${LONG_WORD}`, link: null, data: null },
+		osint: null,
 	},
 	breaking: [1, 2].map((n) => ({
 		id: `br${n}`,

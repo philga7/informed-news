@@ -95,7 +95,7 @@ async function typeQuery(text: string) {
 }
 
 describe('searchClient (NEWS-387)', () => {
-	it('builds Go to with the four pages and today\'s three Morning pages in ET, with no read', () => {
+	it('builds Go to with the four pages and today\'s two Morning pages in ET, with no read', () => {
 		// 03:30 UTC on Dec 13 is still Dec 12 in New York.
 		const late = new Date('2026-12-13T03:30:00.000Z');
 		const rows = goToRows(late);
@@ -106,7 +106,6 @@ describe('searchClient (NEWS-387)', () => {
 			'Sources',
 			'Weather · Sat Dec 12',
 			'Market brief · Sat Dec 12',
-			'OSINT brief · Sat Dec 12',
 		]);
 		expect(rows[4].href).toBe(`/shell/morning/weather/${etDateOf(late)}`);
 		expect(rows[4].href).toBe('/shell/morning/weather/2026-12-12');
@@ -296,7 +295,7 @@ describe('Cmd-K search overlay (NEWS-387)', () => {
 		const list = screen.getByRole('listbox');
 		expect(within(list).getAllByRole('group')).toHaveLength(1);
 		expect(screen.getByText('Go to')).toBeInTheDocument();
-		expect(within(list).getAllByRole('option')).toHaveLength(7);
+		expect(within(list).getAllByRole('option')).toHaveLength(6);
 		expect(within(list).getByRole('option', { name: /Weather · Sat Dec 12/ })).toHaveAttribute(
 			'href',
 			'/shell/morning/weather/2026-12-12',
@@ -399,13 +398,12 @@ describe('Cmd-K search overlay (NEWS-387)', () => {
 		const options = screen.getAllByRole('option');
 		expect(options).toHaveLength(1);
 		expect(options[0]).toHaveTextContent('Weather · Sat Dec 12 Morning page');
-		// By name, not by the "Page" label; "morning" finds the three Morning pages.
+		// By name, not by the "Page" label; "morning" finds the two Morning pages.
 		expect(searchRows('page', { stories: [], updates: [], topics: [], sources: [] }, NOW)).toEqual([]);
 		expect(searchRows('ing', { stories: [], updates: [], topics: [], sources: [] }, NOW)).toEqual([]);
 		expect(searchRows('morning', { stories: [], updates: [], topics: [], sources: [] }, NOW).map((row) => row.key)).toEqual([
 			'morning:weather',
 			'morning:market',
-			'morning:osint',
 		]);
 	});
 

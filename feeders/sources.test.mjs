@@ -17,7 +17,7 @@ const byId = new Map(sources.map((s) => [s.id, s]));
 const SPECS = [eiaSpec, blsSpec, weatherSpec, marketSpec, cfpSpec, worldSpec, placesSpec];
 
 /** The Claude jobs read the web, not one source, and keep their own lists. */
-const NOT_FEEDS = ['lib', 'runner', 'osint'];
+const NOT_FEEDS = ['lib', 'runner'];
 /** In use before the records were (Phil, Dec 30, 2026). A feed added later must have settled terms. */
 const UNSETTLED_ALLOWED = ['market', 'cfp'];
 /** The failure line, and the link in a user agent. */
@@ -104,4 +104,12 @@ test('no schedule uses a form the server reads wrongly: a step of 0, or weekday 
 
 test('the server image carries the records', () => {
 	assert.match(read('../Dockerfile'), /^COPY feeders\/sources\.json \/app\/feeders\/sources\.json$/m);
+});
+
+test('the OSINT job is gone: no token to set and no cron line to add (NEWS-419)', () => {
+	assert.doesNotMatch(read('./feeders.env.example'), /OSINT/);
+	const cron = [...read('../docs/RUNBOOK.md').matchAll(/```cron\n([\s\S]*?)```/g)].map((m) => m[1]).join('');
+	assert.match(cron, /run-checks\.mjs/);
+	assert.doesNotMatch(cron, /osint/i);
+	assert.deepEqual(readdirSync(new URL('./runner/', import.meta.url)).filter((f) => f.includes('osint')), []);
 });

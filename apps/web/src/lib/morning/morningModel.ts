@@ -8,8 +8,19 @@
 export const MORNING_CARDS = ['bluf', 'weather', 'market', 'osint'] as const;
 export type MorningCard = (typeof MORNING_CARDS)[number];
 
-/** The cards still posted. The BLUF ended with NEWS-559: its past days keep their pages, but nothing links there. */
-export const CURRENT_CARDS = ['weather', 'market', 'osint'] as const satisfies readonly MorningCard[];
+/**
+ * The cards still posted. The BLUF (NEWS-559) and the OSINT brief (NEWS-419) ended: their past days
+ * keep their pages, but only a past BLUF's page links to an OSINT brief.
+ */
+export const CURRENT_CARDS = ['weather', 'market'] as const satisfies readonly MorningCard[];
+
+/** The cards a past BLUF was built from. */
+export const BLUF_CARDS = ['weather', 'market', 'osint'] as const satisfies readonly MorningCard[];
+
+/** True for a card that is no longer written. */
+export function isEndedCard(card: MorningCard): boolean {
+	return !(CURRENT_CARDS as readonly string[]).includes(card);
+}
 
 /** The card names as the Morning row titles them. */
 export const CARD_TITLE: Record<MorningCard, string> = {

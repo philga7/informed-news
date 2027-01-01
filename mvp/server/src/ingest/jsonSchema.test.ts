@@ -12,7 +12,7 @@ import { ARTIFACT_TYPES } from '../store/postgres/vocabulary.js';
 import { SHAPED_PANEL_KINDS } from '../store/postgres/jsonShapes.js';
 import { createCategory } from '../store/postgres/storyDetailStore.js';
 import { createUser } from '../store/postgres/userStore.js';
-import { ENTRY_LABELS, MORNING_KINDS } from '../store/postgres/vocabulary.js';
+import { ENTRY_LABELS, POSTED_MORNING_KINDS } from '../store/postgres/vocabulary.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_AGENT_TOKEN } from '../testing/dashboardTestDb.js';
 import { createIngestRouter } from './ingestRoutes.js';
 import { renderIngestSchema } from './jsonSchema.js';
@@ -461,7 +461,7 @@ const SAMPLES: Sample[] = [
   ['no', 'bad card', () => morning('sports')],
   ['no', 'no body', () => morning('bluf', { body: ' ' })],
   ['no', 'blank link', () => morning('bluf', { link: '' })],
-  ['no', 'data a list', card('osint', [])],
+  ['no', 'data a list', card('bluf', [])],
   ['no', 'morning with an unknown field', () => morning('bluf', { x: 1 })],
   ['server', 'data over 32 KB', card('bluf', sections(many(8, () => section({ body: '\u{1F600}'.repeat(750), sources: many(5, () => ({ label: astral(40), url: `https://${x(400)}` })) }))))],
 
@@ -496,25 +496,22 @@ const SAMPLES: Sample[] = [
   ['no', 'blank market note', card('market', market({ notes: [''] }))],
   ['no', 'market with a watch', card('market', market({ watch: 'w' }))],
 
-  ['ok', 'osint', card('osint', { watch: 'w', ...sections() })],
-  ['ok', 'empty osint data', card('osint', {})],
-  ['ok', 'osint with a null watch', card('osint', { watch: null })],
-  ['no', 'watch of 501', card('osint', { watch: x(501) })],
-  ['no', 'null sections', card('osint', { sections: null })],
-  ['no', 'no section in the list', card('osint', sections([]))],
-  ['no', '9 sections', card('osint', sections(many(9, () => section())))],
-  ['no', 'section with an unknown field', card('osint', sections([section({ x: 1 })]))],
-  ['no', 'heading of 61', card('osint', sections([section({ heading: x(61) })]))],
-  ['no', 'body of 1501', card('osint', sections([section({ body: x(1501) })]))],
-  ['ok', 'two sources', card('osint', sections([section({ sources: [{ label: 'Reuters', url: 'https://example.com/a' }, { label: 'IRNA' }] })]))],
-  ['no', 'null sources', card('osint', sections([section({ sources: null })]))],
-  ['no', 'no source in the list', card('osint', sections([section({ sources: [] })]))],
-  ['no', '6 sources', card('osint', sections([section({ sources: many(6, () => ({ label: 'l' })) })]))],
-  ['no', 'label of 81', card('osint', sections([section({ sources: [{ label: x(81) }] })]))],
-  ['no', 'null url', card('osint', sections([section({ sources: [{ label: 'l', url: null }] })]))],
-  ['no', 'ftp url', card('osint', sections([section({ sources: [{ label: 'l', url: 'ftp://a' }] })]))],
-  ['no', 'upper case scheme', card('osint', sections([section({ sources: [{ label: 'l', url: 'HTTPS://a' }] })]))],
-  ['no', 'url of 501', card('osint', sections([section({ sources: [{ label: 'l', url: `https://${x(493)}` }] })]))],
+  ['no', 'osint, which is retired (NEWS-419)', card('osint', { watch: 'w' })],
+  ['no', 'null sections', card('bluf', { sections: null })],
+  ['no', 'no section in the list', card('bluf', sections([]))],
+  ['no', '9 sections', card('bluf', sections(many(9, () => section())))],
+  ['no', 'section with an unknown field', card('bluf', sections([section({ x: 1 })]))],
+  ['no', 'heading of 61', card('bluf', sections([section({ heading: x(61) })]))],
+  ['no', 'body of 1501', card('bluf', sections([section({ body: x(1501) })]))],
+  ['ok', 'two sources', card('bluf', sections([section({ sources: [{ label: 'Reuters', url: 'https://example.com/a' }, { label: 'IRNA' }] })]))],
+  ['no', 'null sources', card('bluf', sections([section({ sources: null })]))],
+  ['no', 'no source in the list', card('bluf', sections([section({ sources: [] })]))],
+  ['no', '6 sources', card('bluf', sections([section({ sources: many(6, () => ({ label: 'l' })) })]))],
+  ['no', 'label of 81', card('bluf', sections([section({ sources: [{ label: x(81) }] })]))],
+  ['no', 'null url', card('bluf', sections([section({ sources: [{ label: 'l', url: null }] })]))],
+  ['no', 'ftp url', card('bluf', sections([section({ sources: [{ label: 'l', url: 'ftp://a' }] })]))],
+  ['no', 'upper case scheme', card('bluf', sections([section({ sources: [{ label: 'l', url: 'HTTPS://a' }] })]))],
+  ['no', 'url of 501', card('bluf', sections([section({ sources: [{ label: 'l', url: `https://${x(493)}` }] })]))],
 ];
 
 before(async () => {
@@ -588,7 +585,7 @@ test('the samples cover every kind, every shaped panel kind and every Morning ca
   const cards = new Set(posted.filter((item) => item.data).map((item) => item.card));
   assert.deepEqual(INGEST_KINDS.filter((kind) => !kinds.has(kind)), []);
   assert.deepEqual(SHAPED_PANEL_KINDS.filter((kind) => !panels.has(kind)), []);
-  assert.deepEqual(MORNING_KINDS.filter((kind) => !cards.has(kind)), []);
+  assert.deepEqual(POSTED_MORNING_KINDS.filter((kind) => !cards.has(kind)), []);
 });
 
 test('docs/ingest.schema.json is up to date (npm run ingest:schema)', () => {
@@ -612,8 +609,7 @@ test('the sample items in docs/INGEST.md pass the schema and the server', async 
     ['the curl batch', batch],
     ['weather data', morning('weather', { data: inline(/\*\*Weather\*\* `data`[^\n]*\n\n```json\n([\s\S]*?)\n```/) })],
     ['market data', morning('market', { data: inline(/\*\*Market\*\* `data`: `(\{.*?\})`\./) })],
-    ['OSINT data', morning('osint', { data: inline(/\*\*OSINT\*\* `data`: `(\{.*?\})`/) })],
-    ['sections', morning('osint', { data: JSON.parse(`{${example(/```json\n("sections": [\s\S]*?)\n```/)}}`) as Json })],
+    ['sections', morning('bluf', { data: JSON.parse(`{${example(/```json\n("sections": [\s\S]*?)\n```/)}}`) as Json })],
     ['seats', story({ panels: [panel('seats', inline(/- `seats`: `(\{.*?\})`/))] })],
     ['seats parties', story({ panels: [panel('seats', { segments: [inline(/may also carry `parties`: `(\{.*?\})`/)] })] })],
   ];

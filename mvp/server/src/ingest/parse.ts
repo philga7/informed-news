@@ -312,9 +312,11 @@ function parseCfpDayNote(r: Reader): ParsedItem {
 function parseMorning(r: Reader): ParsedItem {
   r.only(FIELDS.morning);
   const id = r.text('id');
+  const card = r.text('card');
+  if (card === 'osint') throw new IngestInputError('the OSINT card is retired: osint is no longer accepted');
   const post = {
     id,
-    kind: r.text('card') as MorningKind,
+    kind: card as MorningKind,
     body: r.text('body'),
     link: r.optionalText('link'),
     postedAt: r.text('postedAt'),

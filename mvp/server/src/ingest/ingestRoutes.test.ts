@@ -6,11 +6,11 @@ import express from 'express';
 import type { Pool } from 'pg';
 import { createApp } from '../app.js';
 import { addAgent, disableAgent, setAgentTokenHash } from '../store/postgres/agentStore.js';
-import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
+import { createMorningItem, ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
 import { addCategory } from '../store/postgres/categoryStore.js';
 import { softRemove } from '../store/postgres/softRemove.js';
 import { createUser } from '../store/postgres/userStore.js';
-import { ensureTestAgent, TEST_AGENT_ID, TEST_AGENT_TOKEN, testPool } from '../testing/dashboardTestDb.js';
+import { ensureTestAgent, TEST_AGENT_ID, TEST_AGENT_TOKEN, TEST_WRITER, testPool } from '../testing/dashboardTestDb.js';
 import { generateAgentToken, hashAgentToken } from './agentToken.js';
 import { createIngestRouter } from './ingestRoutes.js';
 import { openIngest, type IngestConfig } from './openIngest.js';
@@ -341,7 +341,7 @@ test('one item: created 201, then unchanged 200; a story re-post is updated 200'
 
 test('a Morning item reads back with its card as `card`, not `kind` (NEWS-272)', async (t) => {
   const post = await serve(t, config());
-  for (const card of ['bluf', 'weather', 'market', 'osint']) {
+  for (const card of ['bluf', 'weather', 'market']) {
     const data =
       card === 'weather'
         ? { unit: 'F', issuedAt: '2026-11-20T06:32:00-05:00', days: ['2026-11-20'], locations: [{ name: 'Dahlonega', days: [{ high: 57, low: 51 }] }] }
@@ -359,7 +359,7 @@ test('a Morning item reads back with its card as `card`, not `kind` (NEWS-272)',
   }
 });
 
-test('Morning sections post on all four cards and read back as sent; BLUF data must be only sections (NEWS-367)', async (t) => {
+test('Morning sections post on every card taken and read back as sent; BLUF data must be only sections (NEWS-367)', async (t) => {
   const post = await serve(t, config());
   const sections = [
     { heading: 'Intel', body: 'Washington is pairing talks with force protection.\nTehran denies any talks.', sources: [{ label: 'Reuters', url: 'https://example.com/r' }, { label: 'IRNA' }] },
@@ -368,9 +368,8 @@ test('Morning sections post on all four cards and read back as sent; BLUF data m
     bluf: {},
     weather: { unit: 'F', issuedAt: '2026-11-20T06:32:00-05:00', days: ['2026-11-20'], locations: [{ name: 'Dahlonega', days: [{ high: 57, low: 51 }] }] },
     market: { quotes: [{ label: 'S&P', value: 7520.93 }] },
-    osint: { watch: 'Whether US aircraft return to UK bases.' },
   };
-  for (const card of ['bluf', 'weather', 'market', 'osint']) {
+  for (const card of ['bluf', 'weather', 'market']) {
     const item = { kind: 'morning', id: uid('m'), card, body: `The ${card} card.`, postedAt: '2026-11-23T11:32:00Z', data: { ...own[card], sections } };
     const first = await post('/api/ingest', { json: item });
     assert.equal(first.status, 201, `${card}: ${await first.clone().text()}`);
@@ -384,8 +383,8 @@ test('Morning sections post on all four cards and read back as sent; BLUF data m
   const refused: Array<[Record<string, unknown>, RegExp]> = [
     [{ card: 'bluf', data: { sections, watch: 'x' } }, /a BLUF item carries no data/],
     [{ card: 'bluf', data: { watch: 'x' } }, /a BLUF item carries no data/],
-    [{ card: 'osint', data: { sections: [] } }, /data.sections must hold 1 to 8/],
-    [{ card: 'osint', data: { sections: [{ heading: 'h', body: 'b', sources: [{ label: 'A', url: 'javascript:alert(1)' }] }] } }, /must start with http/],
+    [{ card: 'bluf', data: { sections: [] } }, /data.sections must hold 1 to 8/],
+    [{ card: 'bluf', data: { sections: [{ heading: 'h', body: 'b', sources: [{ label: 'A', url: 'javascript:alert(1)' }] }] } }, /must start with http/],
     [{ card: 'market', data: { ...own.market, sections: [{ heading: 'h', body: 'b', extra: 1 }] } }, /unknown field extra/],
   ];
   for (const [fields, message] of refused) {
@@ -400,6 +399,22 @@ test('Morning sections post on all four cards and read back as sent; BLUF data m
   assert.equal((await post('/api/ingest', { json: plain })).status, 200);
   const plainRead = (await (await post(`/api/ingest/morning/${encodeURIComponent(plain.id)}`)).json()) as { item: { data: unknown } };
   assert.equal(plainRead.item.data, null);
+});
+
+test('a new OSINT card is refused, and a stored one still reads and can be removed (NEWS-419)', async (t) => {
+  const post = await serve(t, config());
+  const id = `osint:${uid('m')}`;
+  const res = await post('/api/ingest', { json: { kind: 'morning', id, card: 'osint', body: 'B', postedAt: '2026-11-23T11:32:00Z', data: { watch: 'w' } } });
+  assert.equal(res.status, 422);
+  assert.match(((await res.json()) as { error: string }).error, /the OSINT card is retired/);
+  assert.equal((await post(`/api/ingest/morning/${encodeURIComponent(id)}`)).status, 404);
+
+  // One from before, as the store holds it.
+  await createMorningItem(pool, TEST_WRITER, { id, kind: 'osint', body: 'Stored', link: null, postedAt: '2026-11-23T11:32:00Z', data: { watch: 'w' } });
+  const read = (await (await post(`/api/ingest/morning/${encodeURIComponent(id)}`)).json()) as { item: Record<string, unknown> };
+  assert.equal(read.item.card, 'osint');
+  assert.deepEqual(read.item.data, { watch: 'w' });
+  assert.equal((await post(`/api/ingest/morning/${encodeURIComponent(id)}/remove`, { json: { reason: 'Wrong' } })).status, 200);
 });
 
 test('a missing reference answers 422 missing and names the field and id, never a constraint (NEWS-273)', async (t) => {
@@ -521,7 +536,7 @@ test('a batch runs in order with a result per item, and one bad item does not st
     { kind: 'breaking', id: uid('b'), occurredAt: '2026-11-23T21:00:00Z', headline: 'Private story ping', label: 'single_outlet', storyId: hub.id },
     { kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Iran blockade', sourceName: '@Osint613', status: 'unconfirmed' },
     { kind: 'cfp_day_note', day: '2026-11-23', stillWorking: 'Iran blockade', dropped: null },
-    { kind: 'morning', id: uid('m'), card: 'osint', body: 'Washington is pairing diplomacy with force protection.', postedAt: '2026-11-23T11:32:00Z', data: { watch: 'Whether US aircraft return to UK bases.' } },
+    { kind: 'morning', id: uid('m'), card: 'market', body: 'Indices slipped.', postedAt: '2026-11-23T11:32:00Z', data: { quotes: [{ label: 'VIX', value: 18.65 }] } },
   ];
   const res = await post('/api/ingest', { json: { items } });
   assert.equal(res.status, 200);
@@ -1204,10 +1219,10 @@ test('a read-back of a removed entry and a removed CFP item names the removal, a
   const morning = {
     kind: 'morning',
     id: uid('m'),
-    card: 'osint',
+    card: 'market',
     body: 'Washington is pairing diplomacy with force protection.',
     postedAt: '2026-11-23T11:32:00Z',
-    data: { watch: 'Whether US aircraft return to UK bases.' },
+    data: { quotes: [{ label: 'S&P', value: 7520.93 }] },
   };
   const day = `2099-03-${String(1 + Math.floor(Math.random() * 28)).padStart(2, '0')}`;
   const note = { kind: 'cfp_day_note', day, stillWorking: 'Iran blockade', dropped: null };
@@ -1402,12 +1417,12 @@ test('a payload or data over 100 levels is 422 naming it, nothing is stored, and
   const panelStory = (id: string, levels: number) =>
     JSON.stringify(story(id, { panels: [{ id: uid('p'), kind: 'map', title: 'Map', payload: { a: 'DEEP' } }] })).replace('"DEEP"', nestedLists(levels - 1));
   const morning = (id: string, levels: number) =>
-    JSON.stringify({ kind: 'morning', id, card: 'osint', body: 'B', postedAt: '2026-11-23T11:32:00Z', data: { watch: 'DEEP' } }).replace('"DEEP"', nestedLists(levels - 1));
+    JSON.stringify({ kind: 'morning', id, card: 'market', body: 'B', postedAt: '2026-11-23T11:32:00Z', data: { quotes: 'DEEP' } }).replace('"DEEP"', nestedLists(levels - 1));
   const send = (body: string) => post('/api/ingest', { method: 'POST', body, headers: { 'content-type': 'application/json' } });
 
   const cases: Array<['story' | 'morning', (id: string, levels: number) => string, string]> = [
     ['story', panelStory, 'payload is nested more than 100 levels deep'],
-    ['morning', morning, 'osint data is nested more than 100 levels deep'],
+    ['morning', morning, 'market data is nested more than 100 levels deep'],
   ];
   for (const [kind, make, error] of cases) {
     // 10,000 levels fits in 32 KB and is past what JSON.stringify takes: a 500 before NEWS-500.

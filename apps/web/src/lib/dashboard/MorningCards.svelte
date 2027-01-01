@@ -6,7 +6,7 @@
 	import type { MarketSeriesView } from './sparkline';
 
 	/**
-	 * The three Morning cards (the BLUF ended with NEWS-559; its past days keep their pages). A null item keeps its title and says nothing yet.
+	 * The two Morning cards (the BLUF ended with NEWS-559 and the OSINT brief with NEWS-419; their past days keep their pages). A null item keeps its title and says nothing yet.
 	 * An earlier local day names that short weekday. Weather draws the grid
 	 * and not the body. Market shows S&P, Nasdaq, and VIX only.
 	 */
@@ -22,13 +22,11 @@
 	export type MorningDeck = {
 		weather: MorningItem | null;
 		market: MorningItem | null;
-		osint: MorningItem | null;
 	};
 
 	const CARDS = [
 		{ key: 'weather', title: 'Weather' },
 		{ key: 'market', title: 'Market brief' },
-		{ key: 'osint', title: 'OSINT brief' },
 	] as const;
 
 	type MorningKey = (typeof CARDS)[number]['key'];
@@ -69,7 +67,6 @@
 		nasdaq: Change | null;
 		vix: string | null;
 		notes: string[];
-		watch: string | null;
 	};
 
 	function isRecord(value: unknown): value is Record<string, unknown> {
@@ -275,13 +272,6 @@
 		return { headings, locations };
 	}
 
-	function watchLine(data: unknown): string | null {
-		if (!isRecord(data)) return null;
-		const watch = textOrNull(data.watch);
-		if (watch === null) return null;
-		return `Watch: ${watch}`;
-	}
-
 	function cardView(morning: MorningDeck, key: MorningKey, title: string, now: Date): CardView {
 		const entry = readItem(morning, key);
 		if (entry === null) {
@@ -297,7 +287,6 @@
 				nasdaq: null,
 				vix: null,
 				notes: [],
-				watch: null,
 			};
 		}
 		// NEWS-396: a post whose id names its day is stale by that day (in ET, as the pages are), so a
@@ -325,7 +314,6 @@
 					nasdaq: null,
 					vix: null,
 					notes: [],
-					watch: null,
 				};
 			case 'market': {
 				const quotes = quotesOf(entry.data);
@@ -344,24 +332,8 @@
 					nasdaq: nasdaq === null || nasdaq.changePct === null ? null : formatChangePct(nasdaq.changePct),
 					vix: vix === null ? null : `VIX ${formatGrouped(vix.value)}`,
 					notes: notesOf(entry.data),
-					watch: null,
 				};
 			}
-			case 'osint':
-				return {
-					href,
-					title,
-					stale,
-					fullPage: fullPageSuffix(key, href, stale, entry.data),
-					kind: 'osint',
-					body: entry.body,
-					grid: null,
-					sp: null,
-					nasdaq: null,
-					vix: null,
-					notes: [],
-					watch: watchLine(entry.data),
-				};
 			default: {
 				const unexpected: never = key;
 				return unexpected;
@@ -426,7 +398,7 @@
 		/** The weather read place was written (NEWS-347). */
 		onWeatherCleared?: () => void;
 		/**
-		 * Home's slim strip (NEWS-382): OSINT keeps two sentences, Weather shows the first
+		 * Home's slim strip (NEWS-382): Weather shows the first
 		 * three places (now and today) and the first alert, Market shows only its quotes. The full
 		 * text stays on each card's page.
 		 */
@@ -637,13 +609,6 @@
 						{/each}
 					</div>
 				{/if}
-			{:else if view.kind === 'osint'}
-				{#if view.body !== null}
-					<p>{bodyText(view.body)}</p>
-				{/if}
-				{#if view.watch !== null}
-					<p class="mono" data-tone="dim">{view.watch}</p>
-				{/if}
 			{/if}
 			{#if view.kind === 'weather' && view.grid !== null}
 				<p class="credit"><a href={OPEN_METEO.href} target="_blank" rel="noopener noreferrer">{OPEN_METEO.text}</a></p>
@@ -657,7 +622,7 @@
 </div>
 
 <style>
-	/* The Weather card is wider than the other two, as in the mockup (NEWS-327). */
+	/* The Weather card is wider than Market, as in the mockup (NEWS-327). */
 	.row {
 		/* The Geist palette and the shell's own accents, as tokens (NEWS-373). */
 		--blue: #8fb0ff;
@@ -666,7 +631,7 @@
 		--dim: #8b8b93;
 		--line: #242428;
 		display: grid;
-		grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
 		gap: 1rem;
 		align-items: start;
 	}
@@ -870,15 +835,10 @@
 		margin: 0;
 	}
 
-	/* Two columns before the weather table would have to scroll inside a three-column card.
-	   The third card then takes the whole second row, so no gap is left beside it. */
+	/* Two columns before the weather table would have to scroll inside its card. */
 	@media (max-width: 72rem) {
 		.row {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		}
-
-		section:last-child {
-			grid-column: 1 / -1;
 		}
 	}
 

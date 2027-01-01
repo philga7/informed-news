@@ -123,7 +123,7 @@ describe('the line on Home', () => {
 	it('names the feeds with a problem and links to the box', async () => {
 		install();
 		render(DashboardHome);
-		await screen.findByRole('heading', { name: 'OSINT brief' });
+		await screen.findByRole('heading', { name: 'Market brief' });
 		expect(line()).toHaveTextContent('2 feeds have a problem: BLS figure, Weather.');
 		expect(within(line()!).getByRole('link', { name: 'See feeds' })).toHaveAttribute('href', '/shell/admin/agents#feeds');
 	});
@@ -132,7 +132,7 @@ describe('the line on Home', () => {
 		for (const feeds of [() => jsonResponse(200, { ok: true, feeds: [feed({}), WAITING] }), () => jsonResponse(404, { ok: false })]) {
 			install({ feeds });
 			render(DashboardHome);
-			await screen.findByRole('heading', { name: 'OSINT brief' });
+			await screen.findByRole('heading', { name: 'Market brief' });
 			expect(line()).toBeNull();
 			cleanup();
 			active?.restore();

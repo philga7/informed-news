@@ -45,7 +45,7 @@ import {
   CFP_STATUSES,
   ENTRY_LABELS,
   ENTRY_PRECISIONS,
-  MORNING_KINDS,
+  POSTED_MORNING_KINDS,
   STORY_ROLES,
   STORY_STATUSES,
 } from '../store/postgres/vocabulary.js';
@@ -341,7 +341,7 @@ const morning = object(
   {
     kind: { const: 'morning' },
     id,
-    card: oneOf(MORNING_KINDS),
+    card: oneOf(POSTED_MORNING_KINDS),
     body: required,
     link: nullable(required),
     postedAt: instant,
@@ -349,7 +349,7 @@ const morning = object(
   },
   ['kind', 'id', 'card', 'body', 'postedAt'],
   {
-    allOf: MORNING_KINDS.map((card) =>
+    allOf: POSTED_MORNING_KINDS.map((card) =>
       when('card', { const: card }, { properties: { data: refOrNull(`${card}Data`) } }),
     ),
   },
@@ -461,7 +461,6 @@ const marketData = object(
   ['quotes'],
 );
 
-const osintData = object(DATA_FIELDS.osint, { watch: nullable(text()), sections }, []);
 const blufData = object(DATA_FIELDS.bluf, { sections }, ['sections']);
 
 /** A number of seats: 0 or more. */
@@ -648,7 +647,6 @@ export function buildIngestSchema(): Schema {
       blufData,
       weatherData,
       marketData,
-      osintData,
     },
   };
 }

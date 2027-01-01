@@ -179,8 +179,8 @@ describe('Morning detail page helpers (NEWS-368)', () => {
 
 	it('puts this card first in the switch pills', () => {
 		expect(pillOrder('osint')).toEqual(['osint', 'weather', 'market']);
-		expect(pillOrder('weather')).toEqual(['weather', 'market', 'osint']);
-		// A past BLUF (NEWS-559) still leads to the day's other cards; they do not lead back.
-		expect(pillOrder('bluf')).toEqual(['bluf', 'weather', 'market', 'osint']);
+		expect(pillOrder('weather')).toEqual(['weather', 'market']);
+		// A past BLUF (NEWS-559) or OSINT brief (NEWS-419) still leads to the cards that go on; they do not lead back.
+		expect(pillOrder('bluf')).toEqual(['bluf', 'weather', 'market']);
 	});
 });

@@ -147,14 +147,14 @@ test('the last copyable operator commands name the package and the docker exec d
   }
 });
 
-// NEWS-239: the runner and OSINT job bullets, and any other bare form in the two operator docs.
+// NEWS-239: the runner bullet, and any other bare form in the two operator docs.
 test('INGEST and RUNBOOK never show an operator command without its package (NEWS-239)', () => {
   for (const rel of ['docs/INGEST.md', 'docs/RUNBOOK.md']) {
     const bare = readFileSync(join(root, rel), 'utf8').match(/npm run (agents|checks|categories|users|vectors)(:dev)? -- [^`]*/g) ?? [];
     assert.deepEqual(bare, [], `${rel} shows a command with no --prefix ${PREFIX}`);
   }
   const runbook = readFileSync(join(root, 'docs/RUNBOOK.md'), 'utf8');
-  for (const name of ['Claude runner', 'OSINT feeder']) {
+  for (const name of ['Claude runner', 'EIA feeder']) {
     const command = `docker exec -w ${EXEC_WORKDIR} informed-news-app-1 npm run agents --prefix ${PREFIX} -- add --name "${name}"`;
     assert.ok(runbook.includes(command), `docs/RUNBOOK.md mints "${name}" with the docker exec form`);
   }
