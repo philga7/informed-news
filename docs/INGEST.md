@@ -28,7 +28,7 @@ An agent is added, listed, turned off, turned back on and given a new token with
 
 **Last used** is the last time the agent's token was accepted on an ingest request, a read or a post. A request that is accepted and then refused for its content (a **422**, say) counts. A **401** never does. The time is the database's clock, is written beside the request, and never goes back. If it can't be written, the request still goes through, the server log says so, and the next call records it. An agent added before this column existed says `never` until its next call. This is not the admin Agents page's "last wrote", which comes from the times of the rows the agent wrote.
 
-The feeders in `feeders/` ([RUNBOOK.md](RUNBOOK.md#feeders)) are agents too, one per feeder, such as "Weather feeder" ([NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)), "Market feeder" ([NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415)), "CFP feeder" ([NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416)), the "Claude runner" that checks due stories ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417), [STORY_DESK.md](STORY_DESK.md)), the "BLUF feeder" ([NEWS-418](https://informedcrew.atlassian.net/browse/NEWS-418)), the "OSINT feeder" ([NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419)), the "EIA feeder" ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34)) and the "BLS feeder" ([NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541)). Each posts with its own token, read from the VPS feeders env file.
+The feeders in `feeders/` ([RUNBOOK.md](RUNBOOK.md#feeders)) are agents too, one per feeder, such as "Weather feeder" ([NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)), "Market feeder" ([NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415)), "CFP feeder" ([NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416)), the "Claude runner" that checks due stories ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417), [STORY_DESK.md](STORY_DESK.md)), the "OSINT feeder" ([NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419)), the "EIA feeder" ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34)) and the "BLS feeder" ([NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541)). Each posts with its own token, read from the VPS feeders env file.
 
 ### Moving from `INGEST_TOKEN` (once per instance, QA first, then live)
 
@@ -262,7 +262,7 @@ A CFP item is fixed once stored, so a re-post with a different `storyId` (or wit
 | Field | Type | Notes |
 |---|---|---|
 | `id` | id | Required |
-| `card` | `bluf`, `weather`, `market` or `osint` | Required |
+| `card` | `bluf`, `weather`, `market` or `osint` | Required. The BLUF ended with [NEWS-559](https://informedcrew.atlassian.net/browse/NEWS-559): `bluf` is still accepted, so a past one can be corrected, but no feeder posts it and Home does not show it |
 | `body` | text | Required. The card's text |
 | `link` | text | Optional |
 | `postedAt` | time | Required |

@@ -4,7 +4,7 @@
  * the timers and the keyboard.
  */
 import { formatTimeAgoShort } from '$lib/brief/assemble';
-import { CARD_TITLE, dayLabel, etDateOf, MORNING_CARDS, morningHref } from '$lib/morning/morningModel';
+import { CARD_TITLE, dayLabel, etDateOf, CURRENT_CARDS, morningHref } from '$lib/morning/morningModel';
 import { isHttpUrl } from '$lib/dashboard/cfpFormat';
 import { SHELL_NAV } from './shellNav';
 import { apiUrl } from '$lib/api/apiUrl';
@@ -162,7 +162,7 @@ function updateRow(update: SearchUpdate, now: Date): SearchRow {
 	return { ...row, meta, href: update.entryId === null ? story : `${story}?entry=${encodeURIComponent(update.entryId)}` };
 }
 
-/** Go to: the four main pages and today's four Morning pages (today in ET), built with no read. */
+/** Go to: the four main pages and today's three Morning pages (today in ET), built with no read. */
 export function goToRows(now: Date): SearchRow[] {
 	const today = etDateOf(now);
 	const pages: SearchRow[] = SHELL_NAV.map((link) => ({
@@ -173,7 +173,7 @@ export function goToRows(now: Date): SearchRow[] {
 		meta: 'Page',
 		href: link.href,
 	}));
-	const mornings: SearchRow[] = MORNING_CARDS.map((card) => ({
+	const mornings: SearchRow[] = CURRENT_CARDS.map((card) => ({
 		key: `morning:${card}`,
 		group: 'pages',
 		title: `${CARD_TITLE[card]} · ${dayLabel(today)}`,
@@ -191,7 +191,7 @@ export function goToRows(now: Date): SearchRow[] {
  */
 export function searchRows(q: string, answer: SearchAnswer | null, now: Date): SearchRow[] {
 	const needle = q.trim().toLowerCase();
-	// By name; "morning" also finds the four Morning pages.
+	// By name; "morning" also finds the three Morning pages.
 	const pages = goToRows(now).filter(
 		(row) =>
 			needle === '' ||

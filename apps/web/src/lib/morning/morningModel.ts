@@ -8,6 +8,9 @@
 export const MORNING_CARDS = ['bluf', 'weather', 'market', 'osint'] as const;
 export type MorningCard = (typeof MORNING_CARDS)[number];
 
+/** The cards still posted. The BLUF ended with NEWS-559: its past days keep their pages, but nothing links there. */
+export const CURRENT_CARDS = ['weather', 'market', 'osint'] as const satisfies readonly MorningCard[];
+
 /** The card names as the Morning row titles them. */
 export const CARD_TITLE: Record<MorningCard, string> = {
 	bluf: 'BLUF',
@@ -368,7 +371,7 @@ export function cardSummary(card: MorningCard, item: { body: string; data: unkno
 	return item.body;
 }
 
-/** The pills: this card first, then the others in the Morning row's order. */
+/** The pills: this card first, then the others still posted, in the Morning row's order. */
 export function pillOrder(card: MorningCard): MorningCard[] {
-	return [card, ...MORNING_CARDS.filter((other) => other !== card)];
+	return [card, ...CURRENT_CARDS.filter((other) => other !== card)];
 }

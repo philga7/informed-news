@@ -13,7 +13,7 @@ import { LINK, day, gone, looseNumber } from './entries.mjs';
 import { LABELS } from './labels.mjs';
 import { siteClient } from './site.mjs';
 
-const WINDOW = [8 * 60, 8 * 60 + 30]; // starts from 8:00 to 8:30 AM ET, after the BLUF's window (6:30 to 7:59)
+const WINDOW = [8 * 60, 8 * 60 + 30]; // starts from 8:00 to 8:30 AM ET, after the morning cards
 const START_MS = 40 * 60_000; // no new brief after this long, so a run is over within about 50 minutes
 const CALL_MS = 8 * 60_000; // both tries at one brief share this
 const NEW_ENTRIES = 3; // a story is due with this many entries its brief has not read
@@ -287,7 +287,7 @@ async function writeBriefs(job, named) {
 			}
 			const { text, stopReason } = await askClaude({
 				system: SYSTEM,
-				// Told what was wrong, never the refused text itself, as the BLUF does.
+				// Told what was wrong, never the refused text itself.
 				user: attempt === 1 ? user : `${user}\n\nYour last reply was refused: ${problem}. Write the brief again, keeping every rule in your instructions. Your last reply is not shown here.`,
 				env,
 				model,

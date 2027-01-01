@@ -26,7 +26,7 @@ MODEL_SHA=2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135
 die() { echo "STOP: $*" >&2; exit 1; }
 
 # 2:45 AM plus the longest run (about 2 h 15 min) ends by 5:00, before the first morning card
-# (Weather, 5:05 AM EST). The BLUF, the last one, is done by 7:59.
+# (Weather, 5:05 AM EST). Market, the last one, is done by 7:15.
 now=$((10#$(TZ=America/New_York date +%H) * 60 + 10#$(TZ=America/New_York date +%M)))
 if [ "$now" -ge 165 ] && [ "$now" -lt 485 ]; then
   die "it is $(TZ=America/New_York date '+%-I:%M %p') ET. Start after 8:05 AM or before 2:45 AM ET, clear of the morning cards."
