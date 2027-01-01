@@ -1,3 +1,9 @@
+## [0.165.0](https://github.com/philga7/informed-news/compare/v0.164.0...v0.165.0) (2027-01-01)
+
+### Features
+
+* **NEWS-419, NEWS-572, NEWS-438, NEWS-520:** make Anthropic the only paid AI provider ([#606](https://github.com/philga7/informed-news/issues/606)) ([5a1a672](https://github.com/philga7/informed-news/commit/5a1a672feafa5c1dd7dafb49287dfa36e2694eab))
+
 ## [0.164.0](https://github.com/philga7/informed-news/compare/v0.163.1...v0.164.0) (2027-01-01)
 
 ### Features
