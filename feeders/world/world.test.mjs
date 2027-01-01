@@ -7,7 +7,7 @@ import { EXIT, runFeeder } from '../lib/run.mjs';
 import { quakeItems, stormItems } from './agencies.mjs';
 import { MODEL } from './embed.mjs';
 import { ALIKE, KNOWN, openGroups, worldSpec } from './events.mjs';
-import { alreadyPosted, groupByMeaning, groupPosts } from './group.mjs';
+import { closestEvent, groupByMeaning, groupPosts } from './group.mjs';
 import { checkReply, headlineProblem } from './judge.mjs';
 import { OUTLETS, toPost } from './outlets.mjs';
 
@@ -48,7 +48,7 @@ async function run({ feed = [...TRUCE, ...NOISE], claude = truce, embed, quakes 
 	const file = join(dir, 'env');
 	writeFileSync(
 		file,
-		`INGEST_BASE_URL=https://site.example\nWORLD_FEEDER_TOKEN=tok-1234\nANTHROPIC_API_KEY=${KEY}\nRUNNER_MODEL=claude-sonnet-5-5\nRUNNER_DAILY_CAP_USD=5\nWORLD_DAILY_LIMIT_USD=1\nRUNNER_PRICE_INPUT_PER_MTOK=2\nRUNNER_PRICE_CACHE_READ_PER_MTOK=0.10\nRUNNER_PRICE_OUTPUT_PER_MTOK=10\nRUNNER_PRICE_SEARCH_PER_1K=10\nTELEGRAM_BOT_TOKEN=bot-1234\nTELEGRAM_CHAT_ID=5678\nFEEDERS_STATE_DIR=${dir}\n${env}\n`
+		`INGEST_BASE_URL=https://site.example\nWORLD_FEEDER_TOKEN=tok-1234\nANTHROPIC_API_KEY=${KEY}\nRUNNER_MODEL=claude-sonnet-5-5\nRUNNER_DAILY_CAP_USD=5\nWORLD_DAILY_LIMIT_USD=1\nWORLD_WAIT_MINUTES=0\nRUNNER_PRICE_INPUT_PER_MTOK=2\nRUNNER_PRICE_CACHE_READ_PER_MTOK=0.10\nRUNNER_PRICE_OUTPUT_PER_MTOK=10\nRUNNER_PRICE_SEARCH_PER_1K=10\nTELEGRAM_BOT_TOKEN=bot-1234\nTELEGRAM_CHAT_ID=5678\nFEEDERS_STATE_DIR=${dir}\n${env}\n`
 	);
 	const r = { posted: [], reports: [], telegram: [], asked: [], embedded: [], out: '', dir };
 	const print = (s) => (r.out += `${s}\n`);
@@ -157,6 +157,7 @@ test('at the daily limit, or the shared cap, news stops and the agencies go on',
 		appendFileSync(join(dir, 'spend.log'), line);
 		const r = await run({ dir, quakes: [quake('us1')] });
 		assert.deepEqual([r.code, r.asked.length, ids(r)], [EXIT.OK, 0, ['world:usgs:us1']], r.out);
+		assert.match(r.out, /1 waiting, 0 sent to Claude/);
 	}
 });
 
@@ -396,7 +397,7 @@ test('a group about a posted headline is known without asking Claude (NEWS-554)'
 	const next = await run({ dir, now: at(-30), feed: [...QUAKE, ...later, ...NOISE], embed: quakeModel });
 	assert.deepEqual([next.code, next.asked.length, next.posted.length], [EXIT.OK, 0, 0], next.out);
 	assert.match(next.out, /known \(local\): Rescuers reach Hokkaido villages \(CNN, AP\), as "Homes damaged as a quake hits northern Japan"/);
-	assert.match(next.out, /1 group\(s\) formed by meaning, 1 known \(local\), 0 sent to Claude \(0 posts\), Claude cost \$0\.0000/);
+	assert.match(next.out, /1 group\(s\) formed by meaning, 1 known and 0 minor \(local\), 0 waiting, 0 sent to Claude \(0 posts\), Claude cost \$0\.0000/);
 });
 
 test('vectors of another model are made again (NEWS-554)', async () => {
@@ -408,12 +409,53 @@ test('vectors of another model are made again (NEWS-554)', async () => {
 	assert.equal(next.embedded.length, 73, 'every post still open, and the headline');
 });
 
+/** Two more outlets on the quake, each with its own words. */
+const more = (minutesBefore, text, ...handles) => handles.map((h, i) => entry(h, `n${i}${h[0]}`, minutesBefore, `${text} ${i}`, { now: at(-60) }));
+
+test('an event Claude called minor or known is not asked about again until twice the outlets have it, or it changes (NEWS-557)', async () => {
+	for (const verdict of ['minor', 'known']) {
+		const judged = (body) => reply([{ posts: refs(body), verdict, headline: '' }]);
+		const { dir } = await run({ feed: [...QUAKE, ...NOISE], embed: quakeModel, claude: judged });
+		const pair = more(2, 'Hokkaido shops shut', 'apnews.com', 'cnn.com');
+		const repeat = await run({ dir, now: at(-60), feed: [...QUAKE, ...pair, ...NOISE], embed: quakeModel });
+		assert.deepEqual([repeat.code, repeat.asked.length, repeat.posted.length], [EXIT.OK, 0, 0], repeat.out);
+		assert.match(repeat.out, new RegExp(`${verdict} \\(local\\): Hokkaido shops shut`));
+		assert.match(repeat.out, verdict === 'minor' ? /0 known and 1 minor \(local\), 0 waiting, 0 sent/ : /1 known and 0 minor \(local\), 0 waiting, 0 sent/);
+		const wide = await run({ dir, now: at(-60), feed: [...QUAKE, ...pair, ...more(1, 'Hokkaido toll mounts', 'npr.org', 'wsj.com'), ...NOISE], embed: quakeModel, claude: quakeNews });
+		assert.deepEqual([wide.asked.length, wide.posted.length], [1, 1], 'four outlets, where two had it');
+	}
+	const { dir } = await run({ feed: [...QUAKE, ...NOISE], embed: quakeModel, claude: (body) => reply([{ posts: refs(body), verdict: 'minor', headline: '' }]) });
+	const turn = more(2, 'Hokkaido reactor leaks', 'apnews.com', 'cnn.com');
+	const serious = await run({ dir, now: at(-60), feed: [...QUAKE, ...turn, ...NOISE], embed: fakeModel(/no post has this/, /reactor/), claude: quakeNews });
+	assert.equal(serious.asked.length, 1, 'a development reads differently');
+});
+
+test('an event waits up to 15 minutes, so one call covers several, unless four outlets have it (NEWS-557)', async () => {
+	const env = 'WORLD_WAIT_MINUTES=15';
+	const first = await run({ env, feed: [...TRUCE, ...NOISE] });
+	assert.deepEqual([first.code, first.asked.length], [EXIT.OK, 0]);
+	assert.match(first.out, /1 group\(s\) formed by shared words, 0 known and 0 minor \(local\), 1 waiting, 0 sent/);
+	const feed = [...TRUCE, ...OUTAGE, ...NOISE];
+	assert.equal((await run({ env, feed, dir: first.dir, now: at(-10) })).asked.length, 0);
+	// Cron is never exact to the second.
+	const due = await run({ env, feed, dir: first.dir, now: at(-14.8), claude: both(TRUCE_HEADLINE, 'Power fails across Portugal') });
+	assert.deepEqual([due.asked.length, ids(due)], [1, ['world:reuters.com:r1', 'world:bloomberg.com:b1']], 'the one still waiting goes with it');
+
+	const fourth = entry('npr.org', 'r4', 1, 'Ukraine and Russia exchange 350 prisoners of war each, NPR confirms in Belgorod');
+	assert.equal((await run({ env, feed: [...TRUCE, fourth, ...NOISE] })).asked.length, 1, 'four outlets do not wait');
+	assert.equal((await run({ env, argv: ['--dry-run'] })).asked.length, 1, 'nor does a dry run');
+	const aging = TRUCE.map((e, i) => entry(e.post.author.handle, `g${i}`, 110 + i, e.post.record.text));
+	const old = await run({ env, feed: [...aging, ...NOISE] });
+	assert.equal((await run({ env, dir: old.dir, now: at(-15), feed: [...aging, ...NOISE] })).asked.length, 1, 'the wait does not make a report too old');
+	for (const wrong of ['soon', '61']) assert.equal((await run({ env: `WORLD_WAIT_MINUTES=${wrong}` })).code, EXIT.CONFIG);
+});
+
 test('without the local model, posts are matched by words and the run finishes (NEWS-554)', async () => {
 	for (const broken of [{ embed: () => null }, { embed: quakeModel, down: (url) => url.includes('172.20.0.2') }, {}]) {
 		const r = await run(broken);
 		assert.deepEqual([r.code, ids(r)], [EXIT.OK, ['world:reuters.com:r1']], r.out);
 		assert.equal(r.out.match(/posts are matched by shared words/g).length, 1);
-		assert.match(r.out, /1 group\(s\) formed by shared words, 0 known \(local\), 1 sent to Claude \(3 posts\), Claude cost \$0\.0040/);
+		assert.match(r.out, /1 group\(s\) formed by shared words, 0 known and 0 minor \(local\), 0 waiting, 1 sent to Claude \(3 posts\), Claude cost \$0\.0040/);
 	}
 });
 
@@ -431,9 +473,9 @@ test('the first dry run’s posts: fewer go to Claude, and none about an event a
 	// Each event's own posts match its headline, and no other event's.
 	for (const event of events) {
 		const own = event.posts.map((i) => posts[i]);
-		assert.equal(alreadyPosted(own, events, KNOWN), event, event.headline);
-		assert.equal(alreadyPosted(own, events.filter((e) => e !== event), KNOWN), undefined, event.headline);
+		assert.equal(closestEvent(own, events, KNOWN), event, event.headline);
+		assert.equal(closestEvent(own, events.filter((e) => e !== event), KNOWN), undefined, event.headline);
 	}
-	const left = groups.filter((g) => !alreadyPosted(g, events, KNOWN));
+	const left = groups.filter((g) => !closestEvent(g, events, KNOWN));
 	assert.ok(left.flat().length <= 35, `${left.flat().length} posts left once the events are posted`);
 });

@@ -21,7 +21,7 @@ export function postText({ title, text }) {
 }
 
 /** One byte a value, as text, so the state file stays small. */
-function pack(vector) {
+export function pack(vector) {
 	const top = Math.max(...vector.map(Math.abs));
 	return Buffer.from(Int8Array.from(vector, (x) => Math.round((x / top) * 127)).buffer).toString('base64');
 }

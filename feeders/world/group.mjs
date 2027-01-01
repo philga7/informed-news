@@ -17,7 +17,9 @@ export function wordsOf({ text, title }) {
 	return new Set((plain.match(/[a-z]{4,}|\d{3,}/g) ?? []).map((w) => w.replace(/s$/, '')).filter((w) => !STOP.has(w)));
 }
 
-const twoOutlets = (group) => new Set(group.map((p) => p.outlet)).size > 1;
+/** How many outlets the posts are from. */
+export const outletCount = (posts) => new Set(posts.map((p) => p.outlet)).size;
+const twoOutlets = (group) => outletCount(group) > 1;
 
 /** Groups of posts linked by shared words, each with two outlets or more. A word counts for more the rarer it is in `posts`. */
 export function groupPosts(posts) {
@@ -69,16 +71,22 @@ export function groupByMeaning(posts, alike) {
 	return [...new Set(groupOf)].map((group) => group.map((i) => posts[i])).filter(twoOutlets);
 }
 
-/** The headline of `posted` closest to the middle of `group`, when it is at least `known` close (cosine). */
-export function alreadyPosted(group, posted, known) {
+/** The middle of the vectors of `group`, of length 1. */
+export function middleOf(group) {
 	const vectors = group.map((p) => unpack(p.vec));
-	const middle = vectors[0].map((_, k) => vectors.reduce((sum, v) => sum + v[k], 0));
-	const length = Math.hypot(...middle);
+	const sum = vectors[0].map((_, k) => vectors.reduce((total, v) => total + v[k], 0));
+	const length = Math.hypot(...sum);
+	return sum.map((x) => x / length);
+}
+
+/** Which of `events` (each with its `vec`) is closest to the middle of `group`, when it is at least `alike` close (cosine). */
+export function closestEvent(group, events, alike) {
+	const middle = middleOf(group);
 	let best;
-	let closest = known;
-	for (const headline of posted) {
-		const near = dot(middle, unpack(headline.vec)) / length;
-		if (near >= closest) [best, closest] = [headline, near];
+	let closest = alike;
+	for (const event of events) {
+		const near = dot(middle, unpack(event.vec));
+		if (near >= closest) [best, closest] = [event, near];
 	}
 	return best;
 }
