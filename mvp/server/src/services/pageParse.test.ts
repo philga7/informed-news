@@ -183,6 +183,9 @@ test('the Google News parser has the same size cap as the other two', async () =
   const script = `<script>${'x'.repeat(MAX_PARSE_HTML_CHARS)}</script>`;
   assert.deepEqual(await parse(script + signature), { sig: 'SIG', ts: 17 });
   assert.equal(await parse(`<p>${'x'.repeat(MAX_PARSE_HTML_CHARS)}</p>${signature}`), null);
+  const fits = `<p>${'x'.repeat(MAX_PARSE_HTML_CHARS - signature.length - 7)}</p>${signature}`;
+  assert.equal(fits.length, MAX_PARSE_HTML_CHARS);
+  assert.deepEqual(await parse(fits), { sig: 'SIG', ts: 17 });
 });
 
 test('a page cannot hand back a huge title, caption or address', async (t) => {
