@@ -447,7 +447,8 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   const summarizeStory = deps.summarizeBriefStory ?? summarizeBriefStory;
   const generateStory = deps.generateFullStory ?? generateFullStory;
   const now = deps.now ?? (() => new Date());
-  // NEWS-445: shared topics, mutes, Refresh and the Brief's shared-store actions are the admin's.
+  // NEWS-445: shared topics, mutes, Refresh and the Brief's shared-store actions are the admin's,
+  // and so is Like / Not relevant (NEWS-566).
   const adminRule: AdminRule = { operatorEmail: deps.operatorEmail, accountsOn: deps.accounts !== undefined };
   const adminOnly = requireAdmin(adminRule);
 
@@ -985,8 +986,9 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   /**
    * Like / Not relevant (NEWS-169). Soft signal only — does not mute.
    * One entry per item; a later POST for the same itemId replaces it.
+   * One list for the whole site, so the admin's alone to read or change (NEWS-566).
    */
-  app.get('/api/feedback', async (_req, res) => {
+  app.get('/api/feedback', adminOnly, async (_req, res) => {
     try {
       const store = await readFeedbackStore();
       res.json({ ok: true, entries: store.entries, updatedAt: store.updatedAt });
@@ -995,7 +997,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }
   });
 
-  app.post('/api/feedback', async (req, res) => {
+  app.post('/api/feedback', adminOnly, async (req, res) => {
     try {
       const itemIdRaw = (req.body as { itemId?: unknown } | null)?.itemId;
       const itemId = typeof itemIdRaw === 'string' ? itemIdRaw.trim() : '';
@@ -1029,7 +1031,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }
   });
 
-  app.patch('/api/feedback/:id', async (req, res) => {
+  app.patch('/api/feedback/:id', adminOnly, async (req, res) => {
     try {
       const raw = req.body;
       if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -1051,7 +1053,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     }
   });
 
-  app.delete('/api/feedback/:id', async (req, res) => {
+  app.delete('/api/feedback/:id', adminOnly, async (req, res) => {
     try {
       const result = await removeOneFeedback(req.params.id);
       if (!result) {

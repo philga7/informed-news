@@ -109,6 +109,8 @@ function install(options: {
 	overviewNow?: () => Overview | null;
 	/** NEWS-445: what /api/me says; the admin by default, so Refresh and the Brief actions show. */
 	admin?: boolean;
+	/** Cards under Filtered; without them the list answers 401. */
+	filtered?: unknown[];
 }) {
 	const stories = options.stories ?? [];
 	const brief =
@@ -149,6 +151,7 @@ function install(options: {
 		}
 		if (url.startsWith('/api/triage/filtered')) {
 			filteredUrls.push(url);
+			if (options.filtered) return jsonResponse(200, { ok: true, items: options.filtered });
 			return jsonResponse(401, { ok: false });
 		}
 		if (url === '/api/brief/seen' && method === 'POST') {
@@ -1665,9 +1668,44 @@ describe('BriefScreen admin-only actions (NEWS-445)', () => {
 		expect(screen.queryByRole('button', { name: /^Refresh$/ })).not.toBeInTheDocument();
 		expect(screen.queryByTestId('less-like-this')).not.toBeInTheDocument();
 		expect(screen.queryByTestId('seed-remove')).not.toBeInTheDocument();
-		// Like / Not relevant stay theirs.
-		expect(screen.getAllByRole('button', { name: /Like/ }).length).toBeGreaterThan(0);
 		expect(mock.calls.some((call) => call.method === 'POST' && call.url === '/api/fetch')).toBe(false);
+		mock.restore();
+	});
+
+	const filtered = [
+		{
+			articleId: 'dropped-1',
+			title: 'Dropped story',
+			url: null,
+			publisherDomain: null,
+			reasonText: 'Close to a story marked Not relevant.',
+			criteriaRef: 'feedback:fb-1',
+		},
+	];
+
+	it('gives the admin Like and Not relevant on story and Filtered cards (NEWS-566)', async () => {
+		const mock = install({ stories: stories(), admin: true, filtered });
+		render(BriefScreen);
+		await openCards();
+		await waitFor(() => expect(screen.getAllByTestId('feedback-buttons')).toHaveLength(2));
+		await fireEvent.click(screen.getByRole('button', { name: 'Filtered' }));
+		const card = await screen.findByTestId('brief-filtered-verdict-card');
+		expect(within(card).getByRole('button', { name: 'Not relevant' })).toBeInTheDocument();
+		expect(mock.calls.some((call) => call.url === '/api/feedback')).toBe(true);
+		mock.restore();
+	});
+
+	it('gives a reader no feedback buttons and never asks for the list (NEWS-566)', async () => {
+		const mock = install({ stories: stories(), admin: false, filtered });
+		render(BriefScreen);
+		await openCards();
+		await fireEvent.click(screen.getByRole('button', { name: 'Filtered' }));
+		const card = await screen.findByTestId('brief-filtered-verdict-card');
+		expect(card).toHaveTextContent('Close to a story marked Not relevant.');
+		expect(card).toHaveTextContent("the admin's feedback");
+		expect(card).not.toHaveTextContent('fb-1');
+		expect(screen.queryByTestId('feedback-buttons')).not.toBeInTheDocument();
+		expect(mock.calls.some((call) => call.url.startsWith('/api/feedback'))).toBe(false);
 		mock.restore();
 	});
 });
