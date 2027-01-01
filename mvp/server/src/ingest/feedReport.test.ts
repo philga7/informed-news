@@ -5,7 +5,7 @@ import express from 'express';
 import type { Pool } from 'pg';
 import { addAgent, disableAgent } from '../store/postgres/agentStore.js';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
-import { listFeedReports } from '../store/postgres/feedReports.js';
+import { listFeedReports, readStoryChecks } from '../store/postgres/feedReports.js';
 import { scratchSchemaPool } from '../testing/dashboardTestDb.js';
 import { generateAgentToken, hashAgentToken } from './agentToken.js';
 import { createIngestRouter } from './ingestRoutes.js';
@@ -133,4 +133,62 @@ test('a report that is not whole is refused, and nothing is stored', async (t) =
     assert.equal(res.body.reason, 'invalid');
   }
   assert.deepEqual(await listFeedReports(w.pool), []);
+});
+
+const places = { feed: 'places', outcome: 'worked', ...READING };
+const ONE = 'test:story:one';
+const TWO = 'test:story:two';
+
+test('each listed story keeps the time of its own last check (NEWS-562)', async (t) => {
+  const w = await world(t);
+  const { token } = await w.agent('Places feeder');
+  const send = async (now: string, body: unknown) => {
+    w.clock.now = now;
+    assert.deepEqual(await w.report(token, body), { status: 200, body: { ok: true } });
+    return (await readStoryChecks(w.pool, 'places'))?.storiesChecked;
+  };
+  const first = '2026-12-30T18:00:00.000Z';
+  const second = '2026-12-30T18:30:00.000Z';
+  const third = '2026-12-30T19:00:00.000Z';
+
+  // The older feeder sends no list.
+  assert.equal(await send(first, places), null);
+  assert.deepEqual(await send(first, { ...places, stories: [ONE, TWO] }), { [ONE]: first, [TWO]: first });
+  // A failed run with a reading moves only the stories it lists.
+  const failed = { ...places, outcome: 'failed', reason: 'one is gone' };
+  assert.deepEqual(await send(second, { ...failed, stories: [TWO] }), { [ONE]: first, [TWO]: second });
+  // No reading: nothing moves.
+  assert.deepEqual(await send(third, { feed: 'places', outcome: 'failed', reason: 'x' }), { [ONE]: first, [TWO]: second });
+  assert.deepEqual(await send(third, { feed: 'places', outcome: 'skipped' }), { [ONE]: first, [TWO]: second });
+  assert.deepEqual(await send(third, { ...places, stories: [] }), { [ONE]: first, [TWO]: second });
+  // The same report twice, then one stamped earlier than what is stored: no time goes back.
+  assert.deepEqual(await send(third, { ...places, stories: [ONE, ONE] }), { [ONE]: third, [TWO]: second });
+  assert.deepEqual(await send(third, { ...places, stories: [ONE] }), { [ONE]: third, [TWO]: second });
+  assert.deepEqual(await send(first, { ...places, stories: [ONE, TWO, 'test:story:late'] }), { [ONE]: third, [TWO]: second, 'test:story:late': first });
+  // A reading without a list clears it, and the next list starts again.
+  assert.equal(await send(third, places), null);
+  assert.deepEqual(await send(third, { ...places, stories: [] }), {});
+});
+
+test('a story list without a reading, or with an id that is none, is refused (NEWS-562)', async (t) => {
+  const w = await world(t);
+  const { token } = await w.agent('Places feeder');
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `test:story:${i}`);
+  for (const body of [
+    { feed: 'places', outcome: 'failed', reason: 'x', stories: [ONE] },
+    { feed: 'places', outcome: 'failed', reason: 'x', stories: [] },
+    { feed: 'places', outcome: 'skipped', stories: [ONE] },
+    { ...places, stories: ONE },
+    { ...places, stories: [''] },
+    { ...places, stories: ['two words'] },
+    { ...places, stories: ['x'.repeat(201)] },
+    { ...places, stories: [1] },
+    { ...places, stories: many(101) },
+  ]) {
+    const res = await w.report(token, body);
+    assert.equal(res.status, 422, JSON.stringify(body).slice(0, 200));
+    assert.equal(res.body.reason, 'invalid');
+  }
+  assert.deepEqual(await listFeedReports(w.pool), []);
+  assert.equal((await w.report(token, { ...places, stories: many(100) })).status, 200);
 });

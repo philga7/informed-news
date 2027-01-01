@@ -1,14 +1,17 @@
 import { z } from 'zod';
 import type { FeedReport } from '../store/postgres/feedReports.js';
+import { CALLER_ID } from '../store/postgres/storeSupport.js';
 
 /** `POST /api/ingest/feed-report` (NEWS-551; docs/INGEST.md, Feed reports). */
 
 const COUNT = z.number().int().min(0).max(1_000_000_000);
 const READING = { rows: COUNT, atLeast: COUNT, coversTo: z.iso.date() };
 const FEED = z.string().min(1).max(100);
+/** The stories whose page holds the list after this run (NEWS-562). Only with a reading. */
+const STORIES = z.array(z.string().regex(CALLER_ID)).max(100).optional();
 
 const Body = z.discriminatedUnion('outcome', [
-  z.strictObject({ feed: FEED, outcome: z.literal('worked'), ...READING }),
+  z.strictObject({ feed: FEED, outcome: z.literal('worked'), ...READING, stories: STORIES }),
   z.strictObject({ feed: FEED, outcome: z.literal('skipped') }),
   // A run can read its source and still fail to post, so a failure may carry a reading.
   z.strictObject({
@@ -18,6 +21,7 @@ const Body = z.discriminatedUnion('outcome', [
     rows: COUNT.optional(),
     atLeast: COUNT.optional(),
     coversTo: z.iso.date().optional(),
+    stories: STORIES,
   }),
 ]);
 
@@ -33,12 +37,13 @@ export function parseFeedReport(body: unknown): { feed: string; report: FeedRepo
     const { outcome, ...reading } = rest;
     return { feed, report: { outcome, reading } };
   }
-  const { outcome, reason, rows, atLeast, coversTo } = rest;
+  const { outcome, reason, rows, atLeast, coversTo, stories } = rest;
   if (rows === undefined && atLeast === undefined && coversTo === undefined) {
+    if (stories !== undefined) return { error: 'stories goes only with a reading (rows, atLeast and coversTo)' };
     return { feed, report: { outcome, reason, reading: null } };
   }
   if (rows === undefined || atLeast === undefined || coversTo === undefined) {
     return { error: 'rows, atLeast and coversTo go together' };
   }
-  return { feed, report: { outcome, reason, reading: { rows, atLeast, coversTo } } };
+  return { feed, report: { outcome, reason, reading: { rows, atLeast, coversTo, ...(stories ? { stories } : {}) } } };
 }

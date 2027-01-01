@@ -55,16 +55,20 @@ async function run({ answer = list(), story = STORY(), argv = [], settings = {},
 			return json({ ok: true });
 		}
 		if (init.method === 'POST') {
-			posts.push(...JSON.parse(init.body).items);
-			return json({ results: [{ index: 0, ...(post ?? { status: 200, outcome: 'updated' }) }] });
+			const { items } = JSON.parse(init.body);
+			posts.push(...items);
+			const answerFor = (item) => (post instanceof Function ? post(item) : post) ?? { status: 200, outcome: 'updated' };
+			return json({ results: items.map((item, index) => ({ index, ...answerFor(item) })) });
 		}
-		return story ? json({ kind: 'story', item: story }) : json({ error: 'not found' }, 404);
+		const held = story instanceof Function ? story(decodeURIComponent(String(url).split('/').at(-1))) : story;
+		return held ? json({ kind: 'story', item: held }) : json({ error: 'not found' }, 404);
 	};
 	const code = await runFeeder(placesFeeder(areas), { argv, processEnv: { FEEDERS_ENV_FILE: file }, fetch, now: () => NOW, sleep: async () => {}, stdout: (s) => out.push(s), stderr: (s) => out.push(s) });
 	return { code, posts, reports, out: out.join('\n') };
 }
 
-const WORKED = { feed: 'places', outcome: 'worked', rows: 304, atLeast: 200, coversTo: '2026-12-20' };
+const READING = { rows: 304, atLeast: 200, coversTo: '2026-12-20' };
+const WORKED = { feed: 'places', outcome: 'worked', ...READING, stories: [IRAN.storyId] };
 
 test("posts the area's earthquakes, newest first, as one card of its own", async () => {
 	const { code, posts, reports, out } = await run();
@@ -168,6 +172,93 @@ test('a missing token stops the run, and a dry run posts nothing', async () => {
 	assert.equal(dry.code, EXIT.OK);
 	assert.equal(dry.posts.length + dry.reports.length, 0);
 	assert.match(dry.out, /Kūh Sefīd/);
+});
+
+// Two made-up stories, one area each (NEWS-562).
+const ONE = { ...IRAN, storyId: 'test:story:one' };
+const TWO = { ...IRAN, storyId: 'test:story:two' };
+const THREE = { ...IRAN, storyId: 'test:story:three' };
+const PAIR = [ONE, TWO];
+const held = (area, more = {}) => STORY({ id: area.storyId, ...more });
+const current = (area) => held(area, { panels: [{ ...structuredClone(PANEL), id: `${area.storyId}:p-quakes` }] });
+const REFUSED = { status: 409, error: 'another agent owns it' };
+/** The ways one story can drop out: what the site answers for it. */
+const LOSSES = {
+	missing: { read: () => null, code: EXIT.CONFIG },
+	removed: { read: (area) => held(area, { removedAt: '2026-12-30T00:00:00Z' }), code: EXIT.CONFIG },
+	refused: { read: held, post: REFUSED, code: EXIT.ERROR }
+};
+const without = (lost, how, others = held) => ({
+	story: (id) => {
+		const area = [ONE, TWO, THREE].find((a) => a.storyId === id);
+		return area === lost ? how.read(area) : others(area);
+	},
+	post: (item) => (item.id === lost.storyId ? how.post : undefined)
+});
+
+test('one story dropping out does not stop the other card, wherever it comes in the list', async () => {
+	for (const [what, how] of Object.entries(LOSSES)) {
+		for (const [lost, other] of [[ONE, TWO], [TWO, ONE]]) {
+			const { code, posts, reports, out } = await run({ areas: PAIR, ...without(lost, how) });
+			const label = `${what} ${lost.storyId}`;
+			assert.equal(code, how.code, `${label}: ${out}`);
+			assert.ok(posts.some((p) => p.id === other.storyId), label);
+			assert.equal(reports.length, 1, label);
+			const { reason, ...report } = reports[0];
+			assert.deepEqual(report, { feed: 'places', outcome: 'failed', ...READING, stories: [other.storyId] }, label);
+			assert.ok(reason.includes(lost.storyId) && !reason.includes(other.storyId), `${label}: ${reason}`);
+			assert.equal(out.match(/feeder failed:/g).length, 1, label);
+		}
+	}
+});
+
+test('with two set aside the one failure line names both, and the third card goes on', async () => {
+	const { code, reports, out } = await run({
+		areas: [ONE, TWO, THREE],
+		story: (id) => (id === ONE.storyId ? null : held([TWO, THREE].find((a) => a.storyId === id))),
+		post: (item) => (item.id === TWO.storyId ? REFUSED : undefined)
+	});
+	assert.equal(code, EXIT.CONFIG);
+	assert.deepEqual(reports[0].stories, [THREE.storyId]);
+	const lines = out.split('\n').filter((line) => line.includes('feeder failed:'));
+	assert.equal(lines.length, 1);
+	for (const text of [lines[0], reports[0].reason]) assert.ok(text.includes(ONE.storyId) && text.includes(TWO.storyId), text);
+});
+
+test('with nothing to post the run still fails, and the card that matches counts as checked', async () => {
+	for (const how of [LOSSES.missing, LOSSES.removed]) {
+		const { code, posts, reports } = await run({ areas: PAIR, ...without(ONE, how, current) });
+		assert.equal(code, EXIT.CONFIG);
+		assert.equal(posts.length, 0);
+		assert.equal(reports[0].outcome, 'failed');
+		assert.deepEqual(reports[0].stories, [TWO.storyId]);
+	}
+});
+
+test('a card that already matched is listed beside one that was just posted', async () => {
+	const { code, posts, reports } = await run({ areas: PAIR, story: (id) => (id === ONE.storyId ? current(ONE) : held(TWO)) });
+	assert.equal(code, EXIT.OK);
+	assert.equal(posts.length, 1);
+	assert.deepEqual([...reports[0].stories].sort(), [ONE.storyId, TWO.storyId].sort());
+});
+
+test('when no page holds the list, no reading is reported', async () => {
+	const { code, reports } = await run({ areas: PAIR, story: (id) => STORY({ id }), post: REFUSED });
+	assert.equal(code, EXIT.ERROR);
+	assert.deepEqual(Object.keys(reports[0]).sort(), ['feed', 'outcome', 'reason']);
+	assert.ok(reports[0].reason.includes(ONE.storyId) && reports[0].reason.includes(TWO.storyId));
+});
+
+test('a failed reading, a refused token or a site that is down still stops everything', async () => {
+	const usgs = await run({ areas: PAIR, answer: () => new Response('no', { status: 403 }), ...without(ONE, LOSSES.missing) });
+	assert.equal(usgs.code, EXIT.DATA);
+	assert.equal(usgs.posts.length, 0);
+	assert.equal(usgs.reports[0].stories, undefined);
+	for (const [post, code] of [[{ status: 500 }, EXIT.UNAVAILABLE], [{ status: 422, error: 'no' }, EXIT.INVALID], [{ status: 403 }, EXIT.ERROR]]) {
+		const result = await run({ areas: PAIR, story: (id) => STORY({ id }), post: (item) => (item.id === TWO.storyId ? post : undefined) });
+		assert.equal(result.code, code, `${post.status}`);
+		assert.deepEqual(Object.keys(result.reports[0]).sort(), ['feed', 'outcome', 'reason']);
+	}
 });
 
 test('every area is a real box on a story of its own', () => {

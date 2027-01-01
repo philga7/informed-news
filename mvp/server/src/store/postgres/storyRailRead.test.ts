@@ -804,6 +804,21 @@ test('quakes: the card says when its feed last checked, and a USGS quake it list
   await recordFeedReport(pool, 'world', { outcome: 'worked', reading: { rows: 18, atLeast: 12, coversTo: '2026-12-02' } }, NOW);
   assert.equal((await read()).modules[0]?.checkedAt, good.toISOString());
 
+  // With a list of stories (NEWS-562) the card shows this story's own time, not the feed's.
+  const reading = { rows: 490, atLeast: 200, coversTo: '2026-12-02' };
+  const checked = (stories: string[] | undefined, time: string) =>
+    recordFeedReport(pool, 'places', { outcome: 'worked', reading: stories ? { ...reading, stories } : reading }, new Date(time));
+  await checked(['test:story:other'], '2026-12-03T04:00:00.000Z');
+  assert.equal((await read()).modules[0]?.checkedAt, null);
+  await checked([story.id, 'test:story:other'], '2026-12-03T05:00:00.000Z');
+  await checked(['test:story:other'], '2026-12-03T06:00:00.000Z');
+  assert.equal((await read()).modules[0]?.checkedAt, '2026-12-03T05:00:00.000Z');
+  await checked([story.id], '2026-12-03T07:00:00.000Z');
+  assert.equal((await read()).modules[0]?.checkedAt, '2026-12-03T07:00:00.000Z');
+  // The older feeder sends no list: the feed's last good time again.
+  await checked(undefined, '2026-12-03T08:00:00.000Z');
+  assert.equal((await read()).modules[0]?.checkedAt, '2026-12-03T08:00:00.000Z');
+
   // A closed story is over: no card.
   await pool.query(`UPDATE stories SET status = 'closed', now_summary = 'It ended.', next_check_at = NULL WHERE id = $1`, [story.id]);
   assert.deepEqual((await read()).modules, []);

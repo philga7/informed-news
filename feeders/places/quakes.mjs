@@ -6,6 +6,7 @@ import { DataError, fetchSource } from '../lib/http.mjs';
 import { isId, isText } from '../lib/checks.mjs';
 import { storyWithPanel } from '../lib/official.mjs';
 import { etDate } from '../lib/time.mjs';
+import { EXIT } from '../lib/run.mjs';
 import { siteClient } from '../runner/site.mjs';
 import { AREAS } from './areas.mjs';
 
@@ -70,6 +71,16 @@ const shows = (story, panel) => {
 	return stored?.title === panel.title && isDeepStrictEqual(stored.payload, panel.payload);
 };
 
+/**
+ * Why the run fails when stories were set aside (NEWS-562): one line that names them all.
+ * `aside` is [{ id, code, why }].
+ */
+const problemFor = (aside) => ({
+	code: aside.some((a) => a.code === EXIT.CONFIG) ? EXIT.CONFIG : EXIT.ERROR,
+	// The ids come first: the run report cuts a long reason at its end.
+	reason: `left out ${aside.map((a) => a.id).join(', ')} (${aside.map((a) => a.why).join('; ')})`
+});
+
 export function placesFeeder(areas) {
 	const site = ({ env, fetch, sleep }) => siteClient({ baseUrl: env.INGEST_BASE_URL, token: env.PLACES_FEEDER_TOKEN, fetch, sleep });
 	return {
@@ -83,21 +94,37 @@ export function placesFeeder(areas) {
 			for (const key of ['INGEST_BASE_URL', 'PLACES_FEEDER_TOKEN']) if (!ctx.env[key]) throw new ConfigError(`${key} is not set in the env file`);
 			const quakes = readQuakes(await fetchSource('USGS earthquakes', SOURCE_URL, ctx), ctx.now().getTime());
 			const newest = Math.max(...quakes.map((q) => q.time));
-			// The page says "Checked with USGS at" from this report, so it is made only once the page holds the list.
-			ctx.checked = () => ctx.good({ rows: quakes.length, atLeast: AT_LEAST, coversTo: etDate(new Date(newest)) });
+			// A page says "Checked with USGS at" from this report, so it lists only the stories whose page holds the list.
+			// When none does there is no reading, unless nothing was set aside (no areas at all).
+			const holding = [];
+			const aside = [];
+			ctx.checked = () => {
+				if (holding.length || !aside.length) ctx.good({ rows: quakes.length, atLeast: AT_LEAST, coversTo: etDate(new Date(newest)), stories: holding });
+			};
+			/** One story the run goes on without. */
+			ctx.setAside = (id, code, why) => {
+				aside.push({ id, code, why });
+				ctx.problem = problemFor(aside);
+			};
+			ctx.holds = (id) => holding.push(id);
 
 			const items = [];
 			for (const area of areas) {
 				const panel = panelFor(area, quakes);
 				// Read just before the post, which sends the story's fields back.
 				const story = await site(ctx).story(area.storyId);
-				if (!story || story.removedAt) throw new ConfigError(`${area.storyId} in feeders/places/areas.mjs is no story this agent can post to`);
+				if (!story || story.removedAt) {
+					ctx.setAside(area.storyId, EXIT.CONFIG, `${area.storyId} in feeders/places/areas.mjs is no story this agent can post to`);
+					continue;
+				}
 				// A closed story's card isn't shown, but it is kept up: were the story to reopen, an old list would read as just checked.
-				if (!shows(story, panel)) items.push(storyWithPanel(story, panel));
+				if (shows(story, panel)) ctx.holds(area.storyId);
+				else items.push(storyWithPanel(story, panel));
 			}
 			if (items.length) return { items };
 			ctx.checked();
-			return { skip: 'every card already shows what USGS lists' };
+			// A skip would report a good run: with a story set aside, the empty list lets the run fail.
+			return aside.length ? { items } : { skip: 'every card already shows what USGS lists' };
 		},
 
 		validate(item) {
@@ -109,7 +136,8 @@ export function placesFeeder(areas) {
 
 		async onPosted(results, ctx) {
 			for (const { id, status, error } of results) {
-				if (status === 409) throw new Error(`the site refused ${id}: ${error ?? 'conflict'}`);
+				if (status === 409) ctx.setAside(id, EXIT.ERROR, `the site refused ${id}: ${error ?? 'conflict'}`);
+				else ctx.holds(id);
 			}
 			ctx.checked();
 		}

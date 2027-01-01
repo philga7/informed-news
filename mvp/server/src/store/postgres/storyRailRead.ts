@@ -3,7 +3,7 @@ import { mayAddressStory } from '../../dashboard/storyAccess.js';
 import { listStoryArtifacts, type ShownArtifact } from './artifactStore.js';
 import type { DashboardViewer } from './dashboardRead.js';
 import { readStory } from './dashboardStore.js';
-import { listFeedReports } from './feedReports.js';
+import { readStoryChecks } from './feedReports.js';
 import { removalNote, removedDetail, type RemovedDetail } from './softRemove.js';
 import { readStoryAssociations, type StoryAssociations } from './storyAssociationsRead.js';
 import { briefCitedIds, checkPanelPayload, type CheckPayload } from './jsonShapes.js';
@@ -247,13 +247,17 @@ const QUAKES_FEED = 'places';
 
 /**
  * The Earthquakes card with the time of its last check (NEWS-556). A closed story is over, so its
- * card is left out.
+ * card is left out. A feed that lists stories gives each its own time (NEWS-562): a story it has
+ * never listed has none. One that lists none gives every card its last good time.
  */
-async function withQuakeChecks(pool: Pool, modules: StoryRailModule[], closed: boolean): Promise<StoryRailModule[]> {
+async function withQuakeChecks(pool: Pool, storyId: string, modules: StoryRailModule[], closed: boolean): Promise<StoryRailModule[]> {
   if (!modules.some((module) => module.kind === 'quakes')) return modules;
   if (closed) return modules.filter((module) => module.kind !== 'quakes');
-  const report = (await listFeedReports(pool)).find((row) => row.feed === QUAKES_FEED);
-  const checkedAt = report?.lastGoodAt?.toISOString() ?? null;
+  const report = await readStoryChecks(pool, QUAKES_FEED);
+  const stories = report?.storiesChecked;
+  const checkedAt = stories
+    ? (Object.hasOwn(stories, storyId) ? stories[storyId]! : null)
+    : (report?.lastGoodAt?.toISOString() ?? null);
   return modules.map((module) => (module.kind === 'quakes' ? { ...module, checkedAt } : module));
 }
 
@@ -573,7 +577,7 @@ export async function readStoryRail(
   const now = options.now ?? new Date();
   const today = todayInNewYork(now);
   const brief = await readBrief(pool, storyId, now);
-  const modules = await withQuakeChecks(pool, await listModules(pool, storyId), story.status === 'closed');
+  const modules = await withQuakeChecks(pool, storyId, await listModules(pool, storyId), story.status === 'closed');
   const associations = await readStoryAssociations(pool, story, viewer, now, options.matchKinds);
   return {
     ...associations,

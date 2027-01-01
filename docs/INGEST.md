@@ -543,8 +543,13 @@ What the dashboard and the story page return is in the decision. The shell draws
 | `outcome` | `worked` (the source was read, even with nothing new to post), `skipped` (the run stopped before reading it) or `failed` |
 | `rows`, `atLeast`, `coversTo` | The reading: rows over the whole feed (before any is picked out), the fewest a whole answer holds, and the last date it covers (`YYYY-MM-DD`). Required for `worked`, not allowed for `skipped`, and for `failed` sent together when the source was read and the post failed |
 | `reason` | Why it failed, 1 to 500 characters. Required for `failed`, not allowed otherwise |
+| `stories` | Optional, only with a reading ([NEWS-562](https://informedcrew.atlassian.net/browse/NEWS-562)): the ids of the stories whose page holds what was read, after this run. At most 100, each 1 to 200 letters, digits, `.`, `_`, `:` or `-`. Only the Places feeder sends it |
 
-The site keeps one row per feed and answers `{ "ok": true }`. A `worked` report clears a failure. A `skipped` one leaves the failure and the last reading as they were. Anything else in the body, or a feed with no record, answers **422**.
+The site keeps one row per feed and answers `{ "ok": true }`. A `worked` report clears a failure. A `skipped` one leaves the failure and the last reading as they were.
+
+**Check time per story.** A reading with `stories` sets the check time of the listed ids. The other ids keep their older time, and a time never goes back. A reading without `stories` clears them all, and a report with no reading leaves them alone. A story's Earthquakes card shows its own time. When the feed's last reading listed no stories, every card shows the feed's last good time. A story that was never listed has no time.
+
+Anything else in the body, or a feed with no record, answers **422**.
 
 ## Live push
 

@@ -818,3 +818,9 @@ CREATE TABLE IF NOT EXISTS story_suggestions (
 
 CREATE INDEX IF NOT EXISTS story_suggestions_user_idx ON story_suggestions (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS story_suggestions_story_idx ON story_suggestions (story_id);
+
+-- Schema v26 (NEWS-562): the Places feeder says which stories' pages hold its list, so each Earthquakes
+-- card shows its own check time. stories_checked maps a story id to that time; NULL means the feed's last
+-- reading listed none. Stored rows are not changed. Everything below can be applied again safely.
+ALTER TABLE feed_reports
+  ADD COLUMN IF NOT EXISTS stories_checked jsonb;

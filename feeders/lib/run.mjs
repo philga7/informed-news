@@ -44,11 +44,13 @@ function defaults(deps) {
  *         in a row only (the site's Feeds box shows the rest; needs FEEDERS_STATE_DIR),
  *         reports? — true for a feed in feeders/sources.json: each run then reports to the site under `name` }
  * ctx:  { env, argv, now, fetch, sleep, log, dryRun, state: { data } }  — `state.data` is saved on success.
- *       ctx.good({ rows, atLeast, coversTo }) — the source was read whole: rows over the whole feed (before any
+ *       ctx.good({ rows, atLeast, coversTo, stories? }) — the source was read whole: rows over the whole feed (before any
  *       is picked out), the fewest expected, and the last date covered. Fewer rows than that is a DataError.
+ *       `stories` (Places only, NEWS-562) are the ids whose page holds what was read.
  *       ctx.keep() — save `state.data` now, so work already paid for outlasts a later failure.
  * `problem` ({ code, reason }) is for a feed of several sources when one of them failed: what the others gave is
- * posted and the state kept, and then the run fails with that reason.
+ * posted and the state kept, and then the run fails with that reason. A feed that only finds the problem
+ * after posting sets it as `ctx.problem` in onPosted, and the run ends the same way.
  * Resolves to the exit code; never throws.
  */
 export async function runFeeder(spec, deps = {}) {
@@ -116,9 +118,9 @@ export async function runFeeder(spec, deps = {}) {
 		}
 	};
 	const ctx = { env, argv: d.argv, now: d.now, fetch: d.fetch, sleep: d.sleep, log, dryRun, state: { data } };
-	ctx.good = ({ rows, atLeast, coversTo }) => {
+	ctx.good = ({ rows, atLeast, coversTo, stories }) => {
 		if (!(rows >= atLeast)) throw new DataError(`the source gave ${rows} rows, and at least ${atLeast} are expected`);
-		reading = { rows, atLeast, coversTo };
+		reading = { rows, atLeast, coversTo, ...(stories ? { stories } : {}) };
 	};
 
 	ctx.keep = async () => {
@@ -129,9 +131,10 @@ export async function runFeeder(spec, deps = {}) {
 	};
 	/** The end of a run that posted what it had. */
 	async function finish(extra) {
-		if (built?.problem) {
+		const problem = ctx.problem ?? built?.problem;
+		if (problem) {
 			await ctx.keep().catch(() => d.stderr(`${spec.name}: the state file could not be written`));
-			return fail(built.problem.code, built.problem.reason);
+			return fail(problem.code, problem.reason);
 		}
 		await saveState(extra);
 		await done();

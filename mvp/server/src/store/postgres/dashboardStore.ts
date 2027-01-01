@@ -291,11 +291,12 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * sessions (NEWS-535) were 19, assistant keys with an entry's received time
  * (NEWS-544) were 20, the Claude apps' connections (NEWS-545) were 21, the feeds'
  * run reports (NEWS-551) were 22, and a Breaking item's credit link and admin-only mark
- * (NEWS-552) are 23. Bump it in the same change as any edit to
+ * (NEWS-552) were 23, the admin's stories and readers' suggestions (NEWS-522) were
+ * 24 and 25, and each story's check time in a feed's report (NEWS-562) is 26. Bump it in the same change as any edit to
  * schema.sql: a database whose version row is current runs nothing, so an edit
  * without a bump never reaches it. A test pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 25;
+export const DASHBOARD_SCHEMA_VERSION = 26;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an

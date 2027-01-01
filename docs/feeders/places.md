@@ -15,7 +15,7 @@ One `quakes` panel, id `<story id>:p-quakes`, titled "Earthquakes · <area>". It
 - **USGS's words only.** The place, the size and the time are USGS's. A reading no one has checked yet is marked, and `type` is sent only when USGS doesn't call it an earthquake. Nothing here says what caused a quake.
 - **It follows USGS.** The whole list is worked out again on each run, so a revised size, a withdrawn quake or one past 30 days changes the card. It posts only when the list changed.
 - **At most 100 rows,** the newest. `total` still counts the rest.
-- **"Checked with USGS" is the feeder's own run report.** It reports a reading only once the page holds that list, so a post that failed never reads as a check.
+- **"Checked with USGS" is the feeder's own run report,** kept per story ([NEWS-562](https://informedcrew.atlassian.net/browse/NEWS-562)). The report lists only the stories whose page holds that list, so a post that failed never reads as a check. When no page holds it, no reading is reported. See [Feed reports](../INGEST.md#feed-reports).
 - **It posts nothing else:** no entry, NOW line, check time or Breaking item. As with the [EIA figure](eia.md#the-panel), the story's other fields are sent back as they were read, and its last writer becomes this feeder.
 - **A closed story's** card is kept up but not shown, so it is right if the story reopens.
 
@@ -23,9 +23,13 @@ One `quakes` panel, id `<story id>:p-quakes`, titled "Earthquakes · <area>". It
 
 Only [World events](world.md) puts a quake on Home. When the card lists the same quake, by any of USGS's ids for it, the story page leaves the USGS row out of Breaking about this story. An outlets' own row about the quake can still be matched to the story. The Claude runner adds an entry only when a quake changed the story ([STORY_DESK.md](../STORY_DESK.md)).
 
+## When one story can't be updated
+
+A story in `areas.mjs` that is not there, removed or private to another agent, or whose post the site refuses (409), is left out and the other cards are still updated. The run then fails, and its one failure line names every story left out. The exit code is 2 when a story could not be read, and 1 when posts were only refused. The card of a story left out keeps its older check time.
+
 ## When it refuses
 
-Nothing is posted, the card keeps its last list, and the first failure in a row sends one Telegram line, when:
+Nothing is posted, every card keeps its last list, and the first failure in a row sends one Telegram line, when:
 
 - the list can't be fetched after one retry;
 - it holds fewer than 200 quakes worldwide (about 490 are normal), or not as many as it says;
