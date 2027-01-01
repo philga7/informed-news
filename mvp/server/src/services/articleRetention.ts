@@ -1,9 +1,8 @@
 /**
- * Article store retention (NEWS-117): after each successful refresh, drop
- * articles triage can no longer use. Their triage records go at the next
- * triage write and their Brief caches at the next Brief prune.
+ * Article store retention (NEWS-117): on each cleanup run, drop articles that have aged out,
+ * then the triage records whose article is gone.
  */
-import { pruneArticles, readTriage } from '../store/index.js';
+import { pruneArticles, readArticles, readTriage, updateTriage } from '../store/index.js';
 import type { Article } from '../types/article.js';
 import type { TriageStore } from '../types/triage.js';
 import { ARTICLE_RETENTION_DAYS, TRIAGE_WINDOW_HOURS } from './triageConfig.js';
@@ -11,11 +10,15 @@ import { ARTICLE_RETENTION_DAYS, TRIAGE_WINDOW_HOURS } from './triageConfig.js';
 export type ArticleRetentionDeps = {
   readTriage?: () => Promise<TriageStore>;
   pruneArticles?: (selectKept: (articles: readonly Article[]) => Article[]) => Promise<number>;
+  readArticles?: () => Promise<Article[]>;
+  updateTriage?: typeof updateTriage;
 };
 
 export type ArticleRetentionResult = {
   /** Articles removed */
   articles: number;
+  /** Triage records removed */
+  records: number;
   errors: string[];
 };
 
@@ -61,7 +64,7 @@ export async function pruneArticleStore(
   options: { now: Date },
   deps: ArticleRetentionDeps = {},
 ): Promise<ArticleRetentionResult> {
-  const result: ArticleRetentionResult = { articles: 0, errors: [] };
+  const result: ArticleRetentionResult = { articles: 0, records: 0, errors: [] };
   let triage: TriageStore;
   try {
     triage = await (deps.readTriage ?? (() => readTriage()))();
@@ -75,6 +78,22 @@ export async function pruneArticleStore(
     );
   } catch (err) {
     result.errors.push(`articles prune: ${errorMessage(err)}`);
+    return result;
+  }
+  // No write when every record still has its article. The articles are read again under the triage
+  // lock: a seed's article is stored before its record, so a record added meanwhile is never lost.
+  try {
+    const readStored = deps.readArticles ?? (() => readArticles());
+    const stored = new Set((await readStored()).map((article) => article.id));
+    if (Object.keys(triage.records).every((id) => stored.has(id))) return result;
+    await (deps.updateTriage ?? updateTriage)(async (store) => {
+      const ids = new Set((await readStored()).map((article) => article.id));
+      const kept = Object.entries(store.records).filter(([id]) => ids.has(id));
+      result.records = Object.keys(store.records).length - kept.length;
+      return { records: Object.fromEntries(kept), updatedAt: options.now.toISOString() };
+    });
+  } catch (err) {
+    result.errors.push(`triage prune: ${errorMessage(err)}`);
   }
   return result;
 }

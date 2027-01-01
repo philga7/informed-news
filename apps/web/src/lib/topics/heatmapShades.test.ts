@@ -12,7 +12,7 @@ import {
 } from './topicsHeatmap';
 
 function summary(topicId: string, fields: Partial<TopicSummary> = {}): TopicSummary {
-	return { topicId, name: topicId, level: 'core', shown: 0, filteredOut: 0, lastNewAt: null, keywords: [], ...fields };
+	return { topicId, name: topicId, level: 'core', shown: 0, lastNewAt: null, ...fields };
 }
 
 describe('Topics heatmap shading (NEWS-386)', () => {
@@ -67,13 +67,13 @@ describe('Topics heatmap tiles (NEWS-386)', () => {
 		expect(heatmapTopics(many, new Map())).toHaveLength(9);
 	});
 
-	it('labels a tile "N shown · M out"', () => {
-		expect(tileCounts({ shown: 9, filteredOut: 63 })).toBe('9 shown · 63 out');
+	it('labels a tile "N shown"', () => {
+		expect(tileCounts({ shown: 9 })).toBe('9 shown');
 	});
 
 	it('is quiet when no visible topic has shown an item, or there is none', () => {
 		expect(heatmapIsQuiet([])).toBe(true);
-		expect(heatmapIsQuiet([summary('fed', { filteredOut: 12 })])).toBe(true);
+		expect(heatmapIsQuiet([summary('fed', { })])).toBe(true);
 		expect(heatmapIsQuiet([summary('fed'), summary('iran', { shown: 1 })])).toBe(false);
 		// The same rule as the shade: a bad count is no tint and does not count as news.
 		expect(heatmapIsQuiet([summary('fed', { shown: Number.NaN }), summary('x', { shown: -1 })])).toBe(true);

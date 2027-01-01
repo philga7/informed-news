@@ -8,14 +8,11 @@ import { expect, test, type Page } from '@playwright/test';
 
 const HOLD_MS = 800;
 const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
-const ahead = (minutes: number): string => new Date(Date.now() + minutes * 60_000).toISOString();
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const STATUS = {
 	ok: true,
 	signedIn: true,
-	keysOn: true,
-	refresh: { running: false, runningSince: null, nextAt: ahead(20 * 60), last: { ok: true, completedAt: ago(60) } },
 };
 
 function dashboard() {
@@ -29,12 +26,12 @@ function dashboard() {
 		morning: { bluf: null, weather: null, market: null, osint: null },
 		breaking: [],
 		cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
-		// The longest times line the header draws: stories, CFP, weather alerts and next.
+		// The longest times line the header draws: stories, CFP and weather alerts.
 		updates: { storiesAt: ago(60), cfpAt: ago(58), alertsAt: ago(30) },
 	};
 }
 
-/** The seeded stack's overview, marked signed in with a run, and held back so it lands after the first paint. */
+/** The seeded stack's overview, marked signed in, and held back so it lands after the first paint. */
 async function holdOverview(page: Page) {
 	await page.route('**/api/brief/overview', async (route) => {
 		const response = await route.fetch();
@@ -45,9 +42,12 @@ async function holdOverview(page: Page) {
 	await page.route('**/api/dashboard/updates', (route) =>
 		route.fulfill({ json: { ok: true, updates: dashboard().updates } }),
 	);
-	// NEWS-445: Refresh is the admin's; a test that routes /api/me itself overrides this.
+	// NEWS-463: the Admin link is the admin's; a test that routes /api/me itself overrides this.
 	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: null, admin: true } }));
 }
+
+/** The status row once it lands: the times on a wide screen, the folded line on a phone. */
+const timesRow = (page: Page) => page.locator('header #shell-header-times:visible, header [data-times-fold]:visible').first();
 
 async function watchShifts(page: Page) {
 	await page.addInitScript(() => {
@@ -116,8 +116,7 @@ async function watchHeaderMoves(page: Page) {
 
 /**
  * Two widest rows, on a fixed clock in the browser's zone (two-digit hours throughout):
- * - the grill's case: every time from today but the next run (tomorrow, so "Sun"), and the
- *   widest chip, OFF · AS OF 10:42 PM;
+ * - every time from today, and the widest chip, OFF · AS OF 10:42 PM;
  * - just after midnight: every time from yesterday, each with its weekday, and the LIVE chip.
  * The rarer mix of both (the stream off just after midnight) may fold the times under the row.
  */
@@ -125,14 +124,14 @@ const ROWS = [
 	{
 		name: 'today\'s times and OFF · AS OF 10:42 PM',
 		now: '2026-12-12T22:50:00',
-		times: { storiesAt: '2026-12-12T22:00:00', cfpAt: '2026-12-12T22:02:00', alertsAt: '2026-12-12T21:59:00', nextAt: '2026-12-13T09:00:00' },
+		times: { storiesAt: '2026-12-12T22:00:00', cfpAt: '2026-12-12T22:02:00', alertsAt: '2026-12-12T21:59:00' },
 		chip: 'OFF · AS OF 10:42 PM',
-		weekdays: 1,
+		weekdays: 0,
 	},
 	{
 		name: "yesterday's times and LIVE",
 		now: '2026-12-13T00:30:00',
-		times: { storiesAt: '2026-12-12T22:00:00', cfpAt: '2026-12-12T22:02:00', alertsAt: '2026-12-12T21:59:00', nextAt: '2026-12-13T09:00:00' },
+		times: { storiesAt: '2026-12-12T22:00:00', cfpAt: '2026-12-12T22:02:00', alertsAt: '2026-12-12T21:59:00' },
 		chip: 'LIVE',
 		weekdays: 3,
 	},
@@ -154,13 +153,9 @@ for (const row of ROWS) {
 		);
 		await page.route('**/api/dashboard', (route) => route.fulfill({ json: { ...dashboard(), updates: times } }));
 		await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: times } }));
-		const nextAt = await local(row.times.nextAt);
-		await page.route('**/api/brief/overview', (route) =>
-			route.fulfill({ json: { ...STATUS, refresh: { ...STATUS.refresh, nextAt } } }),
-		);
+		await page.route('**/api/brief/overview', (route) => route.fulfill({ json: STATUS }));
 		await page.goto('/');
-		await expect(page.locator('#shell-header-times time')).toHaveCount(4);
-		await expect(page.locator('#shell-header-times')).toContainText(/(Sun|Sat)/);
+		await expect(page.locator('#shell-header-times time')).toHaveCount(3);
 		await page.evaluate(() => document.fonts.ready);
 		// The real Search button (on Linux its hint reads "Ctrl K", wider than the Mac's "⌘K") and the chip.
 		await expect(page.locator('[data-header-slot="search"] button')).toContainText('Ctrl K');
@@ -194,7 +189,7 @@ for (const row of ROWS) {
 	});
 }
 
-for (const path of ['/shell/topics', '/shell/filtered']) {
+for (const path of ['/shell/topics', '/shell/topics/e2e-topic-grid']) {
 	test(`on ${path} at 1280 the header does not grow or shift when its status row lands (NEWS-390)`, async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 900 });
 		await watchShifts(page);
@@ -204,7 +199,7 @@ for (const path of ['/shell/topics', '/shell/filtered']) {
 		await expect(header).toBeVisible();
 		const before = await header.boundingBox();
 		const navBefore = await page.locator('header nav').boundingBox();
-		await expect(page.locator('header .fetch button')).toBeVisible({ timeout: 10_000 });
+		await expect(timesRow(page)).toBeVisible({ timeout: 10_000 });
 		await page.waitForTimeout(200);
 		const after = await header.boundingBox();
 		const navAfter = await page.locator('header nav').boundingBox();
@@ -248,7 +243,7 @@ for (const width of [1280, 390]) {
 				(window as unknown as { __headerShift: number[] }).__headerShift.length = 0;
 			});
 			const before = await header.boundingBox();
-			await expect(page.locator('header .fetch button')).toBeVisible({ timeout: 10_000 });
+			await expect(timesRow(page)).toBeVisible({ timeout: 10_000 });
 			await page.waitForTimeout(300);
 			const after = await header.boundingBox();
 			expect(Math.abs((after?.height ?? 0) - (before?.height ?? 0))).toBeLessThan(0.5);
@@ -309,7 +304,7 @@ for (const failed of FAILED_HOME) {
 /**
  * NEWS-403 round 2 (QA, signed-in reload): the overview lands before the page's own read, which
  * is the usual order on a reload. Search used to show on the overview alone and then slide left
- * when Refresh joined it with the status. Any header layout shift at all fails here, not a sum.
+ * when the status row joined it. Any header layout shift at all fails here, not a sum.
  */
 const STORY = {
 	ok: true,
@@ -400,9 +395,9 @@ for (const width of [1280, 390]) {
 			releaseOverview();
 			await overview;
 			await twoFrames();
-			await expect(page.locator('header .fetch button')).toHaveCount(0);
+			await expect(timesRow(page)).toHaveCount(0);
 			releaseRead();
-			await expect(page.locator('header .fetch button')).toBeVisible({ timeout: 10_000 });
+			await expect(timesRow(page)).toBeVisible({ timeout: 10_000 });
 			await page.waitForTimeout(400);
 			const moves = await page.evaluate(() => (window as unknown as { __headerMoves: HeaderMove[] }).__headerMoves);
 			expect(moves.filter((move) => move.at >= since)).toEqual([]);

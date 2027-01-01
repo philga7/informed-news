@@ -2,20 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   articleNeedsRewrite,
-  citationsFromRss,
   migrateArticle,
 } from './migrateArticle.js';
-
-test('citationsFromRss returns one citation with source label', () => {
-  const citations = citationsFromRss(
-    'Georgia Recorder',
-    'https://example.com/a',
-  );
-  assert.equal(citations.length, 1);
-  assert.deepEqual(citations, [
-    { label: 'Georgia Recorder', url: 'https://example.com/a' },
-  ]);
-});
 
 test('migrateArticle accepts sourceKind rss', () => {
   const article = migrateArticle({

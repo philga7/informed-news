@@ -20,8 +20,8 @@ Inspired by Wesleyan Quadrilateral discernment (primary text / tradition / reaso
 - Software **assembles witnesses**; people decide.
 - Echoing ten outlets is **not** durable method and **not** reason — cluster size ≠ confidence.
 - No single lens gets a truth seal. Any claim surface speaks **status + evidence**, never Verified badges or claim verdicts.
-- TypeSafe / Jev makes structured judgments. Ollama writes verbiage only; its copy is marked “not ground truth” and never sets a status.
-- **Source tier ([NEWS-73](https://informedcrew.atlassian.net/browse/NEWS-73)):** curated feeds and stored articles carry `sourceTier` (`primary` \| `sensor`). Triage uses it to prefer a primary source as a duplicate group's representative.
+- Anthropic's models are the only hosted AI ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572)). What they write is marked as AI and “not ground truth”, and never sets a claim's status.
+- **Source tier ([NEWS-73](https://informedcrew.atlassian.net/browse/NEWS-73)):** older stored articles carry `sourceTier` (`primary` \| `sensor`). Nothing sets or reads it for ranking now.
 
 ## Related
 

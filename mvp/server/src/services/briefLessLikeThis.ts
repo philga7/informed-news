@@ -1,6 +1,6 @@
 /**
  * "Less like this" on a Brief card (NEWS-90): writes an undesired topic for the
- * story's subject, or an outlet block for its publisher. Takes effect next refresh.
+ * story's subject, or an outlet block for its publisher. Takes effect the next time the Brief is read.
  */
 
 import type { Article } from '../types/article.js';

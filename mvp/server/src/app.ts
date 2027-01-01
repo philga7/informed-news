@@ -17,39 +17,23 @@ import {
   createKiteBriefRouter,
   createTopicSummaryReader,
   createManualSeed,
-  listTriageRecords,
   ManualSeedConflictError,
   ManualSeedValidationError,
-  buildFilteredOut,
-  parseFilteredOutScope,
   parseManualSeedBody,
   removeManualSeed,
   parseTopicCreate,
   parseTopicPatch,
   TopicValidationError,
-  createRefreshRunner,
-  generateFullStory,
-  getRefreshRunner,
   lessLikeThis,
   markBriefSeen,
   unmarkBriefSeen,
-  summarizeBriefStory,
 } from './services/index.js';
-import type { RefreshRunner, RefreshSteps } from './services/index.js';
 import {
-  FeedbackValidationError,
   addMuteRule,
-  createFeedback,
-  feedbackTopicNames,
-  readFeedback,
-  removeFeedback,
-  updateFeedback,
   createTopic,
   getArticleById,
   readArticles,
   readBriefSeen,
-  readBriefFullStories,
-  readBriefSummaries,
   readMuteRules,
   readMeta,
   readTopics,
@@ -61,7 +45,6 @@ import {
   updateTopic,
 } from './store/index.js';
 import { shellOwnsPath } from './serveShell.js';
-import type { FeedbackSnapshot, FeedbackTopicSnapshot } from './store/index.js';
 import type { Article } from './types/article.js';
 import { createDashboardRouter } from './dashboard/dashboardRoutes.js';
 import { createAssistantConnectRouter } from './assistant/connectRoutes.js';
@@ -89,12 +72,7 @@ import { securityHeaders } from './securityHeaders.js';
 import type { IngestConfig } from './ingest/openIngest.js';
 
 export type CreateAppDeps = {
-  /** Default: the process runner, or one built from `refresh` when that is injected */
-  refreshRunner?: RefreshRunner;
-  /** Builds a fresh runner from these steps; all are required so none falls back to mvp/data or Ollama. */
-  refresh?: RefreshSteps;
   readArticles?: typeof readArticles;
-  /** Route reads only; a runner built from `refresh` reads `refresh.readMeta`. */
   readMeta?: typeof readMeta;
   createManualSeed?: typeof createManualSeed;
   parseManualSeedBody?: typeof parseManualSeedBody;
@@ -113,20 +91,10 @@ export type CreateAppDeps = {
   createTopic?: typeof createTopic;
   updateTopic?: typeof updateTopic;
   removeTopic?: typeof removeTopic;
-  readFeedback?: typeof readFeedback;
-  createFeedback?: typeof createFeedback;
-  updateFeedback?: typeof updateFeedback;
-  removeFeedback?: typeof removeFeedback;
-  /** Topic names for the feedback snapshot. Default reads topics.json and does not seed it. */
-  feedbackTopicNames?: typeof feedbackTopicNames;
   readTriage?: typeof readTriage;
   readBriefSeen?: typeof readBriefSeen;
   /** Queued brief-seen read-modify-write (NEWS-157). Default: store `updateBriefSeen`. */
   updateBriefSeen?: typeof updateBriefSeen;
-  readBriefSummaries?: typeof readBriefSummaries;
-  readBriefFullStories?: typeof readBriefFullStories;
-  summarizeBriefStory?: typeof summarizeBriefStory;
-  generateFullStory?: typeof generateFullStory;
   now?: () => Date;
   /**
    * Built shell app handler (NEWS-170). When present, mounted after every API
@@ -204,58 +172,6 @@ function parseSeenArticleIds(body: unknown): string[] | null {
   return ids;
 }
 
-const SUMMARY_ERROR_STATUS = {
-  not_in_brief: 404,
-  rate_limited: 429,
-  error: 502,
-  parse_failed: 502,
-} as const;
-
-function httpUrl(value: string | null): string | null {
-  if (!value) return null;
-  const trimmed = value.trim();
-  if (trimmed.startsWith('https://') || trimmed.startsWith('http://')) return trimmed;
-  return null;
-}
-
-function feedbackSource(article: Pick<Article, 'publisherDomain' | 'sourceKind'>): string {
-  const raw = article.publisherDomain?.trim().toLowerCase().replace(/\.$/, '') ?? '';
-  const domain = raw.replace(/^www\./, '');
-  return domain.length > 0 ? domain : article.sourceKind;
-}
-
-function feedbackSnapshot(
-  article: Article,
-  topicIds: readonly string[],
-  names: ReadonlyMap<string, string>,
-): FeedbackSnapshot {
-  const topics: FeedbackTopicSnapshot[] = [];
-  const seen = new Set<string>();
-  for (const raw of topicIds) {
-    const id = raw.trim();
-    if (id.length === 0 || seen.has(id)) continue;
-    seen.add(id);
-    const name = names.get(id)?.trim();
-    topics.push({ id, name: name && name.length > 0 ? name : id });
-  }
-  return {
-    headline: article.title.trim() || article.publisherTitle?.trim() || 'Untitled',
-    source: feedbackSource(article),
-    url: httpUrl(article.publisherUrl) ?? httpUrl(article.canonicalUrl) ?? article.canonicalUrl,
-    topics,
-  };
-}
-
-function sendFeedbackError(res: Response, verb: string, err: unknown): void {
-  if (err instanceof FeedbackValidationError) {
-    res.status(400).json({ ok: false, error: err.message });
-    return;
-  }
-  const message = err instanceof Error ? err.message : String(err);
-  console.error(`Feedback ${verb} failed:`, message);
-  res.status(500).json({ ok: false, error: message });
-}
-
 function sendTopicWriteError(res: Response, verb: string, err: unknown): void {
   if (err instanceof TopicValidationError) {
     res.status(400).json({ ok: false, error: err.message });
@@ -298,9 +214,6 @@ function cacheFontWhenFound(res: Response): void {
 export function createApp(deps: CreateAppDeps = {}): Express {
   const readAllArticles = deps.readArticles ?? readArticles;
   const readServerMeta = deps.readMeta ?? readMeta;
-  const refreshRunner =
-    deps.refreshRunner ??
-    (deps.refresh ? createRefreshRunner(deps.refresh) : getRefreshRunner());
   const seed = deps.createManualSeed ?? createManualSeed;
   const parseSeedBody = deps.parseManualSeedBody ?? parseManualSeedBody;
   const removeSeed = deps.removeManualSeed ?? removeManualSeed;
@@ -311,22 +224,12 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   const createOneTopic = deps.createTopic ?? createTopic;
   const updateOneTopic = deps.updateTopic ?? updateTopic;
   const removeOneTopic = deps.removeTopic ?? removeTopic;
-  const readFeedbackStore = deps.readFeedback ?? readFeedback;
-  const createOneFeedback = deps.createFeedback ?? createFeedback;
-  const updateOneFeedback = deps.updateFeedback ?? updateFeedback;
-  const removeOneFeedback = deps.removeFeedback ?? removeFeedback;
-  const topicNamesForFeedback = deps.feedbackTopicNames ?? feedbackTopicNames;
   const readTriageStore = deps.readTriage ?? readTriage;
   const getById = deps.getArticleById ?? getArticleById;
   const readSeen = deps.readBriefSeen ?? readBriefSeen;
   const updateSeen = deps.updateBriefSeen ?? updateBriefSeen;
-  const readSummaries = deps.readBriefSummaries ?? readBriefSummaries;
-  const readFullStories = deps.readBriefFullStories ?? readBriefFullStories;
-  const summarizeStory = deps.summarizeBriefStory ?? summarizeBriefStory;
-  const generateStory = deps.generateFullStory ?? generateFullStory;
   const now = deps.now ?? (() => new Date());
-  // NEWS-445: shared topics, mutes, Refresh and the Brief's shared-store actions are the admin's,
-  // and so is Like / Not relevant (NEWS-566).
+  // NEWS-445: shared topics, mutes and the Brief's shared-store actions are the admin's.
   const adminRule: AdminRule = { operatorEmail: deps.operatorEmail, accountsOn: deps.accounts !== undefined };
   const adminOnly = requireAdmin(adminRule);
 
@@ -433,8 +336,6 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     readTopics: readTopicList,
     readMuteRules: readMutes,
     readBriefSeen: readSeen,
-    readBriefSummaries: readSummaries,
-    readBriefFullStories: readFullStories,
     readMeta: readServerMeta,
     now,
   };
@@ -442,12 +343,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   // the session guard. Every other Brief route is behind it.
   app.use(
     '/api',
-    createBriefOverviewRouter({
-      ...briefDeps,
-      isRefreshRunning: () => refreshRunner.isRunning(),
-      refreshRunningSince: () => refreshRunner.runningSince(),
-      accounts: deps.accounts,
-    }),
+    createBriefOverviewRouter({ ...briefDeps, accounts: deps.accounts }),
   );
 
   // Ahead of the guard, so its 401 on a Brief route is private to caches as well (NEWS-507).
@@ -511,75 +407,6 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   );
 
   /**
-   * Unified refresh: CFP → curated RSS → topic search → triage → Brief summaries
-   * (shared single-flight runner with the timer).
-   * Optional body/query: { limit?: number, feedUrl?: string } — ignored when joining a running refresh.
-   * Empty/missing radar-sources.json skips curated without failing CFP.
-   * Curated/topic search errors are returned in the payload; CFP still succeeds.
-   * X/Twitter history is not part of refresh (NEWS-123); see docs/BIRDCLAW.md.
-   */
-  app.post('/api/fetch', adminOnly, async (req, res) => {
-    try {
-      const limitRaw = req.body?.limit ?? req.query.limit;
-      const feedUrlRaw = req.body?.feedUrl ?? req.query.feedUrl;
-      const limit =
-        limitRaw !== undefined && limitRaw !== '' ? Number(limitRaw) : undefined;
-      const feedUrl = typeof feedUrlRaw === 'string' ? feedUrlRaw : undefined;
-
-      const refresh = await refreshRunner.run('manual', { limit, feedUrl });
-      const result = refresh.fetch;
-
-      res.json({
-        ok: true,
-        feedUrl: result.cfp.feedUrl,
-        limit: result.cfp.limit,
-        fetched: result.fetched,
-        tiers: result.tiers,
-        clustered: result.clustered,
-        clusters: result.clusters,
-        cfp: { fetched: result.cfp.fetched, articles: result.cfp.upserted },
-        curated: {
-          skipped: result.curated.skipped,
-          sources: result.curated.sources,
-          fetched: result.curated.fetched,
-          errors: result.curated.errors,
-          articles: result.curated.upserted,
-        },
-        topicSearch: {
-          skipped: result.topicSearch.skipped,
-          providers: result.topicSearch.providers,
-          fetched: result.topicSearch.fetched,
-          perTopic: result.topicSearch.perTopic,
-          errors: result.topicSearch.errors,
-          articles: result.topicSearch.upserted.length,
-        },
-        triage: {
-          skipped: result.triage.skipped,
-          candidates: result.triage.candidates,
-          kept: result.triage.kept,
-          dropped: result.triage.dropped,
-          byReason: result.triage.byReason,
-          jev: result.triage.jev,
-          summaryBudget: result.triage.summaryBudget,
-          errors: result.triage.errors,
-        },
-        articles: result.articles,
-        refresh: {
-          trigger: refresh.trigger,
-          joined: refresh.joined,
-          startedAt: refresh.startedAt,
-          completedAt: refresh.completedAt,
-        },
-        brief: { summaries: refresh.brief.summaries },
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Fetch failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
    * List articles newest-first (publishedAt, then fetchedAt).
    */
   app.get('/api/articles', async (_req, res) => {
@@ -594,8 +421,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
 
   /**
    * Topic Brief read marks (NEWS-88): body { articleIds: string[] } (1–100).
-   * Snapshots each kept record so the story stays hidden after the next
-   * refresh unless significantly updated; unknown ids are ignored.
+   * A story marked read leaves the Brief after the next cleanup run; unknown ids are ignored.
    */
   app.post('/api/brief/seen', async (req, res) => {
     const articleIds = parseSeenArticleIds(req.body);
@@ -624,7 +450,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
 
   /**
    * Mark as unread (NEWS-206): clears the story's seen record so the next
-   * refresh keeps it. Idempotent; unknown ids → { cleared: 0 }.
+   * cleanup run keeps it. Idempotent; unknown ids → { cleared: 0 }.
    */
   app.delete('/api/brief/seen/:articleId', async (req, res) => {
     const articleId = req.params.articleId.trim();
@@ -643,86 +469,6 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error('Brief unseen write failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * On-demand AI summary for a story visible in the topic Brief (NEWS-88).
-   * 404 not_in_brief · 429 rate_limited · 502 error (Ollama / store).
-   */
-  app.post('/api/brief/stories/:articleId/summary', async (req, res) => {
-    try {
-      const result = await summarizeStory(
-        req.params.articleId,
-        { now: now() },
-        {
-          readTopics: readTopicList,
-          readMuteRules: readMutes,
-          readArticles: readAllArticles,
-          readTriage: readTriageStore,
-          readBriefSeen: readSeen,
-          readBriefSummaries: readSummaries,
-          readMeta: readServerMeta,
-        },
-      );
-      if (!result.ok) {
-        res
-          .status(SUMMARY_ERROR_STATUS[result.code])
-          .json({ ok: false, error: result.code, message: result.error });
-        return;
-      }
-      res.json({
-        ok: true,
-        summary: { status: result.summary.status, text: result.summary.text },
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Brief summary failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * On-demand rich story for a story visible in the topic Brief (NEWS-89).
-   * 404 not_in_brief · 429 rate_limited · 502 error (Ollama / store).
-   */
-  app.post('/api/brief/stories/:articleId/full', async (req, res) => {
-    try {
-      const result = await generateStory(
-        req.params.articleId,
-        { now: now() },
-        {
-          readTopics: readTopicList,
-          readMuteRules: readMutes,
-          readArticles: readAllArticles,
-          readTriage: readTriageStore,
-          readBriefSeen: readSeen,
-          readBriefSummaries: readSummaries,
-          readMeta: readServerMeta,
-          readBriefFullStories: readFullStories,
-        },
-      );
-      if (!result.ok) {
-        res
-          .status(SUMMARY_ERROR_STATUS[result.code])
-          .json({ ok: false, error: result.code, message: result.error });
-        return;
-      }
-      const { enrichment, deterministic, status, changeSummary } = result.record;
-      res.json({
-        ok: true,
-        fullStory: {
-          status,
-          ...(enrichment ?? {}),
-          ...(deterministic.perspectives ? { perspectives: deterministic.perspectives } : {}),
-          ...(deterministic.quote ?? {}),
-          ...(changeSummary ? { changeSummary } : {}),
-        },
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Brief full story failed:', message);
       res.status(500).json({ ok: false, error: message });
     }
   });
@@ -850,149 +596,6 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   });
 
   /**
-   * Like / Not relevant (NEWS-169). Soft signal only — does not mute.
-   * One entry per item; a later POST for the same itemId replaces it.
-   * One list for the whole site, so the admin's alone to read or change (NEWS-566).
-   */
-  app.get('/api/feedback', adminOnly, async (_req, res) => {
-    try {
-      const store = await readFeedbackStore();
-      res.json({ ok: true, entries: store.entries, updatedAt: store.updatedAt });
-    } catch (err) {
-      sendFeedbackError(res, 'read', err);
-    }
-  });
-
-  app.post('/api/feedback', adminOnly, async (req, res) => {
-    try {
-      const itemIdRaw = (req.body as { itemId?: unknown } | null)?.itemId;
-      const itemId = typeof itemIdRaw === 'string' ? itemIdRaw.trim() : '';
-      if (!itemId) {
-        res.status(400).json({ ok: false, error: 'itemId is required' });
-        return;
-      }
-      const found = await getById(itemId);
-      if (!found) {
-        res.status(404).json({ ok: false, error: 'item not found' });
-        return;
-      }
-      const triage = await readTriageStore();
-      const record = triage.records[found.id];
-      const topicIds = record ? record.topicIds : (found.topicIds ?? []);
-      const names = await topicNamesForFeedback(topicIds);
-      const result = await createOneFeedback({
-        itemId: found.id,
-        signal: (req.body as { signal?: unknown } | null)?.signal,
-        comment: (req.body as { comment?: unknown } | null)?.comment,
-        snapshot: feedbackSnapshot(found, topicIds, names),
-      });
-      res.status(result.replaced ? 200 : 201).json({
-        ok: true,
-        replaced: result.replaced,
-        entry: result.entry,
-        entries: result.entries,
-      });
-    } catch (err) {
-      sendFeedbackError(res, 'create', err);
-    }
-  });
-
-  app.patch('/api/feedback/:id', adminOnly, async (req, res) => {
-    try {
-      const raw = req.body;
-      if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-        res.status(400).json({ ok: false, error: 'signal or comment is required' });
-        return;
-      }
-      const body = raw as { signal?: unknown; comment?: unknown };
-      const patch: { signal?: unknown; comment?: unknown } = {};
-      if ('signal' in body) patch.signal = body.signal;
-      if ('comment' in body) patch.comment = body.comment;
-      const result = await updateOneFeedback(req.params.id, patch);
-      if (!result) {
-        res.status(404).json({ ok: false, error: 'feedback not found' });
-        return;
-      }
-      res.json({ ok: true, entry: result.entry, entries: result.entries });
-    } catch (err) {
-      sendFeedbackError(res, 'update', err);
-    }
-  });
-
-  app.delete('/api/feedback/:id', adminOnly, async (req, res) => {
-    try {
-      const result = await removeOneFeedback(req.params.id);
-      if (!result) {
-        res.status(404).json({ ok: false, error: 'feedback not found' });
-        return;
-      }
-      res.json({ ok: true, removed: true, entries: result.entries });
-    } catch (err) {
-      sendFeedbackError(res, 'delete', err);
-    }
-  });
-
-  /**
-   * Triage records (NEWS-87): newest first, capped, joined with article fields,
-   * plus the last run summary from meta.
-   */
-  app.get('/api/triage', async (_req, res) => {
-    try {
-      const [store, articles, meta] = await Promise.all([
-        readTriageStore(),
-        readAllArticles(),
-        readServerMeta(),
-      ]);
-      res.json({
-        ok: true,
-        run: meta.triage ?? null,
-        records: listTriageRecords(store, articles),
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Triage read failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Filtered out (NEWS-90): dropped records for `scope=last` (default; the last
-   * triage run) or `scope=window` (last TRIAGE_WINDOW_HOURS), grouped by reason.
-   * Unreadable mute rules → no rules, as triage does.
-   */
-  app.get('/api/triage/filtered', async (req, res) => {
-    try {
-      const [store, articles, topics, mutes, meta] = await Promise.all([
-        readTriageStore(),
-        readAllArticles(),
-        readTopicList(),
-        readMutes().catch((err: unknown) => {
-          const message = err instanceof Error ? err.message : String(err);
-          console.warn('Filtered out: mute rules unreadable, continuing without them:', message);
-          return { rules: [] };
-        }),
-        readServerMeta(),
-      ]);
-      res.json({
-        ok: true,
-        ...buildFilteredOut({
-          store,
-          articles,
-          topics: topics.topics,
-          muteRules: mutes.rules,
-          run: meta.triage ?? null,
-          scope: parseFilteredOutScope(req.query.scope),
-          now: now(),
-        }),
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Filtered out read failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
    * Save an operator seed as a kept story under one desired topic (NEWS-98).
    * 409 when a mute would hide it or it duplicates a kept story.
    */
@@ -1022,8 +625,8 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   });
 
   /**
-   * Remove an operator seed from the Brief (NEWS-98). Deletes its triage record
-   * (no Filtered out trace); 404 story_not_found · 409 not_a_seed.
+   * Remove an operator seed from the Brief (NEWS-98). Deletes its triage record;
+   * 404 story_not_found · 409 not_a_seed.
    */
   app.post('/api/brief/stories/:articleId/remove', adminOnly, async (req, res) => {
     try {

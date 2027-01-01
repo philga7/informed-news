@@ -58,7 +58,6 @@ const overview = {
 			name: 'Iran war',
 			level: 'core',
 			shown: 1,
-			filteredOut: 0,
 			lastNewAt: null,
 			keywords: [],
 		},

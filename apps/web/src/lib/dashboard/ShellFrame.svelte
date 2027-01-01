@@ -4,8 +4,8 @@
 	import type { ShellPage } from '$lib/shell/shellNav';
 
 	/**
-	 * The shell page frame: dark page and the shared header (NEWS-340). The header's status,
-	 * times and Refresh come from the shared refresh watch (NEWS-345). Signed out, the header
+	 * The shell page frame: dark page and the shared header (NEWS-340). The header's
+	 * update times come from its shared watch (NEWS-345). Signed out, the header
 	 * has only the name, links and date line; a page that knows it is signed out says so (NEWS-512).
 	 */
 	let {

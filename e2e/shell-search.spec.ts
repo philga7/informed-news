@@ -94,8 +94,6 @@ async function serve(page: Page, options: { signedOut?: boolean; failSearch?: bo
 				: {
 						ok: true,
 						signedIn: true,
-						keysOn: true,
-						refresh: { running: false, runningSince: null, last: { ok: true, completedAt: ago(60) } },
 					},
 		}),
 	);
@@ -123,7 +121,7 @@ test('Ctrl-K opens search; arrows move across groups; Enter opens the story; Esc
 	await expect(box(page)).toBeFocused();
 	// An empty box is Go to only.
 	await expect(dialog(page).getByText('Go to', { exact: true })).toBeVisible();
-	await expect(dialog(page).getByRole('option')).toHaveCount(7);
+	await expect(dialog(page).getByRole('option')).toHaveCount(6);
 
 	await box(page).fill('iran');
 	await expect(dialog(page).getByRole('option', { name: /^Iran war Topic/ })).toBeVisible();

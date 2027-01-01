@@ -31,14 +31,14 @@
 		| { kind: 'ready'; timeline: Timeline; rail: StoryRail | null };
 
 	let view = $state<View>({ kind: 'loading' });
-	/** NEWS-445: from /api/me; the header shows Refresh to the admin only. */
+	/** NEWS-445: from /api/me; the header shows the Admin link to the admin only. */
 	let admin = $state(false);
 	/** A newer load drops an older one that is still in flight. */
 	let loadGeneration = 0;
 	/** False after unmount. */
 	let refreshWatchAlive = true;
 	const account = createPageAccount();
-	/** The header and its shared refresh watch (NEWS-345). */
+	/** The header and its shared watch (NEWS-345). */
 	let header = $state<{ reload: () => Promise<void> } | null>(null);
 	/** True once a story has been shown, so a later story reads the overview again. */
 	let shownOnce = false;
@@ -104,7 +104,7 @@
 				unavailable({ status: me.status });
 				return;
 			}
-			// NEWS-445: the header shows Refresh to the admin only.
+			// NEWS-445: the header shows the Admin link to the admin only.
 			const meBody: unknown = await me.json().catch(() => null);
 			if (generation !== loadGeneration || !refreshWatchAlive) return;
 			if (account.changed(accountOf(meBody))) return;

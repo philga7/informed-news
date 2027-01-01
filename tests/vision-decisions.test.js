@@ -27,6 +27,18 @@ function relativeLinkTargets(rel) {
 	return missing;
 }
 
+/** Docs that say what is true now. Decisions, the changelog and the audit are history. */
+const CURRENT_DOCS = [
+	'AGENTS.md',
+	'README.md',
+	'CLAUDE.md',
+	'docs/BRIEF.md',
+	'docs/PRODUCT_SPEC.md',
+	'docs/RUNBOOK.md',
+	'docs/TRIAGE.md',
+	'docs/VISION.md',
+];
+
 describe('NEWS-165 vision and decisions', () => {
 	it('records the target and the product that is running in docs/VISION.md', () => {
 		const vision = read('docs/VISION.md');
@@ -38,7 +50,6 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(vision, /Scoring/);
 		assert.match(vision, /Output/);
 		assert.match(vision, /no AI/);
-		assert.match(vision, /query expansion/);
 		assert.match(vision, /scoring/i);
 		assert.match(vision, /one API/i);
 		assert.match(vision, /one MCP/i);
@@ -218,7 +229,7 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(agents, /\[NEWS-84\]\([^)]+\) \(topic-driven brief\) has shipped and is not current next/);
 	});
 
-	it('keeps relative links alive and does not contradict docs/TRIAGE.md', () => {
+	it('keeps relative links alive and says the topic scoring is retired', () => {
 		for (const rel of ['docs/VISION.md', 'docs/DECISIONS.md', 'docs/ROADMAP.md', 'AGENTS.md']) {
 			const missing = relativeLinkTargets(rel);
 			assert.deepEqual(missing, [], `${rel} has dead relative links: ${missing.join(', ')}`);
@@ -227,9 +238,7 @@ describe('NEWS-165 vision and decisions', () => {
 		const triage = read('docs/TRIAGE.md');
 		const vision = read('docs/VISION.md');
 		const decisions = read('docs/DECISIONS.md');
-		assert.match(triage, /Nothing in this path calls Ollama/);
-		assert.match(triage, /Duplicate grouping/);
-		assert.match(vision, /Ollama writes Brief verbiage for stories that are shown/);
+		assert.match(triage, /^# Topic scoring \(retired\)/);
 		assert.doesNotMatch(`${vision}\n${decisions}`, /Ollama (runs|calls|triages)/i);
 		assert.match(decisions, /duplicate grouping stays/);
 		assert.match(decisions, /\[TRIAGE\.md\]\(TRIAGE\.md\)/);
@@ -574,5 +583,39 @@ describe('NEWS-165 vision and decisions', () => {
 		assert.match(section, /outside this repo/);
 		assert.match(section, /The Home skeleton waits for the panel layout/);
 		assert.match(section, /hidden on posts from today/);
+	});
+
+	it('does not plan to move topic summaries to Anthropic (NEWS-438)', () => {
+		const queue = read('docs/ROADMAP.md').split('## Current next')[1].split('\n## ')[0];
+		assert.doesNotMatch(queue, /^\|.*(?:Topic Brief cutover|NEWS-438)/m);
+		for (const rel of CURRENT_DOCS) {
+			assert.doesNotMatch(
+				read(rel),
+				/(?:summaries|full stories)[^.\n]{0,80}(?:move|moves|moving) (?:in)?to (?:Anthropic|Claude|the same model split)/i,
+				rel,
+			);
+		}
+		const decision = read('docs/decisions/2027-01-01-no-topic-summaries.md');
+		assert.match(decision, /\*\*Decision:\*\* Phil, Jan 1, 2027: .*topic summaries will not move to Anthropic/);
+	});
+
+	it('names no topic scorer, now or to be chosen (NEWS-520)', () => {
+		for (const rel of CURRENT_DOCS) {
+			const text = read(rel);
+			assert.doesNotMatch(text, /\bJev (?:scores|checks|says|judges|headline|body|call|questions?)\b/, rel);
+			assert.doesNotMatch(text, /TypeSafe \/ Jev|replaces Jev|Ollama writes|Brief verbiage/, rel);
+			assert.doesNotMatch(text, /scor(?:er|ing)[^.\n]{0,80}(?:not settled|to be chosen|to be decided|TBD)/i, rel);
+		}
+		assert.match(read('docs/TRIAGE.md'), /nothing replaces it/);
+		assert.match(
+			read('docs/decisions/2027-01-01-topic-scoring-not-replaced.md'),
+			/\*\*Decision:\*\* Phil, Jan 1, 2027: TypeSafe is retired with no replacement/,
+		);
+	});
+
+	it('has no runbook steps for turning the retired provider keys on or off (NEWS-520)', () => {
+		const runbook = read('docs/RUNBOOK.md');
+		assert.doesNotMatch(runbook, /Keys on and off|[Pp]rovider keys|keys-off|^(?:OLLAMA|TYPESAFE)_API_KEY=/m);
+		assert.match(runbook, /### Retiring Ollama Cloud and TypeSafe/);
 	});
 });

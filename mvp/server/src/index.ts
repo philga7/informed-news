@@ -9,17 +9,12 @@ import { openMatchKinds, startMatchWorker } from './embed/matchWorker.js';
 import { openQueryVector } from './embed/queryVector.js';
 import { openIngest } from './ingest/openIngest.js';
 import { REFRESH_CHECK_MINUTES } from './services/briefConfig.js';
-import { exitIfRadarConfigInvalid } from './services/loadRadarSources.js';
 import { startRefreshScheduler } from './services/index.js';
-import { warnIfSearxngUnset } from './services/searxngSearch.js';
 import { shellHandlerPath } from './serveShell.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const envFile = process.env.MVP_ENV_FILE?.trim() || path.resolve(__dirname, '../../.env');
 dotenv.config({ path: envFile, override: true });
-warnIfSearxngUnset();
-
-exitIfRadarConfigInvalid();
 
 const port = Number(process.env.PORT) || 3001;
 
@@ -63,8 +58,8 @@ app.listen(port, '0.0.0.0', () => {
   const scheduler = startRefreshScheduler();
   console.log(
     scheduler.enabled
-      ? `Auto-refresh every ${scheduler.intervalHours}h (checked every ${REFRESH_CHECK_MINUTES} min)`
-      : 'Auto-refresh disabled (REFRESH_INTERVAL_HOURS); manual refresh still works',
+      ? `Brief cleanup every ${scheduler.intervalHours}h (checked every ${REFRESH_CHECK_MINUTES} min)`
+      : 'Brief cleanup disabled (REFRESH_INTERVAL_HOURS)',
   );
   startEmbedWorker(process.env, ingest);
   startMatchWorker(matchKinds, ingest);

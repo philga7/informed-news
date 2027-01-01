@@ -191,8 +191,6 @@ jobs:
           POSTGRES_DB=informed_news
           INFORMED_NEWS_INSTANCE=live
           REFRESH_INTERVAL_HOURS=off
-          TOPIC_SEARCH_ENABLED=true
-          SEARXNG_URL=http://searxng:8080
           EOF
           )
           postgres_env_file="$RUNNER_TEMP/informed-news-ci-postgres.env"
@@ -209,8 +207,6 @@ jobs:
           export INFORMED_NEWS_POSTGRES_IMAGE=mirror.gcr.io/pgvector/pgvector:1.0.0-pg16-trixie
           rendered=$(docker compose config)
           echo "$rendered" | grep -q 'image: mirror.gcr.io/pgvector/pgvector:1.0.0-pg16-trixie'
-          echo "$rendered" | grep -q 'http://searxng:8080'
-          echo "$rendered" | grep -q 'TOPIC_SEARCH_ENABLED'
           start=$(date +%s)
           if ! docker compose up -d --wait --no-build; then
             docker compose logs

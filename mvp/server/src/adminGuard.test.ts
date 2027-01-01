@@ -3,13 +3,12 @@ import type { AddressInfo } from 'node:net';
 import { after, before, test, type TestContext } from 'node:test';
 import type { Accounts, SessionUser } from './auth/index.js';
 import { createApp, type CreateAppDeps } from './app.js';
-import type { RefreshRunner } from './services/index.js';
 import type { Article } from './types/article.js';
 
 /**
- * NEWS-445: shared topics, mutes, Refresh and the Brief's shared-store actions are
- * for the admin (OPERATOR_EMAIL) only; so is Like / Not relevant, its list included (NEWS-566). Anyone else signed in gets 404; no session,
- * and an agent token on a session route, get 401. Other reads stay open.
+ * NEWS-445: shared topics, mutes and the Brief's shared-store actions are for the
+ * admin (OPERATOR_EMAIL) only. Anyone else signed in gets 404; no session, and an
+ * agent token on a session route, get 401. Other reads stay open.
  */
 
 const saved = {
@@ -77,48 +76,10 @@ const TOPIC = {
   notes: '',
 } as const;
 
-function fakeRunner(calls: Calls): RefreshRunner {
-  return {
-    isRunning: () => false,
-    runningSince: () => null,
-    run: async () => {
-      calls.push('refresh');
-      return {
-        trigger: 'manual',
-        joined: false,
-        startedAt: '2026-12-18T05:00:00.000Z',
-        completedAt: '2026-12-18T05:00:01.000Z',
-        fetch: {
-          cfp: { feedUrl: 'x', limit: 1, fetched: 0, upserted: 0 },
-          fetched: 0,
-          tiers: {},
-          clustered: 0,
-          clusters: 0,
-          curated: { skipped: true, sources: 0, fetched: 0, errors: [], upserted: 0 },
-          topicSearch: { skipped: true, providers: [], fetched: 0, perTopic: [], errors: [], upserted: [] },
-          triage: {
-            skipped: true,
-            candidates: 0,
-            kept: 0,
-            dropped: 0,
-            byReason: {},
-            jev: null,
-            summaryBudget: null,
-            errors: [],
-          },
-          articles: 0,
-        },
-        brief: { summaries: { budget: 0, used: 0, generated: 0, reused: 0, unavailable: 0, errors: [] } },
-      } as unknown as Awaited<ReturnType<RefreshRunner['run']>>;
-    },
-  };
-}
-
 /** Every guarded route's store and service, faked; each records that it was reached. */
 function fakeDeps(calls: Calls): CreateAppDeps {
   const article = { id: 'a1', title: 'A story', publisherDomain: 'outlet.example' } as Article;
   return {
-    refreshRunner: fakeRunner(calls),
     readArticles: async () => {
       calls.push('readArticles');
       return [article];
@@ -159,23 +120,6 @@ function fakeDeps(calls: Calls): CreateAppDeps {
     }) as never,
     getArticleById: async () => article,
     readTriage: async () => ({ records: {}, updatedAt: null }),
-    feedbackTopicNames: async () => new Map(),
-    readFeedback: (async () => {
-      calls.push('readFeedback');
-      return { entries: [], updatedAt: null };
-    }) as never,
-    createFeedback: (async () => {
-      calls.push('createFeedback');
-      return { replaced: false, entry: {}, entries: [] };
-    }) as never,
-    updateFeedback: (async () => {
-      calls.push('updateFeedback');
-      return { entry: {}, entries: [] };
-    }) as never,
-    removeFeedback: (async () => {
-      calls.push('removeFeedback');
-      return { entries: [] };
-    }) as never,
   };
 }
 
@@ -187,14 +131,9 @@ const GUARDED: Guarded[] = [
   { name: 'remove a topic', method: 'DELETE', path: '/api/topics/t1', reaches: 'removeTopic' },
   { name: 'add a mute', method: 'POST', path: '/api/brief/mutes', body: { keyword: 'gossip' }, reaches: 'addMuteRule' },
   { name: 'remove a mute', method: 'DELETE', path: '/api/brief/mutes/m1', reaches: 'removeMuteRule' },
-  { name: 'Refresh', method: 'POST', path: '/api/fetch', body: {}, reaches: 'refresh' },
   { name: 'Add story', method: 'POST', path: '/api/brief/seed', body: { topicId: 't1', url: 'https://x.example/a' }, reaches: 'createManualSeed' },
   { name: 'Less like this', method: 'POST', path: '/api/brief/stories/a1/less-like-this', body: { kind: 'outlet' }, reaches: 'createTopic' },
   { name: 'Remove', method: 'POST', path: '/api/brief/stories/seed-1/remove', body: {}, reaches: 'removeManualSeed' },
-  { name: 'read feedback', method: 'GET', path: '/api/feedback', reaches: 'readFeedback' },
-  { name: 'Like', method: 'POST', path: '/api/feedback', body: { itemId: 'a1', signal: 'like' }, reaches: 'createFeedback' },
-  { name: 'edit feedback', method: 'PATCH', path: '/api/feedback/f1', body: { comment: 'mine now' }, reaches: 'updateFeedback' },
-  { name: 'delete feedback', method: 'DELETE', path: '/api/feedback/f1', reaches: 'removeFeedback' },
 ];
 
 async function serve(t: TestContext, deps: CreateAppDeps): Promise<string> {
@@ -363,7 +302,7 @@ test('/api/me says whether the session is the admin', async (t) => {
   assert.deepEqual(offMe, { ok: true, user: null, admin: true });
 });
 
-/** NEWS-563: the old Radar and claims desk. Their server code is gone, for the admin as well. */
+/** NEWS-563 (the old Radar and claims desk) and NEWS-572: their server code is gone, for the admin as well. */
 const REMOVED_ROUTES: ReadonlyArray<readonly [method: string, path: string]> = [
   ['GET', '/api/radar'],
   ['GET', '/api/brief/membership'],
@@ -389,10 +328,20 @@ const REMOVED_ROUTES: ReadonlyArray<readonly [method: string, path: string]> = [
   ['POST', '/api/classify'],
   ['POST', '/api/classify/a1'],
   ['POST', '/api/enrich'],
+  // NEWS-572: fetching on request, topic scoring's lists, AI summaries and full stories, Like / Not relevant.
+  ['POST', '/api/fetch'],
+  ['GET', '/api/triage'],
+  ['GET', '/api/triage/filtered'],
+  ['POST', '/api/brief/stories/a1/summary'],
+  ['POST', '/api/brief/stories/a1/full'],
+  ['GET', '/api/feedback'],
+  ['POST', '/api/feedback'],
+  ['PATCH', '/api/feedback/f1'],
+  ['DELETE', '/api/feedback/f1'],
 ];
 
-test('the old Radar and claims desk routes are gone: no route answers, for the admin or a reader (NEWS-563)', async (t) => {
-  assert.equal(REMOVED_ROUTES.length, 24);
+test('removed routes are gone: no route answers, for the admin or a reader (NEWS-563, NEWS-572)', async (t) => {
+  assert.equal(REMOVED_ROUTES.length, 33);
   const base = await serve(t, { ...fakeDeps([]), accounts: fakeAccounts(), operatorEmail: OPERATOR_EMAIL });
   for (const email of [PHIL.email, READER.email]) {
     const cookie = await signIn(base, { email, password: 'secret' });

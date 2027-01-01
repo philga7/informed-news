@@ -1,6 +1,5 @@
 <script lang="ts">
 	import {
-		FILTERED_HREF,
 		hiddenLabel,
 		orderMyTopics,
 		topicHref,
@@ -12,7 +11,7 @@
 
 	/**
 	 * The My topics side column (NEWS-312) on All topics and topic pages. Each topic links to its page,
-	 * with shown and filtered-out counts and a "why shown" disclosure, closed by
+	 * with its shown count and a "why shown" disclosure, closed by
 	 * default. Followed topics come first. Hidden topics sit behind one line with
 	 * Show, each with Unhide.
 	 */
@@ -35,8 +34,8 @@
 	const ordered = $derived(orderMyTopics(data.summaries, data.states));
 </script>
 
-{#snippet counts(topic: { shown: number; filteredOut: number })}
-	<p class="counts"><span class="shown-n" class:strong={topic.shown > 0}>{topic.shown}</span> shown · {topic.filteredOut} filtered out</p>
+{#snippet counts(topic: { shown: number })}
+	<p class="counts"><span class="shown-n" class:strong={topic.shown > 0}>{topic.shown}</span> shown</p>
 {/snippet}
 
 <section class="my-topics side" aria-labelledby="my-topics-heading" data-testid="my-topics">
@@ -96,10 +95,6 @@
 			</ul>
 		{/if}
 	{/if}
-
-	{#if data.signedIn}
-		<p class="foot"><a href={FILTERED_HREF}>Filtered-out stories</a></p>
-	{/if}
 </section>
 
 <style>
@@ -145,8 +140,7 @@
 		color: #8b8b93;
 	}
 
-	.small,
-	.foot a {
+	.small {
 		font-size: 0.8rem;
 		color: #8fb3ff;
 		text-decoration: none;
@@ -225,7 +219,6 @@
 	}
 
 	.hidden-line,
-	.foot,
 	.empty {
 		margin: 0.7rem 0 0;
 		font-size: 0.8rem;

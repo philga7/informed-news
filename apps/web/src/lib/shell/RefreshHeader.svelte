@@ -1,7 +1,5 @@
 <script lang="ts">
-	import { signInHere } from '$lib/shell/signInReturn';
 	import { onMount, untrack, type Snippet } from 'svelte';
-	import { REFRESH_LOGIN } from '$lib/brief/briefClient';
 	import ShellHeader from './ShellHeader.svelte';
 	import type { LiveStatus } from './LiveChip.svelte';
 	import type { HeaderUpdates } from './headerTimes';
@@ -10,9 +8,9 @@
 	import { readViewerAdmin } from './viewerAdmin';
 
 	/**
-	 * The shell header with its refresh watch (NEWS-345). Every shell page uses this one
-	 * instead of its own copy of the refresh flow. The watch reads the overview on mount;
-	 * the status, times, Refresh and messages show only while `active` is true (Home and the
+	 * The shell header with its watch (NEWS-345), which keeps the update times fresh on a page
+	 * left open. Every shell page uses this one. The watch reads the overview on mount; the
+	 * times show only while `active` is true (Home and the
 	 * story page once their own read is ready, the framed pages at once). A page that reads
 	 * the header times itself passes `updates`; otherwise the watch reads them. `reload()`
 	 * reads the overview again (Home and the story page call it after a later load).
@@ -33,7 +31,7 @@
 		 */
 		pending?: boolean;
 		/**
-		 * NEWS-445: whether the reader is the admin (Refresh is theirs alone). A page that reads
+		 * NEWS-463: whether the reader is the admin (the Admin link is theirs alone). A page that reads
 		 * /api/me itself passes it; otherwise the header reads it. Fixed for the page's life.
 		 */
 		admin?: boolean;
@@ -46,21 +44,21 @@
 
 	let { current = null, active = true, updates, onOverview, onLoaded, onRecheck, live = null, pending = false, admin, cantReach = false, signedOut = false, children }: Props = $props();
 
-	/** NEWS-445: Refresh is the admin's alone; hidden until /api/me says this reader is the admin. */
+	/** NEWS-463: no Admin link until /api/me says this reader is the admin. */
 	let readAdmin = $state(false);
 	const readsAdmin = untrack(() => admin) === undefined;
-	const canRefresh = $derived(readsAdmin ? readAdmin : admin === true);
+	const showAdmin = $derived(readsAdmin ? readAdmin : admin === true);
 	/**
-	 * NEWS-445 with NEWS-403: the status row waits for the admin answer too, so Refresh lands with it
+	 * NEWS-463 with NEWS-403: the status row waits for the admin answer too, so the Admin link lands with it
 	 * instead of sliding in after.
 	 */
 	let adminSettled = $state(untrack(() => admin) !== undefined);
-	let view = $state<RefreshWatchState>({ status: null, updates: null, refreshing: false, message: null });
+	let view = $state<RefreshWatchState>({ status: null, updates: null });
 	/** NEWS-403: false until the first overview read is back, signed in or not. */
 	let read = $state(false);
 	/** A status row is on its way: the first read is out, or it's in and the page is still loading. */
 	const reserveStatus = $derived(!read || (view.status !== null && !active && pending));
-	// NEWS-403: while the page's own read is loading, Search waits with Refresh and the status, so
+	// NEWS-403: while the page's own read is loading, Search waits with the times, so
 	// it lands with them instead of sliding over when they join it. A page that fails still gets it.
 	const showSearch = $derived(view.status !== null && adminSettled && !signedOut && (active || !pending));
 	const watch = createRefreshWatch({
@@ -99,21 +97,13 @@
 
 <ShellHeader
 	{current}
-	status={active && adminSettled && !signedOut ? view.status : null}
+	showTimes={active && adminSettled && !signedOut && view.status !== null}
 	updates={view.updates}
-	running={view.refreshing}
-	{canRefresh}
-	showAdmin={canRefresh}
+	{showAdmin}
 	live={active ? live : null}
 	signedIn={showSearch && !cantReach}
 	{cantReach}
 	{reserveStatus}
-	onRefresh={() => void watch.refresh()}
 >
-	{#if active && view.message === REFRESH_LOGIN}
-		<p role="alert"><a href={signInHere()}>{REFRESH_LOGIN}</a></p>
-	{:else if active && view.message}
-		<p role="alert">{view.message}</p>
-	{/if}
 	{@render children?.()}
 </ShellHeader>

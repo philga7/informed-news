@@ -183,7 +183,7 @@ function kept(id: string, topicIds: string[], overrides: Partial<TriageRecord> =
     articleId: id,
     status: 'kept',
     reason: null,
-    stage: 'headline',
+    stage: 'manual',
     final: true,
     topicIds,
     labels: [],
@@ -363,7 +363,7 @@ test('createManualSeed refuses an undesired topic match with the topic name', as
   });
 });
 
-test('createManualSeed refuses a kept story sharing a URL, even one already seen', async () => {
+test('createManualSeed refuses an added story sharing a URL, even one already seen', async () => {
   const existing = makeArticle('old', {
     title: 'Dockworkers walk out at the port',
     publisherUrl: 'https://news.example.com/port-strike',
@@ -389,7 +389,7 @@ test('createManualSeed refuses a kept story sharing a URL, even one already seen
   });
 });
 
-test('createManualSeed refuses a duplicate a refresh kept after the seed first read triage', async () => {
+test('createManualSeed refuses a duplicate another Add story saved after the seed first read triage', async () => {
   const existing = makeArticle('old', {
     title: 'Dockworkers walk out at the port',
     publisherUrl: 'https://news.example.com/port-strike',
@@ -406,7 +406,7 @@ test('createManualSeed refuses a duplicate a refresh kept after the seed first r
   assert.deepEqual(Object.keys(h.triage().records), ['old']);
 });
 
-test('createManualSeed refuses a URL-only duplicate a refresh resolves and keeps just before the seed is written', async () => {
+test('createManualSeed refuses a URL-only duplicate another Add story saves just before the seed is written', async () => {
   const unresolved = makeArticle('old', {
     title: 'Dockworkers walk out at the port',
     canonicalUrl: 'https://news.google.com/rss/articles/old',
@@ -424,8 +424,8 @@ test('createManualSeed refuses a URL-only duplicate a refresh resolves and keeps
       publisherUrl: 'https://news.example.com/port-strike',
       publisherDomain: 'news.example.com',
     };
-    const refreshed = triageOf(kept('old', ['t1']));
-    return seedWrite((current) => mutate({ ...current, records: { ...current.records, ...refreshed.records } }));
+    const saved = triageOf(kept('old', ['t1']));
+    return seedWrite((current) => mutate({ ...current, records: { ...current.records, ...saved.records } }));
   };
 
   await assert.rejects(createManualSeed(seedInput(), h.deps), (err) => {
@@ -588,7 +588,7 @@ test('createManualSeed counts www. and bare host as one outlet', async () => {
   assert.equal(h.triage().records[SEED_ID]?.outletCount, 1);
 });
 
-test('a saved seed is pinned first in its topic section of the Brief', async () => {
+test('a newly saved seed comes first in its topic section of the Brief', async () => {
   const h = harness({
     topics: [makeTopic('t1')],
     articles: [makeArticle('top')],
@@ -602,16 +602,12 @@ test('a saved seed is pinned first in its topic section of the Brief', async () 
     articles: h.articles(),
     triage: h.triage(),
     seen: { seen: {}, updatedAt: null },
-    summaries: { summaries: {}, updatedAt: null },
     refresh: null,
     now: new Date(FIXED_NOW),
   });
   assert.deepEqual(
-    brief.sections[0]!.stories.map((s) => [s.articleId, s.manualSeed]),
-    [
-      [SEED_ID, true],
-      ['top', false],
-    ],
+    brief.sections[0]!.stories.map((s) => s.articleId),
+    [SEED_ID, 'top'],
   );
 });
 
@@ -713,7 +709,6 @@ test('removeManualSeed deletes the seed record and its duplicates, leaving the a
     articles: h.articles(),
     triage: h.triage(),
     seen: { seen: {}, updatedAt: null },
-    summaries: { summaries: {}, updatedAt: null },
     refresh: null,
     now: new Date(FIXED_NOW),
   });
@@ -721,4 +716,14 @@ test('removeManualSeed deletes the seed record and its duplicates, leaving the a
     brief.sections[0]!.stories.map((s) => s.articleId),
     ['top'],
   );
+});
+
+test('NEWS-572: a story the retired topic scoring kept does not block adding it by hand', async () => {
+  const h = harness({
+    topics: [makeTopic('t1')],
+    articles: [makeArticle('scored', { publisherUrl: seedInput().urls[0]! })],
+    triage: triageOf(kept('scored', ['t1'], { stage: 'headline' })),
+  });
+  await createManualSeed(seedInput(), h.deps);
+  assert.ok(h.triage().records[SEED_ID]);
 });

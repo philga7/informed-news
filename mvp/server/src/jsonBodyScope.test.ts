@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import type { Server } from 'node:http';
 
 import { createApp } from './app.js';
-import type { RefreshRunner } from './services/refreshRunner.js';
 
 async function startServer(app: { listen: (...args: any[]) => Server }): Promise<{
   baseUrl: string;
@@ -39,23 +38,13 @@ test('JSON bodies are parsed only for /api', async () => {
 
   const realFetch = globalThis.fetch;
   let fetchCalls = 0;
-  let runCalls = 0;
 
   globalThis.fetch = (async (..._args: Parameters<typeof fetch>) => {
     fetchCalls += 1;
     throw new Error('unexpected fetch');
   }) as typeof fetch;
 
-  const refreshRunner: RefreshRunner = {
-    isRunning: () => false,
-    runningSince: () => null,
-    run: async (): Promise<never> => {
-      runCalls += 1;
-      throw new Error('unexpected refresh');
-    },
-  };
-
-  const app = createApp({ refreshRunner });
+  const app = createApp();
   const { baseUrl, close } = await startServer(app);
 
   try {
@@ -65,10 +54,10 @@ test('JSON bodies are parsed only for /api', async () => {
     const shellPost = await realFetch(`${baseUrl}/shell`, invalidJson);
     assert.equal(shellPost.status, 404);
 
-    const fetchInvalid = await realFetch(`${baseUrl}/api/fetch`, invalidJson);
+    const fetchInvalid = await realFetch(`${baseUrl}/api/topics`, invalidJson);
     assert.equal(fetchInvalid.status, 400);
 
-    const fetchEmpty = await realFetch(`${baseUrl}/api/fetch`, {
+    const fetchEmpty = await realFetch(`${baseUrl}/api/topics`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{}',
@@ -80,7 +69,6 @@ test('JSON bodies are parsed only for /api', async () => {
     assert.equal(((await healthz.json()) as { status: string }).status, 'ok');
 
     assert.equal(fetchCalls, 0);
-    assert.equal(runCalls, 0);
   } finally {
     globalThis.fetch = realFetch;
     await close();

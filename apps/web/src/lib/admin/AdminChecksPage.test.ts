@@ -35,7 +35,7 @@ function install(options: { admin?: boolean; checks?: unknown[]; change?: (url: 
 		if (call.url === '/api/admin/checks') return jsonResponse(200, { ok: true, counts: COUNTS, checks });
 		if (call.method === 'POST' && options.change) return options.change(call.url);
 		if (call.method === 'POST') return jsonResponse(200, { ok: true, story: {} });
-		if (call.url === '/api/brief/overview') return jsonResponse(200, { ok: true, signedIn: true, keysOn: true, refresh: { running: false, last: null } });
+		if (call.url === '/api/brief/overview') return jsonResponse(200, { ok: true, signedIn: true });
 		if (call.url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: null });
 		return jsonResponse(404, { ok: false });
 	});

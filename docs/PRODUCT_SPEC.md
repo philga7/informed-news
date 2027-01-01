@@ -4,17 +4,17 @@ Plain-language list of what Informed News does now. Features and scenarios only.
 
 A ship-loop pull request edits this file when what a reader can do changes. If behavior did not change, leave the file unchanged.
 
-The home page is the dashboard, on the shell at `/` and at `/shell`. The topic Brief is on All topics (`/shell/topics`) and on a page per topic (`/shell/topics/<topic>`). The old Brief addresses, `/brief` and shared `/latest/…` links, open those pages. Your topics decide what is searched for and what is left out. There is no review queue and no step where you accept a story onto the Brief.
+The home page is the dashboard, on the shell at `/` and at `/shell`. The topic Brief is on All topics (`/shell/topics`) and on a page per topic (`/shell/topics/<topic>`). The old Brief addresses, `/brief` and shared `/latest/…` links, open those pages. Topics do not fill on their own: they hold only the stories the admin adds by hand ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572)). There is no review queue and no step where you accept a story onto the Brief.
 
 ## Sign in
 
-You sign in on the sign-in page at `/shell/sign-in` (email and password). Leave the email blank there to sign in with the site password alone; the line under the email field says so. The password-only field labeled “MVP password,” which used to be on Topics, now shows only inside Edit topics (the admin's Categories & topics tab), when the session ends while you are editing. Signing in is what unlocks topics and the Brief, filtered-out stories, on-demand summaries, on-demand full stories, and remembering what you have read; for the admin, it also unlocks refresh, adding or removing a story, Like and Not relevant, and “Less like this” (below). **Log out** is at the foot of Edit topics, and **Sign out** is on Settings. Signing out ends that sign-in on the server too, so a saved copy of it stops working; your other devices stay signed in. A sign-in lasts 7 days, then you sign in again.
+You sign in on the sign-in page at `/shell/sign-in` (email and password). Leave the email blank there to sign in with the site password alone; the line under the email field says so. The password-only field labeled “MVP password,” which used to be on Topics, now shows only inside Edit topics (the admin's Categories & topics tab), when the session ends while you are editing. Signing in is what unlocks topics and the Brief, and remembering what you have read; for the admin, it also unlocks adding or removing a story and “Less like this” (below). **Log out** is at the foot of Edit topics, and **Sign out** is on Settings. Signing out ends that sign-in on the server too, so a saved copy of it stops working; your other devices stay signed in. A sign-in lasts 7 days, then you sign in again.
 
-The topics, the mute rules and the Brief are shared by every reader, and a refresh spends the operator's budget. So **Refresh**, **Add story**, **Remove**, **Less like this**, **Like** and **Not relevant**, **Edit topics** and its topic and mute forms are for the admin only: the account named by `OPERATOR_EMAIL`, or, on a server without user accounts, the site password's sign-in. Anyone else signed in does not see them, and the server answers those writes, and a request for the saved Like and Not relevant list, with “not found,” as it does for someone else's private story. Reading the topics, the mutes and the Brief, Follow and Hide on a topic, and marking stories read stay open to every signed-in reader.
+The topics, the mute rules and the Brief are shared by every reader. So **Add story**, **Remove**, **Less like this**, **Edit topics** and its topic and mute forms are for the admin only: the account named by `OPERATOR_EMAIL`, or, on a server without user accounts, the site password's sign-in. Anyone else signed in does not see them, and the server answers those writes with “not found,” as it does for someone else's private story. Reading the topics, the mutes and the Brief, Follow and Hide on a topic, and marking stories read stay open to every signed-in reader.
 
-**Scenario:** Given you are signed in with an account that is not the admin's, when you open Home, a story page, All topics, a topic page or Edit topics, then there is no Refresh, Add story, Less like this, Like, Not relevant, Remove or Edit topics, and Edit topics has no topic or mute forms; a write sent anyway is answered “not found” and changes nothing.
+**Scenario:** Given you are signed in with an account that is not the admin's, when you open Home, a story page, All topics, a topic page or Edit topics, then there is no Add story, Less like this, Remove or Edit topics, and Edit topics has no topic or mute forms; a write sent anyway is answered “not found” and changes nothing.
 
-**Scenario:** Given you are the admin, when you open the same pages, then Refresh, Add story, Less like this, Like, Not relevant, Remove, Edit topics and its forms are there as before.
+**Scenario:** Given you are the admin, when you open the same pages, then Add story, Less like this, Remove, Edit topics and its forms are there.
 
 **Scenario:** Given the admin's session ends while Edit topics is open and a change is sent, then the tab shows the password form and no topic list.
 
@@ -38,7 +38,7 @@ Accounts are invite-only, one email and password each. The operator makes them w
 
 **Scenario:** Given the operator disables your account, or your password is changed on another device, when you open or reload All topics or a topic page, then it reads as it does signed out: a sign-in link, and no topics or stories.
 
-All topics, a topic page, Filtered out, Stories, a story page, Sources, the Morning detail page, the first sign-in picker and Settings check your session again each time you come back to their tab. If the session has ended, for example because you signed out in another tab, the page changes to its signed-out view: its sign-in link, and none of the topics, stories, outlets, Morning posts or settings it was showing. If a different account is signed in by then, the page reloads and opens as that account; anything not saved on it, such as picks on the first sign-in picker, is gone. A session made with the site password alone has no account, so going from an account to that, or back, counts as different. Only a clear answer that you are signed out, or that another account is signed in, changes the page. If the check fails, the service can't be reached or you are offline, the page stays as it is. A tab in the background does not check until you return to it, and one that stays in view the whole time does not notice until you leave it and come back, reload it or open another page. The check is skipped while a Follow, Hide or password change is still saving. Home checks on return too, and does the same. Home also reads your account when it refreshes itself, so it can notice while it stays in view. It does not check while a Refresh started there is running. The page for writing in your own story does not check, so a draft you have not saved is not taken away.
+All topics, a topic page, Stories, a story page, Sources, the Morning detail page, the first sign-in picker and Settings check your session again each time you come back to their tab. If the session has ended, for example because you signed out in another tab, the page changes to its signed-out view: its sign-in link, and none of the topics, stories, outlets, Morning posts or settings it was showing. If a different account is signed in by then, the page reloads and opens as that account; anything not saved on it, such as picks on the first sign-in picker, is gone. A session made with the site password alone has no account, so going from an account to that, or back, counts as different. Only a clear answer that you are signed out, or that another account is signed in, changes the page. If the check fails, the service can't be reached or you are offline, the page stays as it is. A tab in the background does not check until you return to it, and one that stays in view the whole time does not notice until you leave it and come back, reload it or open another page. The check is skipped while a Follow, Hide or password change is still saving. Home checks on return too, and does the same. Home also reads your account when it refreshes itself, so it can notice while it stays in view. The page for writing in your own story does not check, so a draft you have not saved is not taken away.
 
 **Scenario:** Given one of those pages is open in one tab, when you sign out in another tab and come back to the first, then it shows its sign-in link and none of the topics, counts, stories, outlets or settings it had, and the header has no Search, Settings or status. The first sign-in picker has no such header.
 
@@ -68,11 +68,11 @@ You can change your own password (`POST /api/me/password` with your current and 
 
 ## Dashboard
 
-The dashboard is at `/` and at `/shell`. Opening `/` stays on `/`. Every account gets the same Home, built from its Home panel settings (below): a panel turned off is not drawn, and Trackers is always there. The Stories and Quiet panels start off, since a story you follow that has news is already in the trackers line and in What's moving; you can turn either on in Settings. With Stories off, a "Browse all stories ›" link to the Stories page sits in its place. Morning is a panel only the operator's account has; it starts on there and can be turned off, and no other account sees it. The server keeps to the same rule: an account without Morning on is sent no Morning cards at all, no Weather on the trackers line and no weather-alerts time, so the operator's places, tickers and holdings never reach another reader's browser. A sign-in with the Topics password alone counts as the operator when the server has no accounts; when it has accounts, that password signs in as the operator's account, and a password session with no account gets no Morning. The dashboard follows the Round 4 feed-first layout, in the Round 2 look: dark, with boxed blocks. On a wide screen the trackers line comes first, then the Morning strip (the four cards in one row) when it is shown, then two columns: on the left the "What's moving" feed and "Stories · following first" (or its link), and on the right the Topics heatmap, CFP and Quiet, when they are shown. Below 960px wide everything is one column in this order: trackers, What's moving, Morning, Stories (or its link), Topics, CFP, Quiet. The page's reading order (for the keyboard and screen readers) is that same order at every width. While the dashboard loads it shows grey placeholder shapes in the same places, for the panels that start on (still, with no shimmer); assistive tech hears "Loading…" once. The placeholder for the Topics heatmap shows plain tiles with no topic names. The dashboard waits up to 1.5 seconds after its own read for your topics, so on a usual reload the Topics heatmap appears with its tiles (or its one-line note) together with the rest, and CFP and Quiet below it do not move. When your topics take longer, the heatmap shows plain tiles until they arrive, and the blocks below it can move once. Signed out, the placeholders give way to the sign-in link; a refresh or the 5-minute re-check never brings them back. The nav is Home, Stories, Topics and Sources.
+The dashboard is at `/` and at `/shell`. Opening `/` stays on `/`. Every account gets the same Home, built from its Home panel settings (below): a panel turned off is not drawn, and Trackers is always there. The Stories and Quiet panels start off, since a story you follow that has news is already in the trackers line and in What's moving; you can turn either on in Settings. With Stories off, a "Browse all stories ›" link to the Stories page sits in its place. Morning is a panel only the operator's account has; it starts on there and can be turned off, and no other account sees it. The server keeps to the same rule: an account without Morning on is sent no Morning cards at all, no Weather on the trackers line and no weather-alerts time, so the operator's places, tickers and holdings never reach another reader's browser. A sign-in with the Topics password alone counts as the operator when the server has no accounts; when it has accounts, that password signs in as the operator's account, and a password session with no account gets no Morning. The dashboard follows the Round 4 feed-first layout, in the Round 2 look: dark, with boxed blocks. On a wide screen the trackers line comes first, then the Morning strip (the two cards in one row) when it is shown, then two columns: on the left the "What's moving" feed and "Stories · following first" (or its link), and on the right the Topics heatmap, CFP and Quiet, when they are shown. Below 960px wide everything is one column in this order: trackers, What's moving, Morning, Stories (or its link), Topics, CFP, Quiet. The page's reading order (for the keyboard and screen readers) is that same order at every width. While the dashboard loads it shows grey placeholder shapes in the same places, for the panels that start on (still, with no shimmer); assistive tech hears "Loading…" once. The placeholder for the Topics heatmap shows plain tiles with no topic names. The dashboard waits up to 1.5 seconds after its own read for your topics, so on a usual reload the Topics heatmap appears with its tiles (or its one-line note) together with the rest, and CFP and Quiet below it do not move. When your topics take longer, the heatmap shows plain tiles until they arrive, and the blocks below it can move once. Signed out, the placeholders give way to the sign-in link; the 5-minute re-check never brings them back. The nav is Home, Stories, Topics and Sources.
 
-Every shell page (dashboard, story page, Stories, Topics, Sources, Filtered, Settings, Admin, Sign in) has the same header: the name, the nav, and, when you are signed in, a status dot, the update times and (for the admin) Refresh, with today's date and time (hours and minutes) on the line below. Signed in as the admin, the header also has an **Admin** link (see Admin below), just left of Settings on a wide screen and a 44px button at the right end of the nav row on a phone; no one else has it. Signed in, the header also links to Settings: on a wide screen as the word "Settings" at the right end of the date line (the top row has no room left), and on a phone as a 44px gear beside Search. It lands with Search, so nothing moves. The name links to the home page, and the nav lights only the page you are on (a story page lights Stories). The date line and the update times appear a moment after the page loads, in your local time (the server draws none, so a server clock never flashes), then the date line ticks on the minute and catches up when you return to a tab left in the background. The browser tab title names the page: "Topics · Informed News" on All topics, and "<topic name> · Topics · Informed News" on a topic page. A page left open re-reads the update times and run status every 5 minutes and when you return to the tab; it never starts a refresh itself. The dot is green after a successful run, red after a failed one, and amber while one is running. The times read "Updated · CFP · alerts · next" (stories, CFP, weather alerts and the next run; the short labels leave room on the row for Search and the live chip): the newest story entry you can see that is not dated after now (an entry dated a few minutes ahead is left out until its time comes), the newest CFP item, the weather card's alerts time (only for an account with Morning on), and the next scheduled run, each in your local time with the short weekday when it is not today. A part with no value is left out. The header holds its height from the first paint, so the status row landing a moment later does not push the page down or move the nav. On a phone the folded times line's row is kept empty until the times arrive (NEWS-403). On Home and a story page, which show the status only once their own read is ready, the Search button waits with Refresh and the times, so they land together and nothing slides; when the news service can't be reached (a 502, 503 or 504 counts too), there is no Search and the header says "can't reach"; if the page fails to load with any other server error, Search still shows. Moving from one story page to another, Search, Refresh and the times step out together while the next story loads (⌘K / Ctrl-K does nothing in that moment). The browser keeps the shell's fonts for a year, so on a reload it uses its stored copy instead of checking them again; a first visit still loads them.
+Every shell page (dashboard, story page, Stories, Topics, Sources, Settings, Admin, Sign in) has the same header: the name, the nav, and, when you are signed in, the update times, with today's date and time (hours and minutes) on the line below. Signed in as the admin, the header also has an **Admin** link (see Admin below), just left of Settings on a wide screen and a 44px button at the right end of the nav row on a phone; no one else has it. Signed in, the header also links to Settings: on a wide screen as the word "Settings" at the right end of the date line (the top row has no room left), and on a phone as a 44px gear beside Search. It lands with Search, so nothing moves. The name links to the home page, and the nav lights only the page you are on (a story page lights Stories). The date line and the update times appear a moment after the page loads, in your local time (the server draws none, so a server clock never flashes), then the date line ticks on the minute and catches up when you return to a tab left in the background. The browser tab title names the page: "Topics · Informed News" on All topics, and "<topic name> · Topics · Informed News" on a topic page. A page left open re-reads the update times every 5 minutes and when you return to the tab. The site fetches no news itself, so there is no Refresh button, status dot or next-run time ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572)). The times read "Updated · CFP · alerts" (stories, CFP and weather alerts; the short labels leave room on the row for Search and the live chip): the newest story entry you can see that is not dated after now (an entry dated a few minutes ahead is left out until its time comes), the newest CFP item, and the weather card's alerts time (only for an account with Morning on), each in your local time with the short weekday when it is not today. A part with no value is left out. The header holds its height from the first paint, so the status row landing a moment later does not push the page down or move the nav. On a phone the folded times line's row is kept empty until the times arrive (NEWS-403). On Home and a story page, which show the status only once their own read is ready, the Search button waits with the times, so they land together and nothing slides; when the news service can't be reached (a 502, 503 or 504 counts too), there is no Search and the header says "can't reach"; if the page fails to load with any other server error, Search still shows. Moving from one story page to another, Search and the times step out together while the next story loads (⌘K / Ctrl-K does nothing in that moment). The browser keeps the shell's fonts for a year, so on a reload it uses its stored copy instead of checking them again; a first visit still loads them.
 
-**Scenario:** Given you are signed in, when you reload Home or a story page on a phone or at 1280, then Search, Refresh and the update times appear together once the page has loaded, and Search does not slide.
+**Scenario:** Given you are signed in, when you reload Home or a story page on a phone or at 1280, then Search and the update times appear together once the page has loaded, and Search does not slide.
 
 **Scenario:** Given you are signed in, when you reload Home on a phone or at 1280 and your topics arrive within 1.5 seconds of the dashboard, then the Topics heatmap appears with its tiles, or "My topics could not be loaded." when they fail, and nothing in CFP or Quiet moves after the page appears.
 
@@ -84,9 +84,9 @@ Signed in, you see how many trackers have news (each followed story with new ent
 
 A developing, quiet, or branch title opens that story at `/shell/story/<id>`. On a branch, the hub name opens the hub's story page. With an account, each row offers Follow and Hide. Following records that you follow the story and moves it to the top of Developing (and of Stories) as soon as the list reloads, which it does right after the Follow goes through; Quiet stories stay in Quiet. Choosing Following again stops following. Hiding removes it. The foot of the list says how many are hidden; hidden titles there are not links, and you can show them and unhide one, and the same control then reads hide and closes the list. A Follow, Hide, or Unhide that fails says so ("Follow failed. Try again.", "Hide failed. Try again.", or "Unhide failed. Try again.") and leaves the list as it was; a failed Following uses the Follow line. A Follow or Hide failure shows under that row's buttons and an Unhide failure under its hidden item; if that row or item is not on screen, the message shows above the list. After a Hide succeeds, "Hidden. Undo" sits where the row was until your next action or a reload; Undo unhides it, and a failed Undo says "Unhide failed. Try again." on that line. The Follow and Hide buttons are named for assistive tech with the story title. A sign-in with no account has neither control.
 
-Morning has three boxed cards: Weather, Market brief, and OSINT brief. (A fourth, the BLUF, ended with NEWS-559.) On the dashboard they are a slim strip: OSINT shows its first two sentences and its Watch line, Weather shows the first three places with the temperature now and today's high and low, then the first alert in amber, and Market shows only its S&P, Nasdaq and VIX figures, each with a small line (about 66 by 18, blue, no axes) of its value over the last 7 days that had a Market post. The line has no up or down colour: a down move stays red with a true minus in the figure, and an up move is not coloured. A day with no post breaks the line with a dashed grey join, as does a day whose post lacks that quote. With fewer than 2 values for a quote there is no line and the figure stands alone, and so it does when the series cannot be read, with no error text. The space for each line is kept either way, so the card never moves when the lines arrive. Each line is a labelled image naming its quote and the number of days (for example "S&P over the last 7 posted days"). Nothing animates. The lines are read after the page opens and again only when a live update says Morning changed. The rest is on each card's full page. The Weather card is wider than the other two and its header shows when the forecast was issued and the alerts time. Below about 1150px wide Weather and Market share a row with OSINT across the row under them, and below about 700px one to a row. The Morning heading has no hours: each card shows its own time. Place names stay whole; a very long name with no spaces still wraps. A card with nothing says nothing yet. A card from an earlier day says it is the latest on file and names that day. The day is the one the post covers: a correction posted the next morning to Friday's Market brief still says "latest on file: Fri" and links Friday's page. That day is compared with today in ET, as the Morning pages are dated; a post whose id names no day goes by the day it was posted in your zone. On the full page, Weather shows a location's alert in amber where a note would go. The Weather header shows "+1" before its times while the trackers line shows Weather +1, and the two clear together. Temperatures show the high bright and "/low" dim, with a low of 32° or under in blue. Market shows the S&P value and change, the Nasdaq change and the VIX value (Nasdaq and VIX share one line); a down move is red with a true minus (−), and an up move is not coloured. A card from an earlier day shows "latest on file" in amber. The Weather card links "Weather data by Open-Meteo.com", the credit its source asks for. The cards use Geist Mono for data and a cool grey palette. Each card with a post ends with a blue "Full page ›" link under a hairline that says what the page adds: Weather says "Full page: all locations, all days ›", a card showing an earlier day says "Full page · Wed Nov 11 ›" (its New York date), and a post with detail sections adds "· 4 sections". Clicking anywhere on the card opens the same page: that card's detail page for the day the card shows, so "latest on file: Tue" opens Tuesday.
+Morning has two boxed cards: Weather and Market brief. (The BLUF ended with NEWS-559 and the OSINT brief with NEWS-419.) On the dashboard they are a slim strip: Weather shows the first three places with the temperature now and today's high and low, then the first alert in amber, and Market shows only its S&P, Nasdaq and VIX figures, each with a small line (about 66 by 18, blue, no axes) of its value over the last 7 days that had a Market post. The line has no up or down colour: a down move stays red with a true minus in the figure, and an up move is not coloured. A day with no post breaks the line with a dashed grey join, as does a day whose post lacks that quote. With fewer than 2 values for a quote there is no line and the figure stands alone, and so it does when the series cannot be read, with no error text. The space for each line is kept either way, so the card never moves when the lines arrive. Each line is a labelled image naming its quote and the number of days (for example "S&P over the last 7 posted days"). Nothing animates. The lines are read after the page opens and again only when a live update says Morning changed. The rest is on each card's full page. The Weather card is wider than the Market card and its header shows when the forecast was issued and the alerts time. Below about 1150px wide the two cards are the same width, and below about 700px one to a row. The Morning heading has no hours: each card shows its own time. Place names stay whole; a very long name with no spaces still wraps. A card with nothing says nothing yet. A card from an earlier day says it is the latest on file and names that day. The day is the one the post covers: a correction posted the next morning to Friday's Market brief still says "latest on file: Fri" and links Friday's page. That day is compared with today in ET, as the Morning pages are dated; a post whose id names no day goes by the day it was posted in your zone. On the full page, Weather shows a location's alert in amber where a note would go. The Weather header shows "+1" before its times while the trackers line shows Weather +1, and the two clear together. Temperatures show the high bright and "/low" dim, with a low of 32° or under in blue. Market shows the S&P value and change, the Nasdaq change and the VIX value (Nasdaq and VIX share one line); a down move is red with a true minus (−), and an up move is not coloured. A card from an earlier day shows "latest on file" in amber. The Weather card links "Weather data by Open-Meteo.com", the credit its source asks for. The cards use Geist Mono for data and a cool grey palette. Each card with a post ends with a blue "Full page ›" link under a hairline that says what the page adds: Weather says "Full page: all locations, all days ›", a card showing an earlier day says "Full page · Wed Nov 11 ›" (its New York date), and a post with detail sections adds "· 4 sections". Clicking anywhere on the card opens the same page: that card's detail page for the day the card shows, so "latest on file: Tue" opens Tuesday.
 
-The Morning detail page (`/shell/morning/<card>/<date>`, signed in) is one page per card per day, the same frame for every card. The BLUF's past pages still open by their address and say that it is no longer written; nothing on the site links to them except each other. Its header gives the card, the posted time in ET, who posted it and the post's id, then the card and day as the title, links to the previous and next days that have a post (next says "not yet" when there is none; a past BLUF says "none later"), and pills to switch to the other cards for the same day (never to the BLUF). "On the card" repeats the card's short version (for Weather, its written summary, which the card does not show). Then comes the card's own block: Weather shows every place and every day sent (up to 12 by 10) with each place's now line, its alert in amber and its note, then the credit for Open-Meteo, its licence and the National Weather Service; Market shows every quote, with S&P, Nasdaq and VIX marked "on card", and every note; a past BLUF shows the other three cards for the BLUF's own day, each with an Open link, and that day's Breaking list, newest first; OSINT has no block of its own. Then the post's sections, each with its heading, its "1 of N" place, its paragraphs and its sources as chips; a chip links only when the bot sent an http or https address. A side panel gives the post's card, day, time and source, a "Fixed" line (posts are not edited; a correction says it corrects an earlier post), and an "Original" link when the post has one, and a strip of the 7 days ending at the day asked for, with days that had no post dashed. A day with no post shows the card's latest earlier post with an amber "As of" line. An unknown card, a date after today or before the card's first post says there is no such post, and so does every Morning page for an account without Morning on. Signed out, the page links to sign in and comes back. On a phone it is one column with large tap targets.
+The Morning detail page (`/shell/morning/<card>/<date>`, signed in) is one page per card per day, the same frame for every card. Past BLUF and OSINT pages still open by their address and say that the card is no longer written; nothing on the site links to them except each other. Its header gives the card, the posted time in ET, who posted it and the post's id, then the card and day as the title, links to the previous and next days that have a post (next says "not yet" when there is none; a past BLUF or OSINT brief says "none later"), and pills to switch to the other cards for the same day (never to the BLUF or the OSINT brief). "On the card" repeats the card's short version (for Weather, its written summary, which the card does not show). Then comes the card's own block: Weather shows every place and every day sent (up to 12 by 10) with each place's now line, its alert in amber and its note, then the credit for Open-Meteo, its licence and the National Weather Service; Market shows every quote, with S&P, Nasdaq and VIX marked "on card", and every note; a past BLUF shows that day's Weather, Market and OSINT posts, each with an Open link, and that day's Breaking list, newest first; a past OSINT brief has no block of its own. Then the post's sections, each with its heading, its "1 of N" place, its paragraphs and its sources as chips; a chip links only when the bot sent an http or https address. A side panel gives the post's card, day, time and source, a "Fixed" line (posts are not edited; a correction says it corrects an earlier post), and an "Original" link when the post has one, and a strip of the 7 days ending at the day asked for, with days that had no post dashed. A day with no post shows the card's latest earlier post with an amber "As of" line. An unknown card, a date after today or before the card's first post says there is no such post, and so does every Morning page for an account without Morning on. Signed out, the page links to sign in and comes back. On a phone it is one column with large tap targets.
 
 The Market quote series (`GET /api/morning/market/series?days=N`, signed in) gives the Home sparklines their data: for S&P, Nasdaq and VIX, the value on each of the last N days that had a Market post, oldest first, with the day beside each value. A day is its post's New York date, by the same rule as the detail page (a correction for the same day replaces the earlier post; the latest posting wins). Days with no post are left out, not filled. A removed post is left out, and so is a post dated after today. The answer lists the days, then one list of values per quote in the same order, with `limit` giving the number of days it looked for. `days` is 7 when left off and is held between 2 and 30 (any size of whole number is accepted and held); a value that is not a plain whole number, such as a sign, a decimal or text, is refused. When a day's post lacks a quote, that quote is empty for that day. When fewer than 2 days have a post, the answer says there is not enough to draw a line. Signed out, the answer is 401. An account without Morning on gets 404 (not found), before any other check. It changes nothing.
 
@@ -144,8 +144,6 @@ Once connected, an assistant can list stories, ask what is new since a time, rea
 
 A bot can remove a story it created, or a Breaking item, Morning card or CFP row it wrote first, and give a reason; the admin can remove any story. Removing hides an item and deletes nothing: the stored text is kept. On the dashboard a removed CFP row is drawn as a removal line for everyone. The operator's account also sees the "Removed on <date>: <reason>" line, in the same muted style, directly above a removed story's row and a removed Breaking item; the hidden list and tracker links are not marked. A removed story is left out of Developing, Quiet, and the hidden foot for every account except the operator's. The operator's account still sees that story, with its title. A branch of a removed story stays in the list. A Breaking item that was removed, or that is about a removed story, is left out of What's moving for everyone except the operator's account, who still sees the original row. Morning shows the latest card of each kind that was not removed. When the newest card of a kind was removed, the earlier one shows. When every card of that kind was removed, the card says nothing yet. A removed CFP row shows in its old place as one line, "Removed on <date>: <reason>", for everyone, including the operator. It is not marked new and is not counted in the +N (the server leaves it out of the count). The rest of the dashboard draws as usual. A removed CFP footer is skipped. The previous unremoved day's footer shows, or none.
 
-Refresh in the header works as on the Brief, and the dot and a line for assistive tech say whether a run is going, or whether the last fetch succeeded or failed. If a refresh started from any shell page fails or never starts, the header says "Refresh failed. Try again."; a later status load showing a successful run that ended after that failure clears it. Every shell page shares one refresh watch, so the dot, Refresh, the running line and these messages behave the same on each. If the refresh is refused because you are signed out, it says "Log in on Topics to refresh", the same as the Brief, and the line links to Topics.
-
 **Scenario:** Given you are signed in as the operator on a wide screen with Stories and Quiet turned on, when you open `/shell`, then you see the trackers line, the Morning strip, then What's moving and Stories · following first on the left and the Topics heatmap, CFP and a folded Quiet on the right. Given a window under 960px wide or a phone, then the blocks are one column: trackers, What's moving, Morning, Stories, Topics, CFP, Quiet, and nothing scrolls sideways. Given you move through the page with Tab, then you reach the blocks in that same order.
 
 **Scenario:** Given you are signed in with any other account, when you open `/shell`, then you see the same page without Morning, and Weather is not on the trackers line. Given the operator has turned Morning off in their settings, then their Home has no Morning either. Given any account without Morning on asks the server for the dashboard, a Morning page or the Market series, then it gets no Morning data: the dashboard has no Morning cards, Weather tracker or weather-alerts time, and the others answer not found. Given you have turned CFP, Topics, What's moving, Stories or Quiet off, then that block is not drawn.
@@ -163,8 +161,6 @@ Refresh in the header works as on the Brief, and the dot and a line for assistiv
 **Scenario:** Given you have an account and you hide a story, when the hide succeeds, then "Hidden. Undo" shows where the row was, and Undo brings it back.
 
 **Scenario:** Given you are signed in with an account on `/shell`, when a Follow, Hide, or Unhide request fails, then the page says "Follow failed. Try again.", "Hide failed. Try again.", or "Unhide failed. Try again." (a failed Following uses the Follow line) under the control used, and the list stays as it was. If an older request for a story fails after a newer request for the same story, the older failure is not shown. A failure for a different story is always shown.
-
-**Scenario:** Given you press Refresh on any shell page, when the refresh fails or never starts, then the header says "Refresh failed. Try again."; when the server refuses it because you are signed out, then it says "Log in on Topics to refresh" instead, as a link to Topics.
 
 **Scenario:** Given you are signed out, when you open `/shell`, then it links to the sign-in page and does not list stories.
 
@@ -194,7 +190,7 @@ Before planned downtime, the operator can set a notice. While it is set, every p
 
 **Scenario:** Given you sign in and the news service can't be reached (the request fails to connect, or a 502, 503 or 504 comes back with no reason from the API), then the form says "Can't reach the news service, so you weren't signed in. Your password wasn't checked. Try again shortly." A wrong password still gets the usual refusal.
 
-**Scenario:** Given you are signed in and nothing has been posted, when you open `/shell`, then each filled block, including CFP, says nothing yet, and the Topics heatmap says "Nothing new: no topic shown an item in 2 days."
+**Scenario:** Given you are signed in and nothing has been posted, when you open `/shell`, then each filled block, including CFP, says nothing yet, and the Topics heatmap says that topic scoring has been retired.
 
 **Scenario:** Given you are signed in on the dashboard and a bot posts a Breaking item, when the post is stored, then within about a second "↑ 1 new · show" appears at the top of What's moving and the rows you see do not move. When you tap it, the new row appears at the top, the feed stays where it was, and focus moves to the new row. A +N you had not cleared still shows, and your read places are unchanged.
 
@@ -596,33 +592,33 @@ The header's **Topics** link opens All topics (`/shell/topics`). Editing the top
 
 ### My topics, All topics and topic pages
 
-**My topics** is the side column on All topics and every topic page, and the counts behind the dashboard's Topics heatmap. It lists each desired topic with a link to its page, how many stories are shown and how many were filtered out, and a **why shown** line that is closed until you open it. Both counts cover the last two days, as the Brief does. Filtered out counts stories that were considered for that topic and dropped; a story dropped before any topic matched counts for no topic. **Why shown** names only the topic's real rules: its level (Core or Watch), up to four of its keywords, and "nothing new since <day>" when nothing is shown and the last story kept for it is older than two days. The side column links to **Filtered-out stories** and, for the admin, has **Edit topics**.
+**My topics** is the side column on All topics and every topic page, and the counts behind the dashboard's Topics heatmap. It lists each desired topic with a link to its page, how many stories are shown, and a **why shown** line that is closed until you open it. The count covers the last two days, as the Brief does. **Why shown** names the topic's level (Core or Watch), says its stories are added by hand, and adds "nothing added since <day>" when nothing is shown and the last story added to it is older than two days. For the admin, the side column has **Edit topics**.
 
-On the dashboard, the **Topics heatmap** (headed "Topics · last 2 days", "Topics · 2 days" on a phone) has one tile for each topic you have not hidden: the ones you follow first, then the rest in the Brief's order, with no limit. Each tile shows the topic name, wrapping only between words (a word too long for the tile ends in "…"), and "N shown · M out", and is shaded blue by how many stories it showed in the last two days: no tint at 0, then a step deeper blue for 1–2, 3–4, 5–6, 7–8 and 9 or more. The text on every shade meets the AA contrast level. Tapping or clicking a tile opens one line under the grid: the topic name, "N shown · M filtered out · why shown", and its why-shown rules (the same wording as above); tapping it again, or another tile, closes it or swaps it. Each tile also has a › link to its topic page, and **All topics ›** in the heading opens All topics. The grid is 3 tiles across on a wide screen and 2 on a phone. Every tile and its › link are 44px targets, and on a phone so is All topics ›. Tabbing to a tile or its › draws a blue ring; an open tile has a blue border and edge. When no topic you can see showed a story in two days it says "Nothing new: no topic shown an item in 2 days." If the counts, or your topic choices, cannot be read it says "My topics could not be loaded." rather than risk showing a topic you hid. While it waits for your topic choices it shows plain tiles with no names, so a hidden topic never shows. Following, hiding and Unhide are on All topics and topic pages, not in the heatmap.
+On the dashboard, the **Topics heatmap** (headed "Topics · last 2 days", "Topics · 2 days" on a phone) has one tile for each topic you have not hidden: the ones you follow first, then the rest in the Brief's order, with no limit. Each tile shows the topic name, wrapping only between words (a word too long for the tile ends in "…"), and "N shown", and is shaded blue by how many stories it showed in the last two days: no tint at 0, then a step deeper blue for 1–2, 3–4, 5–6, 7–8 and 9 or more. The text on every shade meets the AA contrast level. Tapping or clicking a tile opens one line under the grid: the topic name, "N shown · why shown", and its why-shown line (the same wording as above); tapping it again, or another tile, closes it or swaps it. Each tile also has a › link to its topic page, and **All topics ›** in the heading opens All topics. The grid is 3 tiles across on a wide screen and 2 on a phone. Every tile and its › link are 44px targets, and on a phone so is All topics ›. Tabbing to a tile or its › draws a blue ring; an open tile has a blue border and edge. When no topic you can see showed a story in two days, which is the usual state, it says "Topic scoring has been retired, so topics no longer fill on their own. A story added by hand shows here for two days." If the counts, or your topic choices, cannot be read it says "My topics could not be loaded." rather than risk showing a topic you hid. While it waits for your topic choices it shows plain tiles with no names, so a hidden topic never shows. Following, hiding and Unhide are on All topics and topic pages, not in the heatmap.
 
-With an account you can **Follow** and **Hide** a topic, on its page and beside each heading on All topics. Following lists the topic first in My topics and the Topics heatmap and marks it Following in My topics; it does not filter or notify. Hiding takes the topic out of My topics and the Topics heatmap, its section out of All topics, and its pill out of the row, for you only. Follow and Hide appear only once your topic choices have loaded. A line "N hidden topic(s) · Show" lists them, each with **Unhide**. Fetching carries on for a hidden topic, and its page still opens, marked Hidden, with **Show topic**. If a change cannot be saved, the page puts it back and says so.
+With an account you can **Follow** and **Hide** a topic, on its page and beside each heading on All topics. Following lists the topic first in My topics and the Topics heatmap and marks it Following in My topics; it does not filter or notify. Hiding takes the topic out of My topics and the Topics heatmap, its section out of All topics, and its pill out of the row, for you only. Follow and Hide appear only once your topic choices have loaded. A line "N hidden topic(s) · Show" lists them, each with **Unhide**. A hidden topic's page still opens, marked Hidden, with **Show topic**. If a change cannot be saved, the page puts it back and says so.
 
-While All topics or a topic page loads, grey placeholder shapes (still, with no shimmer) stand in for the topic pills, the Brief's story cards and the My topics column, and assistive tech hears "Loading…" once. They show no topic names and no Follow or Hide, and they wait for your topic choices, so a hidden topic never flashes. The pills and My topics fill in once your choices load; the story cards stay placeholders until the stories arrive. Signed out, the sign-in link takes their place. The writing screens, Edit topics and Filtered keep their "Loading…" text.
+While All topics or a topic page loads, grey placeholder shapes (still, with no shimmer) stand in for the topic pills, the Brief's story cards and the My topics column, and assistive tech hears "Loading…" once. They show no topic names and no Follow or Hide, and they wait for your topic choices, so a hidden topic never flashes. The pills and My topics fill in once your choices load; the story cards stay placeholders until the stories arrive. Signed out, the sign-in link takes their place. The writing screens and Edit topics keep their "Loading…" text.
 
-All topics shows the topic Brief: a row of pills (All, then each topic you have not hidden, with its shown count) and one section per topic with stories. A topic page shows only that topic: its name, level and counts, Follow and Hide topic, the pills with that topic marked, and its stories under "Stories · last two days, pinned first, then by significance". Both pages keep the Brief's tools: Add story, Brief settings (the button is named “Brief settings” so it is not confused with the header’s Settings link) with keyword filters, Approved / Filtered / All, three stories then **More**, full stories, Like, **Less like this**, Remove on your own stories, and Mark as read. A topic page opened with `?story=<id>` opens that story (under More too) and scrolls to it.
+All topics shows the topic Brief: a row of pills (All, then each topic you have not hidden, with its shown count) and one section per topic with stories. A topic page shows only that topic: its name, level and counts, Follow and Hide topic, the pills with that topic marked, and its stories under "Stories · last two days, newest first". Both pages keep the Brief's tools: Add story, Brief settings (the button is named “Brief settings” so it is not confused with the header’s Settings link) with keyword filters, three stories then **More**, **Less like this**, Remove, and Mark as read. A topic page opened with `?story=<id>` opens that story (under More too) and scrolls to it.
 
-Signed out, All topics says “Sign in to see your topics” and a topic page says “Sign in to see this topic”. Each is a link that comes back to the same address, query included. They show no topic names, counts or stories, and no My topics column, Brief settings, Add story, Follow or Hide. A topic address says the same whether or not the topic exists. The server refuses the topics, counts and stories signed out too, so hiding them is not only on the page. If the news service can't be reached, the page does not ask you to sign in. The dashboard signed out shows only its sign-in link. On a topic page the Filtered view (Approved / Filtered / All) still lists every filtered story, not only that topic's.
+Signed out, All topics says “Sign in to see your topics” and a topic page says “Sign in to see this topic”. Each is a link that comes back to the same address, query included. They show no topic names, counts or stories, and no My topics column, Brief settings, Add story, Follow or Hide. A topic address says the same whether or not the topic exists. The server refuses the topics, counts and stories signed out too, so hiding them is not only on the page. If the news service can't be reached, the page does not ask you to sign in. The dashboard signed out shows only its sign-in link.
 
-**Scenario:** Given you open All topics, when the page loads, then you see a section per topic with stories, the topic pills, and My topics beside them (below them on a narrow screen), each topic with "N shown · M filtered out" and a closed "why shown".
+**Scenario:** Given you open All topics, when the page loads, then you see a section per topic with stories, the topic pills, and My topics beside them (below them on a narrow screen), each topic with "N shown" and a closed "why shown".
 
 **Scenario:** Given you are signed in with an account, when you choose Hide topic beside a heading on All topics, then that section, its pill and its My topics row go away at once, and "1 hidden topic · Show" appears. Show then Unhide brings it back.
 
-**Scenario:** Given you have seven visible topics, when you open the dashboard, then the Topics heatmap shows seven tiles (followed first), each shaded by its shown count, with none for a hidden topic. When you tap a tile, then one line under the grid shows its counts and why shown; tapping it again closes it.
+**Scenario:** Given you have seven visible topics, when you open the dashboard, then the Topics heatmap shows seven tiles (followed first), each shaded by its shown count, with none for a hidden topic. When you tap a tile, then one line under the grid shows its count and why shown; tapping it again closes it.
 
-**Scenario:** Given no topic you can see showed a story in two days, when you open the dashboard, then the Topics heatmap says "Nothing new: no topic shown an item in 2 days." and still links to All topics.
+**Scenario:** Given no topic you can see showed a story in two days, when you open the dashboard, then the Topics heatmap says topic scoring has been retired and that a story added by hand shows there for two days, and it still links to All topics.
 
 **Scenario:** Given you follow a topic, when you look at My topics, then it is listed first and marked Following, and All topics shows the same stories as before.
 
-**Scenario:** Given a topic has nothing new, when you open its page, then it says "No new stories for this topic in the last two days."
+**Scenario:** Given a topic has nothing new, when you open its page, then it says "No stories added to this topic in the last two days."
 
 **Scenario:** Given you open a topic page for a topic that does not exist, when the page loads, then it says "Topic not found" and links to All topics.
 
-**Scenario:** Given you are signed out, when you open All topics, a topic page or Filtered out, then you see a sign-in link and no topic names, counts, stories, Brief settings or Add story, not even while the page loads; an address ending in `#settings/filters` opens no dialog.
+**Scenario:** Given you are signed out, when you open All topics or a topic page, then you see a sign-in link and no topic names, counts, stories, Brief settings or Add story, not even while the page loads; an address ending in `#settings/filters` opens no dialog.
 
 **Scenario:** Given you are signed out, when something asks the server for the Brief's topics, counts or stories, then it is refused (401). `GET /api/brief/overview` answers with only the app version and that you are signed out.
 
@@ -632,21 +628,20 @@ Signed out, All topics says “Sign in to see your topics” and a topic page sa
 
 ### Edit topics
 
-Edit topics is the admin's list of what the Brief looks for and what it filters out. It is the second box of the admin area's Categories & topics tab (`/shell/admin/categories`, headed “Topics · what the Brief looks for”); the form and its rules are as they were, and the admin frame (see Admin) supplies the header and the 404. Changes save immediately. If the session ends while you edit, the box shows the password field and a link to the sign-in page at `/shell/sign-in` (this form's link does not carry a return address, so after signing in you open the page again). `/shell/topics/edit` goes to the tab for the admin (replacing the old address in history) and shows “404 Not Found” to anyone else, signed in or out.
+Edit topics is the admin's list of the Brief's topics and of what it hides. It is the second box of the admin area's Categories & topics tab (`/shell/admin/categories`, headed “Topics · what the Brief looks for”); the form and its rules are as they were, and the admin frame (see Admin) supplies the header and the 404. Changes save immediately. If the session ends while you edit, the box shows the password field and a link to the sign-in page at `/shell/sign-in` (this form's link does not carry a return address, so after signing in you open the page again). `/shell/topics/edit` goes to the tab for the admin (replacing the old address in history) and shows “404 Not Found” to anyone else, signed in or out.
 
-- **Core** and **Watch** are desired topics. Core topics are not held to a significance bar. Watch topics keep a story only when it is judged a significant development.
-- **Undesired** topics describe what to filter out. They never get a Brief section.
+- **Core** and **Watch** are desired topics: the sections you can add stories to, and the topics Search finds. Core topics come first.
+- **Undesired** topics describe what to hide. They never get a Brief section.
 - **Keyword & outlet mutes** drop a story that matches a keyword, optionally only from one outlet. A mute wins even when the story also matches a desired topic.
-- Each topic can have a name, a description, keywords (one per line), a search query, notes, and extra full-story sections: Business angle, Technical details, What you can do, History, and Map. The Map choice is listed on the form. The Brief does not draw a map for it.
+- Each topic can have a name, a description, keywords (one per line), and notes. The search query and the extra full-story sections are no longer on the form; what was saved in them is kept.
 - You can add, edit, remove, and move a desired topic between Core and Watch. Removing a topic asks you to confirm.
 - Within Core, Watch, and Undesired, the Topics page lists names A–Z. The Brief does not use that A–Z order (see The Brief).
-- A link, **See what was filtered out**, goes to Filtered out.
 
 **Scenario:** Given you are signed in and have no topics at a level, when you view that section, then it says none are there yet.
 
-**Scenario:** Given you add a desired topic with a name, when you save, then it appears under Core or Watch and the Brief can use it on the next refresh.
+**Scenario:** Given you add a desired topic with a name, when you save, then it appears under Core or Watch and Add story offers it.
 
-**Scenario:** Given you add a mute keyword, when a story contains that keyword, then the Brief hides it and a later refresh treats it as filtered out, even if a desired topic also matches.
+**Scenario:** Given you add a mute keyword, when a story contains that keyword, then the Brief hides it, and Add story refuses one that matches, even if a desired topic also matches.
 
 **Scenario:** Given the server fails while saving, when the error comes back, then Topics shows a short “try again” message. A conflict such as a duplicate name still shows the specific message.
 
@@ -656,9 +651,11 @@ There is no Radar page. `/radar` is not found.
 
 The Brief is the topic list on All topics (`/shell/topics`) and, one topic at a time, on topic pages. The old address `/brief` goes to All topics. One section per desired topic that has something to show: all Core sections first, then all Watch sections, in saved topic order (not the A–Z order on the Topics page). The level name (Core or Watch) sits next to the topic name.
 
-A story that matches several topics appears once, under the earliest matching section in that order. A story whose topics are all gone or undesired is not shown.
+A story whose topic is gone or undesired is not shown.
 
-Each section shows three stories. **More (N)** reveals the rest. **Show fewer** hides them again. Stories you added yourself are pinned first. After those, more significant stories come before less significant ones, then stories covered by more outlets, then newer stories.
+Every story in it is one the admin added by hand (see Add a story). Until Jan 1, 2027 the site also searched, scored and summarised stories for each topic; those no longer show ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572)).
+
+Each section shows three stories, newest first. **More (N)** reveals the rest. **Show fewer** hides them again.
 
 Topics with nothing to show are one line at the bottom: `Nothing new: …` (Core names first, then Watch).
 
@@ -666,9 +663,9 @@ Stories are from about the last two days. Older ones drop off.
 
 **Scenario:** Given you have no desired topics, when you open All topics, then it says “No topics yet” and, for the admin, links to Edit topics.
 
-**Scenario:** Given you have topics and nothing new for them, when you open All topics, then it says “No new stories for your topics” and lists the quiet topics.
+**Scenario:** Given you have topics and no story added to them, when you open All topics, then it says “No stories added to your topics in the last two days.” and lists the quiet topics.
 
-**Scenario:** Given no stories have been saved yet, when you open All topics, then you see the owned-brief fixture: a single sample story (“Owned brief fixture — CFP sample…”) and no topic sections.
+**Scenario:** Given a story the old scoring kept for a topic is still stored, when you open All topics, its topic page or an old link to it, then that story is not shown.
 
 **Scenario:** Given you are signed in and open an old shared article link (`/latest/<category>/<n>`), when the page loads, then you land on the topic page of the topic that holds that story, with the story open. If it is in no topic, or cannot be found, you land on All topics. If the news service can't be reached or answers with an error, you land on All topics. `/brief`, `/latest` and `/latest/<category>` go to All topics.
 
@@ -676,75 +673,21 @@ Stories are from about the last two days. Older ones drop off.
 
 **Scenario:** Given single-page mode, when you open All topics, then you see the shell’s plain list.
 
-**Scenario:** Given a topic has five kept stories, when you view its section, then three are visible and **More (2)** reveals the other two.
+**Scenario:** Given five stories were added to a topic in the last two days, when you view its section, then three are visible and **More (2)** reveals the other two.
 
-## Story cards and summaries
+## Story cards
 
-A card shows the headline, a short summary, and links to the articles. When more than one outlet ran the story, the card says `+N outlets` (N is the extra outlets). An official or primary statement can show an **Official statement** badge.
+A card shows the headline, its source, an **Added by you** badge and a link to the original. When more than one outlet is linked, the card says `+N outlets` (N is the extra outlets). There is no AI summary and no full story ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572)).
 
-The summary is one or two neutral sentences written from the story’s own text. It is labeled **AI summary — not ground truth**. It is not a verdict, a trust score, or a claim that the story is true.
-
-**Scenario:** Given a shown story has readable text and you are signed in, when the summary is missing, then the card says “Summary loads when you open this story,” and opening it shows “Loading summary…” until the summary appears.
-
-**Scenario:** Given the story has no readable text, when you view the card, then it shows the headline and “Full text unavailable,” and no summary is invented.
-
-**Scenario:** Given your session ended while the page was open and the summary was not already saved, when you open the card, then it links to Topics to load summaries.
-
-**Scenario:** Given too many on-demand summaries have been requested this hour, when you open another story, then the card says the summary limit for this hour has been reached.
-
-Summaries for the top stories in each section are prepared during refresh. The rest wait until you open them. If summaries could not be written on the last refresh, the refresh bar says so. The “not configured” lines for story scoring (TypeSafe) and summaries (Ollama) come from the keys set on the running app now, not from the last refresh.
-
-**Scenario:** Given the TypeSafe and Ollama keys are set but the last refresh ran without them, when you load or reload the Brief, then the refresh bar does not say “not configured”. With a key missing, it says that provider is not configured.
-
-## Full stories
-
-Every topic Brief card can open a **Full story**. Opening the card loads it when it is not already saved. While it loads, the card says “Loading full story…”; that line shows only while a request for that card is in flight. A card auto-loads only when it is the one open card. When several cards are open, whether opened together or one after another while an earlier card is still open, the newly opened card does not load on its own and shows a **Load full story** button instead. You must be signed in; otherwise the card links to Topics.
-
-A full story can include talking points, a timeline, and questions about what to verify or what is still unknown. When the articles support them, it can also show perspectives and a pull quote. If the topic asked for them, it can add a business angle, technical details, practical follow-ups, or history. Empty sections are left out. No map is shown. Generated sections are labeled **AI-assisted — not ground truth.**
-
-When the underlying articles change in a meaningful way, an updated full story can show **Updated: …**.
-
-Links, quoted lines, and link-backed claims on a card or full story are checked against sources fetched for that run. A link or quote that does not match a fetched source stays on the card and shows as **Unverified** (advisory). A claim that would have been called “debunked” without a linked refuting source among those fetched sources shows as **Unconfirmed** (advisory) — not a verified, false, or debunked badge. Items that match a fetched source show no mark. The marks are keyboard-reachable and polite for screen readers. Failed checks never stop a refresh.
-
-**Scenario:** Given a quote or link on a card matches a source fetched that run, when you view the card, then no unverified mark appears for that item.
-
-**Scenario:** Given a quote was paraphrased or a linked URL was not among fetched sources, when you view the card, then an Unverified quote or Unverified link mark appears and is reachable from the keyboard.
-
-**Scenario:** Given a claim has no linked refuting source among fetched sources, when you view the card, then an Unconfirmed mark appears (advisory), not a false or debunked badge.
-
-**Scenario:** Given a card cites a court case that could not be found, or links to a CourtListener opinion page (which is not confirmed), when you view the card, then an Unverified citation mark appears (advisory). If court lookups are switched off or unavailable, the same mark appears.
-
-**Scenario:** Given a cited court record was found and it was dismissed on procedure, when you view the card, then a note reads “Dismissed on procedure, not on the merits.” It is a note, not a judgment that the claim is false, and you can reach it and open it from the keyboard.
-
-**Scenario:** Given a court docket was matched and CourtListener has its own record page, when you view the card, then the original link stays and a “CourtListener record” mark also appears; open it to follow the CourtListener record link. It is advisory, not a verification badge.
-
-**Scenario:** Given a link points to the same page as a fetched source and differs only by a trailing slash, http versus https, or a tracking tag, when you view the card, then it is not marked Unverified for that difference alone.
-
-**Scenario:** Given a citation mark no longer applies after a later check, when you view the card, then the old mark is gone.
-
-**Scenario:** Given you are signed in and the story has readable text, when you open the card, then the full story loads and a later visit reuses it while the text is unchanged.
-
-**Scenario:** Given several cards open at once and none has a full story yet, when they open, then no request is sent and each card shows a **Load full story** button instead of “Loading full story…”.
-
-**Scenario:** Given one card is open, when you open a second card without closing the first, then the second sends no request and shows **Load full story**; clicking it sends exactly one request and shows loading, then the story or an error.
-
-**Scenario:** Given the story has no readable text, when you open the card, then it says “Full story unavailable — no readable text.”
-
-**Scenario:** Given the AI answers with a malformed response that cannot be read, when you load a full story, then the card says the full story could not be built because the AI response was malformed, not the generic “could not be loaded right now” and not that the model is unreachable. The failure is not retried automatically; you can try again.
-
-**Scenario:** Given too many on-demand full stories have been requested this hour, when you open another one, then the card says the full story limit for this hour has been reached.
-
-When the app reads a publisher's page for article text, it first drops script and style code, then reads at most the first 1,000,000 characters of what is left. Pages whose first megabyte is mostly script data still show their article text; a page with more than a million characters of real markup is read only up to that point. This keeps the app responsive while it reads large pages.
-
-A few strong stories may get a full story during refresh (important stories, with several outlets or an official label). The others wait until you open them.
+**Scenario:** Given a story was added with a link, when you open its card, then it shows the headline, the source and the link to the original, and no Summary or Full story button.
 
 ## Add a story and remove it
 
-**Add story** (in the header, and when the plain list is empty) puts a story you found into the Brief. Only the admin has it: signed out, or signed in as anyone else, there is no Add story. If the admin's session has ended when they save, the form says “Log in to add stories” and links to Topics.
+**Add story** puts a story you found into the Brief. Only the admin has it: signed out, or signed in as anyone else, there is no Add story. If the admin's session has ended when they save, the form says “Log in to add stories” and links to Topics.
 
-The form asks for a title, one desired topic (Core, then Watch; nothing is pre-selected), an optional note, and at least one http(s) URL. **Add to Brief** saves it and reloads the Brief.
+The form asks for a title, one desired topic (Core, then Watch; nothing is pre-selected), an optional note (used only to match mutes and undesired topics, and not shown on the card), and at least one http(s) URL. **Add to Brief** saves it and reloads the Brief.
 
-The saved story is pinned at the top of that topic, with an **Added by you** badge. It follows the same two-day window, mutes, summaries, and full stories as other stories. For the admin, an expanded card for it offers **Remove** instead of Less like this. Remove deletes it from the Brief immediately. It does not appear under Filtered out.
+The saved story shows in that topic for two days, with an **Added by you** badge, unless a mute hides it. For the admin, an open card offers **Remove** beside Less like this. Remove deletes it from the Brief immediately.
 
 **Scenario:** Given you have no desired topics, when you open Add story, then it says “Add a desired topic first” and links to Topics.
 
@@ -758,120 +701,58 @@ The saved story is pinned at the top of that topic, with an **Added by you** bad
 
 ## Less like this
 
-An expanded topic Brief card, other than a story you added, has **Less like this** for the admin; no one else has it. The panel offers:
+An open topic Brief card has **Less like this** for the admin; no one else has it. The panel offers:
 
 - **Not interested in this subject.** The undesired-topic name starts as the headline, shortened to the name limit. Keywords are optional. Saving adds an undesired topic.
 - **Block this outlet.** Shown when the story has an outlet such as `bbc.co.uk`. Saving blocks that outlet. If it is already blocked, the panel says so and does not save a second topic.
 
-On success the card says the topic was added, that matching stories hide the next time the Brief loads, and that they are filtered out from the next refresh. A **View Topics** link is included. Escape cancels and returns focus to Less like this.
+On success the card says the topic was added and that matching stories are hidden the next time the Brief loads. A **View Topics** link is included. Escape cancels and returns focus to Less like this.
 
-**Scenario:** Given you are signed in as anyone but the admin, when you expand a topic Brief card, then there is no Less like this and no Remove.
+**Scenario:** Given you are signed in as anyone but the admin, when you look at a topic Brief card, then it has nothing to unfold: no Less like this and no Remove.
 
 **Scenario:** Given a topic with that name already exists, when you save, then nothing is saved and the panel says a topic with that name already exists.
 
 **Scenario:** Given any other save failure, when you submit, then the panel says “Could not save. Try again.”
 
-Stories already on the Brief that match the new topic drop out the next time the Brief loads. Refresh applies the topic to newly collected stories.
-
-## Like and Not relevant
-
-For the admin, an expanded Brief card, and every card under Filtered, has two toggle buttons, **Like** and **Not relevant**. On a Brief card they sit beside Less like this. There is one list of choices for the whole site, and it steers scoring for everyone, so no one else has the buttons or can read the list ([NEWS-566](https://informedcrew.atlassian.net/browse/NEWS-566)). The Brief loads your saved choices once, and each card shows its own as pressed. Not relevant is a soft signal that steers later scoring; it never hides a story. Less like this is still the way to mute.
-
-**Scenario:** Given you are signed in as anyone but the admin, when you expand a Brief card or open Filtered, then there is no Like, Not relevant or comment box, and a request for the list or a change to it is answered “not found” and changes nothing.
-
-**Scenario:** Given a card with no choice, when you press Like, then it is saved, the button shows as pressed, and an optional comment box opens.
-
-**Scenario:** Given Like is pressed, when you press Not relevant, then the choice switches to Not relevant and the comment box opens.
-
-**Scenario:** Given a button is pressed, when you press it again, then the choice is cleared and the comment box closes.
-
-**Scenario:** Given the comment box is open, when you type, then a count shows “n / 500” and the field stops at 500. Save stores the comment, and Cancel closes the box without saving.
-
-**Scenario:** Given the server refuses a save, when you press a button or Save, then its message shows under the buttons and your typed comment stays.
-
-There is no Feedback page. The old Feedback list (`/feedback`) went away with Kite ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313)). Your saved choices and comments are kept on the server and still shape the next refresh. When an advisory reason cites one of these entries, the citation reads `feedback:<id>` as plain text for the admin. Anyone else sees “the admin's feedback” there, whether or not the entry still exists. After you delete the entry, the reason text stays and the citation reads “feedback removed”.
-
-**Scenario:** Given a Filtered reason cites a feedback entry, when a reader who is not the admin opens the reason, then the citation says “the admin's feedback”.
-
-**Scenario:** Given a Filtered reason cites feedback you still have, when you open the reason, then the citation shows as text and is not a link.
-
-**Scenario:** Given you deleted that entry, when you open the same reason, then the reason text is still there and the citation says “feedback removed”.
+Stories already on the Brief that match the new topic drop out the next time the Brief loads, and Add story refuses one that matches.
 
 ## Read and seen
 
-You can mark a story read, or use **Mark all as read**. Opening a story counts as seeing it.
+You can mark a story read, or use **Mark all as read**. Following the link to the original counts as seeing it; for the admin, so does opening the card.
 
-**Scenario:** Given you are signed in, when you open a story or mark it read, then it stays on the page until the next successful refresh. After that refresh it is hidden.
-
-**Scenario:** Given a hidden story later gains clearly more coverage (more outlets, or it is judged more significant) since you saw it, when the Brief reloads, then it can show again.
+**Scenario:** Given you are signed in, when you open a story or mark it read, then it stays on the page until the server's next clean-up (every 3 hours). After that it is hidden.
 
 **Scenario:** Given you mark a story read, when you look at its card, then it shows a **Read** label and a muted style, and the change is announced politely.
 
 **Scenario:** Given you are signed in and a story is marked read, when you reload the page, then that story still shows as read.
 
-**Scenario:** Given you open a story, when you look at its card, then it shows as read.
+**Scenario:** Given you follow a story's link to the original, when you come back to its card, then it shows as read.
 
 **Scenario:** Given a read story, when you choose **Mark as unread**, then the card stops showing as read and the Brief clears the read record on the server once.
 
 **Scenario:** Given a read mark or an unread request could not be saved (a failed request, or your session ended), when you try it, then the Brief shows a short error and puts the card back as it was. It is not shown as saved.
 
-**Scenario:** Given you are signed in and a story is marked read, when you ask the server to mark it unread (`DELETE /api/brief/seen/:articleId`), then the read record is cleared and the next refresh keeps the story. Asking again, or for an id that was never read, changes nothing and still succeeds. When you are not signed in, the request is refused (401).
+**Scenario:** Given you are signed in and a story is marked read, when you ask the server to mark it unread (`DELETE /api/brief/seen/:articleId`), then the read record is cleared and the next clean-up keeps the story. Asking again, or for an id that was never read, changes nothing and still succeeds. When you are not signed in, the request is refused (401).
 
-**Scenario:** Given a story is marked read, when the Brief list is loaded again (for example after a page reload), then that story carries `informed_seen: true` and `informed_seen_at` (the time it was marked read). A story that is unread, or that gained clearly more coverage since you read it, carries neither field. Marking a story read or unread changes the list response, so a cached copy is not reused.
+**Scenario:** Given a story is marked read, when the Brief list is loaded again (for example after a page reload), then that story carries `informed_seen: true` and `informed_seen_at` (the time it was marked read). A story that is unread carries neither field. Marking a story read or unread changes the list response, so a cached copy is not reused.
 
-**Scenario:** Given a story is marked read and no refresh has run since, when you open its full story, then it loads as for any listed story. Only the next successful refresh hides it.
+Before the first successful clean-up, nothing is hidden as already seen.
 
-Before the first successful refresh, nothing is hidden as already seen.
+## Clean-up timer
 
-## Refresh
+The site fetches no news itself and there is no **Refresh** button ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572)). Every 3 hours the server clears out old topic stories: ones added more than 14 days ago, and what is left of removed ones after two days. All topics shows the app version in a line under the stories.
 
-While the server is running, the Brief refreshes on a timer. The bar above the sections shows when it last updated and when the next refresh is due. A status line shows the app version.
+**Scenario:** Given you are signed in as the admin, when you open Home, a story page or All topics, then there is no Refresh button, and the header's update times are there.
 
-Signed out, there is no **Refresh** control and no status, on any page. Signed in as anyone but the admin, the status shows but there is no Refresh.
-
-Signed in and the provider keys are off: **Refresh** is disabled and the page says `Provider keys off`. It does not start a fetch.
-
-Signed in and the keys are on: one click starts one fetch, and the button stays disabled until that fetch finishes. The status line says whether the keys are on and shows the last fetch time and result (`Last fetch succeeded`, `Last fetch failed`, or `No fetch yet`), with the time in your local time. **Refresh** reloads the Brief, including the Filtered list when Filtered or All is showing. While a refresh is running the button says “Refreshing…” and is disabled, and the status line says “Refreshing since” that local time, including after you reload the page. A refresh can take minutes. If the connection drops while the server is still refreshing, the button keeps saying “Refreshing…”, the page checks every few seconds, and the Brief reloads when the run ends. The page says “Refresh failed. Try again.” only when the run itself failed, or when the refresh never started. That line sits with Refresh, including on an empty Brief.
-
-The empty Brief (no stories saved yet) shows the same status line and, when signed in, the same button.
-
-The bar links to Filtered out. It says **N filtered out** when the last refresh dropped stories, and **Filtered out** otherwise.
-
-Beside that link, an **Approved / Filtered / All** toggle chooses what the Brief shows. Every load starts on **Approved**. The choice is not remembered across reloads. **Approved** is today’s topic Brief (kept stories). **Filtered** lists stories the last refresh dropped, each with a short advisory reason you can open — separate from the Filtered out page, which stays for spot checks. **All** shows the Approved topic sections, then the Filtered list below (Filtered cards are not mixed into topic ranks).
-
-The bar also says, in plain language, when a search source failed, when stories could not be scored, when summaries could not be written, or when the last refresh failed.
-
-**Scenario:** Given you are signed out, when you open All topics, then there is no Refresh control and no status, only the sign-in link.
-
-**Scenario:** Given you are signed in and the provider keys are off, when you look at Refresh, then it is disabled, the page says `Provider keys off`, and it does not start a fetch.
-
-**Scenario:** Given you are signed in, the keys are on, and no refresh is running, when you press Refresh, then one click starts one fetch, the button shows “Refreshing…” and stays disabled until that fetch finishes, and the Brief reloads when the run finishes. The status line says whether the keys are on and shows the last fetch time and result (`Last fetch succeeded`, `Last fetch failed`, or `No fetch yet`).
-
-**Scenario:** Given no stories have been saved yet, when you open the Brief, then you see the same status line and, when signed in, the same Refresh button.
-
-**Scenario:** Given you pressed Refresh and the connection drops or times out while the server is still refreshing, when you wait, then the button keeps saying “Refreshing…” with no failure message, and the Brief reloads with the new stories when the run finishes.
-
-**Scenario:** Given a refresh run failed on the server, or could not start and nothing is running, when the page finds out, then it says “Refresh failed. Try again.” next to Refresh, including on an empty Brief.
-
-**Scenario:** Given a refresh is already running, when you look at Refresh, then the button says “Refreshing…” and stays disabled, the status line says “Refreshing since” your local time, the page checks until that fetch finishes, then the status line shows the result in your local time, and a click does not start a second fetch.
-
-**Scenario:** Given stories have been saved and you open All topics, when the page loads, then Approved is selected and you see topic sections, not the Filtered list.
-
-**Scenario:** Given the last refresh dropped stories, when you choose Filtered, then you see those drops with an advisory reason expander, and topic sections are hidden.
-
-**Scenario:** Given you choose All, when the Brief updates, then Approved topic sections appear above the Filtered list.
-
-Refresh collects stories from the configured news feeds and from search for your desired topics. It does not collect new posts from X. Posts that were already saved can still appear. It does not ask you to accept stories.
+**Scenario:** Given the file that remembers what you have read can't be opened, when you open All topics, then the page says the read history is unavailable and nothing is hidden as already seen.
 
 ## Always-on copy
 
-The Brief can keep running while this computer is off. Stories already saved are still there after a restart. If the extra search service is not set up, new stories still come from Google News. The always-on copy is running on the private machine, and it is not on the public internet. A laptop or phone can open it when Tailscale is installed on that device. Reading the Brief asks you to sign in, as everything else there does. The steps are in [the runbook](RUNBOOK.md).
+The Brief can keep running while this computer is off. Stories already saved are still there after a restart. The always-on copy is running on the private machine, and it is not on the public internet. A laptop or phone can open it when Tailscale is installed on that device. Reading the Brief asks you to sign in, as everything else there does. The steps are in [the runbook](RUNBOOK.md).
 
 **Scenario:** Given stories were saved on the always-on copy, when it restarts, then those stories are still there.
 
-**Scenario:** Given the extra search service is not set up, when refresh runs, then new stories still come from Google News.
-
-**Scenario:** Given Tailscale is installed on your laptop or phone and you are on Phil's private network, when you open the always-on copy, then the landing page shows at `/` without a password, and the dashboard, All topics and Filtered out ask you to sign in.
+**Scenario:** Given Tailscale is installed on your laptop or phone and you are on Phil's private network, when you open the always-on copy, then the landing page shows at `/` without a password, and the dashboard and All topics ask you to sign in.
 
 **Scenario:** Given you are on the public internet, when you try to open the always-on copy, then it does not open.
 
@@ -885,24 +766,6 @@ The site also has a public address, `https://news.informedcrew.com`. The pages t
 
 **Scenario:** Given you open `https://news.informedcrew.com/brief`, then you land on All topics.
 
-## Filtered out
-
-Filtered out (`/shell/filtered`) lists stories the last refresh dropped, and why. It uses the dashboard's dark look and header. It is for spot checks. There is no action to put a story back. You must be signed in; otherwise the page says “Sign in to see filtered stories”, a link that comes back here.
-
-You can switch between **Last refresh** and **Last 48 hours**. Stories are grouped by reason, including Muted, **Blocklist**, Off-topic, Clickbait, Opinion, Rewrite / roundup, Sponsored, Not significant, Duplicate, Undated, Too old, and Not scored. A configured junk term drops the story before scoring (before Jev). Filtered out shows that drop under **Blocklist** with the exact machine reason `blocklist:<term>` (the matched config term, not an AI judgment). The committed blocklist is empty (`"blocklist": []` in server config), so this group stays empty until terms are added in config. When a curated RSS source has a scoring note (`criteria`), Jev-driven keeps and drops on that outlet can show advisory `criteriaRef` as `source:<id>`; no source note is set in the shipped config. Items can show the outlet, when they were published, the topics, “Muted by: …”, “Duplicate of: …”, and “Retried next refresh” when the drop is not final. The page says these scoring reasons are AI-assisted judgments, not ground truth (blocklist drops are config, not AI).
-
-**Scenario:** Given a configured junk term matches a story on the last refresh, when you open Filtered out on **Last refresh**, then the story was dropped before scoring and appears under **Blocklist** with the exact reason `blocklist:<term>`.
-
-**Scenario:** Given a curated RSS source has a `criteria` note and Jev scored a story from that outlet, when you open the advisory reason on the Brief **Filtered** view or inspect triage records, then `criteriaRef` is `source:<id>` for that source.
-
-**Scenario:** Given you saved Like or Not relevant feedback on earlier stories, when the next refresh scores a story, then your most recent feedback (favoring the same outlet or topic, at most 20 entries and about 1,500 tokens) is shown to Jev as a soft hint. When Jev says a feedback entry drove its judgment, the advisory reason cites that entry (see Like and Not relevant). Not relevant never hides a story by itself, and a deleted entry is not used on the next refresh. If the entry was deleted, the reason text stays and the citation says “feedback removed”.
-
-**Scenario:** Given you are signed in and the last refresh dropped nothing, when you open Filtered out, then it says “Nothing was filtered out.”
-
-**Scenario:** Given no refresh has triaged stories yet, when you open the page, then it says no refresh has triaged stories yet.
-
-You can reach this page from the Brief refresh bar and from Topics. It is not in the footer.
-
 ## Keyword filters
 
 Brief settings → Filters can blur or hide stories on the topic Brief by keyword. This is saved in the browser. Opening Brief settings needs a sign-in, as the Brief does. The server still has the story.
@@ -910,19 +773,17 @@ Brief settings → Filters can blur or hide stories on the topic Brief by keywor
 - **Blur** obscures a matching card until you click it or press Enter on it.
 - **Hide** removes matching cards. Stories from More move up to keep three on screen. A topic left with nothing disappears (it is not listed as quiet). If every story is hidden, the Brief says “Your keyword filters hide every story in your Brief” and links to **Adjust filters**, which opens Brief settings on the Filters tab.
 
-A match is decided when the Brief loads. A summary that arrives after you open a card does not hide or blur that card. An open card keeps that decision across a reload, including the reload after a refresh. Closing every open card lets those stories be judged again. Changing the filter settings judges again immediately.
+A match is decided when the Brief loads. An open card keeps that decision across a reload. Closing every open card lets those stories be judged again. Changing the filter settings judges again immediately.
 
 **Scenario:** Given blur is on and a card matches, when you move to it with the keyboard, then the announcement names the filter words (`Selected story: filtered (matches "…")`) and does not read the title. Enter or o reveals and opens it.
 
 **Scenario:** Given you expand all, when some cards are still blurred, then those cards stay collapsed.
 
-**Scenario:** Given you have a card open, when its summary finishes loading, then the card stays visible and unblurred even if the new text matches the filter.
-
 ## Keyboard and shared stories
 
 `?` opens the keyboard shortcut list. Esc closes it. Information and success notices are announced politely. Warnings and errors interrupt.
 
-On the Brief, `j` and `k` move through the stories on screen. `G` jumps to the last. `gg` jumps to the first. The selection is announced to a screen reader without moving keyboard focus, so the next key still does one thing. `Enter` or `o` opens the selected story. `x` closes it. `m` toggles read. `Enter` while a button or link is focused activates that control instead of the selected story.
+On the Brief, `j` and `k` move through the stories on screen. `G` jumps to the last. `gg` jumps to the first. The selection is announced to a screen reader without moving keyboard focus, so the next key still does one thing. `Enter` or `o` opens the selected story: for the admin it unfolds the card, for anyone else it follows the link to the original. `x` closes it. `m` toggles read. `Enter` while a button or link is focused activates that control instead of the selected story.
 
 The selection stays on the same story when the list changes (for example after Add story, Remove, or a reload) and clears if that story is gone. Nothing is announced for a selection you did not make.
 
@@ -934,15 +795,15 @@ There is no About page and no public Transparency page. Both went away with Kite
 
 ## Shell
 
-`/` and `/shell` are the dashboard. All topics is at `/shell/topics`, a topic page at `/shell/topics/<topic>`, and Edit topics in the admin area at `/shell/admin/categories` (the old `/shell/topics/edit` redirects the admin there). `/brief`, `/latest` and `/latest/<category>` redirect to All topics; an old story link, `/latest/<category>/<n>`, opens its story, after a sign-in when you are signed out. The shell has no Map tab and no Signals tab. A deeper page at `/shell/deep` stays on that page when you reload it. **← Back to All topics** on Filtered out opens `/shell/topics`.
+`/` and `/shell` are the dashboard. All topics is at `/shell/topics`, a topic page at `/shell/topics/<topic>`, and Edit topics in the admin area at `/shell/admin/categories` (the old `/shell/topics/edit` redirects the admin there). `/brief`, `/latest` and `/latest/<category>` redirect to All topics; an old story link, `/latest/<category>/<n>`, opens its story, after a sign-in when you are signed out. The shell has no Map tab and no Signals tab. A deeper page at `/shell/deep` stays on that page when you reload it.
 
 **Scenario:** Given you open `/` or `/shell` while signed in, when the page loads, then you see the dashboard, and you do not see a Map or Signals tab. The address of `/` stays `/`.
 
 **Scenario:** Given you open `/shell/deep`, when you reload, then you are still on that shell page.
 
-On a phone (below 640px wide) every shell page keeps to one column with no sideways scrolling. The header puts the name, the Search button and Refresh on one line and Home, Stories, Topics and Sources on the next; the update times fold to one short line ("Updated 9:00 PM · next 9:00 AM") that you tap to see CFP, weather alerts and the date. Rows of pills (the trackers line, categories, statuses, topics, timeline filters) scroll sideways inside their own strip. Story rows show the status, +N and time on top, then the headline and summary. On a story page the cards beside the timeline sit under it instead. On Sources each outlet is two lines: the outlet and its group, then citations, stories and the last date. On a private story's writing screen, the optional fields (what changed, tags, sources) fold under **More**; a closed **More** shows a ▾ at any width. Every button, pill and standalone link is at least 44px tall.
+On a phone (below 640px wide) every shell page keeps to one column with no sideways scrolling. The header puts the name and the Search button on one line and Home, Stories, Topics and Sources on the next; the update times fold to one short line ("Updated 9:00 PM") that you tap to see CFP, weather alerts and the date. Rows of pills (the trackers line, categories, statuses, topics, timeline filters) scroll sideways inside their own strip. Story rows show the status, +N and time on top, then the headline and summary. On a story page the cards beside the timeline sit under it instead. On Sources each outlet is two lines: the outlet and its group, then citations, stories and the last date. On a private story's writing screen, the optional fields (what changed, tags, sources) fold under **More**; a closed **More** shows a ▾ at any width. Every button, pill and standalone link is at least 44px tall.
 
-**Scenario:** Given a 390px-wide phone, when you open any shell page, then the page does not scroll sideways, the name and Refresh share the top line, and tapping the short "Updated" line shows the rest of the times.
+**Scenario:** Given a 390px-wide phone, when you open any shell page, then the page does not scroll sideways, the name and Search share the top line, and tapping the short "Updated" line shows the rest of the times.
 
 The shell is set in Geist Sans, with Geist Mono for times, kickers, uppercase labels, counts, badges and every control button (headlines and the trackers sentence stay sans, as do the "part of" and latest-change lines in developing stories). The fonts are served from the app itself, not from a font service.
 
@@ -950,9 +811,9 @@ The shell is set in Geist Sans, with Geist Mono for times, kickers, uppercase la
 
 ## Search
 
-When you are signed in, every shell page has a **Search** button in the header (on a phone, a magnifier beside Refresh), and ⌘K on a Mac or Ctrl-K elsewhere opens the same search box from anywhere on the page, even while you are typing in another box (on a Mac, Ctrl-K is left to the text field). Signed out there is no button and the shortcut does nothing.
+When you are signed in, every shell page has a **Search** button in the header (on a phone, a magnifier), and ⌘K on a Mac or Ctrl-K elsewhere opens the same search box from anywhere on the page, even while you are typing in another box (on a Mac, Ctrl-K is left to the text field). Signed out there is no button and the shortcut does nothing.
 
-An empty box lists **Go to**: Home, Stories, Topics, Sources, and today's Weather, Market brief and OSINT brief pages ("today" in New York time; a card not posted yet opens its page's not-posted state). Those three are listed for every account for now; for an account without Morning on they open a page that says there is no such post. Type and, a moment after you stop, the box shows up to five matches in each group:
+An empty box lists **Go to**: Home, Stories, Topics, Sources, and today's Weather and Market brief pages ("today" in New York time; a card not posted yet opens its page's not-posted state). Those two are listed for every account for now; for an account without Morning on they open a page that says there is no such post. Type and, a moment after you stop, the box shows up to five matches in each group:
 
 - **Stories** you can see, by title or NOW line, newest first, each with its status (or "Branch"), "+N new" when you have unread entries, and how long ago its latest entry was. Hidden stories, removed stories and other people's private stories are never searched; the admin sees private stories, as everywhere.
 - **Updates**: story updates, Breaking items and CFP items. Those that contain what you typed come first, newest first. Any places left go to the closest in meaning, so "ships attacked near the Strait of Hormuz" can find updates that use other words, and a search in another language can find English ones. They are close matches, not answers, and nothing close enough means no row. One or two letters match by words only. Each says what it is ("Update", "Breaking" or "CFP") and how old it is. The rules for hidden, removed and private stories are the same as for Stories. What you type is not stored or logged and does not leave the server. If the part that compares meaning is off or busy, the group shows only items that contain your words.
@@ -982,9 +843,9 @@ Grok Bot sends the new dashboard's content to the server: stories, story updates
 
 Each Morning card may also carry up to eight detail sections (a heading, a plain-text body, and up to five sources, each a label with an optional web link), and a BLUF card may carry sections and nothing else. The cards on the dashboard do not show them. A signed-in reader's browser can read one card's post for any ET day through `GET /api/morning/<card>/<date>`: a day with no post gives the card's latest earlier post, marked "as of", along with who wrote it, the nearest earlier and later days, the card's posted days that week, the other cards' days and, for BLUF, that day's Breaking items. Signed out it answers 401, and reading it changes nothing. An account without Morning on gets 404 (not found) for every card and date, as it does for the Market series and for marking the Weather card read; the live connection does not tell it when Morning changed. The Morning detail pages show it (see Morning, above).
 
-**Scenario:** Given an OSINT post for Nov 13 and none for Nov 14, when a signed-in reader's browser asks for OSINT on Nov 14, then it gets the Nov 13 post marked "as of", with Nov 13 as the day shown.
+**Scenario:** Given a Market post for Nov 13 and none for Nov 14, when a signed-in reader's browser asks for Market on Nov 14, then it gets the Nov 13 post marked "as of", with Nov 13 as the day shown.
 
-**Scenario:** Given Grok Bot posted `grok:morning:osint:2026-11-12` and later its correction `grok:morning:osint:2026-11-12:c1`, when the reader's browser asks for OSINT on Nov 12, then it gets the correction.
+**Scenario:** Given Grok Bot posted `grok:morning:market:2026-11-12` and later its correction `grok:morning:market:2026-11-12:c1`, when the reader's browser asks for Market on Nov 12, then it gets the correction.
 
 **Scenario:** Given a date after today in New York time, or before a card's first post, when the reader's browser asks for that card on that date, then the answer is not found. Signed out, the answer is 401.
 
@@ -1004,9 +865,11 @@ Each Morning card may also carry up to eight detail sections (a heading, a plain
 
 **Scenario:** Given the Market card shows "latest on file: Wed", when the reader clicks the card, then Wednesday's Market brief page opens.
 
-**Scenario:** Given an OSINT post with four sections, when the reader opens its page, then the four desk briefs show in the order posted, each source with a web address as a link and any other source as plain text.
+**Scenario:** Given a Market post with four sections, when the reader opens its page, then the four sections show in the order posted, each source with a web address as a link and any other source as plain text.
 
-**Scenario:** Given no OSINT post on Friday and one on Thursday, when the reader opens OSINT for Friday, then Thursday's post shows with "As of Thu …: no OSINT brief on Fri …", and Friday is dashed in the day strip.
+**Scenario:** Given no Market post on Friday and one on Thursday, when the reader opens Market for Friday, then Thursday's post shows with "As of Thu …: no Market brief on Fri …", and Friday is dashed in the day strip.
+
+**Scenario:** Given OSINT briefs stored before Jan 1, 2027, when the operator opens Home, search or a Morning page, then none of them lists an OSINT brief; when a signed-in reader with Morning on opens a saved link to one, then it opens and says the OSINT brief is no longer written. Given a bot posts a new one, then the server refuses it.
 
 **Scenario:** Given Grok Bot has its own token, when it posts a story and then posts it again unchanged, then the story is stored once, the second post reports nothing changed, and the story is recorded as written by Grok Bot.
 

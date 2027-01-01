@@ -224,7 +224,7 @@
 
 			{#if topicId !== null && !notFound}
 				<p class="stories-head">Stories · last two days</p>
-				<p class="stories-sub">Pinned first, then by significance</p>
+				<p class="stories-sub">Newest first</p>
 			{/if}
 
 			<!-- Wait for the reader's topic states, so a hidden topic never flashes on All topics. -->

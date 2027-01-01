@@ -1,7 +1,6 @@
 <script lang="ts">
 import { onMount, untrack } from 'svelte';
 import {
-	TOPIC_SECTIONS,
 	TOPICS_CANCEL_LABEL,
 	TOPICS_CORE_TITLE,
 	TOPICS_FIELD_DESCRIPTION,
@@ -10,8 +9,6 @@ import {
 	TOPICS_FIELD_LEVEL,
 	TOPICS_FIELD_NAME,
 	TOPICS_FIELD_NOTES,
-	TOPICS_FIELD_QUERY,
-	TOPICS_FIELD_SECTIONS,
 	TOPICS_KIND_DESIRED,
 	TOPICS_KIND_UNDESIRED,
 	TOPICS_NAME_REQUIRED,
@@ -118,42 +115,10 @@ function handleSubmit(event: SubmitEvent): void {
 		<textarea rows="2" bind:value={form.keywordsText} disabled={pending}></textarea>
 	</label>
 
-	{#if desired}
-		<label class="field">
-			{TOPICS_FIELD_QUERY}
-			<input
-				type="text"
-				class="mono"
-				autocomplete="off"
-				bind:value={form.searchQuery}
-				disabled={pending}
-			/>
-		</label>
-	{/if}
-
 	<label class="field">
 		{TOPICS_FIELD_NOTES}
 		<textarea rows="2" bind:value={form.notes} disabled={pending}></textarea>
 	</label>
-
-	{#if desired}
-		<fieldset>
-			<legend>{TOPICS_FIELD_SECTIONS}</legend>
-			<div class="choices wrap">
-				{#each TOPIC_SECTIONS as section (section.id)}
-					<label class="choice">
-						<input
-							type="checkbox"
-							value={section.id}
-							bind:group={form.sections}
-							disabled={pending}
-						/>
-						{section.label}
-					</label>
-				{/each}
-			</div>
-		</fieldset>
-	{/if}
 
 	{#if shownError}
 		<p class="note" role="alert">{shownError}</p>
@@ -199,11 +164,6 @@ function handleSubmit(event: SubmitEvent): void {
 		display: flex;
 		gap: 1rem;
 		margin-top: 0.4rem;
-	}
-
-	.choices.wrap {
-		flex-wrap: wrap;
-		gap: 0.4rem 1rem;
 	}
 
 	.choice {

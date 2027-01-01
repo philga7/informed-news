@@ -2,10 +2,8 @@
 import { tick } from 'svelte';
 import TopicForm from './TopicForm.svelte';
 import {
-	TOPIC_SECTIONS,
 	TOPICS_CORE_TITLE,
 	TOPICS_EDIT_LABEL,
-	TOPICS_FIELD_QUERY,
 	TOPICS_MOVE_TO_CORE_LABEL,
 	TOPICS_MOVE_TO_WATCH_LABEL,
 	TOPICS_REMOVE_LABEL,
@@ -34,9 +32,6 @@ let editButton: HTMLButtonElement | undefined = $state();
 
 const desired = $derived(topic.kind === 'desired');
 const nextLevel = $derived<TopicLevel>(topic.level === 'core' ? 'watch' : 'core');
-const sectionLabels = $derived(
-	TOPIC_SECTIONS.filter((s) => topic.sections.includes(s.id)).map((s) => s.label),
-);
 
 
 function openEditor(): void {
@@ -86,20 +81,6 @@ async function handleSave(payload: TopicPayload): Promise<void> {
 			<ul class="chips">
 				{#each topic.keywords as keyword}
 					<li class="chip">{keyword}</li>
-				{/each}
-			</ul>
-		{/if}
-
-		{#if desired && topic.searchQuery}
-			<p class="desc">
-				{TOPICS_FIELD_QUERY}: <code>{topic.searchQuery}</code>
-			</p>
-		{/if}
-
-		{#if sectionLabels.length > 0}
-			<ul class="chips">
-				{#each sectionLabels as label (label)}
-					<li class="chip">{label}</li>
 				{/each}
 			</ul>
 		{/if}
@@ -167,11 +148,6 @@ async function handleSave(payload: TopicPayload): Promise<void> {
 
 	.notes {
 		font-style: italic;
-	}
-
-	code {
-		font-family: var(--font-mono);
-		color: #e6e2d8;
 	}
 
 	.chips {

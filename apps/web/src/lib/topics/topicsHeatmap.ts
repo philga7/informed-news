@@ -42,8 +42,8 @@ export function heatmapIsQuiet(visible: readonly Pick<TopicSummary, 'shown'>[]):
 	return visible.every((topic) => heatStep(topic.shown) === 0);
 }
 
-export function tileCounts(topic: Pick<TopicSummary, 'shown' | 'filteredOut'>): string {
-	return `${topic.shown} shown · ${topic.filteredOut} out`;
+export function tileCounts(topic: Pick<TopicSummary, 'shown'>): string {
+	return `${topic.shown} shown`;
 }
 
 function channel(hex: string, at: number): number {

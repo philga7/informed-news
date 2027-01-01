@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { REFRESH_POLL_MS } from '$lib/brief/briefClient';
 import { installBriefFetchMock, jsonResponse, optedInSettings } from '$lib/brief/fetchMock';
 import { REFRESH_RECHECK_MS } from '$lib/shell/refreshWatch';
 import DashboardHome from './DashboardHome.svelte';
@@ -107,9 +106,7 @@ describe('DashboardHome', () => {
 		expect(screen.queryByRole('heading', { name: 'Stories · following first' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('heading', { name: /^What's moving/ })).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument();
-		expect(screen.queryByRole('button', { name: 'Refreshing…' })).not.toBeInTheDocument();
 		expect(screen.queryByText('No fetch yet')).not.toBeInTheDocument();
-		expect(screen.queryByText(/Refreshing since/)).not.toBeInTheDocument();
 		// The shared header reads the overview itself on mount (NEWS-345); these are the page's reads.
 		expect(mock.calls.filter((call) => call.url !== '/api/brief/overview')).toEqual([
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
@@ -203,14 +200,14 @@ describe('DashboardHome', () => {
 		expect(await block(/^Topics/).findByText('My topics could not be loaded.')).toBeVisible();
 		expect(screen.queryByText('Not on this page yet')).not.toBeInTheDocument();
 
-		const cards = ['Weather', 'Market brief', 'OSINT brief'] as const;
+		const cards = ['Weather', 'Market brief'] as const;
 		for (const title of cards) {
 			expect(block(title).getByText('nothing yet')).toBeVisible();
 		}
 		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market brief' }));
-		follows(screen.getByRole('heading', { name: 'Market brief' }), screen.getByRole('heading', { name: 'OSINT brief' }));
-		// What's moving, CFP and the three Morning cards.
-		expect(screen.getAllByText('nothing yet')).toHaveLength(5);
+		expect(screen.queryByRole('heading', { name: 'OSINT brief' })).not.toBeInTheDocument();
+		// What's moving, CFP and the two Morning cards.
+		expect(screen.getAllByText('nothing yet')).toHaveLength(4);
 
 		expect(screen.queryByText('Missile test headline')).not.toBeInTheDocument();
 		expect(screen.queryByText('Roundup headline')).not.toBeInTheDocument();
@@ -283,7 +280,7 @@ describe('DashboardHome', () => {
 					developing: [iranTalks, followedFiller],
 					morning: {
 						...emptyDashboard.morning,
-						osint: {
+						market: {
 							id: 'm1',
 							postedAt: '2026-11-26T12:00:00.000Z',
 							body: 'The morning lead',
@@ -301,9 +298,9 @@ describe('DashboardHome', () => {
 		expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 		expect(block('Stories · following first').queryByText('nothing yet')).not.toBeInTheDocument();
 		expect(block('Stories · following first').getByText('Iran talks')).toBeVisible();
-		expect(screen.getByRole('heading', { name: 'OSINT brief' })).toBeVisible();
-		expect(block('OSINT brief').queryByText('nothing yet')).not.toBeInTheDocument();
-		expect(block('OSINT brief').getByText('The morning lead')).toBeVisible();
+		expect(screen.getByRole('heading', { name: 'Market brief' })).toBeVisible();
+		expect(block('Market brief').queryByText('nothing yet')).not.toBeInTheDocument();
+		expect(block('Market brief').getByText('The morning lead')).toBeVisible();
 		expect(block('Weather').getByText('nothing yet')).toBeVisible();
 	});
 
@@ -652,9 +649,6 @@ describe('DashboardHome', () => {
 	});
 });
 
-const FETCH_AT = '2026-11-12T15:04:00.000Z';
-const SINCE_AT = '2026-11-12T18:30:00.000Z';
-
 /** The fixture instants are past days, so the status clock leads with the short weekday. */
 function localTime(iso: string): string {
 	const at = new Date(iso);
@@ -662,24 +656,8 @@ function localTime(iso: string): string {
 	return `${weekday} ${at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
 }
 
-function overviewBody(partial: {
-	keysOn: boolean;
-	running: boolean;
-	runningSince?: string | null;
-	last?: { ok: boolean; completedAt: string } | null;
-}) {
-	return {
-		ok: true,
-		fixture: true,
-		version: '9.9.9',
-		signedIn: true,
-		keysOn: partial.keysOn,
-		refresh: {
-			running: partial.running,
-			runningSince: partial.runningSince ?? null,
-			last: partial.last ?? null,
-		},
-	};
+function overviewBody() {
+	return { ok: true, version: '9.9.9', signedIn: true };
 }
 
 function header(): HTMLElement {
@@ -688,234 +666,7 @@ function header(): HTMLElement {
 	return element;
 }
 
-describe('DashboardHome refresh status', () => {
-	it('shows the overview status on a signed-in empty dashboard and no Version text', async () => {
-		install(({ url }) => {
-			if (url === '/api/me') return jsonResponse(200, signedIn);
-			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
-			if (url === '/api/brief/overview') {
-				return jsonResponse(
-					200,
-					overviewBody({
-						keysOn: true,
-						running: false,
-						last: { ok: true, completedAt: FETCH_AT },
-					}),
-				);
-			}
-			return jsonResponse(404, { ok: false });
-		});
-
-		render(DashboardHome);
-
-		expect(await screen.findByText('Last fetch succeeded')).toBeVisible();
-		const time = within(header()).getByText(localTime(FETCH_AT));
-		expect(time).toHaveAttribute('datetime', FETCH_AT);
-		expect(time.textContent?.trim()).not.toBe(FETCH_AT);
-		expect(screen.queryByText(/Version/)).not.toBeInTheDocument();
-		expect(screen.queryByText('Keys on')).not.toBeInTheDocument();
-		expect(screen.queryByText('Provider keys off')).not.toBeInTheDocument();
-		expect(screen.getByText('0 trackers have news')).toBeVisible();
-	});
-
-	it('shows Refreshing since for a running overview', async () => {
-		let posts = 0;
-		install(({ url, method }) => {
-			if (url === '/api/me') return jsonResponse(200, signedIn);
-			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
-			if (url === '/api/brief/overview') {
-				return jsonResponse(
-					200,
-					overviewBody({ keysOn: true, running: true, runningSince: SINCE_AT }),
-				);
-			}
-			if (url === '/api/fetch' && method === 'POST') {
-				posts += 1;
-				return jsonResponse(200, { ok: true });
-			}
-			return jsonResponse(404, { ok: false });
-		});
-
-		render(DashboardHome);
-
-		expect(await screen.findByText('Refreshing since')).toBeVisible();
-		const time = within(header()).getByText(localTime(SINCE_AT));
-		expect(time).toHaveAttribute('datetime', SINCE_AT);
-		expect(time).toHaveAttribute('title', new Date(SINCE_AT).toLocaleString());
-		const button = screen.getByRole('button', { name: 'Refreshing…' });
-		expect(button).toBeDisabled();
-		await fireEvent.click(button);
-		await flushPaint();
-		expect(posts).toBe(0);
-		expect(screen.getByText('Refreshing since')).toBeVisible();
-		expect(screen.queryByText(/Version/)).not.toBeInTheDocument();
-	});
-
-	it('POSTs /api/fetch once and keeps Refreshing since when that overview is shown again', async () => {
-		let posts = 0;
-		const mock = install(({ url, method }) => {
-			if (url === '/api/me') return jsonResponse(200, signedIn);
-			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
-			if (url === '/api/brief/overview') {
-				if (posts === 0) {
-					return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
-				}
-				return jsonResponse(
-					200,
-					overviewBody({ keysOn: true, running: true, runningSince: SINCE_AT }),
-				);
-			}
-			if (url === '/api/fetch' && method === 'POST') {
-				posts += 1;
-				return jsonResponse(200, { ok: true });
-			}
-			return jsonResponse(404, { ok: false });
-		});
-
-		render(DashboardHome);
-
-		const refresh = await screen.findByRole('button', { name: 'Refresh' });
-		expect(screen.getByText('No fetch yet')).toBeVisible();
-		await fireEvent.click(refresh);
-		expect(await screen.findByText('Refreshing since')).toBeVisible();
-		expect(within(header()).getByText(localTime(SINCE_AT))).toHaveAttribute('datetime', SINCE_AT);
-		expect(mock.calls.filter((call) => call.url === '/api/fetch')).toEqual([
-			{ url: '/api/fetch', method: 'POST', body: {}, credentials: 'include' },
-		]);
-		await fireEvent.click(screen.getByRole('button', { name: 'Refreshing…' }));
-		await flushPaint();
-		expect(posts).toBe(1);
-		expect(screen.getByText('Refreshing since')).toBeVisible();
-	});
-
-	it('does not POST when keys are off', async () => {
-		let posts = 0;
-		install(({ url, method }) => {
-			if (url === '/api/me') return jsonResponse(200, signedIn);
-			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
-			if (url === '/api/brief/overview') {
-				return jsonResponse(200, overviewBody({ keysOn: false, running: false }));
-			}
-			if (url === '/api/fetch' && method === 'POST') {
-				posts += 1;
-				return jsonResponse(200, { ok: true });
-			}
-			return jsonResponse(404, { ok: false });
-		});
-
-		render(DashboardHome);
-
-		const button = await screen.findByRole('button', { name: 'Refresh' });
-		expect(button).toBeDisabled();
-		expect(screen.getByText('No fetch yet')).toBeVisible();
-		await fireEvent.click(button);
-		await flushPaint();
-		expect(posts).toBe(0);
-	});
-
-	it('shows the status but no Refresh to a signed-in reader who is not the admin (NEWS-445)', async () => {
-		install(({ url }) => {
-			if (url === '/api/me') return jsonResponse(200, { ...signedIn, admin: false });
-			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
-			if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
-			return jsonResponse(404, { ok: false });
-		});
-
-		render(DashboardHome);
-
-		expect(await screen.findByText('No fetch yet')).toBeVisible();
-		await flushPaint();
-		expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
-	});
-
-	it('keeps the previous line and Refresh button when the overview after a click fails', async () => {
-		let posts = 0;
-		let overviewReads = 0;
-		install(({ url, method }) => {
-			if (url === '/api/me') return jsonResponse(200, signedIn);
-			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
-			if (url === '/api/brief/overview') {
-				overviewReads += 1;
-				if (overviewReads === 1) {
-					return jsonResponse(
-						200,
-						overviewBody({
-							keysOn: true,
-							running: false,
-							last: { ok: true, completedAt: FETCH_AT },
-						}),
-					);
-				}
-				return jsonResponse(503, { ok: false });
-			}
-			if (url === '/api/fetch' && method === 'POST') {
-				posts += 1;
-				return jsonResponse(200, { ok: true });
-			}
-			return jsonResponse(404, { ok: false });
-		});
-
-		render(DashboardHome);
-
-		expect(await screen.findByText('Last fetch succeeded')).toBeVisible();
-		await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-		await vi.waitFor(() => expect(overviewReads).toBe(2));
-		expect(posts).toBe(1);
-		expect(screen.getByText('Last fetch succeeded')).toBeVisible();
-		expect(within(header()).getByText(localTime(FETCH_AT))).toHaveAttribute('datetime', FETCH_AT);
-		expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
-	});
-
-	it('polls a running overview until the fetch succeeds, and stops the poll on unmount', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		let overviews = 0;
-		let running = true;
-		try {
-			install(({ url }) => {
-				if (url === '/api/me') return jsonResponse(200, signedIn);
-				if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
-				if (url === '/api/brief/overview') {
-					overviews += 1;
-					if (running) {
-						return jsonResponse(
-							200,
-							overviewBody({ keysOn: true, running: true, runningSince: SINCE_AT }),
-						);
-					}
-					return jsonResponse(
-						200,
-						overviewBody({
-							keysOn: true,
-							running: false,
-							last: { ok: true, completedAt: FETCH_AT },
-						}),
-					);
-				}
-				return jsonResponse(404, { ok: false });
-			});
-
-			const shown = render(DashboardHome);
-			expect(await screen.findByText('Refreshing since')).toBeVisible();
-			const afterLoad = overviews;
-			running = false;
-			await vi.advanceTimersByTimeAsync(REFRESH_POLL_MS);
-			expect(await screen.findByText('Last fetch succeeded')).toBeVisible();
-			expect(within(header()).getByText(localTime(FETCH_AT))).toHaveAttribute('datetime', FETCH_AT);
-			expect(overviews).toBe(afterLoad + 1);
-			shown.unmount();
-
-			running = true;
-			const again = render(DashboardHome);
-			expect(await screen.findByText('Refreshing since')).toBeVisible();
-			const whileRunning = overviews;
-			again.unmount();
-			await vi.advanceTimersByTimeAsync(REFRESH_POLL_MS);
-			expect(overviews).toBe(whileRunning);
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
+describe('DashboardHome background re-reads and My topics', () => {
 	it('re-reads /api/dashboard every 5 minutes and when the tab becomes visible (NEWS-366)', async () => {
 		vi.useFakeTimers();
 		let dashboards = 0;
@@ -929,7 +680,7 @@ describe('DashboardHome refresh status', () => {
 				}
 				if (url === '/api/brief/overview') {
 					overviews += 1;
-					return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+					return jsonResponse(200, overviewBody());
 				}
 				return jsonResponse(404, { ok: false });
 			});
@@ -978,7 +729,7 @@ describe('DashboardHome refresh status', () => {
 						? jsonResponse(200, { ...emptyDashboard, breaking: [item] })
 						: jsonResponse(dashboardStatus, { ok: false });
 				}
-				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody());
 				return jsonResponse(404, { ok: false });
 			});
 			render(DashboardHome);
@@ -1016,7 +767,7 @@ describe('DashboardHome refresh status', () => {
 				if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
 					return jsonResponse(200, { ok: true, state: 'follow', updatedAt: '2026-11-26T15:00:00.000Z' });
 				}
-				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody());
 				return jsonResponse(404, { ok: false });
 			});
 			render(DashboardHome);
@@ -1059,7 +810,7 @@ describe('DashboardHome refresh status', () => {
 				}
 				if (url === '/api/brief/overview') {
 					reads.overview += 1;
-					return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+					return jsonResponse(200, overviewBody());
 				}
 				return jsonResponse(404, { ok: false });
 			});
@@ -1100,7 +851,7 @@ describe('DashboardHome refresh status', () => {
 				if (url === '/api/brief/overview') {
 					overviews += 1;
 					if (holdOverview) await new Promise<void>((resolve) => (releaseOverview = resolve));
-					return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
+					return jsonResponse(200, overviewBody());
 				}
 				return jsonResponse(404, { ok: false });
 			});
@@ -1134,150 +885,17 @@ describe('DashboardHome refresh status', () => {
 		}
 	});
 
-	it('settles a refresh POST that does not succeed instead of leaving Refreshing up', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		const finishedAt = '2026-11-12T19:10:00.000Z';
-		let posts = 0;
-		let overviews = 0;
-		try {
-			install(({ url, method }) => {
-				if (url === '/api/me') return jsonResponse(200, signedIn);
-				if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
-				if (url === '/api/brief/overview') {
-					overviews += 1;
-					if (posts === 0) {
-						return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
-					}
-					if (overviews === 2) {
-						return jsonResponse(
-							200,
-							overviewBody({ keysOn: true, running: true, runningSince: SINCE_AT }),
-						);
-					}
-					return jsonResponse(
-						200,
-						overviewBody({
-							keysOn: true,
-							running: false,
-							last: { ok: true, completedAt: finishedAt },
-						}),
-					);
-				}
-				if (url === '/api/fetch' && method === 'POST') {
-					posts += 1;
-					return jsonResponse(502, { ok: false });
-				}
-				return jsonResponse(404, { ok: false });
-			});
-
-			render(DashboardHome);
-			expect(await screen.findByText('No fetch yet')).toBeVisible();
-			await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-			await vi.waitFor(() => expect(overviews).toBe(2));
-			expect(screen.getByRole('button', { name: 'Refreshing…' })).toBeDisabled();
-			await vi.advanceTimersByTimeAsync(REFRESH_POLL_MS);
-			expect(await screen.findByText('Last fetch succeeded')).toBeVisible();
-			expect(within(header()).getByText(localTime(finishedAt))).toHaveAttribute('datetime', finishedAt);
-			expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
-			expect(posts).toBe(1);
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
-	it.each([
-		['a refresh POST that never started', 502],
-		['a refresh POST that is rejected', 500],
-	])('shows Refresh failed for %s', async (_name, status) => {
-		install(({ url, method }) => {
-			if (url === '/api/me') return jsonResponse(200, signedIn);
-			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
-			if (url === '/api/brief/overview') {
-				return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
-			}
-			if (url === '/api/fetch' && method === 'POST') return jsonResponse(status, { ok: false });
-			return jsonResponse(404, { ok: false });
-		});
-
-		render(DashboardHome);
-		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
-		expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
-		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
-		expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
-	});
-
-	describe('Refresh failed after a later run (NEWS-291)', () => {
-		function failThenLoad(laterRun: () => { ok: boolean; completedAt: string } | null) {
-			let failed = false;
-			install(({ url, method }) => {
-				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' }, admin: true });
-				if (url === '/api/dashboard') return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks] });
-				if (url === '/api/brief/overview') {
-					return jsonResponse(
-						200,
-						overviewBody({ keysOn: true, running: false, last: failed ? laterRun() : null }),
-					);
-				}
-				if (url === '/api/fetch' && method === 'POST') {
-					failed = true;
-					return jsonResponse(502, { ok: false });
-				}
-				if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
-					return jsonResponse(200, { ok: true, state: 'follow', updatedAt: '2026-11-26T15:00:00.000Z' });
-				}
-				return jsonResponse(404, { ok: false });
-			});
-		}
-
-		it('clears the message when a later load shows a successful run that ended after the failure', async () => {
-			let later: { ok: boolean; completedAt: string } | null = null;
-			failThenLoad(() => later);
-			render(DashboardHome);
-			await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
-			expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
-			later = { ok: true, completedAt: new Date(Date.now() + 60_000).toISOString() };
-			await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
-			expect(await screen.findByText('Last fetch succeeded')).toBeVisible();
-			await vi.waitFor(() =>
-				expect(screen.queryByText('Refresh failed. Try again.')).not.toBeInTheDocument(),
-			);
-		});
-
-		it('keeps the message while no newer successful run has been reported, by the server clock', async () => {
-			// The last successful run known at the failure is the baseline; the browser clock is not used.
-			// The server clock runs ten minutes ahead of the browser's, so this run looks "later" to Date.now().
-			const known = { ok: true, completedAt: new Date(Date.now() + 600_000).toISOString() };
-			install(({ url, method }) => {
-				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' }, admin: true });
-				if (url === '/api/dashboard') return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks] });
-				if (url === '/api/brief/overview') return jsonResponse(200, overviewBody({ keysOn: true, running: false, last: known }));
-				if (url === '/api/fetch' && method === 'POST') return jsonResponse(502, { ok: false });
-				if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
-					return jsonResponse(200, { ok: true, state: 'follow', updatedAt: '2026-11-26T15:00:00.000Z' });
-				}
-				return jsonResponse(404, { ok: false });
-			});
-			render(DashboardHome);
-			await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
-			expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
-			await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
-			await flushPaint();
-			await flushPaint();
-			expect(screen.getByText('Refresh failed. Try again.')).toBeVisible();
-		});
-	});
-
 	it('fills the Topics heatmap from the overview and the reader topic states, hidden topics left out (NEWS-386)', async () => {
 		install(({ url }) => {
 			if (url === '/api/me') return jsonResponse(200, signedIn);
 			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
 			if (url === '/api/brief/overview') {
 				return jsonResponse(200, {
-					...overviewBody({ keysOn: false, running: false }),
+					...overviewBody(),
 					topics: [
-						{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 6, filteredOut: 41, lastNewAt: null, keywords: [] },
-						{ topicId: 'fed', name: 'Fed & rates', level: 'watch', shown: 0, filteredOut: 12, lastNewAt: null, keywords: [] },
-						{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, filteredOut: 63, lastNewAt: null, keywords: [] },
+						{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 6, lastNewAt: null },
+						{ topicId: 'fed', name: 'Fed & rates', level: 'watch', shown: 0, lastNewAt: null },
+						{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, lastNewAt: null },
 					],
 				});
 			}
@@ -1291,7 +909,7 @@ describe('DashboardHome refresh status', () => {
 		const list = await screen.findByRole('list', { name: 'Topics' });
 		const names = [...list.querySelectorAll('.name')].map((el) => el.textContent);
 		expect(names).toEqual(['Fed & rates', 'Israel politics']);
-		expect(block(/^Topics/).getByText('6 shown · 41 out')).toBeVisible();
+		expect(block(/^Topics/).getByText('6 shown')).toBeVisible();
 		expect(screen.getByRole('link', { name: 'Open Israel politics' })).toHaveAttribute('href', '/shell/topics/israel');
 		expect(screen.getByRole('link', { name: 'All topics ›' })).toHaveAttribute('href', '/shell/topics');
 		expect(screen.queryByText('Iran war')).not.toBeInTheDocument();
@@ -1306,8 +924,8 @@ describe('DashboardHome refresh status', () => {
 			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
 			if (url === '/api/brief/overview') {
 				return jsonResponse(200, {
-					...overviewBody({ keysOn: false, running: false }),
-					topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, filteredOut: 63, lastNewAt: null, keywords: [] }],
+					...overviewBody(),
+					topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, lastNewAt: null }],
 				});
 			}
 			if (url === '/api/topic-states') {
@@ -1335,8 +953,8 @@ describe('DashboardHome refresh status', () => {
 			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
 			if (url === '/api/brief/overview') {
 				return jsonResponse(200, {
-					...overviewBody({ keysOn: false, running: false }),
-					topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, filteredOut: 63, lastNewAt: null, keywords: [] }],
+					...overviewBody(),
+					topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, lastNewAt: null }],
 				});
 			}
 			if (url === '/api/topic-states') {
@@ -1355,7 +973,7 @@ describe('DashboardHome refresh status', () => {
 		expect(topics?.querySelectorAll('[data-skeleton="tile"]').length).toBeGreaterThan(0);
 		expect(topics?.textContent).not.toContain('Iran war');
 		(releaseStates as unknown as () => void)();
-		expect(await block(/^Topics/).findByText('Nothing new: no topic shown an item in 2 days.')).toBeVisible();
+		expect(await block(/^Topics/).findByText('Topic scoring has been retired, so topics no longer fill on their own. A story added by hand shows here for two days.')).toBeVisible();
 		expect(container.textContent).not.toContain('Iran war');
 		// The first read, past the wait, fills the heatmap: the states are read once.
 		expect(mock.calls.filter((call) => call.url === '/api/topic-states')).toHaveLength(1);
@@ -1372,8 +990,8 @@ describe('DashboardHome refresh status', () => {
 						() =>
 							resolve(
 								jsonResponse(200, {
-									...overviewBody({ keysOn: false, running: false }),
-									topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, filteredOut: 63, lastNewAt: null, keywords: [] }],
+									...overviewBody(),
+									topics: [{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, lastNewAt: null }],
 								}),
 							),
 						300,
@@ -1395,24 +1013,6 @@ describe('DashboardHome refresh status', () => {
 		expect(mock.calls.filter((call) => call.url === '/api/topic-states')).toHaveLength(1);
 	});
 
-	it('shows the login line, not Refresh failed, when the refresh POST is 401', async () => {
-		install(({ url, method }) => {
-			if (url === '/api/me') return jsonResponse(200, signedIn);
-			if (url === '/api/dashboard') return jsonResponse(200, emptyDashboard);
-			if (url === '/api/brief/overview') {
-				return jsonResponse(200, overviewBody({ keysOn: true, running: false }));
-			}
-			if (url === '/api/fetch' && method === 'POST') return jsonResponse(401, { ok: false });
-			return jsonResponse(404, { ok: false });
-		});
-
-		render(DashboardHome);
-		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
-		const login = await screen.findByRole('link', { name: 'Log in on Topics to refresh' });
-		expect(login).toHaveAttribute('href', '/shell/sign-in');
-		expect(login.closest('[role="alert"]')).not.toBeNull();
-		expect(screen.queryByText('Refresh failed. Try again.')).not.toBeInTheDocument();
-	});
 });
 
 describe('dashboard layout pieces (NEWS-340)', () => {
@@ -1432,15 +1032,7 @@ describe('dashboard layout pieces (NEWS-340)', () => {
 				return jsonResponse(200, { ...emptyDashboard, developing: [fresh, stale], updates, ...dashboard });
 			}
 			if (url === '/api/brief/overview') {
-				return jsonResponse(200, {
-					...overviewBody({ keysOn: true, running: false, last: { ok: true, completedAt: FETCH_AT } }),
-					refresh: {
-						running: false,
-						runningSince: null,
-						last: { ok: true, completedAt: FETCH_AT },
-						nextAt: '2026-11-13T14:00:00.000Z',
-					},
-				});
+				return jsonResponse(200, overviewBody());
 			}
 			return jsonResponse(404, { ok: false });
 		});
@@ -1488,7 +1080,7 @@ describe('dashboard layout pieces (NEWS-340)', () => {
 		expect(screen.queryByRole('switch')).toBeNull();
 	});
 
-	it('shows the update times, the next run and a green dot after a successful run', async () => {
+	it('shows the update times, with no next run and no Refresh', async () => {
 		serveHome(true);
 		render(DashboardHome);
 		const stories = (await screen.findByText('Stories updated')).closest('.part') as HTMLElement;
@@ -1497,9 +1089,9 @@ describe('dashboard layout pieces (NEWS-340)', () => {
 		expect(within(stories).getByText('Updated')).toHaveClass('lbl-short');
 		expect(time).toHaveAttribute('datetime', updates.storiesAt);
 		expect(within(header()).getByText('CFP', { selector: '.lbl-long' })).toBeVisible();
-		expect(within(header()).getByText('next', { selector: '.lbl-long' })).toBeVisible();
+		expect(within(header()).queryByText('next')).toBeNull();
 		expect(within(header()).queryByText('weather alerts')).toBeNull();
-		expect(header().querySelector('.dot')).toHaveAttribute('data-state', 'ok');
+		expect(screen.queryByRole('button', { name: /^Refresh/ })).toBeNull();
 	});
 
 	it('counts the CFP +N on the trackers line and links it to the CFP block', async () => {

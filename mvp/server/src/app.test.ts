@@ -3,30 +3,15 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { get as httpGet, request as httpRequest, type Server } from 'node:http';
+import { get as httpGet, type Server } from 'node:http';
 import express from 'express';
 
 import type { CreateAppDeps } from './app.js';
 import type { Article, StoreMeta } from './types/article.js';
-import type {
-  BriefRunMeta,
-  BriefSeenStore,
-  FullStoriesRunMeta,
-  RefreshRun,
-} from './types/brief.js';
+import type { BriefSeenStore } from './types/brief.js';
 import type { Topic } from './types/topic.js';
-import type { TriageRecord, TriageRunMeta, TriageStore } from './types/triage.js';
-import type { RefreshResult, RefreshRunner, RefreshSteps } from './services/refreshRunner.js';
-import type { SummarizeBriefStoryResult } from './services/briefSummaries.js';
-import type { GenerateFullStoryResult } from './services/briefFullStories.js';
-import {
-  OWNED_FIXTURE_TITLE,
-  buildOwnedStoriesResponse,
-  ownedBriefFixtureEnrichments,
-  ownedBriefFixture,
-  type KiteBatchCategoriesResponse,
-  type KiteBatchStoriesResponse,
-} from './services/briefAdapter.js';
+import type { TriageRecord, TriageStore } from './types/triage.js';
+import type { KiteBatchCategoriesResponse, KiteBatchStoriesResponse } from './services/briefAdapter.js';
 import {
   addMuteRule,
   readMuteRules,
@@ -53,41 +38,6 @@ function tempMuteRulesPath(): string {
 function tempTopicsPath(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'topics-'));
   return path.join(dir, 'topics.json');
-}
-
-const BRIEF_RUN: BriefRunMeta = {
-  at: '2026-09-30T12:00:05.000Z',
-  summaries: { budget: 60, used: 2, generated: 1, reused: 1, unavailable: 0, errors: ['Ollama: x'] },
-};
-
-const EMPTY_FULL_STORIES_RUN: FullStoriesRunMeta = {
-  budget: 0,
-  used: 0,
-  generated: 0,
-  reused: 0,
-  unavailable: 0,
-  errors: [],
-};
-
-/** Every refresh step stubbed, so a refresh never touches mvp/data, the network or Ollama. */
-function refreshSteps(overrides: Partial<RefreshSteps> = {}): RefreshSteps {
-  return {
-    fetchAll: async () => stubFetchResult(),
-    generateSummaries: async () => BRIEF_RUN,
-    generateFullStories: async () => EMPTY_FULL_STORIES_RUN,
-    pruneBriefStores: async () => ({
-      summaries: 0,
-      fullStories: 0,
-      citationSources: 0,
-      citationCheckLogs: 0,
-      citationCourtCache: 0,
-      errors: [],
-    }),
-    pruneArticleStore: async () => ({ articles: 0, errors: [] }),
-    readMeta: async () => ({ lastFetchAt: null, lastError: null }),
-    updateMeta: async () => ({ lastFetchAt: null, lastError: null }),
-    ...overrides,
-  };
 }
 
 async function startServer(app: { listen: (...args: any[]) => Server }): Promise<{
@@ -345,7 +295,7 @@ test('POST /api/brief/seed returns 409 for a duplicate of a kept story', async (
     articleId: 'old',
     status: 'kept',
     reason: null,
-    stage: 'headline',
+    stage: 'manual',
     final: true,
     topicIds: ['t2'],
     labels: [],
@@ -490,7 +440,6 @@ test('POST /api/brief/stories/:articleId/remove takes a saved seed off the Brief
       articles: seedApp.articles(),
       triage: seedApp.triage(),
       seen: { seen: {}, updatedAt: null },
-      summaries: { summaries: {}, updatedAt: null },
       refresh: null,
       now: new Date(SEED_NOW),
     });
@@ -523,478 +472,6 @@ test('POST /api/brief/stories/:articleId/remove returns 500 on unexpected errors
     });
     assert.equal(resp.status, 500);
     assert.deepEqual(await resp.json(), { ok: false, error: 'disk full' });
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/fetch returns topicSearch + triage summaries and the Brief run', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    refresh: refreshSteps({
-      fetchAll: async () =>
-        ({
-          fetched: 3,
-          clustered: 1,
-          clusters: [],
-          cfp: { feedUrl: 'x', limit: 3, fetched: 3, upserted: [] },
-          curated: { skipped: true, sources: [], fetched: 0, errors: [], upserted: [] },
-          topicSearch: {
-            skipped: false,
-            providers: {
-              google_news: { state: 'ok', topicsAttempted: 1, topicsFailed: 0, items: 2, errors: [] },
-              searxng: { state: 'disabled', topicsAttempted: 0, topicsFailed: 0, items: 0, errors: [] },
-            },
-            fetched: 2,
-            perTopic: { t1: { found: 2, merged: 2, skippedSeen: 1, new: 1 } },
-            upserted: [{ id: 'a2', clusterId: 'c1' } as Article],
-            errors: [],
-          },
-          triage: {
-            at: '2026-09-30T12:00:00.000Z',
-            skipped: false,
-            candidates: 3,
-            kept: 1,
-            dropped: 2,
-            byReason: { off_topic: 1, duplicate: 1 },
-            jev: { budget: 300, used: 1, errors: 0 },
-            summaryBudget: 60,
-            errors: [],
-            keptIds: ['a2'],
-          },
-          articles: [{ id: 'a2', clusterId: 'c1' } as Article],
-        }) as any,
-    }),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/fetch`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ limit: 3 }),
-    });
-    assert.equal(resp.status, 200);
-    const json = (await resp.json()) as { ok: boolean; topicSearch: unknown; triage: unknown };
-    assert.equal(json.ok, true);
-    assert.deepEqual(json.triage, {
-      skipped: false,
-      candidates: 3,
-      kept: 1,
-      dropped: 2,
-      byReason: { off_topic: 1, duplicate: 1 },
-      jev: { budget: 300, used: 1, errors: 0 },
-      summaryBudget: 60,
-      errors: [],
-    });
-    assert.deepEqual(json.topicSearch, {
-      skipped: false,
-      providers: {
-        google_news: { state: 'ok', topicsAttempted: 1, topicsFailed: 0, items: 2, errors: [] },
-        searxng: { state: 'disabled', topicsAttempted: 0, topicsFailed: 0, items: 0, errors: [] },
-      },
-      fetched: 2,
-      perTopic: { t1: { found: 2, merged: 2, skippedSeen: 1, new: 1 } },
-      errors: [],
-      articles: 1,
-    });
-    assert.equal(
-      Object.prototype.hasOwnProperty.call(json, 'xcancel'),
-      false,
-      'NEWS-123: POST /api/fetch must not mention xcancel',
-    );
-    assert.deepEqual((json as { brief?: unknown }).brief, { summaries: BRIEF_RUN.summaries });
-  } finally {
-    await close();
-  }
-});
-
-test('an injected refresh group must stub every step (checked by tsc)', async () => {
-  const { createApp } = await import('./app.js');
-  const { fetchAll } = refreshSteps();
-  // @ts-expect-error a refresh group missing steps would fall back to mvp/data and Ollama
-  createApp({ refresh: { fetchAll } });
-});
-
-test('POST /api/fetch with an injected refresh group runs every step from that group', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const stubs = refreshSteps();
-  const ran = new Set<string>();
-  const refresh = Object.fromEntries(
-    Object.entries(stubs).map(([name, step]) => [
-      name,
-      (...args: unknown[]) => {
-        ran.add(name);
-        return (step as (...stepArgs: unknown[]) => unknown)(...args);
-      },
-    ]),
-  ) as RefreshSteps;
-  const { createApp } = await import('./app.js');
-  const app = createApp({ refresh });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/fetch`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: '{}',
-    });
-    assert.equal(resp.status, 200);
-    // readMeta only runs after a failed fetch.
-    assert.deepEqual(
-      [...ran].sort(),
-      Object.keys(stubs)
-        .filter((name) => name !== 'readMeta')
-        .sort(),
-    );
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/fetch: overlapping authenticated calls join one fetchAll; anonymous POST is 401', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  let fetchCalls = 0;
-  let releaseFetch: (result: ReturnType<typeof stubFetchResult>) => void = () => {};
-  const fetchGate = new Promise<ReturnType<typeof stubFetchResult>>((resolve) => {
-    releaseFetch = resolve;
-  });
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    refresh: refreshSteps({
-      fetchAll: async () => {
-        fetchCalls += 1;
-        return fetchGate;
-      },
-    }),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const first = postFetch(baseUrl, cookie);
-    await waitFor(() => fetchCalls === 1);
-    const second = postFetch(baseUrl, cookie);
-    await second.sent;
-    await nextTicks(15);
-    assert.equal(fetchCalls, 1);
-
-    releaseFetch(stubFetchResult());
-    const [firstBody, secondBody] = await Promise.all([first.done, second.done]);
-    assert.equal(firstBody.status, 200);
-    assert.equal(secondBody.status, 200);
-    assert.equal(secondBody.json.refresh.joined, true);
-    assert.equal(fetchCalls, 1);
-
-    const anon = await fetch(`${baseUrl}/api/fetch`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{}',
-    });
-    assert.equal(anon.status, 401);
-    assert.equal(fetchCalls, 1);
-  } finally {
-    releaseFetch(stubFetchResult());
-    await close();
-  }
-});
-
-function postFetch(baseUrl: string, cookie: string): {
-  sent: Promise<void>;
-  done: Promise<{ status: number; json: { refresh: { joined: boolean } } }>;
-} {
-  const url = new URL('/api/fetch', baseUrl);
-  let markSent: () => void = () => {};
-  const sent = new Promise<void>((resolve) => {
-    markSent = resolve;
-  });
-  const done = new Promise<{ status: number; json: { refresh: { joined: boolean } } }>((resolve, reject) => {
-    const req = httpRequest(
-      {
-        hostname: url.hostname,
-        port: url.port,
-        path: url.pathname,
-        method: 'POST',
-        headers: { 'content-type': 'application/json', cookie },
-      },
-      (res) => {
-        const chunks: Buffer[] = [];
-        res.on('data', (chunk: Buffer) => chunks.push(chunk));
-        res.on('end', () => {
-          const text = Buffer.concat(chunks).toString('utf8');
-          resolve({
-            status: res.statusCode ?? 0,
-            json: JSON.parse(text) as { refresh: { joined: boolean } },
-          });
-        });
-      },
-    );
-    req.on('error', reject);
-    req.write('{}');
-    req.end(() => markSent());
-  });
-  return { sent, done };
-}
-
-function nextTicks(times: number): Promise<void> {
-  return new Promise((resolve) => {
-    const step = (left: number) => {
-      if (left === 0) {
-        resolve();
-        return;
-      }
-      setTimeout(() => step(left - 1), 0);
-    };
-    step(times);
-  });
-}
-
-async function waitFor(predicate: () => boolean): Promise<void> {
-  const deadline = Date.now() + 2000;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error('timed out waiting for fetchAll');
-    await nextTicks(1);
-  }
-}
-
-function stubFetchResult(): RefreshResult['fetch'] {
-  return {
-    fetched: 1,
-    clustered: 0,
-    clusters: 0,
-    tiers: { sensor: { fetched: 1, upserted: 1 }, primary: { fetched: 0, upserted: 0 } },
-    cfp: { feedUrl: 'x', limit: 5, fetched: 1, upserted: [] },
-    curated: { skipped: true, sources: [], fetched: 0, errors: [], upserted: [] },
-    topicSearch: {
-      skipped: true,
-      providers: {
-        google_news: { state: 'disabled', topicsAttempted: 0, topicsFailed: 0, items: 0, errors: [] },
-        searxng: { state: 'disabled', topicsAttempted: 0, topicsFailed: 0, items: 0, errors: [] },
-      },
-      fetched: 0,
-      perTopic: {},
-      upserted: [],
-      errors: [],
-    },
-    triage: {
-      at: '2026-09-30T12:00:00.000Z',
-      skipped: true,
-      candidates: 0,
-      kept: 0,
-      dropped: 0,
-      byReason: {},
-      jev: { budget: 300, used: 0, errors: 0 },
-      summaryBudget: 60,
-      errors: [],
-      keptIds: [],
-    },
-    articles: [],
-  } as unknown as RefreshResult['fetch'];
-}
-
-test('POST /api/fetch runs the refresh runner (manual) and returns refresh + brief', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const calls: Array<{ trigger: string; options: unknown }> = [];
-  const refreshRunner: RefreshRunner = {
-    isRunning: () => false,
-    runningSince: () => null,
-    run: async (trigger, options) => {
-      calls.push({ trigger, options });
-      return {
-        trigger: 'timer',
-        joined: true,
-        startedAt: '2026-09-30T12:00:00.000Z',
-        completedAt: '2026-09-30T12:00:06.000Z',
-        fetch: stubFetchResult(),
-        brief: BRIEF_RUN,
-      };
-    },
-  };
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({ refreshRunner });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/fetch`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ limit: 5, feedUrl: 'https://feed.example/rss' }),
-    });
-    assert.equal(resp.status, 200);
-    const json = (await resp.json()) as {
-      ok: boolean;
-      feedUrl: string;
-      limit: number;
-      fetched: number;
-      refresh: unknown;
-      brief: unknown;
-    };
-    assert.deepEqual(calls, [
-      { trigger: 'manual', options: { limit: 5, feedUrl: 'https://feed.example/rss' } },
-    ]);
-    assert.equal(json.ok, true);
-    assert.equal(json.feedUrl, 'x');
-    assert.equal(json.limit, 5);
-    assert.equal(json.fetched, 1);
-    assert.deepEqual(json.refresh, {
-      trigger: 'timer',
-      joined: true,
-      startedAt: '2026-09-30T12:00:00.000Z',
-      completedAt: '2026-09-30T12:00:06.000Z',
-    });
-    assert.deepEqual(json.brief, { summaries: BRIEF_RUN.summaries });
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/fetch returns 500 when the refresh fails (CFP)', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const refreshRunner: RefreshRunner = {
-    isRunning: () => false,
-    runningSince: () => null,
-    run: async () => {
-      throw new Error('CFP feed unreachable');
-    },
-  };
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({ refreshRunner });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/fetch`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: '{}',
-    });
-    assert.equal(resp.status, 500);
-    assert.deepEqual(await resp.json(), { ok: false, error: 'CFP feed unreachable' });
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/fetch with an injected refresh group records a failed refresh and 500s', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const previousSuccess: RefreshRun = {
-    trigger: 'timer',
-    startedAt: '2026-09-30T06:00:00.000Z',
-    completedAt: '2026-09-30T06:00:05.000Z',
-    ok: true,
-    error: null,
-  };
-  const patches: unknown[] = [];
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    refresh: refreshSteps({
-      fetchAll: async () => {
-        throw new Error('CFP down');
-      },
-      readMeta: async () => ({
-        lastFetchAt: null,
-        lastError: null,
-        refresh: { last: previousSuccess, lastSuccess: previousSuccess },
-      }),
-      updateMeta: async (patch) => {
-        patches.push(patch);
-        return { lastFetchAt: null, lastError: null };
-      },
-      generateSummaries: async () => {
-        throw new Error('summaries must not run after a failed fetch');
-      },
-    }),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/fetch`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: '{}',
-    });
-    assert.equal(resp.status, 500);
-    assert.deepEqual(await resp.json(), { ok: false, error: 'CFP down' });
-    assert.equal(patches.length, 1);
-    const refresh = (patches[0] as { refresh: { last: { ok: boolean; trigger: string; error: string }; lastSuccess: unknown } }).refresh;
-    assert.equal(refresh.last.ok, false);
-    assert.equal(refresh.last.trigger, 'manual');
-    assert.equal(refresh.last.error, 'CFP down');
-    assert.deepEqual(refresh.lastSuccess, previousSuccess);
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/fetch with an injected refresh group runs the injected full-story step with the run boundary', async () => {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const fullStoriesRun: FullStoriesRunMeta = {
-    budget: 3,
-    used: 1,
-    generated: 1,
-    reused: 0,
-    unavailable: 0,
-    errors: [],
-  };
-  const fullStoriesCalls: Array<{ now?: Date; boundaryAt?: string | null } | undefined> = [];
-  const patches: Array<Partial<StoreMeta>> = [];
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    refresh: refreshSteps({
-      generateFullStories: async (options) => {
-        fullStoriesCalls.push(options);
-        return fullStoriesRun;
-      },
-      updateMeta: async (patch) => {
-        patches.push(patch);
-        return { lastFetchAt: null, lastError: null };
-      },
-    }),
-  });
-
-  const { baseUrl, close } = await startServer(app);
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/fetch`, {
-      method: 'POST',
-      headers: { cookie, 'content-type': 'application/json' },
-      body: '{}',
-    });
-    assert.equal(resp.status, 200);
-    const json = (await resp.json()) as { refresh: { startedAt: string } };
-    assert.equal(fullStoriesCalls.length, 1);
-    assert.equal(fullStoriesCalls[0]?.boundaryAt, json.refresh.startedAt);
-    const briefPatch = patches.find((patch) => patch.brief);
-    assert.deepEqual(briefPatch?.brief?.fullStories, fullStoriesRun);
   } finally {
     await close();
   }
@@ -1590,312 +1067,6 @@ function triageRecordFixture(articleId: string, triagedAt: string): TriageRecord
   };
 }
 
-async function startTriageServer(opts: {
-  records: Record<string, TriageRecord>;
-  articles: Article[];
-  run: TriageRunMeta | null;
-  topics?: Topic[];
-  muteRules?: MuteRule[];
-  now?: Date;
-  readTriage?: CreateAppDeps['readTriage'];
-  readMuteRules?: CreateAppDeps['readMuteRules'];
-}): Promise<{ baseUrl: string; close: () => Promise<void> }> {
-  process.env.SESSION_SECRET = 'test-secret';
-  process.env.MVP_PASSWORD = 'pw';
-  delete process.env.MVP_PASSWORD_HASH;
-
-  const { createApp } = await import('./app.js');
-  const app = createApp({
-    readTriage: opts.readTriage ?? (async () => ({ records: opts.records, updatedAt: null })),
-    readArticles: async () => opts.articles,
-    readMeta: async () => ({ lastFetchAt: null, lastError: null, triage: opts.run }),
-    readTopics: async () => ({ topics: opts.topics ?? [], updatedAt: null }),
-    readMuteRules:
-      opts.readMuteRules ?? (async () => ({ rules: opts.muteRules ?? [], updatedAt: null })),
-    ...(opts.now ? { now: () => opts.now! } : {}),
-  });
-  return await startServer(app);
-}
-
-test('GET /api/triage requires session', async () => {
-  const { baseUrl, close } = await startTriageServer({ records: {}, articles: [], run: null });
-  try {
-    const resp = await fetch(`${baseUrl}/api/triage`);
-    assert.equal(resp.status, 401);
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/triage returns run meta and records newest first, joined with articles, capped at 500', async () => {
-  const base = Date.parse('2026-09-30T00:00:00.000Z');
-  const records: Record<string, TriageRecord> = {};
-  for (let i = 0; i < 502; i++) {
-    const id = `r${i}`;
-    records[id] = triageRecordFixture(id, new Date(base + i * 1000).toISOString());
-  }
-  const article = {
-    id: 'r501',
-    title: 'Tariff ruling hits steel imports',
-    canonicalUrl: 'https://news.example.com/a',
-    publisherUrl: 'https://news.example.com/a',
-    publisherDomain: 'news.example.com',
-    publishedAt: '2026-09-30T08:00:00.000Z',
-    sourceKind: 'search',
-  } as Article;
-  const run: TriageRunMeta = {
-    at: '2026-09-30T12:00:00.000Z',
-    skipped: false,
-    candidates: 502,
-    kept: 0,
-    dropped: 502,
-    byReason: { off_topic: 502 },
-    jev: { budget: 300, used: 0, errors: 0 },
-    summaryBudget: 60,
-    errors: [],
-  };
-
-  const { baseUrl, close } = await startTriageServer({ records, articles: [article], run });
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/triage`, { headers: { cookie } });
-    assert.equal(resp.status, 200);
-    const body = (await resp.json()) as {
-      ok: true;
-      run: TriageRunMeta | null;
-      records: Array<TriageRecord & Record<string, unknown>>;
-    };
-    assert.equal(body.ok, true);
-    assert.deepEqual(body.run, run);
-    assert.equal(body.records.length, 500);
-    assert.equal(body.records[0]!.articleId, 'r501');
-    assert.equal(body.records[1]!.articleId, 'r500');
-    assert.equal(body.records.at(-1)!.articleId, 'r2');
-    assert.deepEqual(
-      {
-        title: body.records[0]!.title,
-        canonicalUrl: body.records[0]!.canonicalUrl,
-        publisherUrl: body.records[0]!.publisherUrl,
-        publisherDomain: body.records[0]!.publisherDomain,
-        publishedAt: body.records[0]!.publishedAt,
-        sourceKind: body.records[0]!.sourceKind,
-        reason: body.records[0]!.reason,
-      },
-      {
-        title: 'Tariff ruling hits steel imports',
-        canonicalUrl: 'https://news.example.com/a',
-        publisherUrl: 'https://news.example.com/a',
-        publisherDomain: 'news.example.com',
-        publishedAt: '2026-09-30T08:00:00.000Z',
-        sourceKind: 'search',
-        reason: 'off_topic',
-      },
-    );
-    assert.equal(body.records[1]!.title, null);
-    assert.equal(body.records[1]!.sourceKind, null);
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/triage returns run null when no triage has run', async () => {
-  const { baseUrl, close } = await startTriageServer({ records: {}, articles: [], run: null });
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/triage`, { headers: { cookie } });
-    assert.equal(resp.status, 200);
-    assert.deepEqual(await resp.json(), { ok: true, run: null, records: [] });
-  } finally {
-    await close();
-  }
-});
-
-const FILTERED_RUN: TriageRunMeta = {
-  at: '2026-09-30T11:00:00.000Z',
-  skipped: false,
-  candidates: 3,
-  kept: 1,
-  dropped: 2,
-  byReason: { muted: 1, off_topic: 1 },
-  jev: { budget: 300, used: 0, errors: 0 },
-  summaryBudget: 60,
-  errors: [],
-};
-
-function filteredFixture() {
-  const records: Record<string, TriageRecord> = {
-    m1: { ...triageRecordFixture('m1', FILTERED_RUN.at), reason: 'muted:r1', topicIds: ['t1'] },
-    o1: triageRecordFixture('o1', FILTERED_RUN.at),
-    k1: { ...triageRecordFixture('k1', FILTERED_RUN.at), status: 'kept', reason: null },
-    old: triageRecordFixture('old', '2026-09-29T20:00:00.000Z'),
-  };
-  return {
-    records,
-    articles: [
-      { id: 'm1', title: 'Celebrity news', canonicalUrl: 'https://cfp.example/m1', publisherUrl: null, publisherDomain: null, publishedAt: '2026-09-30T09:00:00.000Z', sourceKind: 'rss' } as Article,
-      { id: 'o1', title: 'Off topic', canonicalUrl: 'https://cfp.example/o1', publisherUrl: 'https://o1.example.com/x', publisherDomain: 'o1.example.com', publishedAt: '2026-09-30T08:00:00.000Z', sourceKind: 'search' } as Article,
-    ],
-    run: FILTERED_RUN,
-    topics: [briefTopic('t1', { name: 'Iran' })],
-    muteRules: [{ id: 'r1', keyword: 'celebrity', source: null, createdAt: '2026-09-01T00:00:00.000Z' }],
-    now: new Date('2026-09-30T12:00:00.000Z'),
-  };
-}
-
-test('GET /api/triage/filtered requires session', async () => {
-  const { baseUrl, close } = await startTriageServer(filteredFixture());
-  try {
-    const resp = await fetch(`${baseUrl}/api/triage/filtered`);
-    assert.equal(resp.status, 401);
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/triage/filtered defaults to scope last: dropped records of the last run, joined', async () => {
-  const { baseUrl, close } = await startTriageServer(filteredFixture());
-  try {
-    const cookie = await login(baseUrl);
-    for (const query of ['', '?scope=bogus', '?scope=last']) {
-      const resp = await fetch(`${baseUrl}/api/triage/filtered${query}`, { headers: { cookie } });
-      assert.equal(resp.status, 200, query);
-      assert.deepEqual(await resp.json(), {
-        ok: true,
-        scope: 'last',
-        run: FILTERED_RUN,
-        counts: { muted: 1, off_topic: 1 },
-        items: [
-          {
-            articleId: 'm1',
-            title: 'Celebrity news',
-            url: 'https://cfp.example/m1',
-            publisherDomain: null,
-            publishedAt: '2026-09-30T09:00:00.000Z',
-            sourceKind: 'rss',
-            reason: 'muted:r1',
-            group: 'muted',
-            final: true,
-            stage: 'keyword',
-            mutedBy: { kind: 'rule', id: 'r1', label: 'celebrity' },
-            topics: [{ id: 't1', name: 'Iran' }],
-            duplicateOf: null,
-            triagedAt: FILTERED_RUN.at,
-            verdict: null,
-            confidence: null,
-            reasonText: null,
-            criteriaRef: null,
-          },
-          {
-            articleId: 'o1',
-            title: 'Off topic',
-            url: 'https://o1.example.com/x',
-            publisherDomain: 'o1.example.com',
-            publishedAt: '2026-09-30T08:00:00.000Z',
-            sourceKind: 'search',
-            reason: 'off_topic',
-            group: 'off_topic',
-            final: true,
-            stage: 'keyword',
-            mutedBy: null,
-            topics: [],
-            duplicateOf: null,
-            triagedAt: FILTERED_RUN.at,
-            verdict: null,
-            confidence: null,
-            reasonText: null,
-            criteriaRef: null,
-          },
-        ],
-      }, query);
-    }
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/triage/filtered?scope=window includes earlier runs within 48h', async () => {
-  const { baseUrl, close } = await startTriageServer(filteredFixture());
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/triage/filtered?scope=window`, { headers: { cookie } });
-    assert.equal(resp.status, 200);
-    const body = (await resp.json()) as {
-      scope: string;
-      counts: Record<string, number>;
-      items: Array<{ articleId: string; title: string | null }>;
-    };
-    assert.equal(body.scope, 'window');
-    assert.deepEqual(body.counts, { muted: 1, off_topic: 2 });
-    assert.deepEqual(body.items.map((i) => i.articleId), ['m1', 'o1', 'old']);
-    assert.equal(body.items[2]!.title, null);
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/triage/filtered: no triage run → run null, no items', async () => {
-  const { baseUrl, close } = await startTriageServer({ ...filteredFixture(), run: null });
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/triage/filtered`, { headers: { cookie } });
-    assert.equal(resp.status, 200);
-    assert.deepEqual(await resp.json(), {
-      ok: true,
-      scope: 'last',
-      run: null,
-      counts: {},
-      items: [],
-    });
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/triage/filtered: unreadable triage store → 500', async () => {
-  const { baseUrl, close } = await startTriageServer({
-    ...filteredFixture(),
-    readTriage: async () => {
-      throw new Error('corrupt triage');
-    },
-  });
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/triage/filtered`, { headers: { cookie } });
-    assert.equal(resp.status, 500);
-    assert.deepEqual(await resp.json(), { ok: false, error: 'corrupt triage' });
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/triage/filtered: unreadable mute rules → still 200, rule-muted items show the removed label', async () => {
-  const { baseUrl, close } = await startTriageServer({
-    ...filteredFixture(),
-    readMuteRules: async () => {
-      throw new Error('corrupt mutes');
-    },
-  });
-  try {
-    const cookie = await login(baseUrl);
-    const resp = await fetch(`${baseUrl}/api/triage/filtered`, { headers: { cookie } });
-    assert.equal(resp.status, 200);
-    const body = (await resp.json()) as {
-      ok: boolean;
-      counts: Record<string, number>;
-      items: Array<{ articleId: string; mutedBy: { kind: string; id: string; label: string } | null }>;
-    };
-    assert.equal(body.ok, true);
-    assert.deepEqual(body.counts, { muted: 1, off_topic: 1 });
-    assert.deepEqual(body.items.find((i) => i.articleId === 'm1')?.mutedBy, {
-      kind: 'topic',
-      id: 'r1',
-      label: 'Removed rule or topic',
-    });
-  } finally {
-    await close();
-  }
-});
-
 // --- Topic Brief (NEWS-88) -------------------------------------------------
 
 const BRIEF_NOW = new Date('2026-09-30T12:00:00.000Z');
@@ -1954,7 +1125,7 @@ function keptRecord(
     ...triageRecordFixture(id, BRIEF_RECENT),
     status: 'kept',
     reason: null,
-    stage: 'headline',
+    stage: 'manual',
     topicIds,
     outletCount: 1,
     significance: 1,
@@ -1982,8 +1153,6 @@ function briefReads(f: BriefFixture) {
     readTopics: async () => ({ topics: f.topics ?? [briefTopic('t1')], updatedAt: null }),
     readMuteRules: async () => ({ rules: [], updatedAt: null }),
     readBriefSeen: async () => f.seen ?? { seen: {}, updatedAt: null },
-    readBriefSummaries: async () => ({ summaries: {}, updatedAt: null }),
-    readBriefFullStories: async () => ({ fullStories: {}, updatedAt: null }),
     readMeta: async (): Promise<StoreMeta> => f.meta ?? { lastFetchAt: null, lastError: null },
     now: () => BRIEF_NOW,
   };
@@ -2001,8 +1170,6 @@ async function startBriefRouter(
   });
   const deps: CreateKiteBriefRouterDeps = {
     ...briefReads(f),
-    isRefreshRunning: () => false,
-    env: {},
     ...extra,
   };
   app.use('/api', createBriefOverviewRouter(deps));
@@ -2026,39 +1193,6 @@ test('GET /api/categories/metadata and /api/chaos/history: owned Brief category,
       ],
     });
     assert.deepEqual(await getJson<unknown>(`${baseUrl}/api/chaos/history?days=7`), []);
-  } finally {
-    await close();
-  }
-});
-
-test('Kite brief: empty article store keeps the fixture path unchanged', async () => {
-  const { baseUrl, close } = await startBriefRouter({ articles: [] });
-  try {
-    const categories = await getJson<KiteBatchCategoriesResponse>(
-      `${baseUrl}/api/batches/latest/categories`,
-    );
-    assert.equal(categories.categories[0]!.categoryId, 'world');
-    assert.equal(categories.categories[0]!.categoryName, 'Brief');
-
-    const body = await getJson<KiteBatchStoriesResponse>(
-      `${baseUrl}/api/batches/latest/categories/world/stories?limit=12`,
-    );
-    const expected = buildOwnedStoriesResponse(
-      ownedBriefFixture(BRIEF_NOW, []),
-      'world',
-      { limit: 12, enrichments: ownedBriefFixtureEnrichments() },
-    )!;
-    assert.deepEqual(body.stories, expected.stories);
-    assert.equal(body.stories[0]!.title, OWNED_FIXTURE_TITLE);
-    assert.ok(body.stories[0]!.talking_points);
-    assert.equal(body.stories[0]!.informed_article_id, undefined);
-
-    const overview = await getJson<{ fixture: boolean; sections: unknown[]; quiet: unknown[] }>(
-      `${baseUrl}/api/brief/overview`,
-    );
-    assert.equal(overview.fixture, true);
-    assert.deepEqual(overview.sections, []);
-    assert.deepEqual(overview.quiet, []);
   } finally {
     await close();
   }
@@ -2148,90 +1282,22 @@ test('Kite brief via createApp: kept stories only (dropped ones gone), limit ign
   }
 });
 
-test('Kite Brief stories hydrate cached full-story fields from the full-story store', async () => {
-  const { baseUrl, close } = await startBriefRouter(
-    {
-      articles: [briefArticle('k1')],
-      records: [keptRecord('k1', ['t1'])],
-    },
-    {
-      readBriefFullStories: async () => ({
-        fullStories: {
-          k1: {
-            articleId: 'k1',
-            status: 'ok',
-            enrichment: {
-              talking_points: ['Cached talking point.'],
-              timeline: [],
-              suggested_qna: [],
-            },
-            deterministic: { perspectives: [], quote: null },
-            sourceHash: 'abc',
-            topicSections: [],
-            model: 'm',
-            error: null,
-            generatedAt: BRIEF_RECENT,
-            trigger: 'on_demand',
-          },
-        },
-        updatedAt: BRIEF_RECENT,
-      }),
-    },
-  );
-  try {
-    const body = await getJson<KiteBatchStoriesResponse>(
-      `${baseUrl}/api/batches/latest/categories/world/stories`,
-    );
-    assert.deepEqual(body.stories[0]!.talking_points, ['Cached talking point.']);
-    assert.equal(body.stories[0]!.informed_full_story_status, 'ok');
-  } finally {
-    await close();
-  }
-});
-
-test('GET /api/brief/overview: sections with More split, quiet, notices, nextAt, running', async () => {
-  const lastSuccess = {
-    trigger: 'manual' as const,
-    startedAt: '2026-09-30T09:00:00.000Z',
-    completedAt: '2026-09-30T09:30:00.000Z',
-    ok: true,
-    error: null,
-  };
-  const meta: StoreMeta = {
-    lastFetchAt: null,
-    lastError: null,
-    refresh: { last: lastSuccess, lastSuccess },
-    topicSearch: {
-      at: BRIEF_RECENT,
-      providers: {
-        searxng: { state: 'ok' },
-        google_news: { state: 'partial' },
-      },
-    } as unknown as StoreMeta['topicSearch'],
-  };
-  const { baseUrl, close } = await startBriefRouter(
-    {
-      articles: ['c1', 'c2', 'c3', 'c4', 'w1'].map((id) => briefArticle(id)),
-      records: [
-        keptRecord('c1', ['core'], { significance: 2 }),
-        keptRecord('c2', ['core'], { significance: 1.5 }),
-        keptRecord('c3', ['core', 'watch'], { significance: 1.2 }),
-        keptRecord('c4', ['core'], { significance: 1 }),
-        keptRecord('w1', ['watch']),
-      ],
-      topics: [
-        briefTopic('watch', { name: 'Gas prices', level: 'watch' }),
-        briefTopic('core', { name: 'Iran' }),
-        briefTopic('quiet', { name: 'Palantir' }),
-      ],
-      meta,
-    },
-    {
-      env: { REFRESH_INTERVAL_HOURS: '2', TYPESAFE_API_KEY: 'k', OLLAMA_API_KEY: 'k' },
-      isRefreshRunning: () => true,
-      refreshRunningSince: () => '2026-09-30T10:15:00.000Z',
-    },
-  );
+test('GET /api/brief/overview: sections with More split, quiet, topics, version', async () => {
+  const { baseUrl, close } = await startBriefRouter({
+    articles: ['c1', 'c2', 'c3', 'c4', 'w1'].map((id) => briefArticle(id)),
+    records: [
+      keptRecord('c1', ['core']),
+      keptRecord('c2', ['core']),
+      keptRecord('c3', ['core', 'watch']),
+      keptRecord('c4', ['core']),
+      keptRecord('w1', ['watch']),
+    ],
+    topics: [
+      briefTopic('watch', { name: 'Gas prices', level: 'watch' }),
+      briefTopic('core', { name: 'Iran' }),
+      briefTopic('quiet', { name: 'Palantir' }),
+    ],
+  });
   try {
     const resp = await fetch(`${baseUrl}/api/brief/overview`);
     assert.equal(resp.status, 200);
@@ -2239,30 +1305,19 @@ test('GET /api/brief/overview: sections with More split, quiet, notices, nextAt,
     const overview: unknown = await resp.json();
     assert.deepEqual(overview, {
       ok: true,
-      fixture: false,
-      refresh: {
-        last: lastSuccess,
-        lastSuccess,
-        nextAt: '2026-09-30T11:30:00.000Z',
-        intervalHours: 2,
-        running: true,
-        runningSince: '2026-09-30T10:15:00.000Z',
-      },
-      notices: ['Google News partly failed'],
+      notices: [],
       sections: [
         { topicId: 'core', name: 'Iran', level: 'core', storyIds: ['c1', 'c2', 'c3'], moreIds: ['c4'] },
         { topicId: 'watch', name: 'Gas prices', level: 'watch', storyIds: ['w1'], moreIds: [] },
       ],
       quiet: [{ id: 'quiet', name: 'Palantir', level: 'core' }],
-      filteredOut: null,
       // NEWS-312: one row per desired topic.
       topics: [
-        { topicId: 'core', name: 'Iran', level: 'core', shown: 4, filteredOut: 0, lastNewAt: BRIEF_RECENT, keywords: [] },
-        { topicId: 'watch', name: 'Gas prices', level: 'watch', shown: 1, filteredOut: 0, lastNewAt: BRIEF_RECENT, keywords: [] },
-        { topicId: 'quiet', name: 'Palantir', level: 'core', shown: 0, filteredOut: 0, lastNewAt: null, keywords: [] },
+        { topicId: 'core', name: 'Iran', level: 'core', shown: 4, lastNewAt: BRIEF_RECENT, keywords: [] },
+        { topicId: 'watch', name: 'Gas prices', level: 'watch', shown: 1, lastNewAt: BRIEF_RECENT, keywords: [] },
+        { topicId: 'quiet', name: 'Palantir', level: 'core', shown: 0, lastNewAt: null, keywords: [] },
       ],
       version: readAppVersion(),
-      keysOn: true,
       signedIn: true,
     });
   } finally {
@@ -2270,44 +1325,48 @@ test('GET /api/brief/overview: sections with More split, quiet, notices, nextAt,
   }
 });
 
-const OVERVIEW_SECRET = 'typesafe-secret-value';
-
-test('GET /api/brief/overview keysOn is true only when both provider keys are set, and the body does not contain them', async () => {
-  const off: NodeJS.ProcessEnv[] = [
-    {},
-    { TYPESAFE_API_KEY: '   ', OLLAMA_API_KEY: ' \t' },
-    { TYPESAFE_API_KEY: OVERVIEW_SECRET },
-    { OLLAMA_API_KEY: 'ollama-secret-value' },
-    { TYPESAFE_API_KEY: ' ', OLLAMA_API_KEY: OVERVIEW_SECRET },
-    { TYPESAFE_API_KEY: OVERVIEW_SECRET, OLLAMA_API_KEY: '' },
-  ];
-  for (const env of off) {
-    const { baseUrl, close } = await startBriefRouter({ articles: [] }, { env });
-    try {
-      const resp = await fetch(`${baseUrl}/api/brief/overview`);
-      const text = await resp.text();
-      assert.equal(resp.status, 200);
-      const body = JSON.parse(text) as { keysOn: boolean };
-      assert.equal(body.keysOn, false, JSON.stringify(env));
-      assert.equal(text.includes(OVERVIEW_SECRET), false);
-      assert.equal(text.includes('ollama-secret-value'), false);
-    } finally {
-      await close();
-    }
+test('NEWS-572: stories kept by the retired topic scoring are not shown, and nothing says a provider is missing', async () => {
+  const { baseUrl, close } = await startBriefRouter({
+    articles: ['scored', 'added'].map((id) => briefArticle(id)),
+    records: [
+      keptRecord('scored', ['t1'], { stage: 'headline', significance: 2, outletCount: 5 }),
+      keptRecord('added', ['t1']),
+    ],
+  });
+  try {
+    const body = await getJson<KiteBatchStoriesResponse>(
+      `${baseUrl}/api/batches/latest/categories/world/stories`,
+    );
+    assert.deepEqual(body.stories.map((s) => s.id), ['added']);
+    const overview = await getJson<{ notices: string[]; topics: Array<{ shown: number }> }>(
+      `${baseUrl}/api/brief/overview`,
+    );
+    assert.deepEqual(overview.notices, []);
+    assert.deepEqual(overview.topics.map((t) => t.shown), [1]);
+  } finally {
+    await close();
   }
+});
 
+test('Kite brief: unreadable seen store degrades to empty with an overview notice', async () => {
   const { baseUrl, close } = await startBriefRouter(
-    { articles: [] },
-    { env: { TYPESAFE_API_KEY: OVERVIEW_SECRET, OLLAMA_API_KEY: 'ollama-secret-value' } },
+    {
+      articles: ['k1', 'k2'].map((id) => briefArticle(id)),
+      records: [keptRecord('k1', ['t1']), keptRecord('k2', ['t1'])],
+    },
+    {
+      readBriefSeen: async () => {
+        throw new Error('corrupt seen');
+      },
+    },
   );
   try {
-    const resp = await fetch(`${baseUrl}/api/brief/overview`);
-    const text = await resp.text();
-    assert.equal(resp.status, 200);
-    const body = JSON.parse(text) as { keysOn: boolean };
-    assert.equal(body.keysOn, true);
-    assert.equal(text.includes(OVERVIEW_SECRET), false);
-    assert.equal(text.includes('ollama-secret-value'), false);
+    const body = await getJson<KiteBatchStoriesResponse>(
+      `${baseUrl}/api/batches/latest/categories/world/stories`,
+    );
+    assert.deepEqual(body.stories.map((s) => s.id).sort(), ['k1', 'k2']);
+    const overview = await getJson<{ notices: string[] }>(`${baseUrl}/api/brief/overview`);
+    assert.deepEqual(overview.notices, ['Read history unavailable (brief-seen.json unreadable)']);
   } finally {
     await close();
   }
@@ -2335,71 +1394,6 @@ test('GET /api/brief/overview signedIn follows the session cookie', async () => 
   }
 });
 
-test('GET /api/brief/overview: filteredOut = last triage run dropped count; null when skipped or none', async () => {
-  const cases: Array<[TriageRunMeta | null, number | null]> = [
-    [FILTERED_RUN, 2],
-    [{ ...FILTERED_RUN, dropped: 0, byReason: {} }, 0],
-    [{ ...FILTERED_RUN, skipped: true, dropped: 0 }, null],
-    [null, null],
-  ];
-  for (const [triage, expected] of cases) {
-    for (const articles of [[briefArticle('k1')], []]) {
-      const { baseUrl, close } = await startBriefRouter({
-        articles,
-        records: [keptRecord('k1', ['t1'])],
-        meta: { lastFetchAt: null, lastError: null, triage },
-      });
-      try {
-        const overview = await getJson<{ fixture: boolean; filteredOut: number | null }>(
-          `${baseUrl}/api/brief/overview`,
-        );
-        assert.equal(overview.fixture, articles.length === 0);
-        assert.equal(overview.filteredOut, expected, JSON.stringify(triage));
-      } finally {
-        await close();
-      }
-    }
-  }
-});
-
-for (const [store, dep, notice] of [
-  ['seen', 'readBriefSeen', 'Read history unavailable (brief-seen.json unreadable)'],
-  ['summaries', 'readBriefSummaries', 'Saved summaries unavailable (brief-summaries.json unreadable)'],
-  [
-    'full stories',
-    'readBriefFullStories',
-    'Saved full stories unavailable (brief-full-stories.json unreadable)',
-  ],
-] as const) {
-  test(`Kite brief: unreadable ${store} store degrades to empty with an overview notice`, async () => {
-    const { baseUrl, close } = await startBriefRouter(
-      {
-        articles: ['k1', 'k2'].map((id) => briefArticle(id)),
-        records: [keptRecord('k1', ['t1']), keptRecord('k2', ['t1'])],
-      },
-      {
-        env: { TYPESAFE_API_KEY: 'k', OLLAMA_API_KEY: 'k' },
-        [dep]: async () => {
-          throw new Error(`corrupt ${store}`);
-        },
-      },
-    );
-    try {
-      const body = await getJson<KiteBatchStoriesResponse>(
-        `${baseUrl}/api/batches/latest/categories/world/stories`,
-      );
-      assert.deepEqual(
-        body.stories.map((s) => s.id).sort(),
-        ['k1', 'k2'],
-      );
-      const overview = await getJson<{ notices: string[] }>(`${baseUrl}/api/brief/overview`);
-      assert.deepEqual(overview.notices, [notice]);
-    } finally {
-      await close();
-    }
-  });
-}
-
 test('Kite brief: unreadable triage store still fails with 500', async () => {
   const { baseUrl, close } = await startBriefRouter(
     { articles: [briefArticle('k1')] },
@@ -2419,8 +1413,6 @@ test('Kite brief: unreadable triage store still fails with 500', async () => {
 
 async function startSeenServer(f: BriefFixture & {
   updateBriefSeen?: CreateAppDeps['updateBriefSeen'];
-  summarizeBriefStory?: CreateAppDeps['summarizeBriefStory'];
-  generateFullStory?: CreateAppDeps['generateFullStory'];
 }): Promise<{ baseUrl: string; close: () => Promise<void> }> {
   process.env.SESSION_SECRET = 'test-secret';
   process.env.MVP_PASSWORD = 'pw';
@@ -2437,8 +1429,6 @@ async function startSeenServer(f: BriefFixture & {
         disk = await mutate(structuredClone(disk));
         return disk;
       }),
-    ...(f.summarizeBriefStory ? { summarizeBriefStory: f.summarizeBriefStory } : {}),
-    ...(f.generateFullStory ? { generateFullStory: f.generateFullStory } : {}),
   });
   return await startServer(app);
 }
@@ -2704,138 +1694,6 @@ test('NEWS-206 stories list carries seen state and its ETag changes on seen / un
     const back = await conditionalGet(url, read.etag!, cookie);
     assert.equal(back.status, 200);
     assert.equal(back.etag, unreadTag);
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/brief/stories/:articleId/summary maps results to 200 / 404 / 429 / 502 and requires session', async () => {
-  const calls: string[] = [];
-  const results: Record<string, SummarizeBriefStoryResult> = {
-    ok: {
-      ok: true,
-      summary: {
-        articleId: 'ok',
-        status: 'ok',
-        text: 'Officials said talks resumed on Tuesday.',
-        sourceArticleId: 'ok',
-        sourceHash: 'abc',
-        model: 'm',
-        error: null,
-        generatedAt: BRIEF_RECENT,
-        trigger: 'on_demand',
-      },
-    },
-    none: { ok: false, code: 'not_in_brief', error: 'Story is not in the current Brief' },
-    busy: { ok: false, code: 'rate_limited', error: 'limit' },
-    broken: { ok: false, code: 'error', error: 'Ollama not configured' },
-  };
-  const { baseUrl, close } = await startSeenServer({
-    articles: [],
-    summarizeBriefStory: async (articleId) => {
-      calls.push(articleId);
-      return results[articleId]!;
-    },
-  });
-  try {
-    const anonymous = await postJson(baseUrl, '/api/brief/stories/ok/summary', {});
-    assert.equal(anonymous.status, 401);
-
-    const cookie = await login(baseUrl);
-    const ok = await postJson(baseUrl, '/api/brief/stories/ok/summary', {}, cookie);
-    assert.equal(ok.status, 200);
-    assert.deepEqual(await ok.json(), {
-      ok: true,
-      summary: { status: 'ok', text: 'Officials said talks resumed on Tuesday.' },
-    });
-
-    const expected: Array<[string, number, string]> = [
-      ['none', 404, 'not_in_brief'],
-      ['busy', 429, 'rate_limited'],
-      ['broken', 502, 'error'],
-    ];
-    for (const [id, status, code] of expected) {
-      const resp = await postJson(baseUrl, `/api/brief/stories/${id}/summary`, {}, cookie);
-      assert.equal(resp.status, status, id);
-      const body = (await resp.json()) as { ok: boolean; error: string };
-      assert.equal(body.ok, false);
-      assert.equal(body.error, code);
-    }
-    assert.deepEqual(calls, ['ok', 'none', 'busy', 'broken']);
-  } finally {
-    await close();
-  }
-});
-
-test('POST /api/brief/stories/:articleId/full maps results to 200 / 404 / 429 / 502 and requires session', async () => {
-  const calls: string[] = [];
-  const record = {
-    articleId: 'ok',
-    status: 'ok' as const,
-    enrichment: {
-      talking_points: ['A talking point.'],
-      timeline: [],
-      suggested_qna: [],
-      business_angle_text: 'Business context.',
-    },
-    deterministic: {
-      perspectives: [{ text: 'An official view.', sources: [] }],
-      quote: null,
-    },
-    sourceHash: 'abc',
-    topicSections: [],
-    model: 'm',
-    error: null,
-    generatedAt: BRIEF_RECENT,
-    trigger: 'on_demand' as const,
-    changeSummary: '1 new outlet; timeline +1',
-  };
-  const results: Record<string, GenerateFullStoryResult> = {
-    ok: { ok: true, record },
-    none: { ok: false, code: 'not_in_brief', error: 'Story is not in the current Brief' },
-    busy: { ok: false, code: 'rate_limited', error: 'limit' },
-    broken: { ok: false, code: 'error', error: 'Ollama not configured' },
-  };
-  const { baseUrl, close } = await startSeenServer({
-    articles: [],
-    generateFullStory: async (articleId) => {
-      calls.push(articleId);
-      return results[articleId]!;
-    },
-  });
-  try {
-    const anonymous = await postJson(baseUrl, '/api/brief/stories/ok/full', {});
-    assert.equal(anonymous.status, 401);
-
-    const cookie = await login(baseUrl);
-    const ok = await postJson(baseUrl, '/api/brief/stories/ok/full', {}, cookie);
-    assert.equal(ok.status, 200);
-    assert.deepEqual(await ok.json(), {
-      ok: true,
-      fullStory: {
-        status: 'ok',
-        talking_points: ['A talking point.'],
-        timeline: [],
-        suggested_qna: [],
-        business_angle_text: 'Business context.',
-        perspectives: [{ text: 'An official view.', sources: [] }],
-        changeSummary: '1 new outlet; timeline +1',
-      },
-    });
-
-    const expected: Array<[string, number, string]> = [
-      ['none', 404, 'not_in_brief'],
-      ['busy', 429, 'rate_limited'],
-      ['broken', 502, 'error'],
-    ];
-    for (const [id, status, code] of expected) {
-      const resp = await postJson(baseUrl, `/api/brief/stories/${id}/full`, {}, cookie);
-      assert.equal(resp.status, status, id);
-      const body = (await resp.json()) as { ok: boolean; error: string };
-      assert.equal(body.ok, false);
-      assert.equal(body.error, code);
-    }
-    assert.deepEqual(calls, ['ok', 'none', 'busy', 'broken']);
   } finally {
     await close();
   }

@@ -66,14 +66,6 @@ export function citationsFromCfp(
   return citations;
 }
 
-/** Single citation for a curated RSS item: feed source name + article URL. */
-export function citationsFromRss(
-  sourceName: string,
-  articleUrl: string,
-): ArticleCitation[] {
-  return [{ label: sourceName, url: articleUrl }];
-}
-
 function parseClassification(value: unknown): FramingAnalysis | null {
   if (value === null || value === undefined) {
     return null;

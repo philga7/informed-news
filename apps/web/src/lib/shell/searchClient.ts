@@ -162,7 +162,7 @@ function updateRow(update: SearchUpdate, now: Date): SearchRow {
 	return { ...row, meta, href: update.entryId === null ? story : `${story}?entry=${encodeURIComponent(update.entryId)}` };
 }
 
-/** Go to: the four main pages and today's three Morning pages (today in ET), built with no read. */
+/** Go to: the four main pages and today's two Morning pages (today in ET), built with no read. */
 export function goToRows(now: Date): SearchRow[] {
 	const today = etDateOf(now);
 	const pages: SearchRow[] = SHELL_NAV.map((link) => ({
@@ -191,7 +191,7 @@ export function goToRows(now: Date): SearchRow[] {
  */
 export function searchRows(q: string, answer: SearchAnswer | null, now: Date): SearchRow[] {
 	const needle = q.trim().toLowerCase();
-	// By name; "morning" also finds the three Morning pages.
+	// By name; "morning" also finds the two Morning pages.
 	const pages = goToRows(now).filter(
 		(row) =>
 			needle === '' ||

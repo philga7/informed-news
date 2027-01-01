@@ -30,7 +30,6 @@ function story(id: string, title: string) {
 
 const OVERVIEW = {
 	ok: true,
-	filteredOut: 3,
 	notices: [],
 	sections: [
 		{ topicId: 'israel', name: 'Israel politics', level: 'core', storyIds: ['s1'], moreIds: ['s2'] },
@@ -38,12 +37,11 @@ const OVERVIEW = {
 	],
 	quiet: [{ id: 'fed', name: 'Fed & rates', level: 'watch' }],
 	topics: [
-		{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 2, filteredOut: 41, lastNewAt: null, keywords: ['Knesset'] },
-		{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 1, filteredOut: 63, lastNewAt: null, keywords: [] },
-		{ topicId: 'fed', name: 'Fed & rates', level: 'watch', shown: 0, filteredOut: 12, lastNewAt: null, keywords: [] },
+		{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 2, lastNewAt: null },
+		{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 1, lastNewAt: null },
+		{ topicId: 'fed', name: 'Fed & rates', level: 'watch', shown: 0, lastNewAt: null },
 	],
 	signedIn: true,
-	keysOn: false,
 	version: '0.71.0',
 };
 
@@ -198,7 +196,7 @@ describe('a topic page', () => {
 		expect(await screen.findByRole('heading', { name: 'Israel politics', level: 2 })).toBeTruthy();
 		await screen.findByText('Committee grants a request');
 		expect(screen.queryByText('Strike near Hormuz')).toBeNull();
-		expect(screen.getByText(/2 shown · 41 filtered out/, { selector: '.sub' })).toBeTruthy();
+		expect(screen.getByText(/2 shown/, { selector: '.sub' })).toBeTruthy();
 		expect(screen.getByText('Stories · last two days')).toBeTruthy();
 		const pills = screen.getByRole('navigation', { name: 'Topics' });
 		expect(within(pills).getByRole('link', { current: 'page' }).textContent).toContain('Israel politics');
@@ -240,11 +238,11 @@ describe('a topic page', () => {
 		expect(screen.getByRole('button', { name: 'Show topic Iran war' })).toBeTruthy();
 	});
 
-	it('a quiet topic says nothing is new', async () => {
+	it('a quiet topic says nothing was added', async () => {
 		setPath('/shell/topics/fed');
 		serve();
 		render(TopicsPage, { props: { topicId: 'fed' } });
-		expect(await screen.findByText('No new stories for this topic in the last two days.')).toBeTruthy();
+		expect(await screen.findByText('No stories added to this topic in the last two days.')).toBeTruthy();
 	});
 
 	it('an unknown topic says so and links to All topics', async () => {

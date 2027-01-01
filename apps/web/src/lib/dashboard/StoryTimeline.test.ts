@@ -21,18 +21,8 @@ const signedOut = { ok: false, error: 'Unauthorized' };
 
 const overviewReady = {
 	ok: true,
-	keysOn: true,
 	signedIn: true,
 	version: 'test',
-	refresh: {
-		running: false,
-		last: {
-			ok: true,
-			startedAt: '2026-11-26T14:00:00.000Z',
-			completedAt: '2026-11-26T14:05:00.000Z',
-			error: null,
-		},
-	},
 };
 
 type Precision = 'time' | 'day';
@@ -518,8 +508,6 @@ describe('Story timeline page', () => {
 		expect(mainNav.getAllByRole('link').filter((l) => l.hasAttribute('aria-current'))).toHaveLength(1);
 		expect(screen.getByRole('link', { name: HOME })).toHaveAttribute('href', '/shell');
 		expect(screen.getByText('informed-news')).toBeVisible();
-		expect(screen.getByText('Last fetch succeeded')).toBeVisible();
-		expect(screen.getByRole('button', { name: 'Refresh' })).toBeVisible();
 
 		expect(shortZoneName(new Date(updated))).not.toBeNull();
 		const facts = `Updated ${zonedClock(updated)} ${DOT} 2 entries since ${since}`;
@@ -2541,23 +2529,6 @@ describe('Story page header, breadcrumb and Telegram banner (NEWS-301)', () => {
 			'href',
 			'/shell/sign-in?next=%2Fshell%2Fstory%2Fstory-1%3Fentry%3De2%26from%3Dtelegram',
 		);
-	});
-});
-
-describe('Story page Refresh (NEWS-353)', () => {
-	it('shows Refresh failed when a refresh started on the story page fails', async () => {
-		const data = timeline();
-		setPage(data.id);
-		install(({ url, method }) => {
-			if (url === '/api/me') return jsonResponse(200, signedIn);
-			if (url === `/api/stories/${encodeURIComponent(data.id)}/timeline`) return jsonResponse(200, { ok: true, ...data });
-			if (url === '/api/brief/overview') return jsonResponse(200, overviewReady);
-			if (url === '/api/fetch' && method === 'POST') return jsonResponse(502, { ok: false });
-			return jsonResponse(404, { ok: false });
-		});
-		render(StoryPage);
-		await fireEvent.click(await screen.findByRole('button', { name: 'Refresh' }));
-		expect(await screen.findByText('Refresh failed. Try again.')).toBeVisible();
 	});
 });
 

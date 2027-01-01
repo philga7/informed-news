@@ -1324,8 +1324,7 @@
           "enum": [
             "bluf",
             "weather",
-            "market",
-            "osint"
+            "market"
           ]
         },
         "body": {
@@ -1429,34 +1428,6 @@
                   },
                   {
                     "$ref": "#/$defs/marketData"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        {
-          "if": {
-            "type": "object",
-            "required": [
-              "card"
-            ],
-            "properties": {
-              "card": {
-                "const": "osint"
-              }
-            }
-          },
-          "then": {
-            "type": "object",
-            "properties": {
-              "data": {
-                "anyOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/$defs/osintData"
                   }
                 ]
               }
@@ -2676,70 +2647,6 @@
             "pattern": "\\S",
             "maxLength": 500
           }
-        },
-        "sections": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 8,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "heading",
-              "body"
-            ],
-            "properties": {
-              "heading": {
-                "type": "string",
-                "pattern": "\\S",
-                "maxLength": 60
-              },
-              "body": {
-                "type": "string",
-                "pattern": "\\S",
-                "maxLength": 1500
-              },
-              "sources": {
-                "type": "array",
-                "minItems": 1,
-                "maxItems": 5,
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "label"
-                  ],
-                  "properties": {
-                    "label": {
-                      "type": "string",
-                      "pattern": "\\S",
-                      "maxLength": 80
-                    },
-                    "url": {
-                      "type": "string",
-                      "pattern": "^https?:\\/\\/",
-                      "maxLength": 500
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "osintData": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [],
-      "properties": {
-        "watch": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "pattern": "\\S",
-          "maxLength": 500
         },
         "sections": {
           "type": "array",

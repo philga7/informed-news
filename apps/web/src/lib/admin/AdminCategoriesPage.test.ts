@@ -29,7 +29,7 @@ function install(options: { admin?: boolean; add?: (call: Call) => Response; lis
 		}
 		if (call.url === '/api/topics' && call.method === 'GET') return jsonResponse(200, { ok: true, topics: [IRAN] });
 		if (call.url === '/api/brief/mutes') return jsonResponse(200, { ok: true, rules: [] });
-		if (call.url === '/api/brief/overview') return jsonResponse(200, { ok: true, signedIn: true, keysOn: true, refresh: { running: false, last: null } });
+		if (call.url === '/api/brief/overview') return jsonResponse(200, { ok: true, signedIn: true });
 		if (call.url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: null });
 		return jsonResponse(404, { ok: false });
 	});

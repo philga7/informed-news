@@ -48,7 +48,6 @@ const TOPICS = ['Iran', 'Israel', 'Gaza', 'Lebanon', 'Syria', 'Ukraine', 'Russia
 		name,
 		level: i % 2 === 0 ? 'core' : 'watch',
 		shown: (i * 3) % 10,
-		filteredOut: 10 + i,
 		lastNewAt: null,
 		keywords: [],
 	}),
@@ -58,8 +57,6 @@ const STATUS = {
 	ok: true,
 	version: 'test',
 	signedIn: true,
-	keysOn: true,
-	refresh: { running: false, runningSince: null, nextAt: ahead(20 * 60), last: { ok: true, completedAt: ago(60) } },
 	topics: TOPICS,
 };
 

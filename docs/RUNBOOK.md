@@ -18,7 +18,6 @@ git clone https://github.com/philga7/informed-news.git /opt/informed-news
 - First-time laptop/VPS setup: create it by copying `mvp/.env.example` to `/opt/informed-news/.env`, set owner `root:root` and mode `600`, then edit the placeholders. Do not paste a real password into any doc. Do not print the file.
 - Compose interpolates `$` in env values. A bcrypt `MVP_PASSWORD_HASH` must be single-quoted, or each `$` written as `$$`, or login breaks.
 - The key list lives in `mvp/.env.example`. Required: a password (`MVP_PASSWORD` or `MVP_PASSWORD_HASH`) and `SESSION_SECRET`. Everything else is optional.
-- On the VPS set `SEARXNG_URL=http://searxng:8080`.
 - Nanobot's env file and Compose project stay separate from this one. Informed News uses the Compose project `informed-news` and only joins the external network `nanobot-mem0`.
 - A QA instance uses a different env file. See [QA instance](#qa-instance).
 
@@ -231,7 +230,29 @@ That `--build` is the laptop image only. The VPS live image is the promoted tag,
 
 ## Healthy Brief
 
-With `SEARXNG_URL` set, one topic refresh shows SearXNG results in the Brief. To start that refresh, sign in on Topics, then press Refresh on the Brief. If `REFRESH_INTERVAL_HOURS` is not `off`, startup catch-up also refreshes.
+All topics is empty unless someone added a story in the last two days, and so is the Topics heatmap on Home. That is normal since [NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572): the server fetches nothing. To see one story in the Brief, sign in as the admin and use Add story.
+
+### Retiring Ollama Cloud and TypeSafe
+
+[NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572), [decision](decisions/2027-01-01-anthropic-only.md). Once, with the release that drops them. The server starts with the old settings still set, so the order does not matter and nothing breaks in between. Never print an env file, a rendered Compose config or a value.
+
+1. Deploy the server, then the shell, as usual ([Live promotion](#live-promotion)). An open old page shows its Refresh button until it is reloaded, and pressing it fails.
+2. Take these lines out of `/opt/informed-news/.env` and `/opt/informed-news/qa.env`, commented-out copies included. This edits each file in place, keeps its owner and mode, and prints only how many lines are left (`0`). Each release's backup of the live file (`.env.bak-vX.Y.Z`) still has them until you remove it:
+
+   ```bash
+   for f in /opt/informed-news/.env /opt/informed-news/qa.env; do
+     retired='^[[:space:]]*#?[[:space:]]*(export[[:space:]]+)?(OLLAMA_[A-Z_]*|TYPESAFE_[A-Z_]*|TRIAGE_[A-Z_]*|COURTLISTENER_API_TOKEN|SEARXNG_URL|TOPIC_SEARCH_ENABLED|CFP_FEED_URL|FETCH_LIMIT|RADAR_FETCH_LIMIT)='
+     sed --in-place --follow-symlinks -E "/$retired/d" "$f"
+     grep -cE "$retired" "$f"
+   done
+   ```
+
+   `sed` runs as root and keeps the mode; check the owner afterwards with `stat -c '%U:%G %a' <file>` (`root:root 600` live, `deploy:deploy 600` QA).
+3. Recreate each container so it stops carrying them: QA with [Recreate without a build](#recreate-without-a-build), live with `docker compose up -d --no-build --pull never`.
+4. SearXNG has no reader left in this app. Stop its container only if nothing else on the `nanobot-mem0` network uses it.
+5. Phil revokes the two keys at Ollama Cloud and TypeSafe.
+
+Nothing in the data directory needs deleting. `brief-summaries.json`, `brief-full-stories.json`, `feedback.json`, `citation-*.json` and `google-news-url-cache.json` are no longer read.
 
 ## Public-access checks (Phil)
 
@@ -282,8 +303,6 @@ POSTGRES_USER=informed_news_qa
 POSTGRES_PASSWORD=<qa role password>
 POSTGRES_DB=informed_news_qa
 POSTGRES_HOST=postgres
-OLLAMA_API_KEY=
-TYPESAFE_API_KEY=
 ```
 
 `SESSION_COOKIE_NAME` must be `mvp_qa_session` (or another name that is not `mvp_session`). Browsers ignore the port on the same hostname, so a shared cookie name would replace the live login. Unset, the app still uses `mvp_session`.
@@ -303,7 +322,7 @@ INFORMED_NEWS_IMAGE=informed-news:qa \
 docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa up -d --build
 ```
 
-That command is the first QA start and the build for each release. It builds `informed-news:qa` from the checkout. It does not retag `informed-news:local`. A recreate that only picks up `qa.env`, including turning provider keys on or off for a capped window, uses the command in [Recreate without a build](#recreate-without-a-build). That one does not build and it does not pull.
+That command is the first QA start and the build for each release. It builds `informed-news:qa` from the checkout. It does not retag `informed-news:local`. A recreate that only picks up a change to `qa.env` uses the command in [Recreate without a build](#recreate-without-a-build). That one does not build and it does not pull.
 
 - Project name: `informed-news-qa`. A second project does not mount `informed-news-data`. With no volume override, project `informed-news-qa` uses volume `informed-news-qa-data`. The prefix sets that name anyway.
 - That volume split, and the Postgres include path, need Compose to set `COMPOSE_PROJECT_NAME` from `-p` before it interpolates the file. Checked with Docker Compose v2.40.3. Before the first QA start, run `docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa config` and confirm the volume name is `informed-news-qa-data`. If it is still `informed-news-data`, stop. That Compose build would mount the live volume. Run `docker compose --env-file /opt/informed-news/qa.env -p informed-news-qa config --services`. It must print only `app`. If `postgres` is listed, stop. The include path would have loaded the live Postgres file.
@@ -320,13 +339,11 @@ A ready QA process returns 200. This document does not claim that curl has been 
 
 ### Scheduler
 
-`REFRESH_INTERVAL_HOURS=off` keeps the timer and the startup catch-up off. Refresh only during a capped window.
-
-QA Bot refreshes from the shell header's Refresh button, not a raw POST. Sign in at `/shell/sign-in`: with the email sign-in, or leave the email blank to sign in with the site password alone (`/shell/topics/edit` now 404s signed out), then read the header's status dot and fetch time. If the provider keys are off, Refresh is disabled. Turn the two provider keys on in `/opt/informed-news/qa.env` and recreate the container with the command in [Recreate without a build](#recreate-without-a-build), then press Refresh once. One press starts one fetch. Do not send a raw `POST /api/fetch`. The live env file stays untouched. Keys off remains the standing state outside a capped window.
+`REFRESH_INTERVAL_HOURS=off` keeps the clean-up timer and its startup catch-up off. There is no Refresh button and nothing to fetch ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572)).
 
 ### Recreate without a build
 
-A paid window recreates the QA container so it picks up `qa.env`. Do not pull an image and do not build. The `informed-news:qa` image from the latest QA build stays. From `/opt/informed-news`, the same prefixes as the release build:
+Use this after a change to `qa.env`, so the QA container picks it up. Do not pull an image and do not build. The `informed-news:qa` image from the latest QA build stays. From `/opt/informed-news`, the same prefixes as the release build:
 
 ```bash
 COMPOSE_PROJECT_NAME=informed-news-qa \
@@ -377,14 +394,6 @@ tailscale serve status
 ```
 
 8443 is the QA HTTPS port. It is tailnet only. It is not 443.
-
-### Keys on and off
-
-Provider keys are changed only in `/opt/informed-news/qa.env`. Leave `/opt/informed-news/.env` alone. Live checks stay keys-off.
-
-- Off: `OLLAMA_API_KEY` and `TYPESAFE_API_KEY` empty, as in the placeholder block.
-- On, for a capped window: set those two values in the QA file, then run the [recreate command](#recreate-without-a-build) so the container picks them up. Do not build and do not pull.
-- Off again: clear the two values and run that same recreate command.
 
 ### Teardown
 
@@ -593,7 +602,6 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 | Market card | `feeders/market/post.mjs` | Market feeder | `45 10,11 * * 1-5`; it acts only from 6:40 to 7:15 AM ET, so one of the two runs posts at 6:45 AM ET in either season. Weekends and NYSE holidays post nothing | [NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415) |
 | CFP plain list | `feeders/cfp/post.mjs` | CFP feeder | `*/15 * * * *`, every 15 minutes | [NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416) |
 | Due story checks (Claude runner) | `feeders/runner/run-checks.mjs` | Claude runner | `*/15 * * * *`, every 15 minutes | [NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417) |
-| OSINT card (runner job) | `feeders/runner/run-osint.mjs` | OSINT feeder | `10,25 10,11 * * 1-5`; it acts only from 6:05 to 6:30 AM ET, so it posts at 6:10 AM ET in either season, with 6:25 as a second try | [NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419) |
 | EIA official figure | `feeders/eia/post.mjs` | EIA feeder | `0 18 * * 1-5` (1:00 PM EST, 2:00 PM EDT), weekdays. EIA publishes on Wednesdays, later in a holiday week; the other days post nothing new | [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34) |
 | BLS official figure | `feeders/bls/post.mjs` | BLS feeder | `30 18 * * 1-5` (1:30 PM EST, 2:30 PM EDT), weekdays. BLS publishes once a month; the other days post nothing new | [NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541) |
 | World events in Breaking | `feeders/world/post.mjs` | World events feeder | `*/5 * * * *`, every 5 minutes | [NEWS-553](https://informedcrew.atlassian.net/browse/NEWS-553) |
@@ -617,7 +625,6 @@ Feeders are plain scripts in `feeders/` that post the site's own feeds through `
 45 10,11 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/market/post.mjs >> /var/log/informed-news-feeders/market.log 2>&1
 */15 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/cfp/post.mjs >> /var/log/informed-news-feeders/cfp.log 2>&1
 */15 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-checks.mjs >> /var/log/informed-news-feeders/runner.log 2>&1
-10,25 10,11 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/runner/run-osint.mjs >> /var/log/informed-news-feeders/osint.log 2>&1
 0 18 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/eia/post.mjs >> /var/log/informed-news-feeders/eia.log 2>&1
 30 18 * * 1-5 root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/bls/post.mjs >> /var/log/informed-news-feeders/bls.log 2>&1
 */5 * * * * root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env EMBED_URL=$(/opt/informed-news/scripts/embed-url.sh) /usr/bin/node /opt/informed-news/feeders/world/post.mjs >> /var/log/informed-news-feeders/world.log 2>&1
@@ -658,14 +665,14 @@ A failed Claude call's line names the HTTP status and Anthropic's error type and
 - **Taking off a wrong link, story artifact or panel row.** A panel row: the next check can drop it, or any agent posts the panel again without it. A link or an artifact on the story itself can only be taken off in the database, for example `DELETE FROM story_links WHERE from_story_id = '<from story id>' AND to_story_id = '<to story id>';` or `DELETE FROM story_artifacts WHERE story_id = '<story id>' AND artifact_id = '<artifact id>';`.
 - **House rules come from the checkout.** The runner reads `docs/STORY_DESK.md` and its own code from `/opt/informed-news`, so a change to either is live at the next cron run after the checkout moves, whatever version the site runs.
 - **Settings** (in the feeders env file): `RUNNER_TOKEN`, `ANTHROPIC_API_KEY` (Phil's key, placed on the VPS only on his yes), `RUNNER_MODEL`, `RUNNER_DAILY_CAP_USD`, and the model's prices `RUNNER_PRICE_INPUT_PER_MTOK`, `RUNNER_PRICE_CACHE_READ_PER_MTOK`, `RUNNER_PRICE_OUTPUT_PER_MTOK` and `RUNNER_PRICE_SEARCH_PER_1K` from Anthropic's pricing page. Phil's values (Dec 14, 2026) are in `feeders/feeders.env.example`: `claude-sonnet-5-5`, a $5 daily cap, and $2 per million input tokens, $0.10 per million cache hits, $10 per million output tokens and $10 per 1,000 searches. Searches count toward the cap. It also needs `FEEDERS_STATE_DIR`. A missing one exits 2 before anything is fetched.
-- **Spend cap.** Each Claude answer's cost (from its token and search counts and those prices) is added to `spend.log` in the state directory (one line per answer, `<ET day> <dollars> <job>`; lines from before NEWS-482 have no job; append-only, so jobs running at once can't lose each other's spend), by ET day. Every runner job (story checks, OSINT and briefs) and the World events feeder count toward the same cap. Once the day's spend reaches `RUNNER_DAILY_CAP_USD`, no more Claude calls are made that day: due stories wait, and one Telegram line says so (once a day). One call can take the day a little past the cap. To see today's spend: `grep "^$(TZ=America/New_York date +%F) " /var/lib/informed-news-feeders/spend.log | awk '{s+=$2} END {print s}'`; for one job, end it with `awk '$3=="brief" {s+=$2} END {print s}'`. The file grows by up to a few hundred lines a day; it can be emptied at any time outside a day you care about.
+- **Spend cap.** Each Claude answer's cost (from its token and search counts and those prices) is added to `spend.log` in the state directory (one line per answer, `<ET day> <dollars> <job>`; lines from before NEWS-482 have no job; append-only, so jobs running at once can't lose each other's spend), by ET day. Every runner job (story checks and briefs) and the World events feeder count toward the same cap. Once the day's spend reaches `RUNNER_DAILY_CAP_USD`, no more Claude calls are made that day: due stories wait, and one Telegram line says so (once a day). One call can take the day a little past the cap. To see today's spend: `grep "^$(TZ=America/New_York date +%F) " /var/lib/informed-news-feeders/spend.log | awk '{s+=$2} END {print s}'`; for one job, end it with `awk '$3=="brief" {s+=$2} END {print s}'`. The file grows by up to a few hundred lines a day; it can be emptied at any time outside a day you care about.
 - **One run at a time.** A run holds `runner.lock` in the state directory and touches it before each story and after each Claude answer (one story's Claude call is cut off after 12 minutes); a run that finds it touched less than 30 minutes ago is skipped, and an older lock is taken over. A run starts no new story after 20 minutes; the rest wait for the next run.
 - **Dry run** calls Claude (and counts its spend), prints the story post, artifacts and entries it would make, and posts nothing. A new artifact whose link another agent has stored prints with the runner's id; a real check would use the stored one. Every check, dry or real, logs `<story id>: Claude cost $<dollars>`.
 - **Dry run of a change before it merges:** run it from a second checkout, so cron keeps using the first: as `deploy`, `git -C /opt/informed-news fetch origin <branch> && git -C /opt/informed-news worktree add --detach /tmp/runner-try FETCH_HEAD`; as root, the dry-run command below with `/tmp/runner-try/feeders/runner/run-checks.mjs`; then as `deploy`, `git -C /opt/informed-news worktree remove /tmp/runner-try`.
 - **Dry run on named stories** ([NEWS-510](https://informedcrew.atlassian.net/browse/NEWS-510)): `FEEDERS_ENV_FILE=/etc/informed-news/feeders.env node /opt/informed-news/feeders/runner/run-checks.mjs --dry-run --story <story id> --story <story id>` checks those stories, in that order, whether or not they are due and whichever agent owns them. Use it to see how the runner does on a Story Desk story before handing it over. It skips the due list and `RUNNER_MAX_STORIES`, and changes neither the stories nor who owns them. Its Claude calls count toward the daily spend cap; once the cap is reached it stops, exits 0 and says how many stories were left. It holds the same lock as the cron run: if a run is going it prints `already running` and checks nothing, and a cron run that starts meanwhile is skipped. An id the site doesn't have, or a private story of another agent, fails that check and the run exits non-zero. `--story` without `--dry-run`, or with no id, exits 2 before anything is read.
 - **A failure** (Claude, a refused reply, a refused or taken entry id, the site, or a read-back that doesn't show the new check) skips that story, the other due stories still go, and the run sends one Telegram line naming each failed story and exits non-zero. A failed story stays due and is tried again on the next run.
 - **Handing stories over.** First, the site must run a release with [NEWS-420](https://informedcrew.atlassian.net/browse/NEWS-420) (the agent read of a story's recent entries), so the runner sees Story Desk's timeline: `curl -s -H "Authorization: Bearer <runner token>" "http://127.0.0.1:3001/api/ingest/story/<id>/entries?limit=1"` answers `{ "storyId", "items" }`, not a 404 `not found`. (Without it the runner falls back to the latest entry plus its own posts, and `runner.log` shows `no recent-entries read (404); using the fallback` for each story it checks.) Then mint the agent (`docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- add --name "Claude runner"`), then move each story with `checks reassign` ([Story checks](#story-checks-news-400-news-404-news-411)): `--dry-run` first, then with `--reason`. Pilot: `us-borders` first; watch its due checks in `runner.log` and on the site, then reassign the other three. At each story's reassign, switch off Story Desk Bot's site post for that story (clean cut, no parallel running).
-- **The OSINT job** ([NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419), [feeders/osint.md](feeders/osint.md)) uses the same Claude settings, spend cap and lock rules (its lock is `osint.lock`), with its own token, `OSINT_FEEDER_TOKEN`. Its web search reads only the sites in `feeders/osint/sources.json`. Weekdays only; it posts once a day (`osint.json` remembers the day). For a manual try: `--dry-run --any-time`. To set it up: mint the agent (`docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- add --name "OSINT feeder"`) and put its token in `OSINT_FEEDER_TOKEN`. **Add its cron line only at the clean cut, when News Desk's OSINT card step is switched off:** the job skips a day only when News Desk's card is already on the site, so a bot card posted after 6:10 would make two. Until then, use `--dry-run`.
+- **Retiring the OSINT card** ([NEWS-419](https://informedcrew.atlassian.net/browse/NEWS-419), [decision](decisions/2027-01-01-end-the-osint-card.md)). Once, when the checkout moves to the release that drops it: delete the OSINT line from `/etc/cron.d/informed-news-feeders` (on Jan 1, 2027 it was commented out with `#PAUSED-20270101`; don't bring it back), take the `OSINT_FEEDER_TOKEN` line out of the feeders env file without printing the file, and disable the agent: `docker exec -w /app informed-news-app-1 npm run agents --prefix mvp/server -- disable --name "OSINT feeder"`. Don't copy the backup `/root/informed-news-feeders.before-pause-20270101` back whole: it still has the OSINT line. The other paused lines stay paused until Phil says to restore them. `osint.json`, `osint.lock` and `osint.log` can stay; nothing reads them.
 - **The briefs job** ([NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482), [feeders/brief.md](feeders/brief.md)) writes the brief in a story's NOW box with Claude Opus. It uses the runner's `ANTHROPIC_API_KEY`, spend cap and lock rules (its lock is `brief.lock`), with its own token, model, prices and daily limit: the `BRIEF_…` settings in `feeders/feeders.env.example`. A missing one exits 2.
   - **It is off** until `BRIEFS=on` is in the env file. Off, a run logs `briefs are switched off` and exits 0. A dry run works while it is off.
   - **When it runs:** 8:10 AM ET (Phil, Dec 29, 2026), so it can't take the morning cards' share of the daily cap. The job acts only from 8:00 to 8:30 AM ET, so the cron line needs no flag and no hour check: 12:10 UTC is 8:10 AM in New York in summer and 13:10 UTC in winter, and the other run logs `outside 8:00 to 8:30 AM ET` and exits 0 ([NEWS-543](https://informedcrew.atlassian.net/browse/NEWS-543)).

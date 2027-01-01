@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import type { RequestHandler } from 'express';
 
 import { createApp } from './app.js';
-import type { RefreshRunner } from './services/refreshRunner.js';
 
 async function startServer(app: { listen: (...args: any[]) => Server }): Promise<{
   baseUrl: string;
@@ -27,32 +26,22 @@ async function startServer(app: { listen: (...args: any[]) => Server }): Promise
   };
 }
 
-function makeRefreshRunner(): RefreshRunner {
-  return {
-    isRunning: () => false,
-    runningSince: () => null,
-    run: async (): Promise<never> => {
-      throw new Error('unexpected refresh');
-    },
-  };
-}
-
-test('shell paths hit the shell, other pages are 404, Express keeps healthz and /api/fetch', async () => {
+test('shell paths hit the shell, other pages are 404, Express keeps healthz and /api/topics', async () => {
   process.env.SESSION_SECRET = 'test-secret';
   process.env.MVP_PASSWORD = 'pw';
   delete process.env.MVP_PASSWORD_HASH;
 
   const shellSeen: string[] = [];
-  let fetchRequestCount = 0;
+  let apiRequestCount = 0;
   const shellHandler: RequestHandler = (req, res) => {
     shellSeen.push(req.path);
-    if (req.path === '/api/fetch') {
-      fetchRequestCount += 1;
+    if (req.path === '/api/topics') {
+      apiRequestCount += 1;
     }
     res.status(200).send('shell-page');
   };
 
-  const app = createApp({ refreshRunner: makeRefreshRunner(), shellHandler });
+  const app = createApp({ shellHandler });
   const { baseUrl, close } = await startServer(app);
 
   try {
@@ -72,13 +61,13 @@ test('shell paths hit the shell, other pages are 404, Express keeps healthz and 
     assert.equal(healthz.status, 200);
     assert.equal(((await healthz.json()) as { status: string }).status, 'ok');
 
-    const fetchResp = await fetch(`${baseUrl}/api/fetch`, {
+    const fetchResp = await fetch(`${baseUrl}/api/topics`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{}',
     });
     assert.equal(fetchResp.status, 401);
-    assert.equal(fetchRequestCount, 0, 'the shell does not see /api/fetch; Express answered');
+    assert.equal(apiRequestCount, 0, 'the shell does not see /api/topics; Express answered');
 
     assert.deepEqual(shellSeen, ['/shell', '/shell/deep', '/shell/missing', '/', '/brief', '/latest/world/1']);
   } finally {
@@ -97,7 +86,7 @@ test('with a shell handler GET / and GET /shell are the shell; without one GET /
     res.status(200).send('shell-page');
   };
 
-  const app = createApp({ refreshRunner: makeRefreshRunner(), shellHandler });
+  const app = createApp({ shellHandler });
   const { baseUrl, close } = await startServer(app);
 
   try {
@@ -114,7 +103,7 @@ test('with a shell handler GET / and GET /shell are the shell; without one GET /
     await close();
   }
 
-  const bare = await startServer(createApp({ refreshRunner: makeRefreshRunner() }));
+  const bare = await startServer(createApp());
   try {
     const root = await fetch(`${bare.baseUrl}/`);
     assert.equal(root.status, 200);
@@ -136,7 +125,7 @@ test('shell next() with no error on /shell/missing is 404', async () => {
     }
     res.status(200).send('shell-page');
   };
-  const app = createApp({ refreshRunner: makeRefreshRunner(), shellHandler });
+  const app = createApp({ shellHandler });
   const { baseUrl, close } = await startServer(app);
 
   try {
@@ -154,7 +143,7 @@ test('the shell fonts are cached for a year; shell pages are not (NEWS-403)', as
   const shellHandler: RequestHandler = (_req, res) => {
     res.status(200).send('shell');
   };
-  const { baseUrl, close } = await startServer(createApp({ refreshRunner: makeRefreshRunner(), shellHandler }));
+  const { baseUrl, close } = await startServer(createApp({ shellHandler }));
   try {
     const font = await fetch(`${baseUrl}/shell/fonts/Geist-Variable.woff2`);
     assert.equal(font.headers.get('cache-control'), 'public, max-age=31536000, immutable');
@@ -178,7 +167,7 @@ test('a shell font the build lacks gets no year-long cache on its 404 (NEWS-403)
   process.env.MVP_PASSWORD = 'pw';
   delete process.env.MVP_PASSWORD_HASH;
   const shellHandler: RequestHandler = (_req, _res, next) => next();
-  const { baseUrl, close } = await startServer(createApp({ refreshRunner: makeRefreshRunner(), shellHandler }));
+  const { baseUrl, close } = await startServer(createApp({ shellHandler }));
   try {
     const font = await fetch(`${baseUrl}/shell/fonts/Geist-Variable.woff2?v=1`);
     assert.equal(font.status, 404);

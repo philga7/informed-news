@@ -1,9 +1,5 @@
 export {
-	FEEDBACK_COMMENT_MAX,
 	briefCard,
-	feedbackEntry,
-	feedbackListBody,
-	feedbackSavedBody,
 	lessLikeThisSavedBody,
 	lessLikeThisUrl,
 	removeSeedSavedBody,
@@ -12,8 +8,6 @@ export {
 } from './fixtures';
 export type {
 	BriefCardFixture,
-	FeedbackEntry,
-	FeedbackSignal,
 	LessLikeThisBody,
 } from './fixtures';
 export { installBriefFetchMock, jsonResponse } from './fetchMock';

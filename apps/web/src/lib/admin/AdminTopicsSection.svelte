@@ -6,7 +6,6 @@
 	import TopicCard from '$lib/topics/TopicCard.svelte';
 	import TopicForm from '$lib/topics/TopicForm.svelte';
 	import TopicsMuteSection from '$lib/topics/TopicsMuteSection.svelte';
-	import { FILTERED_TOPICS_LINK } from '$lib/topics/filteredOut';
 	import { readViewerAdmin } from '$lib/shell/viewerAdmin';
 	import {
 		fetchTopicsPage,
@@ -431,7 +430,6 @@
 
 		<p class="note">
 			{TOPICS_FOOTER_NOTE}
-			<a href="/shell/filtered">{FILTERED_TOPICS_LINK}</a>
 		</p>
 		<p class="note">
 			<button type="button" class="pill" onclick={handleLogout}>{TOPICS_LOGOUT_LABEL}</button>

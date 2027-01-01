@@ -24,71 +24,16 @@ describe('sharedHrefVisit', () => {
 	});
 });
 
-const FAILED_AT = '2026-11-12T00:05:00.000Z';
-
 describe('parseBriefStatus', () => {
-	it('yields status from a fixture body whose topic overview is dropped', () => {
+	it('reads the version and the sign-in, and ignores what an older server still sends', () => {
 		expect(
-			parseBriefStatus({
-				ok: true,
-				fixture: true,
-				sections: [],
-				quiet: [],
-				version: '0.41.0',
-				signedIn: true,
-				keysOn: true,
-				refresh: { running: false },
-			}),
-		).toEqual({
-			version: '0.41.0',
-			signedIn: true,
-			keysOn: true,
-			running: false,
-			runningSince: null,
-			lastFetchAt: null,
-			lastFetchOk: null,
-			nextAt: null,
-		});
+			parseBriefStatus({ ok: true, version: '0.41.0', signedIn: true, keysOn: true, refresh: { running: false } }),
+		).toEqual({ version: '0.41.0', signedIn: true });
 	});
 
-	it('treats missing flags as signed out and keys off', () => {
-		expect(parseBriefStatus({ ok: true, fixture: true })).toEqual({
-			version: 'unknown',
-			signedIn: false,
-			keysOn: false,
-			running: false,
-			runningSince: null,
-			lastFetchAt: null,
-			lastFetchOk: null,
-			nextAt: null,
-		});
-	});
-
-	it('keeps refresh.runningSince when it is a string, and null when it is missing', () => {
-		const since = '2026-11-12T15:04:00.000Z';
-		expect(
-			parseBriefStatus({
-				refresh: { running: true, runningSince: since },
-			})?.runningSince,
-		).toBe(since);
-		expect(parseBriefStatus({ refresh: { running: true } })?.runningSince).toBeNull();
-	});
-
-	it('keeps completedAt and ok false for a last failed run', () => {
-		const status = parseBriefStatus({
-			ok: true,
-			refresh: {
-				running: false,
-				last: {
-					ok: false,
-					startedAt: '2026-11-12T00:00:00.000Z',
-					completedAt: FAILED_AT,
-					error: 'fetch failed',
-				},
-			},
-		});
-		expect(status?.lastFetchAt).toBe(FAILED_AT);
-		expect(status?.lastFetchOk).toBe(false);
+	it('treats missing fields as signed out, version unknown', () => {
+		expect(parseBriefStatus({ ok: true })).toEqual({ version: 'unknown', signedIn: false });
+		expect(parseBriefStatus(null)).toBeNull();
 	});
 });
 
@@ -115,40 +60,4 @@ describe('loadBrief status', () => {
 		expect(loaded.status).toMatchObject({ version: '0.41.0', signedIn: false });
 	});
 
-	it('returns status when the overview is a fixture and drops the topic overview', async () => {
-		vi.stubGlobal(
-			'fetch',
-			vi.fn(async (input: RequestInfo | URL) => {
-				const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-				if (url === '/api/brief/overview') {
-					return jsonResponse(200, {
-						ok: true,
-						fixture: true,
-						sections: [],
-						quiet: [],
-						version: '0.41.0',
-						signedIn: true,
-						keysOn: false,
-						refresh: {
-							running: false,
-							last: { ok: false, completedAt: FAILED_AT },
-						},
-					});
-				}
-				return jsonResponse(404, { ok: false });
-			}),
-		);
-		const loaded = await loadBrief();
-		expect(loaded.overview).toBeNull();
-		expect(loaded.status).toEqual({
-			version: '0.41.0',
-			signedIn: true,
-			keysOn: false,
-			running: false,
-			runningSince: null,
-			lastFetchAt: FAILED_AT,
-			lastFetchOk: false,
-			nextAt: null,
-		});
-	});
 });

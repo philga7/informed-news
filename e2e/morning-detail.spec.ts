@@ -63,7 +63,7 @@ const ANSWERS: Record<string, unknown> = {
 async function mockApi(page: Page): Promise<void> {
 	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }));
 	await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: { storiesAt: ago(30), cfpAt: ago(30), alertsAt: ago(45) } } }));
-	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { ok: true, version: 'e2e', signedIn: true, keysOn: true, refresh: { running: false, runningSince: null, last: null }, topics: [] } }));
+	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { ok: true, version: 'e2e', signedIn: true, refresh: { running: false, runningSince: null, last: null }, topics: [] } }));
 	await page.route('**/api/morning/*/*', (route) => {
 		const card = new URL(route.request().url()).pathname.split('/')[3] ?? '';
 		const body = ANSWERS[card];
@@ -114,8 +114,8 @@ test('a Morning card on the dashboard opens its page for the day it shows', asyn
 				morning: {
 					bluf: null,
 					weather: null,
-					market: null,
-					osint: { id: 'grok:morning:osint:2026-11-12', postedAt: ago(120), body: 'Washington is pairing diplomacy with force protection.', link: null, data: null },
+					market: { id: 'grok:morning:market:2026-11-12', postedAt: ago(120), body: 'Indices slipped at the open.', link: null, data: null },
+					osint: { id: 'osint:2026-11-12', postedAt: ago(120), body: 'Washington is pairing diplomacy with force protection.', link: null, data: null },
 				},
 				breaking: [],
 				cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
@@ -124,7 +124,7 @@ test('a Morning card on the dashboard opens its page for the day it shows', asyn
 		}),
 	);
 	await page.goto('/');
-	await page.getByText('Washington is pairing diplomacy with force protection.').click();
-	await expect(page).toHaveURL(/\/shell\/morning\/osint\/2026-11-12$/);
-	await expect(page.getByRole('heading', { level: 1, name: 'OSINT brief · Thu Nov 12' })).toBeVisible();
+	await page.getByText('Indices slipped at the open.').click();
+	await expect(page).toHaveURL(/\/shell\/morning\/market\/2026-11-12$/);
+	await expect(page.getByRole('heading', { level: 1, name: 'Market brief · Thu Nov 12' })).toBeVisible();
 });

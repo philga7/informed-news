@@ -5,7 +5,7 @@
 Informed News is pivoting to an OSINT-oriented product shell:
 
 1. **UI:** The SvelteKit shell under `apps/web/` (code derived from the removed Kite fork, MIT) — default `npm run dev` entry
-2. **API / pipeline:** `mvp/server` — CFP / curated RSS / topic-search ingest, JSON store, Ollama Brief summaries (X history via [birdclaw](docs/BIRDCLAW.md), not xcancel)
+2. **API / pipeline:** `mvp/server` — ingest from the feeders and bots, Postgres stories, JSON store for topics and the Brief; it fetches no feeds and calls no hosted AI (X history via [birdclaw](docs/BIRDCLAW.md), not xcancel)
 3. **Owned brief:** Pipeline output maps into the shell Brief (not Kagi-hosted `kite.json` long-term)
 4. **Archived:** `_legacy/mvp-web/` (former React feed, NEWS-46) — reference only; not started by default scripts
 
@@ -18,26 +18,25 @@ apps/web (SvelteKit shell UI)
     ← owned brief adapter on mvp/server (topic Brief: sections per topic, docs/BRIEF.md)
 mvp/server (Express)
     → mvp/data/*.json
-    refresh (timer every REFRESH_INTERVAL_HOURS + startup catch-up + POST /api/fetch, single-flight):
-    → CFP RSS + publisher scrape (+ curated RSS)
-    → topic search: Google News RSS + local SearXNG (docs/TOPIC_SEARCH.md)
-    → triage: keyword/mute → dedupe → Jev headline → scrape survivors → Jev body (docs/TRIAGE.md)
-    → Brief summaries: Ollama, shown stories only (top 3 per topic at refresh, rest on demand)
-    → Ollama Cloud (Brief summaries)
+    clean-up (timer every REFRESH_INTERVAL_HOURS + startup catch-up): prunes old articles, fetches nothing
+    → Postgres (stories, entries, Morning items, CFP, Breaking, accounts)
+feeders/ (cron on the VPS, each its own ingest agent)
+    → POST /api/ingest/…
+    → Anthropic (story checks, story briefs, World events): the only hosted AI
 ```
 
-The shell (`apps/web`) is the only UI. The server serves the built shell when `WEB_BUILD_DIR` is set; `npm run dev` runs the Vite dev server with an `/api` proxy. The server starts an auto-refresh scheduler (`startRefreshScheduler` in `mvp/server/src/index.ts`) that spends real API budget (CFP, search, Jev, Ollama). Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without refreshing. `npm run test:e2e` uses its own hermetic stack (`e2e/stack/`: own ports, seeded temp data dir, generated env file with refresh off and no AI keys) — never the dev server, `mvp/data` or `mvp/.env`. `npm test` in `mvp/server` runs through `src/testing/withTempDataDir.ts`, which points `MVP_DATA_DIR` at a fresh temp dir and fails the run if any test leaves files there, so a test that forgets a store stub or temp path is caught instead of touching `mvp/data`. Running a test file directly with `node --test` skips that net; wrap it the same way (`node --import tsx src/testing/withTempDataDir.ts node --import tsx --test <file>`). `createApp` never starts timers.
+The shell (`apps/web`) is the only UI. The server serves the built shell when `WEB_BUILD_DIR` is set; `npm run dev` runs the Vite dev server with an `/api` proxy. The server starts a clean-up timer (`startRefreshScheduler` in `mvp/server/src/index.ts`) that prunes old stored stories and spends nothing. `REFRESH_INTERVAL_HOURS=off` turns it off. `npm run test:e2e` uses its own hermetic stack (`e2e/stack/`: own ports, seeded temp data dir, generated env file with the timer off) — never the dev server, `mvp/data` or `mvp/.env`. `npm test` in `mvp/server` runs through `src/testing/withTempDataDir.ts`, which points `MVP_DATA_DIR` at a fresh temp dir and fails the run if any test leaves files there, so a test that forgets a store stub or temp path is caught instead of touching `mvp/data`. Running a test file directly with `node --test` skips that net; wrap it the same way (`node --import tsx src/testing/withTempDataDir.ts node --import tsx --test <file>`). `createApp` never starts timers.
 
 ### Layout
 
 ```
 apps/
-└── web/             # Shell UI: dashboard at / and /shell, Brief at /shell/topics, Topics, Filtered
+└── web/             # Shell UI: dashboard at / and /shell, Brief at /shell/topics, Topics
 mvp/
-├── server/          # Express API (auth, fetch, articles) — keep
+├── server/          # Express API (auth, stories, topics, ingest) — keep
 ├── data/            # Runtime JSON (gitignored)
 ├── .env.example
-└── SMOKE.md         # API smoke (fetch + citations)
+└── SMOKE.md         # API smoke (sign-in, Brief, Add story)
 docs/
 └── AGENT_SKILLS.md   # Portable repo-local skills recipe
 .cursor/skills/         # Cursor agent skills (shape → gate → build)
@@ -73,14 +72,13 @@ Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product
 - New UI records (stories and entries, Morning items, CFP roundups) go through the Postgres store. App code calls that store and does not write SQL. Postgres is chosen over SQLite and Supabase. The data-layer memo's SQLite recommendation is superseded, and the 2026-11-12 proposed Supabase entry is superseded. Do not call Supabase for data: the live path uses Supabase Auth only: no Supabase database, data API or storage. Do not stand Postgres up on the VPS without Phil's approval. The password stays in `POSTGRES_PASSWORD` in the env file, not in the repo. The Postgres container receives only `POSTGRES_*` values from its own env file (`postgres.env` on the VPS). The QA app logs in as role `informed_news_qa` to database `informed_news_qa` on the shared `informed-news-db` network, and `instanceGuard` refuses the live database and the live role `informed_news`. The QA compose project does not define a Postgres service. `informed-news-db` is an external network, and neither project's `down` removes it.
 - Protect mutating/list APIs with session middleware (`requireApiSession`)
 - Env vars load from `mvp/.env` (see `mvp/.env.example`)
-- Dual citations on articles when scrape succeeds (`cfpUrl`, `publisherUrl`)
 - Compat surface: [docs/MVP_API_COMPAT.md](docs/MVP_API_COMPAT.md)
 
 ### Framing / AI
 
 - The Radar and claims desk (Epic **J**), with its classify and enrich routes, is removed (NEWS-563). Its honesty standard still binds ([docs/CLAIMS_DISCERNMENT.md](docs/CLAIMS_DISCERNMENT.md))
 - Always treat AI-assisted analysis as not ground truth — status/evidence, not verdicts
-- Do not invent alternate model stacks without an explicit request
+- Anthropic is the only paid AI provider ([decision](docs/decisions/2027-01-01-anthropic-only.md)). Do not add another, and do not add an Anthropic client or key to `mvp/server`, without a new decision. The local EmbeddingGemma model is for embeddings only
 
 ### Security
 
@@ -89,12 +87,12 @@ Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product
 - Prefer `MVP_PASSWORD_HASH` over plaintext password in shared environments
 - Keep MIT attribution (`NOTICE`, `THIRD_PARTY.md`); do not ship Kagi trademarks as product chrome (NEWS-45)
 - Default brief API is owned `mvp/server` adapter ([docs/OWNED_BRIEF.md](docs/OWNED_BRIEF.md)); `kite.kagi.com` is opt-in CC BY-NC only
-- Product routes: dashboard `/` and `/shell`; Brief on All topics `/shell/topics` and topic pages `/shell/topics/<id>` (`/brief` and `/latest/…` redirect there); Edit topics `/shell/topics/edit`; Filtered `/shell/filtered`. Finance/Situation/Listen reserved in docs only ([docs/ROUTE_MAP.md](docs/ROUTE_MAP.md), NEWS-42)
+- Product routes: dashboard `/` and `/shell`; Brief on All topics `/shell/topics` and topic pages `/shell/topics/<id>` (`/brief` and `/latest/…` redirect there); Edit topics `/shell/topics/edit`. Finance/Situation/Listen reserved in docs only ([docs/ROUTE_MAP.md](docs/ROUTE_MAP.md), NEWS-42)
 - Leftover Kagi Maps / Translate / account-sync UX stays gated off ([docs/KAGI_SERVICE_CLEANUP.md](docs/KAGI_SERVICE_CLEANUP.md), NEWS-47)
 
 ## When adding features
 
-1. The shell (`apps/web`) is the only UI: dashboard at `/` and `/shell`, Brief on All topics (`/shell/topics`) and topic pages (`/shell/topics/<id>`; `/brief` and `/latest/…` redirect there), Edit topics at `/shell/topics/edit`, Filtered at `/shell/filtered`. Kite is removed (NEWS-313). `npm run dev` is `mvp/server + shell`
+1. The shell (`apps/web`) is the only UI: dashboard at `/` and `/shell`, Brief on All topics (`/shell/topics`) and topic pages (`/shell/topics/<id>`; `/brief` and `/latest/…` redirect there), Edit topics at `/shell/topics/edit`. Kite is removed (NEWS-313). `npm run dev` is `mvp/server + shell`
 2. Pipeline types/services under `mvp/server`
 3. Routes live in `mvp/server/src/app.ts` (`createApp`) (plus auth router)
 4. Update README / this file / smoke docs when the operator path changes
@@ -114,7 +112,7 @@ Informed News work uses the **NEWS** project on Atlassian (`informedcrew.atlassi
 
 **Item ordering:** [docs/ROADMAP.md](docs/ROADMAP.md). Product direction: [docs/VISION.md](docs/VISION.md). Binding choices: [docs/DECISIONS.md](docs/DECISIONS.md). **Current next** is read from the [Current next](docs/ROADMAP.md#current-next) section of ROADMAP, which holds the infrastructure pause and the build order after it. Each step starts on Phil's go. Epic **L** [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84) (topic-driven brief) has shipped and is not current next. Ask Phil before picking anything outside that order or Epic **K** [NEWS-83](https://informedcrew.atlassian.net/browse/NEWS-83) bug intake. [NEWS-220](https://informedcrew.atlassian.net/browse/NEWS-220) and [NEWS-222](https://informedcrew.atlassian.net/browse/NEWS-222) are paused and stay To Do in Jira on purpose: do not start them. Do not start [NEWS-201](https://informedcrew.atlassian.net/browse/NEWS-201) either: it is absorbed by the shipped story pages. [NEWS-202](https://informedcrew.atlassian.net/browse/NEWS-202) and [NEWS-203](https://informedcrew.atlassian.net/browse/NEWS-203) are superseded by the removal of Kite ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313)). The claims desk (Epic **J**) and the Developing desk (Epic **I**, [NEWS-57](https://informedcrew.atlassian.net/browse/NEWS-57)) are gone: NEWS-563 removed their server code. Do not rebuild them without a new ticket. Ask before their Later children or Epics **B–G** and **N**; a place in the order is not a go.
 
-**AI split (from Epic J, still binding):** TypeSafe / Jev = structured judgments (Choice / Score / Noul + confidence). Ollama = Brief verbiage only. No Verified badges or claim verdicts.
+**AI (binding since Jan 1, 2027, [decision](docs/decisions/2027-01-01-topic-scoring-not-replaced.md)):** Anthropic is the only paid AI provider, and the local EmbeddingGemma model is for embeddings only. No model scores stories for topics. Still binding from Epic J: no Verified badges or claim verdicts.
 
 ## Agent skill loop
 

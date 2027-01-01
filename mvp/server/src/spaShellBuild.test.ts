@@ -7,7 +7,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { RequestHandler } from 'express';
 
 import { createApp } from './app.js';
-import type { RefreshRunner } from './services/refreshRunner.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const handlerPath = path.join(repoRoot, 'apps/web/build/handler.js');
@@ -30,16 +29,6 @@ async function startServer(app: { listen: (...args: any[]) => Server }): Promise
       await new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
       }),
-  };
-}
-
-function makeRefreshRunner(): RefreshRunner {
-  return {
-    isRunning: () => false,
-    runningSince: () => null,
-    run: async (): Promise<never> => {
-      throw new Error('unexpected refresh');
-    },
   };
 }
 
@@ -69,7 +58,6 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
   delete process.env.MVP_PASSWORD_HASH;
 
   const app = createApp({
-    refreshRunner: makeRefreshRunner(),
     shellHandler: mod.handler,
   });
   const { baseUrl, close } = await startServer(app);
@@ -191,9 +179,7 @@ test('built shell serves /shell and /shell/deep; GET / is the shell', async () =
   }
 
   // The JSON home page is registered only when no shell handler is mounted.
-  const jsonApp = createApp({
-    refreshRunner: makeRefreshRunner(),
-  });
+  const jsonApp = createApp();
   const jsonServer = await startServer(jsonApp);
   try {
     const root = await fetch(`${jsonServer.baseUrl}/`);
@@ -215,7 +201,6 @@ test('built shell redirects /latest and /latest/world, and serves /latest/world/
   delete process.env.MVP_PASSWORD_HASH;
 
   const app = createApp({
-    refreshRunner: makeRefreshRunner(),
     shellHandler: mod.handler,
   });
   const { baseUrl, close } = await startServer(app);

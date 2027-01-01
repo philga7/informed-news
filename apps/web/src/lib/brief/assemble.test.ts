@@ -1,52 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	BRIEF_ADDED_BY_YOU_LABEL,
-	BRIEF_AI_SUMMARY_NOTE,
 	BRIEF_ALL_FILTERED,
-	BRIEF_FULL_STORY_ERROR,
-	BRIEF_FULL_STORY_LOADING,
-	BRIEF_FULL_STORY_PARSE_ERROR,
-	BRIEF_FULL_STORY_UNAVAILABLE,
-	fullStoryErrorCopy,
 	BRIEF_LESS_LABEL,
 	BRIEF_LEVEL_LABEL,
-	BRIEF_OFFICIAL_LABEL,
 	BRIEF_OTHER_SECTION_NAME,
 	BRIEF_QUIET_PREFIX,
 	BRIEF_STORIES_SECTION_TITLE,
-	BRIEF_SUMMARY_ERROR,
-	BRIEF_SUMMARY_LOADING,
-	BRIEF_SUMMARY_LOGIN_HINT,
-	BRIEF_SUMMARY_MISSING,
-	BRIEF_SUMMARY_UNAVAILABLE,
 	CONTENT_FILTER_STORAGE_KEY,
-	SHARED_STORY_NOT_FOUND,
-	TOPIC_BRIEF_CATEGORY_ID,
 	decideTopicBriefFilterMatches,
 	filteredCountLabel,
-	fullStoryLine,
-	applyFullStory,
 	articleLinks,
-	autoFullStoryRequestKeys,
 	createSeenBatcher,
-	nextRefreshLabel,
-	shouldRequestFullStory,
-	updatedLabel,
 	groupTopicBrief,
 	hideFilteredStories,
 	isManualSeedStory,
-	isOfficialStory,
 	isTopicBriefStory,
 	loadContentFilter,
 	moreLabel,
 	openKeysForFilterDecision,
 	outletBadge,
 	quietLine,
-	sharedStoryInList,
 	shouldFilterStory,
 	storyKey,
 	storyKeys,
-	summaryLine,
 	survivingExpandedStories,
 	toggleExpandAllKeys,
 	type BriefOverviewSection,
@@ -59,15 +36,12 @@ function makeStory(id: string, overrides: Partial<Story> = {}): Story {
 		cluster_number: 1,
 		category: 'world',
 		title: `Story ${id}`,
-		short_summary: '',
 		articles: [],
 		informed_article_id: id,
 		informed_topic_id: 'core-1',
 		informed_topic_name: 'Core one',
 		informed_more: false,
 		informed_outlet_count: 1,
-		informed_labels: [],
-		informed_summary_status: 'missing',
 		...overrides,
 	};
 }
@@ -176,7 +150,7 @@ describe('hideFilteredStories (NEWS-141)', () => {
 
 describe('decideTopicBriefFilterMatches (NEWS-150)', () => {
 	const matchRatepayers = (story: Story) =>
-		story.short_summary?.includes('ratepayers') ? ['ratepayers'] : [];
+		story.title?.includes('ratepayers') ? ['ratepayers'] : [];
 
 	it("carries an open card's decision across a reload (new story object) by story key", () => {
 		const before = makeStory('a');
@@ -186,7 +160,7 @@ describe('decideTopicBriefFilterMatches (NEWS-150)', () => {
 		expect(first.carry.get('a')).toEqual([]);
 
 		const afterReload = makeStory('a', {
-			short_summary: 'Overnight bills change for ratepayers.',
+			title: 'Overnight bills change for ratepayers.',
 		});
 		const second = decideTopicBriefFilterMatches(
 			[afterReload],
@@ -209,10 +183,10 @@ describe('decideTopicBriefFilterMatches (NEWS-150)', () => {
 		);
 
 		const reloadedOpen = makeStory('open', {
-			short_summary: 'Overnight bills change for ratepayers.',
+			title: 'Overnight bills change for ratepayers.',
 		});
 		const reloadedClosed = makeStory('closed', {
-			short_summary: 'Overnight bills change for ratepayers.',
+			title: 'Overnight bills change for ratepayers.',
 		});
 		const afterReload = decideTopicBriefFilterMatches(
 			[reloadedOpen, reloadedClosed],
@@ -270,7 +244,7 @@ describe('openKeysForFilterDecision (NEWS-154)', () => {
 
 	it('re-decides a closed card after the last open card closes (carry no longer shields it)', () => {
 		const matchRatepayers = (story: Story) =>
-			story.short_summary?.includes('ratepayers') ? ['ratepayers'] : [];
+			story.title?.includes('ratepayers') ? ['ratepayers'] : [];
 		const story = makeStory('a');
 		const first = decideTopicBriefFilterMatches(
 			[story],
@@ -280,7 +254,7 @@ describe('openKeysForFilterDecision (NEWS-154)', () => {
 		);
 		expect(first.carry.get('a')).toEqual([]);
 
-		story.short_summary = 'Overnight bills change for ratepayers.';
+		story.title = 'Overnight bills change for ratepayers.';
 		const { effectiveOpen } = openKeysForFilterDecision(
 			new Set(),
 			first.carry,
@@ -362,8 +336,6 @@ describe('shouldFilterStory', () => {
 	const story: Story = {
 		title: 'U.S. adults see a rate change',
 		category: 'Economy',
-		short_summary: 'Bills shift for ratepayers overnight.',
-		perspectives: [{ text: 'Markets wobble', sources: [{ name: 'Reuters' }] }],
 		domains: [{ name: 'example.com' }],
 		articles: [{ link: 'https://news.example/c++', domain: 'news.example' }],
 	};
@@ -375,20 +347,17 @@ describe('shouldFilterStory', () => {
 		});
 	});
 
-	it('matches title and category in title scope, not the summary', () => {
+	it('matches title and category in title scope, not the outlet', () => {
 		expect(shouldFilterStory(story, ['economy'], 'title').shouldFilter).toBe(true);
-		expect(shouldFilterStory(story, ['ratepayers'], 'title').matchedKeywords).toEqual([]);
+		expect(shouldFilterStory(story, ['example.com'], 'title').matchedKeywords).toEqual([]);
 	});
 
-	it('matches the summary in summary scope, not the title', () => {
-		expect(shouldFilterStory(story, ['ratepayers'], 'summary').matchedKeywords).toEqual([
-			'ratepayers',
-		]);
-		expect(shouldFilterStory(story, ['economy'], 'summary').shouldFilter).toBe(false);
+	it('reads an old saved "summary" choice as title, since cards have no summaries (NEWS-572)', () => {
+		expect(shouldFilterStory(story, ['economy'], 'summary').shouldFilter).toBe(true);
+		expect(shouldFilterStory(story, ['example.com'], 'summary').shouldFilter).toBe(false);
 	});
 
-	it('matches perspectives, domains, and article text in all scope', () => {
-		expect(shouldFilterStory(story, ['reuters'], 'all').shouldFilter).toBe(true);
+	it('matches domains and article text in all scope', () => {
 		expect(shouldFilterStory(story, ['example.com'], 'all').shouldFilter).toBe(true);
 		expect(shouldFilterStory(story, ['c++'], 'all').matchedKeywords).toEqual(['c++']);
 	});
@@ -462,32 +431,6 @@ describe('loadContentFilter', () => {
 	});
 });
 
-describe('sharedStoryInList', () => {
-	const stories = [
-		makeStory('first', { title: 'First', cluster_number: 7 }),
-		makeStory('second', { title: 'Second', cluster_number: 3 }),
-	];
-
-	it('finds a story index inside the list and misses one past its end', () => {
-		expect(sharedStoryInList(stories, { storyIndex: 1 })).toBe(true);
-		expect(sharedStoryInList(stories, { storyIndex: 2 })).toBe(false);
-		expect(sharedStoryInList([], { storyIndex: 0 })).toBe(false);
-	});
-
-	it('looks a cluster id up by cluster number, ahead of the index', () => {
-		expect(sharedStoryInList(stories, { clusterId: 7 })).toBe(true);
-		expect(sharedStoryInList(stories, { clusterId: 1 })).toBe(false);
-		expect(sharedStoryInList(stories, { clusterId: 99, storyIndex: 0 })).toBe(false);
-	});
-
-	it('misses when the link names no story', () => {
-		expect(sharedStoryInList(stories, { storyIndex: null, clusterId: null })).toBe(false);
-		expect(SHARED_STORY_NOT_FOUND).toBe(
-			"The shared story couldn't be found, so you're seeing the latest stories.",
-		);
-	});
-});
-
 describe('card copy helpers', () => {
 	it('outletBadge counts other outlets', () => {
 		expect(outletBadge(undefined)).toBeNull();
@@ -498,13 +441,6 @@ describe('card copy helpers', () => {
 		expect(outletBadge(Number.NaN)).toBeNull();
 	});
 
-	it('isOfficialStory reads the official label', () => {
-		expect(isOfficialStory(makeStory('a', { informed_labels: ['official'] }))).toBe(true);
-		expect(isOfficialStory(makeStory('a'))).toBe(false);
-		expect(isOfficialStory(makeStory('a', { informed_labels: undefined }))).toBe(false);
-		expect(BRIEF_OFFICIAL_LABEL).toBe('Official statement');
-	});
-
 	it('isManualSeedStory and isTopicBriefStory', () => {
 		expect(isManualSeedStory(makeStory('a', { informed_added_by_you: true }))).toBe(true);
 		expect(isManualSeedStory(makeStory('a'))).toBe(false);
@@ -512,35 +448,6 @@ describe('card copy helpers', () => {
 		expect(isTopicBriefStory(makeStory('a', { informed_article_id: '' }))).toBe(false);
 		expect(isTopicBriefStory(makeStory('a', { informed_article_id: undefined }))).toBe(false);
 		expect(BRIEF_ADDED_BY_YOU_LABEL).toBe('Added by you');
-	});
-
-	it('summaryLine maps each summary status', () => {
-		expect(
-			summaryLine(makeStory('a', { informed_summary_status: 'ok', short_summary: ' Text. ' })),
-		).toEqual({ kind: 'ok', text: 'Text.', note: BRIEF_AI_SUMMARY_NOTE });
-		expect(summaryLine(makeStory('a', { informed_summary_status: 'unavailable' }))).toEqual({
-			kind: 'unavailable',
-			text: BRIEF_SUMMARY_UNAVAILABLE,
-		});
-		expect(summaryLine(makeStory('a', { informed_summary_status: 'missing' }))).toEqual({
-			kind: 'missing',
-			text: BRIEF_SUMMARY_MISSING,
-		});
-		expect(
-			summaryLine(makeStory('a', { informed_summary_status: 'ok', short_summary: '  ' })),
-		).toBeNull();
-		expect(summaryLine(makeStory('a', { informed_summary_status: undefined }))).toBeNull();
-	});
-
-	it('fullStoryLine shows quiet copy for unavailable and nothing otherwise', () => {
-		expect(fullStoryLine(makeStory('a', { informed_full_story_status: 'unavailable' }))).toEqual({
-			kind: 'unavailable',
-			text: BRIEF_FULL_STORY_UNAVAILABLE,
-		});
-		expect(fullStoryLine(makeStory('a', { informed_full_story_status: 'ok' }))).toBeNull();
-		expect(fullStoryLine(makeStory('a', { informed_full_story_status: 'missing' }))).toBeNull();
-		expect(fullStoryLine(makeStory('a', { informed_full_story_status: 'error' }))).toBeNull();
-		expect(fullStoryLine(makeStory('a'))).toBeNull();
 	});
 
 	it('moreLabel and quietLine', () => {
@@ -556,53 +463,12 @@ describe('card copy helpers', () => {
 		expect(BRIEF_ALL_FILTERED).toBe('Your keyword filters hide every story in your Brief.');
 		expect(BRIEF_STORIES_SECTION_TITLE).toBe('Your topics');
 		expect(BRIEF_LEVEL_LABEL).toEqual({ core: 'Core', watch: 'Watch' });
-		expect(TOPIC_BRIEF_CATEGORY_ID).toBe('world');
-		expect(BRIEF_SUMMARY_LOADING).toBe('Loading summary…');
-		expect(BRIEF_SUMMARY_LOGIN_HINT).toBe('Log in on Topics to load summaries');
-		expect(BRIEF_SUMMARY_ERROR).toBe('Summary could not be loaded right now.');
-		expect(BRIEF_FULL_STORY_LOADING).toBe('Loading full story…');
 	});
 
-	it('NEWS-215 shows an honest parse failure, not the generic or Ollama copy', () => {
-		const copy = fullStoryErrorCopy(502, 'parse_failed');
-		expect(copy).toBe(BRIEF_FULL_STORY_PARSE_ERROR);
-		expect(copy).not.toBe(BRIEF_FULL_STORY_ERROR);
-		expect(copy).not.toMatch(/ollama/i);
-		expect(fullStoryErrorCopy(502, 'error')).toBe(BRIEF_FULL_STORY_ERROR);
-	});
-
-	it('keeps full story, source links, seen marks, and the refresh clock', async () => {
-		const now = new Date('2026-11-07T15:00:00.000Z');
-		expect(
-			updatedLabel({ lastSuccess: { completedAt: '2026-11-07T14:55:00.000Z' }, nextAt: null }, now),
-		).toBe('Updated 5 min ago');
-		expect(updatedLabel(null, now)).toBe('Not refreshed yet');
-		expect(nextRefreshLabel('2026-11-07T14:00:00.000Z', now)).toBe('Next refresh due now');
-		expect(nextRefreshLabel(null, now)).toBeNull();
-
+	it('keeps source links and seen marks', async () => {
 		expect(articleLinks(makeStory('a', { articles: [{ link: 'https://example.com/a', domain: 'example.com', title: 'Piece' }, { link: 'notaurl' }] }))).toEqual([
 			{ href: 'https://example.com/a', label: 'example.com' },
 		]);
-
-		const story = makeStory('a', { informed_full_story_status: 'missing' });
-		expect(shouldRequestFullStory(story)).toBe(true);
-		expect(autoFullStoryRequestKeys(['only'], 1)).toEqual(['only']);
-		expect(autoFullStoryRequestKeys(['a', 'b'], 2)).toEqual([]);
-		// A second sequential open: one newly opened key, but another card is still open.
-		expect(autoFullStoryRequestKeys(['b'], 2)).toEqual([]);
-		const filled = applyFullStory(story, {
-			status: 'ok',
-			changeSummary: 'New outlets',
-			timeline: [{ date: 'Monday', content: 'The vote' }],
-			perspectives: [{ text: 'One view' }],
-			quote: 'A line',
-			quote_author: 'A person',
-		});
-		expect(filled.timeline?.[0]?.content).toBe('The vote');
-		expect(filled.perspectives?.[0]?.text).toBe('One view');
-		expect(filled.quote).toBe('A line');
-		expect(filled.informed_full_story_updated).toBe('New outlets');
-		expect(filled.informed_full_story_status).toBe('ok');
 
 		const posted: string[][] = [];
 		const pending: Array<() => void> = [];

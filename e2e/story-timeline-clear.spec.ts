@@ -99,7 +99,6 @@ async function installStory(page: Page, payload: Record<string, unknown>, puts: 
 			contentType: 'application/json',
 			body: JSON.stringify({
 				ok: true,
-				keysOn: true,
 				signedIn: true,
 				version: 'test',
 				refresh: {

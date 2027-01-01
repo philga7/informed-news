@@ -5,7 +5,7 @@
 // baseURL stays the public port. No separate vite process.
 //
 // Also: a fresh data dir seeded with E2E_SCENARIO (default "topics"), a
-// generated env file in place of mvp/.env (no AI keys, auto-refresh off,
+// generated env file in place of mvp/.env (clean-up timer off,
 // test-only password), and a local fixture page server for
 // manual-seed scrapes (never the internet).
 import { spawn, spawnSync } from 'node:child_process';
@@ -75,9 +75,6 @@ writeFileSync(
 		'MVP_PASSWORD_HASH=',
 		'SESSION_SECRET=informed-news-e2e-session-secret',
 		'REFRESH_INTERVAL_HOURS=off',
-		'TRIAGE_ENABLED=false',
-		'OLLAMA_API_KEY=',
-		'TYPESAFE_API_KEY=',
 		'',
 	].join('\n'),
 );

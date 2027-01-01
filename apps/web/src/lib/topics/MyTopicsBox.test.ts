@@ -4,15 +4,15 @@ import MyTopics from './MyTopics.svelte';
 import type { MyTopicsData, TopicState, TopicSummary } from './myTopics';
 
 function summary(topicId: string, fields: Partial<TopicSummary> = {}): TopicSummary {
-	return { topicId, name: topicId, level: 'core', shown: 0, filteredOut: 0, lastNewAt: null, keywords: [], ...fields };
+	return { topicId, name: topicId, level: 'core', shown: 0, lastNewAt: null, ...fields };
 }
 
 function data(fields: Partial<MyTopicsData> = {}): MyTopicsData {
 	return {
 		summaries: [
-			summary('israel', { name: 'Israel politics', shown: 6, filteredOut: 41, keywords: ['Knesset', 'Eisenkot'] }),
-			summary('iran', { name: 'Iran war', shown: 9, filteredOut: 63 }),
-			summary('fed', { name: 'Fed & rates', level: 'watch', filteredOut: 12 }),
+			summary('israel', { name: 'Israel politics', shown: 6 }),
+			summary('iran', { name: 'Iran war', shown: 9 }),
+			summary('fed', { name: 'Fed & rates', level: 'watch' }),
 		],
 		states: new Map<string, TopicState>(),
 		signedIn: true,
@@ -29,11 +29,11 @@ describe('MyTopics', () => {
 		const box = screen.getByTestId('my-topics');
 		const link = within(box).getByRole('link', { name: 'Israel politics' });
 		expect(link.getAttribute('href')).toBe('/shell/topics/israel');
-		expect(box.textContent).toContain('6 shown · 41 filtered out');
+		expect(box.textContent).toContain('6 shown');
 		const details = box.querySelectorAll('details');
 		expect(details).toHaveLength(3);
 		expect([...details].every((d) => !d.open)).toBe(true);
-		expect(details[0]?.textContent).toContain('Core · keywords Knesset, Eisenkot');
+		expect(details[0]?.textContent).toContain('Core · stories added by hand');
 		// The heading is plain text (NEWS-397: the box's heading link went with it); Edit topics is there signed in.
 		expect(within(box).getByRole('heading', { name: 'My topics' }).querySelector('a')).toBeNull();
 		expect(within(box).getByRole('link', { name: 'Edit topics' }).getAttribute('href')).toBe('/shell/admin/categories');
@@ -55,8 +55,7 @@ describe('MyTopics', () => {
 		await fireEvent.click(show);
 		await fireEvent.click(screen.getByRole('button', { name: 'Unhide Iran war' }));
 		expect(onState).toHaveBeenCalledWith('iran', null);
-		// The side column links to Filtered-out stories.
-		expect(screen.getByRole('link', { name: 'Filtered-out stories' }).getAttribute('href')).toBe('/shell/filtered');
+		expect(screen.queryByRole('link', { name: 'Filtered-out stories' })).toBeNull();
 	});
 
 	it('leaves Edit topics out for a signed-in reader who is not the admin (NEWS-445)', () => {
@@ -79,7 +78,7 @@ describe('MyTopics', () => {
 	// NEWS-397: the side column is the only layout; the dashboard box (NEWS-350) went with NEWS-386's heatmap.
 	describe('side column', () => {
 		function many(n: number): TopicSummary[] {
-			return Array.from({ length: n }, (_, i) => summary(`t${i}`, { name: `Topic ${i}`, shown: i + 1, filteredOut: 2 }));
+			return Array.from({ length: n }, (_, i) => summary(`t${i}`, { name: `Topic ${i}`, shown: i + 1 }));
 		}
 
 		it('is the side card, not the dashboard panel', () => {
@@ -103,7 +102,7 @@ describe('MyTopics', () => {
 			const row = screen.getByTestId('my-topics').querySelector('li.row') as HTMLElement;
 			expect(row.querySelector('.line .counts')).toBeNull();
 			const counts = row.querySelector(':scope > .counts') as HTMLElement;
-			expect(counts.textContent?.replace(/\s+/g, ' ').trim()).toBe('6 shown · 41 filtered out');
+			expect(counts.textContent?.replace(/\s+/g, ' ').trim()).toBe('6 shown');
 			expect(counts.querySelector('.shown-n.strong')?.textContent).toBe('6');
 		});
 

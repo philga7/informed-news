@@ -40,6 +40,9 @@ export type StoryRole = (typeof STORY_ROLES)[number];
 export const MORNING_KINDS = ['bluf', 'weather', 'market', 'osint'] as const;
 export type MorningKind = (typeof MORNING_KINDS)[number];
 
+/** The cards ingest accepts. The OSINT brief ended with NEWS-419: stored ones still read, and no new one is taken. */
+export const POSTED_MORNING_KINDS = ['bluf', 'weather', 'market'] as const satisfies readonly MorningKind[];
+
 /** 'day' means the entry has a calendar day and no clock time. */
 export const ENTRY_PRECISIONS = ['time', 'day'] as const;
 export type EntryPrecision = (typeof ENTRY_PRECISIONS)[number];

@@ -1,4 +1,4 @@
-// Claude spend for every runner job (story checks, OSINT, briefs), by ET day, shared by all of them
+// Claude spend for every runner job (story checks, briefs), by ET day, shared by all of them
 // (NEWS-417). The ledger is append-only, `spend.log` in the state directory, one line per Claude
 // answer (`<ET day> <dollars> <job>`; lines from before NEWS-482 have no job), so jobs running at the same time can't lose each other's spend.
 // The once-a-day cap notice is `spend-notice.json`.

@@ -4,9 +4,6 @@
 # VPS live does not build. Promotion sets informed-news:local, then:
 #   docker compose up -d --no-build --pull never
 # pull_policy never keeps that local tag. QA first start still passes --build.
-# SEARXNG_URL and TOPIC_SEARCH_ENABLED come from the env file only.
-# Unset SEARXNG_URL stays unset (Google News RSS only). Do not default it to localhost.
-# VPS env file value: SEARXNG_URL=http://searxng:8080 on Docker network nanobot-mem0.
 name: informed-news
 
 # Only `informed-news` and `informed-news-qa` are supported project names.

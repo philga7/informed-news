@@ -4,7 +4,6 @@ import type { Server } from 'node:http';
 
 import { createApp } from './app.js';
 import { readAppVersion } from './appVersion.js';
-import type { RefreshRunner } from './services/refreshRunner.js';
 
 async function startServer(app: { listen: (...args: any[]) => Server }): Promise<{
   baseUrl: string;
@@ -34,23 +33,13 @@ test('GET /healthz is 200 with no session and no outside calls', async () => {
 
   const realFetch = globalThis.fetch;
   let fetchCalls = 0;
-  let runCalls = 0;
 
   globalThis.fetch = (async (..._args: Parameters<typeof fetch>) => {
     fetchCalls += 1;
     throw new Error('unexpected fetch');
   }) as typeof fetch;
 
-  const refreshRunner: RefreshRunner = {
-    isRunning: () => false,
-    runningSince: () => null,
-    run: async (): Promise<never> => {
-      runCalls += 1;
-      throw new Error('unexpected refresh');
-    },
-  };
-
-  const app = createApp({ refreshRunner });
+  const app = createApp();
   const { baseUrl, close } = await startServer(app);
 
   try {
@@ -64,16 +53,14 @@ test('GET /healthz is 200 with no session and no outside calls', async () => {
     assert.deepEqual(body, { status: 'ok', version: readAppVersion() });
     assert.match(body.version, /^\d+\.\d+\.\d+/);
     assert.equal(fetchCalls, 0);
-    assert.equal(runCalls, 0);
 
-    const fetchResp = await realFetch(`${baseUrl}/api/fetch`, {
+    const fetchResp = await realFetch(`${baseUrl}/api/topics`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{}',
     });
     assert.equal(fetchResp.status, 401);
     assert.equal(fetchCalls, 0);
-    assert.equal(runCalls, 0);
 
     const health = await realFetch(`${baseUrl}/health`);
     assert.equal(health.status, 200);

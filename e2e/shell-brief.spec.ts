@@ -8,7 +8,7 @@ import { TOPIC_SCENARIO, writeScenario } from './stack/scenarios.mjs';
  */
 
 const [GRID, PORTS] = TOPIC_SCENARIO.sections;
-const FULL = TOPIC_SCENARIO.lessLikeThis.title;
+const FULL = TOPIC_SCENARIO.openTitle;
 
 test.beforeEach(() => {
 	writeScenario(E2E_DATA_DIR, 'topics', { imageBaseUrl: `http://localhost:${E2E_KITE_PORT}` });
@@ -32,19 +32,22 @@ async function noSidewaysScroll(page: Page): Promise<void> {
 	expect(over).toBeLessThanOrEqual(0);
 }
 
-test('All topics: topic sections render under Your topics, and a card opens its full story', async ({ page }) => {
+test('All topics: topic sections render under Your topics, and a card opens the admin\'s actions, with no summary or feedback', async ({ page }) => {
 	await logIn(page);
 	await page.goto('/shell/topics');
 	await expect(page.getByRole('heading', { name: 'Your topics' })).toBeVisible({ timeout: 60_000 });
 	await expect(section(page, GRID!.name)).toBeVisible();
 	await expect(section(page, PORTS!.name)).toBeVisible();
-	await expect(section(page, GRID!.name).getByText(TOPIC_SCENARIO.summaryText)).toBeVisible();
+	// Kept by the retired scoring: still in the data, on no page.
+	await expect(page.getByText(TOPIC_SCENARIO.oldScoredTitle)).toHaveCount(0);
 
 	const full = card(page, FULL);
 	await full.getByRole('button', { name: FULL, exact: true }).click();
-	await expect(full.getByText(TOPIC_SCENARIO.fullStoryTalkingPoint)).toBeVisible();
-	await expect(full.getByRole('group', { name: 'Feedback on this story' }).getByRole('button', { name: 'Like' })).toBeVisible();
-	await expect(full.getByRole('button', { name: 'Not relevant' })).toBeVisible();
+	await expect(full.getByTestId('seed-remove')).toBeVisible();
+	await expect(full.getByTestId('less-like-this')).toBeVisible();
+	await expect(full.getByRole('button', { name: /^(Like|Not relevant)$/ })).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /^Refresh/ })).toHaveCount(0);
+	await expect(page.getByText(/summary|full story|not configured/i)).toHaveCount(0);
 });
 
 test('a topic page shows only its section', async ({ page }) => {
@@ -65,24 +68,6 @@ test('signed in: Mark as read, then Mark all as read', async ({ page }) => {
 	await page.getByRole('button', { name: 'Mark all as read' }).click();
 	await expect(grid.getByRole('button', { name: 'Mark as read' })).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
-});
-
-test('Approved / Filtered / All, and the Filtered out link', async ({ page }) => {
-	await logIn(page);
-	await page.goto('/shell/topics');
-	const view = page.getByTestId('brief-verdict-view');
-	await expect(view).toBeVisible({ timeout: 60_000 });
-	const dropped = TOPIC_SCENARIO.filtered[1]!.title;
-	await expect(page.getByText(dropped)).toHaveCount(0);
-	await view.getByRole('button', { name: 'Filtered' }).click();
-	await expect(page.getByText(dropped)).toBeVisible();
-	await expect(section(page, GRID!.name)).toHaveCount(0);
-	await view.getByRole('button', { name: 'All' }).click();
-	await expect(page.getByText(dropped)).toBeVisible();
-	await expect(section(page, GRID!.name)).toBeVisible();
-	await view.getByRole('button', { name: 'Approved' }).click();
-	await expect(page.getByText(dropped)).toHaveCount(0);
-	await expect(page.getByRole('link', { name: /filtered out/i }).first()).toHaveAttribute('href', '/shell/filtered');
 });
 
 test('Add story pins a seed first in its topic; Remove takes it off', async ({ page }) => {
@@ -158,7 +143,7 @@ for (const path of ['/shell/topics', `/shell/topics/${GRID!.id}`]) {
 		const full = card(page, FULL);
 		await expect(full).toBeVisible({ timeout: 60_000 });
 		await full.getByRole('button', { name: FULL, exact: true }).click();
-		await expect(full.getByText(TOPIC_SCENARIO.fullStoryTalkingPoint)).toBeVisible();
+		await expect(full.getByTestId('less-like-this')).toBeVisible();
 		await noSidewaysScroll(page);
 	});
 }

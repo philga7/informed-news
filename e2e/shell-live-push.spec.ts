@@ -72,7 +72,7 @@ async function serve(page: Page, state: { breaking: ReturnType<typeof item>[] })
 	await page.route('**/api/dashboard', (route) => route.fulfill({ json: dashboard(state.breaking) }));
 	await page.route('**/api/brief/overview', (route) =>
 		route.fulfill({
-			json: { ok: true, signedIn: true, keysOn: true, refresh: { running: false, runningSince: null, last: { ok: true, completedAt: ago(60) } } },
+			json: { ok: true, signedIn: true },
 		}),
 	);
 }
@@ -89,7 +89,7 @@ for (const width of [1280, 960]) {
 		const times = page.locator('#shell-header-times');
 		const box = await times.boundingBox();
 		const line = await times.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight) || 18);
-		// One line of times beside the chip and Refresh.
+		// One line of times beside the chip.
 		expect(box?.height ?? 0).toBeLessThan(line * 1.6);
 		// At 1280 the chip shares the nav's row (the status row already wraps under the nav at 960).
 		if (width === 1280) {

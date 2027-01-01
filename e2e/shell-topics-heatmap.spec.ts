@@ -21,13 +21,13 @@ const dashboard = {
 };
 
 const topics = [
-	{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, filteredOut: 63, lastNewAt: null, keywords: ['Tehran', 'IRGC'] },
-	{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 6, filteredOut: 41, lastNewAt: null, keywords: ['Knesset', 'Eisenkot', 'Netanyahu', 'CEC'] },
-	{ topicId: 'tech', name: 'Tech & AI', level: 'watch', shown: 5, filteredOut: 22, lastNewAt: null, keywords: [] },
-	{ topicId: 'us', name: 'US elections', level: 'core', shown: 4, filteredOut: 28, lastNewAt: null, keywords: [] },
-	{ topicId: 'ukraine', name: 'Ukraine', level: 'core', shown: 2, filteredOut: 17, lastNewAt: null, keywords: [] },
-	{ topicId: 'fed', name: 'Fed & rates', level: 'watch', shown: 0, filteredOut: 12, lastNewAt: '2026-12-08T12:00:00.000Z', keywords: [] },
-	{ topicId: 'hidden', name: 'Secret topic', level: 'core', shown: 7, filteredOut: 3, lastNewAt: null, keywords: [] },
+	{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, lastNewAt: null },
+	{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 6, lastNewAt: null },
+	{ topicId: 'tech', name: 'Tech & AI', level: 'watch', shown: 5, lastNewAt: null },
+	{ topicId: 'us', name: 'US elections', level: 'core', shown: 4, lastNewAt: null },
+	{ topicId: 'ukraine', name: 'Ukraine', level: 'core', shown: 2, lastNewAt: null },
+	{ topicId: 'fed', name: 'Fed & rates', level: 'watch', shown: 0, lastNewAt: '2026-12-08T12:00:00.000Z' },
+	{ topicId: 'hidden', name: 'Secret topic', level: 'core', shown: 7, lastNewAt: null },
 ];
 
 async function serve(page: Page, statesDelayMs = 0) {
@@ -66,7 +66,7 @@ for (const width of [1280, 390, 375, 320]) {
 		if (width < 640) expect(all.height).toBeGreaterThanOrEqual(44);
 
 		await tiles(page).nth(1).getByRole('button').click();
-		await expect(heatmap(page).getByTestId('topics-why')).toContainText('Israel politics · 6 shown · 41 filtered out · why shown');
+		await expect(heatmap(page).getByTestId('topics-why')).toContainText('Israel politics · 6 shown · why shown');
 		await tiles(page).nth(1).getByRole('button').click();
 		await expect(heatmap(page).getByTestId('topics-why')).toHaveCount(0);
 
@@ -144,10 +144,10 @@ for (const width of [390, 375, 320]) {
 					ok: true,
 					signedIn: true,
 					topics: [
-						{ topicId: 'gov', name: 'Government', level: 'core', shown: 3, filteredOut: 2, lastNewAt: null, keywords: [] },
-						{ topicId: 'long', name: 'Counterintelligence Supercalifragilistic', level: 'core', shown: 1, filteredOut: 0, lastNewAt: null, keywords: [] },
-						{ topicId: 'short', name: 'Government Shutdown watch', level: 'core', shown: 0, filteredOut: 0, lastNewAt: null, keywords: [] },
-						{ topicId: 'one', name: 'Supercalifragilisticexpialidocious', level: 'core', shown: 0, filteredOut: 0, lastNewAt: null, keywords: [] },
+						{ topicId: 'gov', name: 'Government', level: 'core', shown: 3, lastNewAt: null },
+						{ topicId: 'long', name: 'Counterintelligence Supercalifragilistic', level: 'core', shown: 1, lastNewAt: null },
+						{ topicId: 'short', name: 'Government Shutdown watch', level: 'core', shown: 0, lastNewAt: null },
+						{ topicId: 'one', name: 'Supercalifragilisticexpialidocious', level: 'core', shown: 0, lastNewAt: null },
 					],
 				},
 			}),

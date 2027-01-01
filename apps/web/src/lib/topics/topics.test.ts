@@ -233,9 +233,8 @@ describe('Topics intro copy (NEWS-174)', () => {
 	it('describes what topics do now, not a future search and triage ship', () => {
 		expect(TOPICS_INTRO_HELP).not.toMatch(/once .*search and triage ship/i);
 		expect(TOPICS_INTRO_HELP).not.toMatch(/saved now/i);
-		expect(TOPICS_INTRO_HELP).toMatch(/each refresh searches/i);
-		expect(TOPICS_INTRO_HELP).toMatch(/Watch topics surface only significant developments/);
-		expect(TOPICS_INTRO_HELP).toMatch(/next refresh/i);
+		expect(TOPICS_INTRO_HELP).toMatch(/Topic scoring has been retired/);
+		expect(TOPICS_INTRO_HELP).not.toMatch(/refresh|triage/i);
 		expect(TOPICS_INTRO_HELP).toMatch(/Mute rules always win/);
 	});
 });

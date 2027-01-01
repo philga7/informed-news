@@ -123,12 +123,12 @@ The key is read from a per-user file outside the repo so the server never sees o
 
 ```bash
 mkdir -p ~/.config/jev-mcp && chmod 700 ~/.config/jev-mcp
-(umask 177 && grep '^TYPESAFE_API_KEY=' mvp/.env > ~/.config/jev-mcp/env)
+(umask 177 && printf 'TYPESAFE_API_KEY=%s\n' '<your own TypeSafe key>' > ~/.config/jev-mcp/env)
 ```
 
-`JEV_PROVIDER=typesafe` blocks provider auto-detection; `JEV_MCP_MODEL` stays pinned to the same Jev version as `mvp/server` (NEWS-71). Verify in Cursor Settings → MCP (`jev` connected, 12 tools including `jev_audit`); logs under Output → MCP Logs.
+`JEV_PROVIDER=typesafe` blocks provider auto-detection; `JEV_MCP_MODEL` stays pinned (NEWS-71). Verify in Cursor Settings → MCP (`jev` connected, 12 tools including `jev_audit`); logs under Output → MCP Logs.
 
-Dev tooling only: the product pipeline keeps calling TypeSafe via `@typesafe-ai/sdk` in `mvp/server`.
+Dev tooling only. The product stopped using TypeSafe on Jan 1, 2027 ([decision](decisions/2027-01-01-anthropic-only.md)), and its key is no longer in `mvp/.env`; these tools need a TypeSafe key of your own.
 
 ## Invoke
 

@@ -9,8 +9,6 @@ const WIDTHS = [1280, 390, 375, 320] as const;
 const STATUS = {
 	ok: true,
 	signedIn: true,
-	keysOn: true,
-	refresh: { running: false, runningSince: null, nextAt: null, last: { ok: true, completedAt: new Date().toISOString() } },
 };
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 const check = (over: Record<string, unknown>) => ({

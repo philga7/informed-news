@@ -53,11 +53,9 @@ const DASHBOARD = {
 const OVERVIEW = {
 	ok: true,
 	signedIn: true,
-	keysOn: true,
-	refresh: { running: false, runningSince: null, nextAt: null, last: { ok: true, completedAt: new Date().toISOString() } },
 	topics: [
-		{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 1, filteredOut: 0, lastNewAt: null, keywords: [] },
-		{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 1, filteredOut: 0, lastNewAt: null, keywords: [] },
+		{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 1, lastNewAt: null },
+		{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 1, lastNewAt: null },
 	],
 };
 

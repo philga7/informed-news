@@ -94,7 +94,10 @@ describe('Morning detail page (NEWS-368)', () => {
 		expect(first.getByText('IRNA').closest('a')).toBeNull();
 		expect(within(sections[1] as HTMLElement).getByText('Bad').closest('a')).toBeNull();
 		expect(screen.getByRole('link', { name: '← Wed Nov 11' })).toHaveAttribute('href', '/shell/morning/osint/2026-11-11');
-		expect(screen.getByText('Fri Nov 13 → not yet')).toBeVisible();
+		// NEWS-419: the card ended; its past pages say so and promise no next day.
+		expect(screen.getByText('The OSINT brief is no longer written. Past ones stay here.')).toBeVisible();
+		expect(screen.getByText('none later →')).toBeVisible();
+		expect(screen.queryByText(/not yet/)).toBeNull();
 		const strip = screen.getByRole('navigation', { name: 'Recent days' });
 		const days = within(strip).getAllByRole('link');
 		expect(days).toHaveLength(7);
@@ -121,8 +124,8 @@ describe('Morning detail page (NEWS-368)', () => {
 	});
 
 	it('on an as-of day with nothing later, "not yet" names the day after the one asked for', async () => {
-		at('osint', '2026-11-14');
-		install({ '/api/morning/osint/2026-11-14': [200, answer('osint', { requestedDate: '2026-11-14', date: '2026-11-12', asOf: true, nextDate: null })] });
+		at('weather', '2026-11-14');
+		install({ '/api/morning/weather/2026-11-14': [200, answer('weather', { requestedDate: '2026-11-14', date: '2026-11-12', asOf: true, nextDate: null })] });
 		render(MorningPage);
 		expect(await screen.findByText('Sun Nov 15 → not yet')).toBeVisible();
 	});

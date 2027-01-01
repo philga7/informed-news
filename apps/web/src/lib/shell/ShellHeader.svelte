@@ -2,25 +2,19 @@
 	import LiveChip, { type LiveStatus } from './LiveChip.svelte';
 	import SearchPalette from './SearchPalette.svelte';
 	import { onMount, type Snippet } from 'svelte';
-	import type { BriefStatus } from '$lib/brief/briefClient';
-	import FetchStatus from '$lib/dashboard/FetchStatus.svelte';
 	import { dateLine, headerParts, type HeaderUpdates } from './headerTimes';
 	import { ADMIN_HREF, SETTINGS_HREF, SHELL_NAV, type ShellPage } from './shellNav';
 
 	/**
-	 * The header on every shell page (NEWS-340): name, main links, a status dot with the
-	 * update times, Refresh, and the date line, as the Round 2 mockup draws it. The page
-	 * that owns the refresh passes `status`, `running` and `onRefresh`; without a status
-	 * the dot, times and Refresh are left out. `children` holds the refresh messages.
+	 * The header on every shell page (NEWS-340): name, main links, the update
+	 * times and the date line, as the Round 2 mockup draws it. Without `showTimes` the
+	 * times are left out. `children` goes under the date line.
 	 */
 	interface Props {
 		current?: ShellPage | null;
-		status?: BriefStatus | null;
+		/** Signed in and read: show the row with the update times and the live chip. */
+		showTimes?: boolean;
 		updates?: HeaderUpdates | null;
-		running?: boolean;
-		onRefresh?: () => void;
-		/** NEWS-445: Refresh spends the admin's budget, so only the admin sees it. */
-		canRefresh?: boolean;
 		/** NEWS-463: the operator's Admin link. Signed in as the admin only; everyone else has no link. */
 		showAdmin?: boolean;
 		/** Home's live-push chip (NEWS-384). Other pages pass nothing and keep the slot empty. */
@@ -40,11 +34,8 @@
 
 	let {
 		current = null,
-		status = null,
+		showTimes = false,
 		updates = null,
-		running = false,
-		onRefresh = () => {},
-		canRefresh = false,
 		showAdmin = false,
 		live = null,
 		signedIn = false,
@@ -138,38 +129,22 @@
 						storiesAt: updates?.storiesAt ?? null,
 						cfpAt: updates?.cfpAt ?? null,
 						alertsAt: updates?.alertsAt ?? null,
-						nextAt: status?.nextAt ?? null,
 					},
 					now,
 				)
 			: [],
 	);
-	const dot = $derived(
-		running || status?.running
-			? 'running'
-			: status?.lastFetchOk === true
-				? 'ok'
-				: status?.lastFetchOk === false
-					? 'failed'
-					: 'none',
-	);
 	/**
 	 * NEWS-344: on a phone the times fold to one short line that opens for the rest
-	 * (PhoneHome). "Updated <stories> · next <run>"; the line opens to CFP, weather
+	 * (PhoneHome). "Updated <stories>"; the line opens to CFP, weather
 	 * alerts and the date. Wide screens show everything and no toggle.
 	 */
 	let timesOpen = $state(false);
-	const SHORT_LABELS: Record<string, string> = { 'Stories updated': 'Updated', next: 'next' };
-	const shortLine = $derived(
-		parts
-			.filter((part) => part.label in SHORT_LABELS)
-			.map((part) => `${SHORT_LABELS[part.label]} ${part.text}`)
-			.join(' · ') || 'Update times',
-	);
-
-	const dotLabel = $derived(
-		{ running: 'Refreshing', ok: 'Last run succeeded', failed: 'Last run failed', none: 'No run yet' }[dot],
-	);
+	const STORIES_LABEL = 'Stories updated';
+	const shortLine = $derived.by(() => {
+		const stories = parts.find((part) => part.label === STORIES_LABEL);
+		return stories ? `Updated ${stories.text}` : 'Update times';
+	});
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
@@ -224,9 +199,8 @@
 		{#if cantReach}
 			<span class="cant-reach" data-cant-reach>● can't reach</span>
 		{/if}
-		{#if status}
+		{#if showTimes}
 			<div class="status">
-				<span class="dot" data-state={dot} title={dotLabel} aria-hidden="true"></span>
 				<button
 					type="button"
 					class="times-toggle"
@@ -235,14 +209,13 @@
 					aria-controls="shell-header-times"
 					onclick={() => (timesOpen = !timesOpen)}
 				>
-					<span class="dot" data-state={dot} aria-hidden="true"></span>
 					<span>{shortLine}</span>
 					<span class="caret" aria-hidden="true">{timesOpen ? '▴' : '▾'}</span>
 				</button>
 				{#if parts.length > 0}
 					<p class="times" id="shell-header-times">
 						{#each parts as part, index (part.label)}
-							<span class="part" data-short={part.label in SHORT_LABELS ? 'true' : undefined}
+							<span class="part" data-short={part.label === STORIES_LABEL ? 'true' : undefined}
 								>{#if index > 0}<span class="sep" aria-hidden="true">{' · '}</span>{/if}<span class="lbl-long"
 										>{part.label}</span
 									><span class="lbl-short">{part.short}</span>{' '}<time
@@ -258,16 +231,6 @@
 				{:else}
 					<span class="slot slot-live" data-header-slot="live" aria-hidden="true"></span>
 				{/if}
-				<span class="fetch">
-					<FetchStatus
-						running={running || status.running}
-						runningSince={status.runningSince}
-						lastFetchAt={status.lastFetchAt}
-						lastFetchOk={status.lastFetchOk}
-						keysOn={status.keysOn}
-						onRefresh={canRefresh ? onRefresh : undefined}
-					/>
-				</span>
 			</div>
 		{:else if reserveStatus}
 			<span class="status-reserve" data-status-reserve aria-hidden="true"></span>
@@ -296,7 +259,7 @@
 	}
 
 	/* NEWS-390: the Round 4 Main artboard's 13px brand and links, and 14px between the row's parts
-	   (the drawing's 20px leaves the widest real row, with the weekday on "next",
+	   (the drawing's 20px leaves the widest real row, with weekdays on the times,
 	   OFF · AS OF 10:42 PM in the chip and "Ctrl K" on Search, about 50px short at 1280). The row is as tall as the drawn
 	   32px buttons from the first paint, so the status row landing later neither grows the header
 	   nor moves the nav. */
@@ -308,14 +271,12 @@
 		min-height: 2rem;
 	}
 
-	.top,
-	.fetch {
+	.top {
 		position: relative;
 	}
 
 	/* Anchored at the top left of its box, so the hidden text never widens the page (NEWS-315). */
-	.top > :global(h1),
-	.fetch :global(p) {
+	.top > :global(h1) {
 		position: absolute;
 		top: 0;
 		left: 0;
@@ -358,7 +319,7 @@
 		flex: none;
 	}
 
-	/* NEWS-387: the Main artboard's Search button, 32px like Refresh. */
+	/* NEWS-387: the Main artboard's Search button, 32px tall. */
 	.search-btn {
 		display: inline-flex;
 		align-items: center;
@@ -458,26 +419,6 @@
 		color: #a1a1aa;
 	}
 
-	.dot {
-		width: 0.5rem;
-		height: 0.5rem;
-		border-radius: 50%;
-		background: #52525b;
-		flex: none;
-	}
-
-	.dot[data-state='ok'] {
-		background: #3fcf8e;
-	}
-
-	.dot[data-state='failed'] {
-		background: #f87171;
-	}
-
-	.dot[data-state='running'] {
-		background: #e5a53d;
-	}
-
 	.times {
 		margin: 0;
 		min-width: 0;
@@ -495,23 +436,6 @@
 	/* NEWS-390: short labels from 640px up, so Search and the live chip share the 1280 row. */
 	.lbl-long {
 		display: none;
-	}
-
-	.fetch :global(button) {
-		font: inherit;
-		font-family: var(--font-mono);
-		color: #ededed;
-		background: transparent;
-		border: 1px solid #3f3f46;
-		border-radius: 6px;
-		min-height: 2rem;
-		padding: 0 0.625rem;
-		cursor: pointer;
-	}
-
-	.fetch :global(button:disabled) {
-		opacity: 0.45;
-		cursor: default;
 	}
 
 	.date {
@@ -540,7 +464,7 @@
 		display: none;
 	}
 
-	/* NEWS-344 phone header (PhoneHome): name and Refresh, then the four links, then the
+	/* NEWS-344 phone header (PhoneHome): name and Search, then the four links, then the
 	   update times as one short line that opens. No menu button. */
 	@media (max-width: 39.99rem) {
 		.shell-header {
@@ -549,12 +473,12 @@
 
 		.top {
 			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto auto;
+			grid-template-columns: minmax(0, 1fr) auto;
 			grid-template-areas:
-				'brand search fetch'
-				'nav nav nav'
-				'toggle toggle toggle'
-				'times times times';
+				'brand search'
+				'nav nav'
+				'toggle toggle'
+				'times times';
 			align-items: center;
 			gap: 0;
 		}
@@ -608,18 +532,18 @@
 		   page with the chip gives up the toggle's second column. */
 		.top:has(.slot-live.filled) {
 			grid-template-areas:
-				'brand search fetch'
-				'nav nav nav'
-				'toggle toggle live'
-				'times times times';
+				'brand search'
+				'nav nav'
+				'toggle live'
+				'times times';
 		}
 
-		/* PhoneHome: a 44px search icon beside Refresh (NEWS-387). */
+		/* PhoneHome: a 44px search icon (NEWS-387). */
 		.slot-search.filled {
 			display: flex;
 			grid-area: search;
 			justify-self: end;
-			margin-right: 0.375rem;
+			margin-right: 0;
 		}
 
 		.search-btn {
@@ -693,21 +617,6 @@
 			min-height: 44px;
 		}
 
-		.status > .dot {
-			display: none;
-		}
-
-		.fetch {
-			grid-area: fetch;
-			justify-self: end;
-		}
-
-		.fetch :global(button) {
-			min-height: 44px;
-			padding: 0 0.9rem;
-			border-radius: 8px;
-		}
-
 		.times-toggle {
 			grid-area: toggle;
 			display: flex;
@@ -726,7 +635,7 @@
 			cursor: pointer;
 		}
 
-		.times-toggle > span:nth-child(2) {
+		.times-toggle > span:first-child {
 			min-width: 0;
 			overflow: hidden;
 			text-overflow: ellipsis;

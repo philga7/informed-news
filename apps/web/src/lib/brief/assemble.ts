@@ -5,7 +5,6 @@
  */
 
 /** The owned Brief category slug served by mvp/server (named "Brief"). */
-export const TOPIC_BRIEF_CATEGORY_ID = 'world';
 
 /** Heading above the story list on the Brief page. */
 export const BRIEF_STORIES_SECTION_TITLE = 'Your topics';
@@ -23,41 +22,7 @@ export const BRIEF_ALL_FILTERED = 'Your keyword filters hide every story in your
 
 export const BRIEF_OTHER_SECTION_NAME = 'Other stories';
 
-export const BRIEF_OFFICIAL_LABEL = 'Official statement';
-
 export const BRIEF_ADDED_BY_YOU_LABEL = 'Added by you';
-
-export const BRIEF_AI_SUMMARY_NOTE = 'AI summary — not ground truth';
-
-export const BRIEF_SUMMARY_UNAVAILABLE = 'Full text unavailable';
-
-export const BRIEF_SUMMARY_MISSING = 'Summary loads when you open this story';
-
-export const BRIEF_SUMMARY_LOADING = 'Loading summary…';
-
-export const BRIEF_SUMMARY_LOGIN_HINT = 'Log in on Topics to load summaries';
-
-export const BRIEF_SUMMARY_ERROR = 'Summary could not be loaded right now.';
-
-/** Quiet inline copy when full-story generation had no usable source text (NEWS-101). */
-export const BRIEF_FULL_STORY_UNAVAILABLE = 'Full story unavailable — no readable text';
-
-export const BRIEF_FULL_STORY_LOAD = 'Load full story';
-
-export const BRIEF_FULL_STORY_LOADING = 'Loading full story…';
-
-export const BRIEF_FULL_STORY_LOGIN_HINT = 'Log in on Topics to load full stories';
-
-export const BRIEF_FULL_STORY_ERROR = 'Full story could not be loaded right now.';
-
-export const BRIEF_FULL_STORY_PARSE_ERROR =
-	'Full story could not be built: the AI response was malformed. Try again.';
-
-export const BRIEF_FULL_STORY_RATE_LIMITED = 'Full story limit reached for this hour. Try again later.';
-
-export const BRIEF_FULL_STORY_NOT_IN_BRIEF = 'This story is no longer in the Brief.';
-
-export const BRIEF_NOT_REFRESHED = 'Not refreshed yet';
 
 export const BRIEF_SEEN_DEBOUNCE_MS = 1000;
 export const BRIEF_SEEN_SAVE_ERROR = "Couldn't save read marks. Sign in and try again.";
@@ -82,24 +47,10 @@ export type ContentFilterSettings = {
 	version: 1;
 };
 
-export type SummaryStatus = 'ok' | 'missing' | 'unavailable';
-
-export type FullStoryStatus = 'missing' | 'ok' | 'unavailable' | 'error';
-
-export type StoryPerspective = {
-	text?: string;
-	sources?: { name?: string; url?: string }[];
-};
-
 export type StoryArticle = {
 	title?: string;
 	link?: string;
 	domain?: string;
-};
-
-export type TimelineEvent = {
-	date?: string;
-	content?: string;
 };
 
 export type StoryDomain = {
@@ -112,24 +63,14 @@ export type Story = {
 	cluster_number?: number;
 	category?: string;
 	title: string;
-	short_summary?: string;
 	articles?: StoryArticle[];
 	domains?: StoryDomain[];
-	talking_points?: string[];
-	timeline?: TimelineEvent[] | null;
-	perspectives?: StoryPerspective[] | null;
-	quote?: string | null;
-	quote_author?: string | null;
-	informed_full_story_updated?: string;
 	informed_article_id?: string;
 	informed_topic_id?: string;
 	informed_topic_name?: string;
 	informed_more?: boolean;
 	informed_outlet_count?: number | null;
-	informed_labels?: string[];
 	informed_added_by_you?: boolean;
-	informed_summary_status?: SummaryStatus;
-	informed_full_story_status?: FullStoryStatus;
 };
 
 export type BriefOverviewSection = {
@@ -148,16 +89,6 @@ export type TopicBriefSection = {
 	level: TopicBriefLevel;
 	top: Story[];
 	more: Story[];
-};
-
-export type SummaryLine =
-	| { kind: 'ok'; text: string; note: string }
-	| { kind: 'unavailable'; text: string }
-	| { kind: 'missing'; text: string };
-
-export type SharedStoryRef = {
-	clusterId?: number | null;
-	storyIndex?: number | null;
 };
 
 /** Kite's story key: id, then cluster number, then title. */
@@ -182,33 +113,9 @@ export function outletBadge(outletCount: number | null | undefined): string | nu
 	return `+${others} ${others === 1 ? 'outlet' : 'outlets'}`;
 }
 
-export function isOfficialStory(story: Story): boolean {
-	return Array.isArray(story.informed_labels) && story.informed_labels.includes('official');
-}
-
 /** Operator-added seed (NEWS-98). */
 export function isManualSeedStory(story: Story): boolean {
 	return story.informed_added_by_you === true;
-}
-
-/** Card summary line; null when the story carries no summary status (or an empty ok summary). */
-export function summaryLine(story: Story): SummaryLine | null {
-	switch (story.informed_summary_status) {
-		case 'ok': {
-			const text = story.short_summary?.trim() ?? '';
-			return text ? { kind: 'ok', text, note: BRIEF_AI_SUMMARY_NOTE } : null;
-		}
-		case 'unavailable':
-			return { kind: 'unavailable', text: BRIEF_SUMMARY_UNAVAILABLE };
-		case 'missing':
-			return { kind: 'missing', text: BRIEF_SUMMARY_MISSING };
-		case undefined:
-			return null;
-		default: {
-			const _exhaustive: never = story.informed_summary_status;
-			return _exhaustive;
-		}
-	}
 }
 
 export function moreLabel(count: number): string {
@@ -407,7 +314,8 @@ export function filteredCountLabel(mode: FilterMode, count: number): string {
 }
 
 /**
- * Keyword match on title (plus category), summary, or all story text.
+ * Keyword match on title (plus category), or on the outlets and links too (`all`). Cards have no
+ * summaries (NEWS-572), so an old saved choice of `summary` matches the title.
  * Whole-word, case-insensitive. Special regex characters in keywords are escaped.
  */
 export function shouldFilterStory(
@@ -421,29 +329,9 @@ export function shouldFilterStory(
 
 	const matchedKeywords: string[] = [];
 	const normalizedKeywords = keywords.map((keyword) => keyword.toLowerCase());
-	let textToCheck = '';
-
-	if (scope === 'title' || scope === 'all') {
-		textToCheck += `${(story.title || '').toLowerCase()} `;
-		textToCheck += `${(story.category || '').toLowerCase()} `;
-	}
-
-	if (scope === 'summary' || scope === 'all') {
-		textToCheck += `${(story.short_summary || '').toLowerCase()} `;
-	}
+	let textToCheck = `${(story.title || '').toLowerCase()} ${(story.category || '').toLowerCase()} `;
 
 	if (scope === 'all') {
-		if (story.perspectives && Array.isArray(story.perspectives)) {
-			story.perspectives.forEach((perspective) => {
-				textToCheck += `${(perspective.text || '').toLowerCase()} `;
-				if (perspective.sources && Array.isArray(perspective.sources)) {
-					perspective.sources.forEach((source) => {
-						textToCheck += `${(source.name || '').toLowerCase()} `;
-					});
-				}
-			});
-		}
-
 		if (story.domains && Array.isArray(story.domains)) {
 			story.domains.forEach((domain) => {
 				textToCheck += `${(domain.name || '').toLowerCase()} `;
@@ -518,50 +406,6 @@ export function loadContentFilter(): ContentFilterSettings {
 	}
 }
 
-/** Same order as the URL navigation lookup: cluster id first, then story index. */
-export function sharedStoryInList(stories: readonly Story[], ref: SharedStoryRef): boolean {
-	const { clusterId, storyIndex } = ref;
-	if (clusterId !== null && clusterId !== undefined) {
-		return stories.some((story) => story.cluster_number === clusterId);
-	}
-	if (storyIndex !== null && storyIndex !== undefined) {
-		return stories[storyIndex] !== undefined;
-	}
-	return false;
-}
-
-/** Expanded-card full-story status line; only unavailable needs quiet copy (NEWS-101). */
-export function fullStoryLine(story: Story): { kind: 'unavailable'; text: string } | null {
-	switch (story.informed_full_story_status) {
-		case 'unavailable':
-			return { kind: 'unavailable', text: BRIEF_FULL_STORY_UNAVAILABLE };
-		case 'missing':
-		case 'ok':
-		case 'error':
-		case undefined:
-			return null;
-		default: {
-			const _exhaustive: never = story.informed_full_story_status;
-			return _exhaustive;
-		}
-	}
-}
-
-export type BriefRefreshClock = {
-	lastSuccess: { completedAt: string } | null;
-	nextAt: string | null;
-};
-
-export type FullStoryPayload = {
-	status: FullStoryStatus;
-	changeSummary?: string;
-	talking_points?: string[];
-	timeline?: TimelineEvent[] | null;
-	perspectives?: StoryPerspective[] | null;
-	quote?: string | null;
-	quote_author?: string | null;
-};
-
 /** "just now" / "5 min ago" / "3 h ago" / "2 d ago". */
 export function formatTimeAgoShort(iso: string, now: Date): string | null {
 	const at = Date.parse(iso);
@@ -572,22 +416,6 @@ export function formatTimeAgoShort(iso: string, now: Date): string | null {
 	const hours = Math.floor(minutes / 60);
 	if (hours < 24) return `${hours} h ago`;
 	return `${Math.floor(hours / 24)} d ago`;
-}
-
-export function updatedLabel(refresh: BriefRefreshClock | null, now: Date): string {
-	const ago = refresh?.lastSuccess?.completedAt
-		? formatTimeAgoShort(refresh.lastSuccess.completedAt, now)
-		: null;
-	return ago ? `Updated ${ago}` : BRIEF_NOT_REFRESHED;
-}
-
-export function nextRefreshLabel(nextAt: string | null | undefined, now: Date): string | null {
-	if (!nextAt) return null;
-	const at = Date.parse(nextAt);
-	if (Number.isNaN(at)) return null;
-	if (at <= now.getTime()) return 'Next refresh due now';
-	const time = new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-	return `Next refresh ${time}`;
 }
 
 /** http(s) article links shown on a card. */
@@ -613,43 +441,6 @@ export function newlyExpandedKeys(
 	next: Record<string, boolean>,
 ): string[] {
 	return Object.keys(next).filter((key) => next[key] && !prev[key]);
-}
-
-/**
- * Full stories are on-demand work: a card auto-loads one only when it is the single open card.
- * `openCount` is how many cards are open now, not how many just opened, so a second
- * sequential open (another card still expanded) is skipped and gets the Load control.
- */
-export function autoFullStoryRequestKeys(
-	newlyExpanded: readonly string[],
-	openCount: number,
-): readonly string[] {
-	return newlyExpanded.length === 1 && openCount === 1 ? newlyExpanded : [];
-}
-
-export function shouldRequestFullStory(story: Story): boolean {
-	return story.informed_full_story_status === 'missing' || story.informed_full_story_status === 'error';
-}
-
-export function applyFullStory<T extends Story>(story: T, fullStory: FullStoryPayload): T {
-	const next: T = { ...story };
-	if (fullStory.talking_points !== undefined) next.talking_points = fullStory.talking_points;
-	if (fullStory.timeline !== undefined) next.timeline = fullStory.timeline;
-	if (fullStory.perspectives !== undefined) next.perspectives = fullStory.perspectives;
-	if (fullStory.quote !== undefined) next.quote = fullStory.quote;
-	if (fullStory.quote_author !== undefined) next.quote_author = fullStory.quote_author;
-	next.informed_full_story_status = fullStory.status;
-	if (typeof fullStory.changeSummary === 'string' && fullStory.changeSummary.trim()) {
-		next.informed_full_story_updated = fullStory.changeSummary.trim();
-	}
-	return next;
-}
-
-export function fullStoryErrorCopy(status: number, error: string | undefined): string {
-	if (status === 429 || error === 'rate_limited') return BRIEF_FULL_STORY_RATE_LIMITED;
-	if (error === 'not_in_brief') return BRIEF_FULL_STORY_NOT_IN_BRIEF;
-	if (error === 'parse_failed') return BRIEF_FULL_STORY_PARSE_ERROR;
-	return BRIEF_FULL_STORY_ERROR;
 }
 
 export type SeenBatcher = {

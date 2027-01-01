@@ -89,7 +89,7 @@
 	 * so (Follow and Hide are off); `tries` counts the failed reads since.
 	 */
 	let lost = $state<{ failure: FailureKind; tries: number } | null>(null);
-	/** NEWS-445: from /api/me; the header shows Refresh to the admin only. */
+	/** NEWS-445: from /api/me; the header shows the Admin link to the admin only. */
 	let admin = $state(false);
 	/** NEWS-547: agents' new entries with no source link, read for the admin alone. */
 	let missingLinks = $state<MissingLinkGroup[]>([]);
@@ -105,7 +105,7 @@
 	/** Set by a load; the header's next finished overview read fills My topics (polls do not). */
 	let topicsPending = false;
 	let headerLoaded = false;
-	/** The header and its shared refresh watch (NEWS-345). */
+	/** The header and its shared watch (NEWS-345). */
 	let header = $state<{ reload: () => Promise<void> } | null>(null);
 
 	function onOverview(body: unknown): void {
@@ -364,7 +364,7 @@
 			if (generation !== loadGeneration || !alive) return;
 			if (pageAccount.changed(accountOf(meBody))) return;
 			const account = isRecord(meBody) && isRecord(meBody.user);
-			// NEWS-445: the header shows Refresh to the admin only.
+			// NEWS-445: the header shows the Admin link to the admin only.
 			admin = isRecord(meBody) && meBody.admin === true;
 			// NEWS-459: the account's Home panels, read alongside the dashboard. No account (the
 			// password-only sign-in): none, and Home uses the defaults. A failed read ('failed') keeps
@@ -597,7 +597,7 @@
 
 	{#if view.kind === 'loading'}
 		<!-- NEWS-362: static skeletons in the same grid areas, so the data lands without moving the
-		     header or the boxes. Refresh and the background re-check keep the loaded view instead. -->
+		     header or the boxes. The background re-check keeps the loaded view instead. -->
 		<LoadingStatus />
 		<div class="skeleton" data-skeleton-page="home" aria-hidden="true">
 			<div class="grid">
@@ -621,7 +621,7 @@
 				<div class="area morning" data-area="morning">
 					<Skeleton width="72px" />
 					<div class="sk-cards">
-						{#each [4, 4, 3] as lines, card (card)}
+						{#each [4, 4] as lines, card (card)}
 							<Skeleton kind="box" height="118px">
 								<Skeleton width="45%" />
 								{#each Array.from({ length: lines - 1 }) as _, line (line)}
@@ -961,7 +961,7 @@
 
 	.sk-cards {
 		display: grid;
-		grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
 		gap: 1rem;
 		margin-top: 0.7rem;
 	}
@@ -996,10 +996,6 @@
 	@media (max-width: 72rem) {
 		.sk-cards {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		}
-
-		.sk-cards > :global(:last-child) {
-			grid-column: 1 / -1;
 		}
 	}
 

@@ -83,8 +83,6 @@ const overview = {
 	fixture: true,
 	version: '9.9.9',
 	signedIn: true,
-	keysOn: true,
-	refresh: { running: false, runningSince: null, last: null },
 };
 
 let restore: (() => void) | null = null;

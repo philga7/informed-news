@@ -23,20 +23,3 @@ export type TopicSearchMeta = {
   at: string;
   providers: Record<SearchProvider, ProviderRunStatus>;
 };
-
-/** One provider result, normalized. */
-export type SearchCandidate = {
-  provider: SearchProvider;
-  title: string;
-  /** Direct publisher article URL when known (SearXNG result URL; Google cache hit). */
-  publisherUrl: string | null;
-  publisherName: string | null;
-  publisherDomain: string | null;
-  /** Google News article link (query stripped); null for SearXNG. */
-  googleNewsUrl: string | null;
-  /** The CBMi… token from the Google link; null for SearXNG. */
-  googleArticleId: string | null;
-  /** ISO */
-  publishedAt: string | null;
-  snippet: string;
-};
