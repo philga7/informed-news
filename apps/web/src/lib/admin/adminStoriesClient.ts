@@ -17,6 +17,8 @@ export interface AdminStory {
 	hubId: string | null;
 	status: StoryStatus;
 	visibility: 'shared' | 'private';
+	/** Made here and not published yet (NEWS-522). */
+	draft: boolean;
 	owner: { id: string; displayName: string } | null;
 	/** The story the landing page features (NEWS-486); at most one is. */
 	featured: boolean;
@@ -32,6 +34,7 @@ export interface AdminStory {
 
 export interface StoryCounts {
 	public: number;
+	draft: number;
 	private: number;
 	closed: number;
 	removed: number;
@@ -91,6 +94,7 @@ export function parseStory(value: unknown): AdminStory | null {
 		hubId: typeof value.hubId === 'string' ? value.hubId : null,
 		status: status as StoryStatus,
 		visibility,
+		draft: value.draft === true,
 		owner: owner === null ? null : { id: owner.id, displayName: owner.name },
 		featured: value.featured === true,
 		agent: named(value.agent, 'name'),
@@ -110,6 +114,7 @@ function parseCounts(value: unknown): StoryCounts {
 	const record = isRecord(value) ? value : {};
 	return {
 		public: count(record.public),
+		draft: count(record.draft),
 		private: count(record.private),
 		closed: count(record.closed),
 		removed: count(record.removed),
@@ -217,6 +222,7 @@ export function filterStories(stories: readonly AdminStory[], filter: StoryFilte
 	return stories.filter((story) => {
 		if (filter === 'removed') return story.removed !== null;
 		if (story.removed !== null) return false;
+		if (filter === 'draft' || story.draft) return filter === 'draft' && story.draft;
 		if (filter === 'closed') return story.status === 'closed';
 		return filter === 'public' ? story.visibility === 'shared' : story.visibility === 'private';
 	});

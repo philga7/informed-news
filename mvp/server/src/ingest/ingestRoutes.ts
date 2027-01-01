@@ -4,7 +4,7 @@ import { feedRecords } from '../feeds/sourceRecords.js';
 import { ArtifactLinkTakenError } from '../store/postgres/artifactStore.js';
 import { findAgentByTokenHash } from '../store/postgres/agentStore.js';
 import { DUE_LIMIT, listDueStories } from '../store/postgres/dueChecks.js';
-import { ENTRIES_LIMIT, LIST_LIMIT, listIngestedStories, listStoryEntries, readIngested } from '../store/postgres/ingestStore.js';
+import { ENTRIES_LIMIT, LIST_LIMIT, listIngestedStories, listStoryEntries, readIngested, readWatchInstructions } from '../store/postgres/ingestStore.js';
 import { recordFeedReport } from '../store/postgres/feedReports.js';
 import { RemoveForbiddenError, softRemove } from '../store/postgres/softRemove.js';
 import { DashboardStoreError, pgErrorCode } from '../store/postgres/storeSupport.js';
@@ -33,6 +33,8 @@ type ItemResult = {
   outcome?: string;
   /** NEWS-452: the admin set who can see this story, and the re-post kept that owner. */
   ownerKept?: true;
+  /** NEWS-522: the fields the admin set on the site, which the re-post left as they are. */
+  fieldsKept?: string[];
   /** NEWS-515: the artifact that already holds the link this post sent. */
   artifactId?: string;
   error?: string;
@@ -136,6 +138,7 @@ async function runParsed(
     const result = await parsed.put(pool, writer);
     const done: ItemResult = { ...named, id: result.id, status: result.outcome === 'created' ? 201 : 200, outcome: result.outcome };
     if (result.ownerKept === true) done.ownerKept = true;
+    if (result.fieldsKept !== undefined) done.fieldsKept = result.fieldsKept;
     return done;
   } catch (error) {
     return { ...named, ...failure(error, warn, `${parsed.kind} put`) };
@@ -438,14 +441,16 @@ export function createIngestRouter(
       return;
     }
     try {
-      const found = await readIngested(config?.pool as Pool, kind, id ?? '', {
-        agentId: res.locals.ingestAgentId as string,
-      });
+      const reader = { agentId: res.locals.ingestAgentId as string };
+      const found = await readIngested(config?.pool as Pool, kind, id ?? '', reader);
       if (found === null) {
         res.status(404).json({ error: `no ${kind} with this id` });
         return;
       }
-      res.json({ kind, item: found });
+      // Beside the item, not in it: an agent that posts the item back must not send them (NEWS-522).
+      const watchInstructions =
+        kind === 'story' ? await readWatchInstructions(config?.pool as Pool, id ?? '', reader) : null;
+      res.json({ kind, item: found, ...(watchInstructions === null ? {} : { watchInstructions }) });
     } catch (error) {
       const { status, ...rest } = failure(error, warn, `${kind} read`);
       res.status(status).json(rest);

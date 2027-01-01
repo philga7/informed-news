@@ -23,7 +23,16 @@
 	 * tab with no href is drawn but not a link (none is left today). Integrations is the drawing's slot, a
 	 * box on the Agents page: wide screens only.
 	 */
-	let { current, children }: { current: 'accounts' | 'stories' | 'checks' | 'agents' | 'categories'; children: Snippet } = $props();
+	let {
+		current,
+		tabs = true,
+		children,
+	}: {
+		current: 'accounts' | 'stories' | 'checks' | 'agents' | 'categories';
+		/** False for a page about one story (NEWS-522): the same gate, with the full width and no tabs. */
+		tabs?: boolean;
+		children: Snippet;
+	} = $props();
 
 	let access = $state<'reading' | 'admin' | 'denied'>('reading');
 
@@ -57,7 +66,9 @@
 		>{:else}<span>{tab.label}{#if tab.slot}{' '}<span class="dim">(slot)</span>{/if}</span>{/if}
 {/snippet}
 
-{#if access === 'admin'}
+{#if access === 'admin' && !tabs}
+	<ShellFrame current="stories">{@render children()}</ShellFrame>
+{:else if access === 'admin'}
 	<ShellFrame current="admin">
 		<div class="admin">
 			<nav class="tabs" aria-label="Admin">

@@ -272,7 +272,7 @@ test('GET /api/admin/stories lists every story with who sees it, its agent, next
   assert.equal(res.status, 200, res.text);
   assert.equal(res.cacheControl, 'private, no-store');
   assert.doesNotMatch(res.text, /password|hash|token/i);
-  assert.deepEqual(res.body.counts, { public: 3, private: 1, closed: 1, removed: 1 });
+  assert.deepEqual(res.body.counts, { public: 3, draft: 0, private: 1, closed: 1, removed: 1 });
   const byId = new Map<string, any>(res.body.stories.map((s: any) => [s.id, s]));
   assert.deepEqual([...byId.keys()].sort(), ['h1', 'h1b', 'h2', 'h3', 'r1']);
   assert.deepEqual(byId.get('h1'), {
@@ -285,6 +285,7 @@ test('GET /api/admin/stories lists every story with who sees it, its agent, next
     owner: null,
     visibilitySetAt: null,
     featured: false,
+    draft: false,
     agent: { id: desk.id, name: 'story-desk' },
     readerWritten: false,
     branches: 1,

@@ -62,7 +62,7 @@ export async function listDueStories(
   const result = await pool.query<DueRow>(
     `SELECT id, role, hub_id, title, status, cadence, last_checked_at, next_check_at
      FROM stories
-     WHERE created_by_agent_id = $1 AND removed_at IS NULL
+     WHERE created_by_agent_id = $1 AND removed_at IS NULL AND NOT draft
        AND next_check_at IS NOT NULL AND next_check_at <= $2
      ORDER BY next_check_at, id COLLATE "C"
      LIMIT $3`,

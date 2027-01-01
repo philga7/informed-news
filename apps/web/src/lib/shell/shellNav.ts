@@ -21,6 +21,10 @@ export const ADMIN_CATEGORIES_HREF = `${ADMIN_HREF}/categories`;
 export const ADMIN_INTEGRATIONS_HREF = `${ADMIN_AGENTS_HREF}#integrations`;
 export const ADMIN_CHECKS_HREF = `${ADMIN_HREF}/checks`;
 export const ADMIN_STORIES_HREF = `${ADMIN_HREF}/stories`;
+/** The admin's New story page (NEWS-522). */
+export const ADMIN_NEW_STORY_HREF = `${ADMIN_STORIES_HREF}/new`;
+/** The admin's Edit page of a story (NEWS-522). */
+export const adminEditHref = (storyId: string): string => `${ADMIN_STORIES_HREF}/${encodeURIComponent(storyId)}/edit`;
 
 /**
  * Where the Stories page lives (NEWS-341). The story page breadcrumb links

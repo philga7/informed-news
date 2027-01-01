@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DraftActions from '$lib/admin/DraftActions.svelte';
 	import { apiUrl } from '$lib/api/apiUrl';
 	import LoadingStatus from '$lib/shell/LoadingStatus.svelte';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
@@ -242,6 +243,9 @@
 		<p class="notice removal">{view.text}</p>
 		<p class="back"><a href="/shell">← Home</a></p>
 	{:else if view.kind === 'ready'}
+		{#if view.timeline.draft === true}
+			<DraftActions storyId={view.timeline.id} onPublished={() => void load(storyId)} />
+		{/if}
 		<StoryTimeline
 			timeline={view.timeline}
 			{highlightId}

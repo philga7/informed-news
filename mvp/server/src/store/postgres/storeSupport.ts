@@ -20,7 +20,8 @@ export class DashboardStoreError extends Error {
 
 /**
  * The `ORDER BY` for locking more than one story row (NEWS-329): branches before
- * hubs, then id by byte order. A stored story's role never changes.
+ * hubs, then id by byte order. A stored story's role changes only when a draft is published (NEWS-522),
+ * and no other row points at a draft.
  * docs/decisions/2026-12-26-story-lock-order.md
  */
 export const STORY_LOCK_ORDER = `role = 'hub', id COLLATE "C"`;

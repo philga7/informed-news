@@ -486,7 +486,7 @@ function dayAhead(over: Record<string, unknown> = {}) {
   return anEntry({ occurredAt: at.toISOString().slice(0, 10), precision: 'day', headline: 'Dated ahead', ...over });
 }
 
-test('timeline ?ahead=1: only the writer gets entries dated ahead; anyone else gets the normal answer (NEWS-361)', async (t) => {
+test('timeline ?ahead=1: only the writer, or the admin on a shared story, gets entries dated ahead; anyone else gets the normal answer (NEWS-361)', async (t) => {
   const w = await world(t);
   const id = (await send(w.base, 'POST', '/api/my-stories', w.ownerCookie, NEW_STORY)).body.id as string;
   const past = (await send(w.base, 'POST', `/api/my-stories/${id}/entries`, w.ownerCookie, anEntry())).body.id as string;
@@ -519,7 +519,7 @@ test('timeline ?ahead=1: only the writer gets entries dated ahead; anyone else g
     assert.equal(normal.text.includes('Dated ahead'), false);
   }
 
-  // A shared story: a reader who asks gets no entry dated ahead, and nor does the admin.
+  // A shared story: a reader who asks gets no entry dated ahead. The admin, who edits it (NEWS-522), does.
   const shared = await createStory(w.pool, TEST_WRITER, {
     role: 'hub', hubId: null, title: 'Shared', status: 'developing', ownerUserId: null,
   });
@@ -532,10 +532,12 @@ test('timeline ?ahead=1: only the writer gets entries dated ahead; anyone else g
       storyId, occurredAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(), precision: 'time',
       headline: 'Dated ahead', label: 'reported', sources: [],
     });
-    for (const cookie of [w.ownerCookie, w.otherCookie, w.adminCookie]) {
+    for (const cookie of [w.ownerCookie, w.otherCookie, w.passwordCookie, w.adminCookie]) {
       const normal = await raw(`/api/stories/${storyId}/timeline`, cookie);
-      assert.deepEqual(await raw(`/api/stories/${storyId}/timeline?ahead=1`, cookie), normal);
       assert.equal(normal.text.includes('Dated ahead'), false);
+      const askedFor = await raw(`/api/stories/${storyId}/timeline?ahead=1`, cookie);
+      if (cookie === w.adminCookie && storyId === shared.id) assert.equal(askedFor.text.includes('Dated ahead'), true);
+      else assert.deepEqual(askedFor, normal);
     }
   }
 

@@ -225,7 +225,9 @@ async function checkStory(due, job, site, directory) {
 
 	// Read back: the check landed, and so did each entry.
 	const back = await site.story(storyPost.id);
-	if (!back || !sameInstant(back.lastCheckedAt, storyPost.lastCheckedAt) || !sameInstant(back.nextCheckAt, storyPost.nextCheckAt)) {
+	// The admin can set a story to no checks (NEWS-522): the site then leaves the next one empty.
+	const unscheduled = back && !back.cadence && !back.nextCheckAt;
+	if (!back || !sameInstant(back.lastCheckedAt, storyPost.lastCheckedAt) || !(unscheduled || sameInstant(back.nextCheckAt, storyPost.nextCheckAt))) {
 		throw new Error('the read-back does not show the new check');
 	}
 	const missing = missingParts(back, storyPost);
