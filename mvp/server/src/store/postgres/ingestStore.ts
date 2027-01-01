@@ -105,10 +105,10 @@ import { writerName, writerParams, type Writer, type WriterName } from './writer
  * post changes it or one of its nested rows.
  */
 
-/** What the admin can set on the site that an agent's re-post then leaves alone (NEWS-522). */
 /** The agent that checks the stories made on the site (docs/RUNBOOK.md, the Claude runner). */
 export const SITE_STORY_AGENT = 'Claude runner';
 
+/** What the admin can set on the site that an agent's re-post then leaves alone (NEWS-522). */
 export const KEPT_FIELDS = ['title', 'categories', 'cadence'] as const;
 export type KeptField = (typeof KEPT_FIELDS)[number];
 

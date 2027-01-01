@@ -383,6 +383,8 @@ test('the watch instructions go to the Claude runner, beside the item, and to no
   assert.equal('watchInstructions' in (await d.agentGet('story/s1')).body, false);
   await d.call('PATCH', '/s1', { watchInstructions: 'Bill numbers.' });
   const runner = (await d.agentGet('story/s1', d.runner.token)).body;
+  // A private note leaves the story's writer as it was.
+  assert.equal((await d.pool.query(`SELECT written_by_user_id FROM stories WHERE id = 's1'`)).rows[0].written_by_user_id, null);
   assert.equal(runner.watchInstructions, 'Bill numbers.');
   assert.ok(!JSON.stringify(runner.item).includes('Bill numbers.'));
   assert.ok(!(await d.agentGet('story/s1', TEST_AGENT_TOKEN)).text.includes('Bill numbers.'));

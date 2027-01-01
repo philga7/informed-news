@@ -253,14 +253,13 @@ export async function editStory(
       nextCheckAt = cadence === null ? null : (row.next_check_at ?? now);
     }
 
-    const changed =
+    const shownChanged =
       categoriesChanged ||
       title !== row.title ||
       status !== row.status ||
       nowSummary !== row.now_summary ||
-      cadence !== row.cadence ||
-      watch !== row.watch_instructions;
-    if (!changed) return { result: 'unchanged' };
+      cadence !== row.cadence;
+    if (!shownChanged && watch === row.watch_instructions) return { result: 'unchanged' };
 
     if (categoriesChanged) await setCategories(client, id, categoryIds, adminUserId);
     await client.query(
@@ -269,9 +268,11 @@ export async function editStory(
               next_check_at = $7, admin_kept = $8,
               now_updated_at = CASE WHEN $4::text IS NOT DISTINCT FROM now_summary THEN now_updated_at
                                     WHEN $4::text IS NULL THEN NULL ELSE $9::timestamptz END,
-              written_by_agent_id = NULL, written_by_user_id = $10
+              written_by_agent_id = CASE WHEN $11 THEN NULL ELSE written_by_agent_id END,
+              written_by_user_id = CASE WHEN $11 THEN $10 ELSE written_by_user_id END
         WHERE id = $1`,
-      [id, title, status, nowSummary, cadence, watch, nextCheckAt, [...kept], now, adminUserId],
+      // A private note is not a rewrite of the story: its writer stays.
+      [id, title, status, nowSummary, cadence, watch, nextCheckAt, [...kept], now, adminUserId, shownChanged],
     );
     return { result: 'updated' };
   });
