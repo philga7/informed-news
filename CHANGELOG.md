@@ -1,3 +1,9 @@
+## [0.166.0](https://github.com/philga7/informed-news/compare/v0.165.0...v0.166.0) (2027-01-01)
+
+### Features
+
+* **NEWS-567:** take CFP and World events off the site ([#607](https://github.com/philga7/informed-news/issues/607)) ([67af20b](https://github.com/philga7/informed-news/commit/67af20b61298d56c4eb2473ec2d33510dd6fc8bb))
+
 ## [0.165.0](https://github.com/philga7/informed-news/compare/v0.164.0...v0.165.0) (2027-01-01)
 
 ### Features
