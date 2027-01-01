@@ -12,7 +12,8 @@ export const PAGE_PARSE_MAX_HEAP_MB = 256;
 /**
  * The most of one page a worker is handed, ten times what it parses after dropping scripts
  * (htmlParseGuard.ts). Needed for the memory limit to be safe: a page near the worker's whole heap
- * does not end the worker, it aborts the server with it. It also bounds the copy made here.
+ * does not end the worker, it aborts the server with it. It also bounds the copy made here. The cut
+ * comes before scripts are dropped, so an article behind more than this much script is not found.
  */
 export const PAGE_PARSE_MAX_HANDOVER_CHARS = 10_000_000;
 

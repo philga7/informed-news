@@ -185,6 +185,32 @@ test('the Google News parser has the same size cap as the other two', async () =
   assert.equal(await parse(`<p>${'x'.repeat(MAX_PARSE_HTML_CHARS)}</p>${signature}`), null);
 });
 
+test('a page cannot hand back a huge title, caption or address', async (t) => {
+  const huge = 900_000;
+  const page = (head: string) => `<html><head>${head}</head><body><article><p>${SENTENCE.repeat(8)}</p>
+    <a href="https://origin.example.org/${'a'.repeat(3_000)}">Long</a><a href="https://origin.example.org/a">Short</a></article></body></html>`;
+
+  // The emoji sits across the cut and must not be halved.
+  servePage(t, page(`<title>${'t'.repeat(499)}\u{1f600}${'word '.repeat(huge / 5)}</title>
+    <meta property="og:image" content="/hero.jpg"><meta property="og:image:alt" content="${'c'.repeat(10_000)}">`));
+  const result = await scrapePublisherBody(PAGE_URL);
+  assert.equal(result.bodyStatus, 'ok');
+  assert.equal(result.publisherTitle, 't'.repeat(499));
+  assert.equal(result.imageCaption, 'c'.repeat(500));
+  assert.equal(result.imageUrl, 'https://publisher.example.com/hero.jpg');
+
+  for (const title of [
+    `<meta property="og:title" content="${'t'.repeat(huge)}">`,
+    `<title></title><h1>${'t'.repeat(huge)}</h1>`,
+  ]) {
+    servePage(t, page(`${title}<meta property="og:image" content="/${'i'.repeat(3_000)}.jpg">`));
+    const long = await scrapePublisherBody(PAGE_URL);
+    assert.equal(long.publisherTitle, 't'.repeat(500));
+    assert.equal(long.imageUrl, null);
+  }
+  assert.equal(await scrapePublisherUrl(PAGE_URL), 'https://origin.example.org/a');
+});
+
 test('a hostile address cannot forge a log line', async (t) => {
   useParser(t, { workerUrl: FAKE_WORKER });
   const warnings = catchWarnings(t);
@@ -250,6 +276,18 @@ test('a worker that fails in any way gives the page up and frees its turn', asyn
   assert.equal(await parse(fakeJob('answers and stays')), 'done');
   assert.equal(await parse(fakeJob('ordinary')), 'done');
   await workers.allEnded();
+});
+
+test('a crash that is told before the result it followed does not lose the result', async () => {
+  const { parse } = createPageParser({ workerUrl: FAKE_WORKER, maxWorkers: 1, limitMs: 10_000 });
+  // The order is up to Node and rare, so the test plays both events itself.
+  process.once('worker', (worker: Worker) => {
+    setImmediate(() => {
+      worker.emit('error', new Error('told too early'));
+      worker.emit('message', 'done');
+    });
+  });
+  assert.equal(await parse(fakeJob('idles')), 'done');
 });
 
 test('a worker that never answers is stopped at the limit', async (t) => {

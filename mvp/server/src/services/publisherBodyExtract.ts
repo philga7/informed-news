@@ -5,6 +5,13 @@ import { truncateBodyText } from '../types/article.js';
 /** Below this, treat extracted text as empty/boilerplate. */
 const MIN_BODY_CHARS = 200;
 
+/**
+ * The main thread reads these again for every refresh (grouping compares titles pair by pair), so a
+ * page must not be able to hand back a huge one (NEWS-561).
+ */
+export const MAX_TITLE_CHARS = 500;
+export const MAX_PAGE_URL_CHARS = 2_048;
+
 const CONTENT_SELECTORS = [
   'article',
   '[itemprop="articleBody"]',
@@ -103,7 +110,7 @@ function extractImageMeta(
     '';
 
   const imageUrl = rawUrl ? resolveImageUrl(rawUrl, baseUrl) : null;
-  if (!imageUrl) {
+  if (!imageUrl || imageUrl.length > MAX_PAGE_URL_CHARS) {
     return { imageUrl: null, imageCaption: null, imageCredit: null };
   }
 
@@ -111,7 +118,7 @@ function extractImageMeta(
     $('meta[property="og:image:alt"]').attr('content') ||
     $('meta[name="twitter:image:alt"]').attr('content') ||
     null;
-  const imageCaption = rawCaption && rawCaption.trim() ? normalizeWhitespace(rawCaption) : null;
+  const imageCaption = rawCaption && rawCaption.trim() ? shortText(rawCaption) : null;
 
   const imageCredit = baseUrl ? hostnameOf(baseUrl) : null;
   return { imageUrl, imageCaption, imageCredit };
@@ -119,6 +126,14 @@ function extractImageMeta(
 
 function normalizeWhitespace(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
+}
+
+/** One line of at most MAX_TITLE_CHARS, never cut through the middle of an emoji. */
+function shortText(text: string): string {
+  return normalizeWhitespace(text)
+    .slice(0, MAX_TITLE_CHARS)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trim();
 }
 
 function looksPaywalled(html: string, text: string): boolean {
@@ -131,15 +146,15 @@ function extractTitle($: cheerio.CheerioAPI): string | null {
     $('meta[property="og:title"]').attr('content') ||
     $('meta[name="twitter:title"]').attr('content');
   if (og && og.trim()) {
-    return normalizeWhitespace(og);
+    return shortText(og);
   }
   const title = $('title').first().text();
   if (title && title.trim()) {
-    return normalizeWhitespace(title);
+    return shortText(title);
   }
   const h1 = $('h1').first().text();
   if (h1 && h1.trim()) {
-    return normalizeWhitespace(h1);
+    return shortText(h1);
   }
   return null;
 }

@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import { MAX_PAGE_URL_CHARS } from './publisherBodyExtract.js';
 
 const CONTENT_SELECTORS = [
   'article',
@@ -14,6 +15,7 @@ function isExternalHttpLink(href: string | undefined, sourceDomain: string): boo
   const trimmed = href.trim();
   if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('mailto:')) return false;
   if (trimmed.startsWith('javascript:')) return false;
+  if (trimmed.length > MAX_PAGE_URL_CHARS) return false;
 
   try {
     const absolute = new URL(trimmed, `https://${sourceDomain}`);
