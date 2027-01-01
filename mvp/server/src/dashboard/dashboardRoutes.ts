@@ -6,7 +6,6 @@ import { NO_MORNING, morningOn } from './morningAccess.js';
 import { mayAddressStory } from './storyAccess.js';
 import { editRefusal } from '../store/postgres/storyEdit.js';
 import { mayWriteStory } from './privateStoryRoutes.js';
-import { readNewestCfpRoundupTime } from '../store/postgres/cfpRead.js';
 import {
   readDashboard,
   readDashboardUpdates,
@@ -38,7 +37,6 @@ import { DashboardStoreError, asInstant, pgErrorCode } from '../store/postgres/s
  * seat panels, next dates, source counts, and related stories. It writes nothing.
  * PUT and DELETE /api/stories/:id/follow-state set or clear follow and hide.
  * PUT /api/stories/:id/read-marker records how far the reader has got.
- * PUT /api/cfp/read-marker does the same for the CFP block (NEWS-227).
  * PUT /api/weather/read-marker does the same for the Weather card (NEWS-347).
  * GET /api/morning/market/series?days=N reads the Market quote series for the Home
  * sparklines (NEWS-380). It is registered before the dated read. It writes nothing.
@@ -58,8 +56,7 @@ const BAD_RANGE = { ok: false, error: 'range must be 30d or all' } as const;
 const BAD_STATE = { ok: false, error: 'state must be follow or hide' } as const;
 const BAD_MARKER_TIME = { ok: false, error: 'readUpTo or openedAt must be a time' } as const;
 const READ_AFTER_NEWEST = { ok: false, error: 'readUpTo is after the newest entry' } as const;
-const BAD_CFP_TIME = { ok: false, error: 'readUpTo must be a time' } as const;
-const READ_AFTER_NEWEST_ROUNDUP = { ok: false, error: 'readUpTo is after the newest roundup' } as const;
+const BAD_READ_TIME = { ok: false, error: 'readUpTo must be a time' } as const;
 const READ_AFTER_LATEST_WEATHER = { ok: false, error: 'readUpTo is after the latest weather card' } as const;
 const OPENED_TOO_AHEAD = { ok: false, error: 'openedAt is too far ahead' } as const;
 
@@ -555,48 +552,11 @@ export function createDashboardRouter(deps: {
     }
   }
 
-  router.put('/cfp/read-marker', (req, res) => {
-    void writeCfpReadMarker(req, res);
-  });
-
-  async function writeCfpReadMarker(req: Request, res: Response): Promise<void> {
-    const config = deps.ingest;
-    if (!config?.pool) {
-      res.status(503).json(UNAVAILABLE);
-      return;
-    }
-    try {
-      await config.ready();
-      const userId = viewerFrom(req, res, deps.operatorEmail).userId;
-      if (userId === null) {
-        res.status(403).json(NEEDS_ACCOUNT);
-        return;
-      }
-      const raw = typeof req.body === 'object' && req.body !== null ? (req.body as { readUpTo?: unknown }).readUpTo : undefined;
-      const readUpTo = typeof raw === 'string' ? parseMarkerInstant(raw, 'readUpTo') : null;
-      if (readUpTo === null) {
-        res.status(400).json(BAD_CFP_TIME);
-        return;
-      }
-      const newest = await readNewestCfpRoundupTime(config.pool);
-      if (newest === null || readUpTo > newest) {
-        res.status(400).json(READ_AFTER_NEWEST_ROUNDUP);
-        return;
-      }
-      const record = await markRead(config.pool, userId, { kind: 'cfp' }, readUpTo);
-      if (!res.headersSent) res.json(markerJson(record));
-    } catch (error: unknown) {
-      const name = error instanceof Error ? error.name : typeof error;
-      console.error(`CFP read marker failed (${name}, ${pgErrorCode(error) ?? 'no code'})`);
-      if (!res.headersSent) res.status(503).json(UNAVAILABLE);
-    }
-  }
-
   router.put('/weather/read-marker', (req, res) => {
     void writeWeatherReadMarker(req, res);
   });
 
-  /** NEWS-347: the Weather card's read place, under the CFP rules. */
+  /** NEWS-347: the Weather card's read place. It only moves forward, and never past the latest card. */
   async function writeWeatherReadMarker(req: Request, res: Response): Promise<void> {
     const config = deps.ingest;
     if (!config?.pool) {
@@ -619,7 +579,7 @@ export function createDashboardRouter(deps: {
       const raw = typeof req.body === 'object' && req.body !== null ? (req.body as { readUpTo?: unknown }).readUpTo : undefined;
       const readUpTo = typeof raw === 'string' ? parseMarkerInstant(raw, 'readUpTo') : null;
       if (readUpTo === null) {
-        res.status(400).json(BAD_CFP_TIME);
+        res.status(400).json(BAD_READ_TIME);
         return;
       }
       const latest = await readLatestWeatherPostedAt(config.pool);

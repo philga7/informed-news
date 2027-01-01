@@ -54,16 +54,14 @@ test('the batch is created, read back, and unchanged on a second post', async (t
   const stories = await api.post({ items: seedFixture.items });
   assert.equal(stories.status, 200);
 
-  assert.equal(items.length, 28);
+  assert.equal(items.length, 8);
   assert.equal(ofKind('breaking').length, 5);
-  assert.equal(ofKind('cfp_item').length, 19);
-  assert.equal(ofKind('cfp_day_note').length, 1);
   assert.equal(ofKind('morning').length, 3);
 
   const first = await api.post({ items });
   assert.equal(first.status, 200);
   const { results } = (await first.json()) as { results: { status: number; id: string; outcome: string }[] };
-  assert.equal(results.length, 28);
+  assert.equal(results.length, 8);
   for (const r of results) {
     assert.equal(r.status, 201, r.id);
     assert.equal(r.outcome, 'created');
@@ -85,17 +83,6 @@ test('the batch is created, read back, and unchanged on a second post', async (t
     '202611120900-security-cabinet-readiness': 'fixture:story:iran-war',
     '202611120900-trump-no-deal': 'fixture:story:iran-strike-decision',
   });
-
-  for (const posted of ofKind('cfp_item')) {
-    const read = await api.get('cfp_item', posted.id);
-    assert.equal(read.title, posted.title);
-    assert.equal(read.topic, posted.topic);
-    assert.equal(read.status, posted.status ?? null, posted.id);
-  }
-
-  const note = await api.get('cfp_day_note', '2026-11-12');
-  assert.equal(note.stillWorking, 'US role in the Sirik strike');
-  assert.equal(note.dropped, 'Trump–Netanyahu “shouting match”; Baghdad Green Zone clashes');
 
   for (const posted of ofKind('morning')) {
     const read = await api.get('morning', posted.id);
@@ -125,7 +112,7 @@ test('the batch is created, read back, and unchanged on a second post', async (t
   const again = await api.post({ items });
   assert.equal(again.status, 200);
   const second = (await again.json()) as { results: { status: number; outcome: string }[] };
-  assert.equal(second.results.length, 28);
+  assert.equal(second.results.length, 8);
   for (const r of second.results) {
     assert.equal(r.status, 200);
     assert.equal(r.outcome, 'unchanged');

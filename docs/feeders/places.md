@@ -19,9 +19,7 @@ One `quakes` panel, id `<story id>:p-quakes`, titled "Earthquakes · <area>". It
 - **It posts nothing else:** no entry, NOW line, check time or Breaking item. As with the [EIA figure](eia.md#the-panel), the story's other fields are sent back as they were read, and its last writer becomes this feeder.
 - **A closed story's** card is kept up but not shown, so it is right if the story reopens.
 
-## One quake, one row
-
-Only [World events](world.md) puts a quake on Home. When the card lists the same quake, by any of USGS's ids for it, the story page leaves the USGS row out of Breaking about this story. An outlets' own row about the quake can still be matched to the story. The Claude runner adds an entry only when a quake changed the story ([STORY_DESK.md](../STORY_DESK.md)).
+The Claude runner adds an entry only when a quake changed the story ([STORY_DESK.md](../STORY_DESK.md)).
 
 ## When it refuses
 

@@ -49,7 +49,6 @@ function dashboard(market: typeof marketItem | null) {
 		trackers: { stories: [], weather: null },
 		morning: { bluf: null, weather: null, market, osint: null },
 		breaking: [],
-		cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 	};
 }
 
@@ -180,7 +179,7 @@ describe('Market sparklines on Home (NEWS-385)', () => {
 		FakeSource.all.at(-1)?.onopen?.(new Event('open'));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(seriesCalls()).toHaveLength(1);
-		FakeSource.all.at(-1)?.emit('change', '{"kinds":["breaking","cfp"]}');
+		FakeSource.all.at(-1)?.emit('change', '{"kinds":["breaking","entry"]}');
 		await vi.advanceTimersByTimeAsync(600);
 		expect(seriesCalls()).toHaveLength(1);
 		FakeSource.all.at(-1)?.emit('change', '{"kinds":["morning"]}');

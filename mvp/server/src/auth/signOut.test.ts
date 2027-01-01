@@ -688,7 +688,7 @@ const DATABASE_CALLS: Call[] = [
   { method: 'GET', path: '/api/topic-states', ok: 200 },
   { method: 'PUT', path: '/api/topics/space/follow-state', body: { state: 'follow' }, ok: 200 },
   { method: 'GET', path: '/api/me/settings', ok: 200 },
-  { method: 'PUT', path: '/api/me/settings', body: { panels: { cfp: false } }, ok: 200 },
+  { method: 'PUT', path: '/api/me/settings', body: { panels: { topics: false } }, ok: 200 },
 ];
 
 /** Topics and the Brief are files: they answer whether or not the session could be checked. */

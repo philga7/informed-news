@@ -6,7 +6,7 @@ import type { EmbedItem } from './embedText.js';
 import { createEmbedPass, startEmbedWorker } from './embedWorker.js';
 import { itemKey, type VectorStore } from './vectorStore.js';
 
-const item = (id: string): EmbedItem => ({ kind: 'cfp_item', id, title: id, text: '' });
+const item = (id: string): EmbedItem => ({ kind: 'breaking', id, title: id, text: '' });
 
 function setup(ids: string[]) {
   const state = {
@@ -95,7 +95,7 @@ test('a refused text is skipped for an hour and does not hold up the others', as
   state.refuse.add('i1');
   await pass();
   assert.deepEqual(state.saved, many(10).filter((id) => id !== 'i1'));
-  assert.equal(state.log.filter((line) => line.includes('skipped cfp_item:i1')).length, 1);
+  assert.equal(state.log.filter((line) => line.includes('skipped breaking:i1')).length, 1);
   const calls = state.embedCalls;
   await pass();
   assert.equal(state.embedCalls, calls);

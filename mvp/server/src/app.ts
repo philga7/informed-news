@@ -140,7 +140,6 @@ const DATABASE_PATHS = [
   '/morning',
   '/stories',
   '/sources',
-  '/cfp',
   '/weather',
   '/me/settings',
   '/me/assistant-keys',

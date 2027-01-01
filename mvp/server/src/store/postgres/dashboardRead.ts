@@ -1,6 +1,5 @@
 import type { Pool } from 'pg';
 import { readBreaking, type BreakingItemRow } from './breakingRead.js';
-import { readCfp, type CfpRead } from './cfpRead.js';
 import { removalNote } from './softRemove.js';
 import { DashboardStoreError, type JsonObject } from './storeSupport.js';
 import {
@@ -26,6 +25,13 @@ import {
  * newCount is 0 for a story the viewer does not follow (NEWS-449). Morning keeps the
  * latest unremoved card of each kind.
  */
+
+/**
+ * CFP left the site on Jan 1, 2027, and its stored items are kept but never read here. A shell
+ * from before that refuses a dashboard with no `cfp` and no `updates.cfpAt`, so both are sent
+ * empty until no such shell can be running.
+ */
+const NO_CFP = { items: [], newCount: 0, readUpTo: null, footer: null } as const;
 
 export type DashboardViewer = { userId: string | null; admin: boolean };
 
@@ -78,7 +84,7 @@ export type DashboardRead = {
     weather: { newCount: 1 } | null;
   };
   breaking: BreakingItemRow[];
-  cfp: CfpRead;
+  cfp: typeof NO_CFP;
   /** Left out for a session without Morning (NEWS-446). */
   morning?: Record<MorningKind, MorningCard | null>;
   updates: DashboardUpdates;
@@ -94,13 +100,13 @@ export type DashboardReadOptions = { morning: boolean; now?: Date };
 
 /**
  * The header's update times (NEWS-340), UTC ISO or null when there is nothing:
- * the newest unremoved entry on a story this viewer may see, the newest
- * unremoved CFP item, and the latest weather card's `alertsAt`. An entry dated
+ * the newest unremoved entry on a story this viewer may see, and the latest weather
+ * card's `alertsAt`. An entry dated
  * after now is left out of `storiesAt`, so it is never later than now (NEWS-346).
  */
 export type DashboardUpdates = {
   storiesAt: string | null;
-  cfpAt: string | null;
+  cfpAt: null;
   alertsAt: string | null;
 };
 
@@ -112,8 +118,7 @@ const UPDATES_SQL = `SELECT
       AND NOT s.draft
       AND e.occurred_at <= $3::timestamptz
       AND ($1::boolean OR (s.removed_at IS NULL
-           AND (s.owner_user_id IS NULL OR s.owner_user_id = $2::text)))) AS stories_at,
-  (SELECT MAX(roundup_at) FROM cfp_roundup_items WHERE removed_at IS NULL) AS cfp_at`;
+           AND (s.owner_user_id IS NULL OR s.owner_user_id = $2::text)))) AS stories_at`;
 
 function alertsAtOf(card: MorningCard | null): string | null {
   const value = card?.data?.alertsAt;
@@ -132,7 +137,7 @@ export async function readDashboardUpdates(
   weather: MorningCard | null | 'read',
   now: Date = new Date(),
 ): Promise<DashboardUpdates> {
-  const times = await pool.query<{ stories_at: Date | string | null; cfp_at: Date | string | null }>(
+  const times = await pool.query<{ stories_at: Date | string | null }>(
     UPDATES_SQL,
     [viewer.admin, viewer.userId, now.toISOString()],
   );
@@ -148,7 +153,7 @@ export async function readDashboardUpdates(
   }
   return {
     storiesAt: iso(row?.stories_at ?? null),
-    cfpAt: iso(row?.cfp_at ?? null),
+    cfpAt: null,
     alertsAt: alertsAtOf(card),
   };
 }
@@ -516,7 +521,7 @@ export async function readDashboard(
       weather: weatherTracker(weather, weatherMark),
     },
     breaking: await readBreaking(pool, viewer, now),
-    cfp: await readCfp(pool, viewer.userId),
+    cfp: NO_CFP,
     ...(morning === undefined ? {} : { morning }),
     updates: await readDashboardUpdates(pool, viewer, weather, now),
   };

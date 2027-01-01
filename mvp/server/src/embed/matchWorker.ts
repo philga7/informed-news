@@ -14,7 +14,7 @@ export const MATCH_CHECK_MS = 60_000;
 
 type Log = (message: string) => void;
 
-/** The kinds MATCH_KINDS names, such as `cfp_item,breaking`. A name that can't be matched turns matching off. */
+/** The kinds MATCH_KINDS names, such as `breaking`. A name that can't be matched turns matching off. */
 export function openMatchKinds(env: NodeJS.ProcessEnv, log: Log = (message) => console.log(message)): string[] {
   const names = [...new Set((env.MATCH_KINDS ?? '').split(',').map((name) => name.trim()).filter(Boolean))];
   const known = matchableKinds();

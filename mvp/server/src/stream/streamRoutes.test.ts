@@ -223,12 +223,12 @@ test('a batch sends one event with each kind that changed; an unchanged re-post 
     await post(base, {
       items: [
         breaking('b-2'),
-        { kind: 'cfp_item', id: 'c-1', roundupAt: AT, topic: 'Iran', title: 'CFP text', sourceName: 'AP' },
+        { kind: 'morning', id: 'm-1', card: 'bluf', body: 'The picture.', postedAt: AT },
       ],
     }),
     200,
   );
-  const next = await stream.waitFor(/event: change\ndata: \{"kinds":\["cfp"\]\}\n\n/);
+  const next = await stream.waitFor(/event: change\ndata: \{"kinds":\["morning"\]\}\n\n/);
   assert.ok(next);
   // Only the batch's event came after the first one: the unchanged re-post sent nothing.
   assert.equal(stream.text().slice(before).match(/event: change/g)?.length, 1);
@@ -283,12 +283,12 @@ test('the change feed holds its LISTEN connection only while someone listens', a
 });
 
 test('payloads carry kinds only', () => {
-  assert.equal(changePayload(['cfp', 'breaking', 'cfp']), '{"kinds":["breaking","cfp"]}');
+  assert.equal(changePayload(['entry', 'breaking', 'entry']), '{"kinds":["breaking","entry"]}');
   assert.deepEqual(parseChangePayload('{"kinds":["entry","story"]}'), ['entry', 'story']);
   assert.equal(parseChangePayload('{"kinds":["secret"]}'), null);
   assert.equal(parseChangePayload('{"kinds":[]}'), null);
   assert.equal(parseChangePayload('not json'), null);
-  assert.equal(changeKindOf('cfp_day_note'), 'cfp');
+  assert.equal(changeKindOf('cfp_day_note'), null);
   assert.equal(changeKindOf('artifact'), 'story');
   assert.equal(changeKindOf('agent'), null);
 });
@@ -324,7 +324,7 @@ test('after the listener loses its connection, it listens again and tells pages 
   );
   const start = Date.now();
   while (got.length === 0 && Date.now() - start < 3_000) await new Promise((r) => setTimeout(r, 20));
-  assert.deepEqual(got, [['breaking', 'cfp', 'entry', 'morning', 'story']]);
+  assert.deepEqual(got, [['breaking', 'entry', 'morning', 'story']]);
   await pool.query('SELECT pg_notify($1, $2)', [CHANNEL, changePayload(['story'])]);
   while (got.length < 2 && Date.now() - start < 5_000) await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(got.at(-1), ['story']);

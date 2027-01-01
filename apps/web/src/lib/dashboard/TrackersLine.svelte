@@ -9,15 +9,14 @@
 
 	type Pill = { key: string; label: string; count: number; href: string };
 
-	/** Stories with news, then CFP, then Weather. CFP and Weather count as trackers (NEWS-340). */
-	function pillsFor(trackers: Trackers, cfpNew: number): Pill[] {
+	/** Stories with news, then Weather, which counts as a tracker (NEWS-340). */
+	function pillsFor(trackers: Trackers): Pill[] {
 		const pills: Pill[] = trackers.stories.map((story) => ({
 			key: `story:${story.id}`,
 			label: story.title,
 			count: story.newCount,
 			href: `/shell/story/${encodeURIComponent(story.id)}`,
 		}));
-		if (cfpNew > 0) pills.push({ key: 'cfp', label: 'CFP roundups', count: cfpNew, href: '#cfp' });
 		if (trackers.weather !== null) {
 			pills.push({ key: 'weather', label: 'Weather', count: trackers.weather.newCount, href: '#morning-weather' });
 		}
@@ -33,17 +32,15 @@
 <script lang="ts">
 	interface Props {
 		trackers: Trackers;
-		/** The CFP block's +N for this reader; 0 leaves CFP out. */
-		cfpNew: number;
 		/** False for the password-only sign-in, which has no read state. */
 		showSwitch: boolean;
 		onlyWithNews: boolean;
 		onToggle: (on: boolean) => void;
 	}
 
-	let { trackers, cfpNew, showSwitch, onlyWithNews, onToggle }: Props = $props();
+	let { trackers, showSwitch, onlyWithNews, onToggle }: Props = $props();
 
-	const pills = $derived(pillsFor(trackers, cfpNew));
+	const pills = $derived(pillsFor(trackers));
 </script>
 
 <div class="line">

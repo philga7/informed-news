@@ -22,8 +22,6 @@ export type KindSpec = {
   url: string;
   /** The story entry the item is, or points at. */
   entryId: string;
-  /** A row opens the item's story, or its source when it has none; or always its source. */
-  opens: 'story' | 'source';
   /**
    * The vector distance within which the site links an item that names no story to one (NEWS-534,
    * storyMatches.ts). Leave it out until links of this kind have been read by eye: without it the
@@ -44,7 +42,6 @@ const KINDS = {
     text: "concat_ws(E'\\n', i.body, array_to_string(i.changes, E'\\n'))",
     url: 'NULL::text',
     entryId: 'i.id',
-    opens: 'story',
   },
   breaking: {
     label: 'Breaking',
@@ -55,21 +52,8 @@ const KINDS = {
     text: "''",
     url: 'i.url',
     entryId: 'i.entry_id',
-    opens: 'story',
     matchWithin: 0.2,
     adminOnly: 'i.admin_only',
-  },
-  cfp_item: {
-    label: 'CFP',
-    table: 'cfp_roundup_items',
-    at: 'i.roundup_at',
-    precision: "'time'",
-    title: 'i.title',
-    text: "''",
-    url: 'i.url',
-    entryId: 'NULL::text',
-    opens: 'source',
-    matchWithin: 0.2,
   },
 } as const satisfies Record<string, KindSpec>;
 
@@ -113,20 +97,19 @@ export function unnamedItemsSql(names: readonly string[], kinds: KindSpecs = ITE
 
 /**
  * The items one reader may find, and where each opens. $1 admin, $2 the reader's user id or
- * null, $3 now. The rules are the dashboard's: a private story's items only for its owner and
+ * null, $3 now. A row opens the item's story, or its source when it has none. The rules are the dashboard's: a private story's items only for its owner and
  * the admin, a story the reader hid never, nothing dated ahead. Search never shows a removed
  * item, to the admin either. An item with nowhere to open is left out.
  */
 export function visibleItemsSql(kinds: KindSpecs = ITEM_KINDS): string {
   const items = union(kinds, (_kind, spec) => {
-    const story = spec.opens === 'story' ? 'i.story_id' : 'NULL::text';
-    return `, ${spec.precision} AS precision, s.owner_user_id, i.story_id AS about,
-         ${story} AS story_id, ${spec.entryId} AS entry_id, CASE WHEN ${story} IS NULL THEN ${spec.url} END AS url`;
+    return `, ${spec.precision} AS precision, s.owner_user_id, i.story_id,
+         ${spec.entryId} AS entry_id, CASE WHEN i.story_id IS NULL THEN ${spec.url} END AS url`;
   });
   return `SELECT * FROM (${items}) item
    WHERE ($1::boolean OR item.owner_user_id IS NULL OR item.owner_user_id = $2::text)
      AND item.at <= $3::timestamptz
      AND (item.story_id IS NOT NULL OR item.url ~* '^https?://')
      AND NOT EXISTS (
-       SELECT 1 FROM user_follows f WHERE f.story_id = item.about AND f.user_id = $2::text AND f.state = 'hide')`;
+       SELECT 1 FROM user_follows f WHERE f.story_id = item.story_id AND f.user_id = $2::text AND f.state = 'hide')`;
 }

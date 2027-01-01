@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EMBED_DIMS } from '../embed/embedClient.js';
 import { openVectorStore } from '../embed/vectorStore.js';
-import { addCfp, addEntry, addStory, scratchVectorPool } from '../testing/vectorTestDb.js';
+import { addBreaking, addEntry, addStory, scratchVectorPool } from '../testing/vectorTestDb.js';
 import { runVectorsCli } from './vectorsCli.js';
 
 test('status prints the counts and the oldest item waiting, then that nothing waits', async (t) => {
@@ -10,7 +10,7 @@ test('status prints the counts and the oldest item waiting, then that nothing wa
   t.after(drop);
   await addStory(pool, 's');
   await addEntry(pool, 'e1', 's', '2026-12-01T00:00:00Z');
-  await addCfp(pool, 'c1', null, '2026-12-02T00:00:00Z');
+  await addBreaking(pool, 'c1', null, '2026-12-02T00:00:00Z');
   const store = await openVectorStore(pool);
   const [newest, oldest] = await store!.waiting(2, []);
   const vector = [1, ...Array<number>(EMBED_DIMS - 1).fill(0)];
@@ -24,8 +24,7 @@ test('status prints the counts and the oldest item waiting, then that nothing wa
   await store!.save([newest!], [vector]);
   assert.deepEqual(await run(), [
     'Story entries: 0 with a vector, 1 waiting',
-    'Breaking items: 0 with a vector, 0 waiting',
-    'CFP items: 1 with a vector, 0 waiting',
+    'Breaking items: 1 with a vector, 0 waiting',
     'Oldest waiting: entry e1, dated 2026-12-01T00:00:00.000Z',
   ]);
   await store!.save([oldest!], [vector]);
@@ -45,18 +44,17 @@ test('matches lists the links it would make, newest items only unless asked, and
   const old = new Date(Date.now() - 10 * 86_400_000).toISOString();
   await addStory(pool, 's');
   await addEntry(pool, 'e1', 's', old);
-  await addCfp(pool, 'c1', null, old);
+  await addBreaking(pool, 'c1', null, old);
   const store = await openVectorStore(pool);
   const items = await store!.waiting(2, []);
   await store!.save(items, items.map(() => [1, ...Array<number>(EMBED_DIMS - 1).fill(0)]));
   assert.deepEqual(await run(), [
     'Links the site would make, from items dated in the last 3 days. Nothing is changed.',
     'Breaking (breaking): 0 of 0 items',
-    'CFP (cfp_item): 0 of 0 items',
   ]);
-  assert.deepEqual((await run('--days', '30')).slice(2), [
-    'CFP (cfp_item): 1 of 1 items',
-    `  0.000 | ${old.slice(0, 10)} | c1 | CFP c1`,
+  assert.deepEqual((await run('--days', '30')).slice(1), [
+    'Breaking (breaking): 1 of 1 items',
+    `  0.000 | ${old.slice(0, 10)} | c1 | Breaking c1`,
     `        -> s | ${old.slice(0, 10)} | Headline e1`,
   ]);
 });

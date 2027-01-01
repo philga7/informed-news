@@ -1,7 +1,7 @@
 /**
  * Removal stubs (NEWS-334). The server sends `{ removed: true, text }` in place
- * of a removed story, and the same with an `id` in place of a removed entry or
- * CFP row. The operator's `removed` on an original is an object, never `true`.
+ * of a removed story, and the same with an `id` in place of a removed entry.
+ * The operator's `removed` on an original is an object, never `true`.
  */
 
 export type RemovedStory = { removed: true; text: string };

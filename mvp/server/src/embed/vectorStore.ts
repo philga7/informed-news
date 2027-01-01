@@ -5,7 +5,7 @@ import type { EmbedItem } from './embedText.js';
 import { ITEM_KIND_NAMES, ITEM_KINDS, type ItemKind, type KindSpecs, storedItemsSql } from './itemKinds.js';
 
 /**
- * Vectors of story entries, Breaking items and CFP items (NEWS-481), in one table set up
+ * Vectors of story entries and Breaking items (NEWS-481), in one table set up
  * apart from schema.sql: without pgvector only the embed worker stays off, and the dashboard
  * still starts. A row holds an item's id, its model and its vector, never its text and never
  * whether its story is private or removed, so every read must join the item and its story and

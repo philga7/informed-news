@@ -41,7 +41,6 @@ async function serve(page: Page) {
 				categories: [],
 				trackers: { stories: [], weather: null },
 				breaking: [],
-				cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 			},
 		}),
 	);

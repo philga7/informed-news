@@ -13,7 +13,6 @@ const emptyDashboard = {
 	trackers: { stories: [], weather: null },
 	morning: { bluf: null, weather: null, market: null, osint: null },
 	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 const signedOut = { ok: false, error: 'Unauthorized' };
@@ -184,7 +183,6 @@ describe('DashboardHome', () => {
 		const breaking = screen.getByRole('heading', { name: "What's moving" });
 		const developing = screen.getByRole('link', { name: 'Browse all stories ›' });
 		const topics = screen.getByRole('heading', { name: /^Topics/ });
-		const cfp = screen.getByRole('heading', { name: /^CFP/ });
 
 		// The DOM order is the phone's visual order (NEWS-391): trackers, feed, Morning, the link to
 		// the Stories page (its panel is opt-in, NEWS-518), then the rail.
@@ -192,10 +190,8 @@ describe('DashboardHome', () => {
 		follows(breaking, morning);
 		follows(morning, developing);
 		follows(developing, topics);
-		follows(topics, cfp);
 
 		expect(block("What's moving").getByText('nothing yet')).toBeVisible();
-		expect(block(/^CFP/).getByText('nothing yet')).toBeVisible();
 		// No overview here, so the Topics heatmap says My topics could not load (NEWS-312, NEWS-386).
 		expect(await block(/^Topics/).findByText('My topics could not be loaded.')).toBeVisible();
 		expect(screen.queryByText('Not on this page yet')).not.toBeInTheDocument();
@@ -206,8 +202,8 @@ describe('DashboardHome', () => {
 		}
 		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market brief' }));
 		expect(screen.queryByRole('heading', { name: 'OSINT brief' })).not.toBeInTheDocument();
-		// What's moving, CFP and the two Morning cards.
-		expect(screen.getAllByText('nothing yet')).toHaveLength(4);
+		// What's moving and the two Morning cards.
+		expect(screen.getAllByText('nothing yet')).toHaveLength(3);
 
 		expect(screen.queryByText('Missile test headline')).not.toBeInTheDocument();
 		expect(screen.queryByText('Roundup headline')).not.toBeInTheDocument();
@@ -338,103 +334,6 @@ describe('DashboardHome', () => {
 		]);
 		expect(mock.calls.filter((call) => call.url === '/api/dashboard')).toHaveLength(2);
 		expect(mock.calls.every((call) => call.credentials === 'include')).toBe(true);
-	});
-
-	describe('CFP block across reloads', () => {
-		const older = {
-			id: 'c1',
-			roundupAt: '2026-12-02T14:00:00.000Z',
-			title: 'Older call',
-			url: null,
-			topic: null,
-			sourceName: null,
-			status: null,
-		};
-		const newer = { ...older, id: 'c2', roundupAt: '2026-12-02T15:00:00.000Z', title: 'Newer call' };
-
-		function installReloading(reads: Array<{ items: unknown[]; newCount: number; readUpTo: string | null }>) {
-			let dashboardReads = 0;
-			const mock = install(({ url, method }) => {
-				if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'user-1' } });
-				if (url === '/api/dashboard') {
-					const read = reads[Math.min(dashboardReads, reads.length - 1)];
-					dashboardReads += 1;
-					return jsonResponse(200, {
-						...emptyDashboard,
-						developing: [iranTalks],
-						cfp: { ...read, footer: null },
-					});
-				}
-				if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
-					return jsonResponse(200, { ok: true, state: 'follow', updatedAt: '2026-12-02T15:00:00.000Z' });
-				}
-				if (url === '/api/cfp/read-marker' && method === 'PUT') return jsonResponse(200, { ok: true });
-				return jsonResponse(404, { ok: false });
-			});
-			return { mock, reads: () => dashboardReads };
-		}
-
-		const markerWrites = (mock: Mock) =>
-			mock.calls.filter((call) => call.url === '/api/cfp/read-marker');
-
-		async function reload(count: () => number, before: number) {
-			await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
-			await vi.waitFor(() => expect(count()).toBe(before + 1));
-			await vi.advanceTimersByTimeAsync(0);
-		}
-
-		afterEach(() => {
-			vi.useRealTimers();
-		});
-
-		it('starts afresh when a reload brings new CFP data, so +N can clear', async () => {
-			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-			const { mock, reads } = installReloading([
-				{ items: [older], newCount: 0, readUpTo: older.roundupAt },
-				{ items: [newer, older], newCount: 1, readUpTo: older.roundupAt },
-			]);
-			render(DashboardHome);
-			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP/ })).toBeVisible());
-			await reload(reads, 1);
-			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP.*\+1/ })).toBeVisible());
-			expect(screen.getByRole('link', { name: 'CFP roundups +1' })).toBeVisible();
-			await vi.advanceTimersByTimeAsync(5100);
-			await vi.waitFor(() => expect(markerWrites(mock)).toHaveLength(1));
-			expect(markerWrites(mock)[0].body).toEqual({ readUpTo: newer.roundupAt });
-			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP/ }).textContent).not.toMatch(/\+1/));
-			// The trackers line follows the block's clear (NEWS-340 review).
-			expect(screen.queryByRole('link', { name: 'CFP roundups +1' })).toBeNull();
-		});
-
-		it('shows +N again after a clear when a reload brings newer items', async () => {
-			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-			const { mock, reads } = installReloading([
-				{ items: [older], newCount: 1, readUpTo: null },
-				{ items: [newer, older], newCount: 1, readUpTo: older.roundupAt },
-			]);
-			render(DashboardHome);
-			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP.*\+1/ })).toBeVisible());
-			await vi.advanceTimersByTimeAsync(5100);
-			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP/ }).textContent).not.toMatch(/\+1/));
-			await reload(reads, 1);
-			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP.*\+1/ })).toBeVisible());
-			await vi.advanceTimersByTimeAsync(5100);
-			await vi.waitFor(() => expect(markerWrites(mock)).toHaveLength(2));
-		});
-
-		it('keeps its cleared state when a reload brings the same CFP data', async () => {
-			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-			const same = { items: [older], newCount: 1, readUpTo: null };
-			const { mock, reads } = installReloading([same, same]);
-			render(DashboardHome);
-			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP.*\+1/ })).toBeVisible());
-			await vi.advanceTimersByTimeAsync(5100);
-			await vi.waitFor(() => expect(screen.getByRole('heading', { name: /^CFP/ }).textContent).not.toMatch(/\+1/));
-			await reload(reads, 1);
-			await vi.advanceTimersByTimeAsync(6000);
-			expect(screen.getByRole('heading', { name: /^CFP/ }).textContent).not.toMatch(/\+1/);
-			expect(markerWrites(mock)).toHaveLength(1);
-		});
 	});
 
 	describe('Weather +1 (NEWS-347)', () => {
@@ -1020,7 +919,6 @@ describe('dashboard layout pieces (NEWS-340)', () => {
 	const stale = { ...iranTalks, id: 'n0', title: 'Stale', newCount: 0, followState: 'follow' as const };
 	const updates = {
 		storiesAt: '2026-11-12T21:00:00.000Z',
-		cfpAt: '2026-11-12T21:02:00.000Z',
 		alertsAt: null,
 	};
 
@@ -1088,25 +986,9 @@ describe('dashboard layout pieces (NEWS-340)', () => {
 		// NEWS-390: the wide-screen label rides beside it; CSS shows one of the two.
 		expect(within(stories).getByText('Updated')).toHaveClass('lbl-short');
 		expect(time).toHaveAttribute('datetime', updates.storiesAt);
-		expect(within(header()).getByText('CFP', { selector: '.lbl-long' })).toBeVisible();
 		expect(within(header()).queryByText('next')).toBeNull();
 		expect(within(header()).queryByText('weather alerts')).toBeNull();
 		expect(screen.queryByRole('button', { name: /^Refresh/ })).toBeNull();
-	});
-
-	it('counts the CFP +N on the trackers line and links it to the CFP block', async () => {
-		serveHome(true, {
-			cfp: {
-				items: [{ id: 'c1', roundupAt: '2026-11-12T21:00:00.000Z', title: 'One', url: null, topic: null, sourceName: null, status: null }],
-				newCount: 1,
-				readUpTo: null,
-				footer: null,
-			},
-		});
-		render(DashboardHome);
-		const pill = await screen.findByRole('link', { name: 'CFP roundups +1' });
-		expect(pill).toHaveAttribute('href', '#cfp');
-		expect(document.getElementById('cfp')).not.toBeNull();
 	});
 });
 
@@ -1147,7 +1029,7 @@ describe('one Home for every account (NEWS-459)', () => {
 	const tester = { ok: true, user: { id: 'u-tester' }, admin: false };
 	const operator = { ok: true, user: { id: 'u-phil' }, admin: true };
 	const settings = (panels: Record<string, boolean>) => ({ ok: true, panels });
-	const testerPanels = { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true };
+	const testerPanels = { trackers: true, moving: true, stories: true, topics: true, quiet: true };
 	const followed = { ...iranTalks, followState: 'follow' as const, newCount: 2, latestEntryAt: '2026-12-01T10:00:00.000Z' };
 	const item = (id: string, storyId: string | null) => ({
 		id,
@@ -1250,7 +1132,7 @@ describe('one Home for every account (NEWS-459)', () => {
 		const style = grid?.getAttribute('style') ?? '';
 		expect(style).toContain("--areas-wide: 'trackers trackers' 'developing right'");
 		expect(style).toContain('--rows-wide: auto 1fr');
-		expect(style).toContain("--areas-narrow: 'trackers' 'developing' 'topics' 'cfp' 'quiet'");
+		expect(style).toContain("--areas-narrow: 'trackers' 'developing' 'topics' 'quiet'");
 	});
 
 	it('keeps the last good settings when a later settings read fails, so a hidden panel stays hidden (NEWS-459)', async () => {
@@ -1259,7 +1141,7 @@ describe('one Home for every account (NEWS-459)', () => {
 			if (url === '/api/me') return jsonResponse(200, tester);
 			if (url === '/api/me/settings') {
 				settingsReads += 1;
-				return settingsReads === 1 ? jsonResponse(200, settings({ ...testerPanels, cfp: false })) : jsonResponse(503, { ok: false });
+				return settingsReads === 1 ? jsonResponse(200, settings({ ...testerPanels, topics: false })) : jsonResponse(503, { ok: false });
 			}
 			if (url === '/api/dashboard') return jsonResponse(200, { ...emptyDashboard, developing: [iranTalks, followedFiller] });
 			if (url === '/api/stories/s1/follow-state' && method === 'PUT') {
@@ -1269,19 +1151,19 @@ describe('one Home for every account (NEWS-459)', () => {
 		});
 		render(DashboardHome);
 		await screen.findByRole('heading', { name: 'Stories · following first' });
-		expect(screen.queryByRole('heading', { name: /^CFP/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^Topics/ })).not.toBeInTheDocument();
 		// Follow reloads Home; this time the settings read fails.
 		await fireEvent.click(screen.getByRole('button', { name: 'Follow Iran talks' }));
 		await vi.waitFor(() => expect(settingsReads).toBeGreaterThanOrEqual(2));
 		await flushPaint();
-		expect(screen.queryByRole('heading', { name: /^CFP/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^Topics/ })).not.toBeInTheDocument();
 	});
 
 	it('leaves out a panel the settings turn off', async () => {
-		serve(tester, settings({ ...testerPanels, cfp: false }), emptyDashboard);
+		serve(tester, settings({ ...testerPanels, topics: false }), emptyDashboard);
 		render(DashboardHome);
 		await screen.findByRole('heading', { name: 'Stories · following first' });
-		expect(screen.queryByRole('heading', { name: /^CFP/ })).not.toBeInTheDocument();
+		expect(screen.queryByRole('heading', { name: /^Topics/ })).not.toBeInTheDocument();
 	});
 
 	it('What\'s moving starts on Yours for an account that follows something, and All shows the rest', async () => {

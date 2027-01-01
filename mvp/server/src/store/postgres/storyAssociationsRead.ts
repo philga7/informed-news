@@ -1,7 +1,6 @@
 import type { Pool } from 'pg';
 import { mayAddressStory } from '../../dashboard/storyAccess.js';
 import { readBreakingForStory, type BreakingItemRow } from './breakingRead.js';
-import { readCfpForStory, type CfpStoryItem } from './cfpStoryRead.js';
 import type { DashboardViewer } from './dashboardRead.js';
 import type { StoryRecord } from './dashboardStore.js';
 import { removalNote } from './softRemove.js';
@@ -9,7 +8,7 @@ import { storyStatus, type StoryStatus } from './vocabulary.js';
 
 /**
  * What the site works out about a story from what is already stored (NEWS-455):
- * a hub's branches with their NOW lines, the Breaking and CFP items about the story, and
+ * a hub's branches with their NOW lines, the Breaking items about the story, and
  * the other stories that share one of its tags. Read only. The story page's rail
  * carries these beside seats, dates, sources and related.
  *
@@ -39,8 +38,6 @@ export type StoryAssociations = {
   branches: StoryBranch[];
   /** Breaking items whose `storyId` is this story, and those the site matched to it (NEWS-534). */
   breaking: BreakingItemRow[];
-  /** CFP items whose `storyId` is this story, and those the site matched to it (NEWS-534), newest first (NEWS-442). A hub does not roll up its branches. */
-  cfp: CfpStoryItem[];
   /** One entry per tag of this story that another visible story also has, by slug. A tag whose every entry is removed or dated ahead is left out (NEWS-504). Each lists at most `ALSO_IN_STORIES_PER_TAG` stories, in id order. */
   alsoIn: StoryAlsoIn[];
 };
@@ -165,7 +162,6 @@ export async function readStoryAssociations(
   return {
     branches: story.role === 'hub' ? await listBranches(pool, story.id, viewer) : [],
     breaking: await readBreakingForStory(pool, viewer, story.id, now, matchKinds),
-    cfp: await readCfpForStory(pool, viewer, story.id, matchKinds),
     alsoIn: await listAlsoIn(pool, story.id, viewer, now),
   };
 }

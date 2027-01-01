@@ -2,7 +2,7 @@ import { swipeTravelled } from './timelineClear';
 
 /**
  * Whether a scroll came from the reader (NEWS-321). The story timeline and the
- * CFP block both clear only on the reader's own scroll, so they share these
+ * Weather card both clear only on the reader's own scroll, so they share these
  * listeners. Each keeps its own scroll and pagehide handling and reads
  * `gesture` and `pointerDrag` from here.
  */

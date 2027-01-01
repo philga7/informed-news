@@ -75,12 +75,3 @@ export async function addBreaking(pool: Pool, id: string, storyId: string | null
     [id, at, `Breaking ${id}`, storyId, TEST_AGENT_ID, ...removal(removed)],
   );
 }
-
-export async function addCfp(pool: Pool, id: string, storyId: string | null, at: string, removed = false): Promise<void> {
-  await pool.query(
-    `INSERT INTO cfp_roundup_items (id, roundup_at, title, story_id, written_by_agent_id,
-       removed_at, removed_by_agent_id, removed_reason)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [id, at, `CFP ${id}`, storyId, TEST_AGENT_ID, ...removal(removed)],
-  );
-}

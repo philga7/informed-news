@@ -13,13 +13,10 @@ import {
   STORY_INSERT_SQL,
   checkPrivateStoryRules,
   insertBreakingItem,
-  insertCfpRoundupItem,
   insertEntry,
   insertEntrySources,
   insertMorningItem,
   prepareBreakingItem,
-  prepareCfpDayNote,
-  prepareCfpRoundupItem,
   prepareEntry,
   prepareMorningItem,
   prepareStory,
@@ -30,12 +27,8 @@ import {
   readStory,
   readStoryEntry,
   storyParams,
-  writeCfpDayNote,
   type BreakingItemInput,
   type BreakingItemRecord,
-  type CfpDayNoteRecord,
-  type CfpRoundupItemInput,
-  type CfpRoundupItemRecord,
   type EntryDraft,
   type EntrySourceRecord,
   type MorningItemInput,
@@ -91,10 +84,10 @@ import { writerName, writerParams, type Writer, type WriterName } from './writer
  * - A story is created, or its own fields are replaced. Its nested rows are
  *   created or updated by their own ids, and nothing is deleted by leaving it
  *   out. Its role and hub cannot change.
- * - Entries, Breaking items, CFP items and Morning items are fixed once
+ * - Entries, Breaking items and Morning items are fixed once
  *   written: the same id with the same content changes nothing, and with
  *   different content it is a conflict.
- * - A CFP footer note is keyed by its day, and a new note replaces the old.
+ * - CFP items and footer notes are no longer stored; past ones read back and can be removed.
  * - An entry or Breaking item locks its story row, then applies the private-story
  *   check, in the same transaction as the write (NEWS-278).
  *
@@ -928,35 +921,6 @@ export async function putMorningItem(
   );
 }
 
-export async function putCfpItem(
-  pool: Pool,
-  writer: Writer,
-  post: CfpRoundupItemInput & { id: string },
-): Promise<PutResult> {
-  const record = prepareCfpRoundupItem({ ...post, id: asId(post.id, 'id') });
-  const storyId = record.storyId;
-  let guarded: StoryGuardRow | undefined;
-  // Like a Breaking item (NEWS-442): the story is locked, a private story of
-  // another agent answers as missing, and a new item on a removed story is refused.
-  return putFixed<CfpRoundupItemRecord>(
-    pool,
-    record.id,
-    (db) => readCfpRoundupItem(db, record.id),
-    (stored) => isDeepStrictEqual(stored, record),
-    async (client) => {
-      if (storyId !== null) refuseIfRemoved(guarded, storyId);
-      await insertCfpRoundupItem(client, record, writer);
-      if (storyId !== null) await recheckStoryVisible(client, storyId, writer);
-    },
-    'CFP item',
-    storyId === null
-      ? undefined
-      : async (client) => {
-          guarded = await lockStoryForShare(client, storyId, writer);
-        },
-  );
-}
-
 export async function putBreakingItem(
   pool: Pool,
   writer: Writer,
@@ -984,25 +948,6 @@ export async function putBreakingItem(
           guarded = await lockStoryForShare(client, storyId, writer);
         },
   );
-}
-
-/** The CFP footer for one day. Its id is the day; a new note replaces the old. */
-export async function putCfpDayNote(
-  pool: Pool,
-  writer: Writer,
-  post: { day: string; stillWorking: string | null; dropped: string | null },
-): Promise<PutResult> {
-  const record = prepareCfpDayNote(post);
-  try {
-    return await inTransaction(pool, async (client) => {
-      const before = await client.query('SELECT 1 FROM cfp_day_notes WHERE day = $1 FOR UPDATE', [record.day]);
-      const wrote = await writeCfpDayNote(client, record, writer);
-      const outcome: PutOutcome = before.rowCount === 0 ? 'created' : wrote ? 'updated' : 'unchanged';
-      return { id: record.day, outcome };
-    });
-  } catch (error) {
-    throw storeErrorFrom(error);
-  }
 }
 
 /** A story as an agent sent it: its fields and every nested row it has. */
@@ -1101,6 +1046,10 @@ async function readIngestedStory(pool: Pool, id: string): Promise<IngestedStory 
 }
 
 export const INGEST_KINDS = ['story', 'entry', 'breaking', 'cfp_item', 'cfp_day_note', 'morning', 'artifact'] as const;
+/** The kinds a post may carry. CFP is retired: its stored items still read back and can be removed. */
+export const POSTED_INGEST_KINDS = INGEST_KINDS.filter(
+  (kind): kind is Exclude<IngestKind, 'cfp_item' | 'cfp_day_note'> => kind !== 'cfp_item' && kind !== 'cfp_day_note',
+);
 export type IngestKind = (typeof INGEST_KINDS)[number];
 
 /** The agent asking for a read-back (NEWS-263). */
@@ -1441,8 +1390,6 @@ export async function listStoryEntries(
       .map((source) => ({ url: source.url, label: source.label, sourceId: source.source_id })),
   }));
 }
-
-export type { CfpDayNoteRecord };
 
 /**
  * The admin's watch instructions for a story (NEWS-522), for the Claude runner alone, whichever

@@ -5,7 +5,7 @@ import { type EmbedItem, embedText } from './embedText.js';
 import { itemKey, openVectorStore, type VectorStore } from './vectorStore.js';
 
 /**
- * Gives story entries, Breaking items and CFP items a vector (NEWS-481;
+ * Gives story entries and Breaking items a vector (NEWS-481;
  * docs/decisions/2026-12-27-embed-worker-design.md). There is no queue: once a minute it looks
  * for items with no vector and works through them, newest first, so old items are caught up the
  * same way and an outage loses nothing. It never throws, and ingest does not know about it.

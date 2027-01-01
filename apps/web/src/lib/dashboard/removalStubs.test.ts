@@ -1,16 +1,14 @@
 /**
  * Removal stubs in the shell (NEWS-334). The shapes are the server's:
- * storyTimelineRead, storyRailRead, cfpRead and softRemove.
- * A removal line is not an entry or a CFP item: it is never NEW and never counted.
+ * storyTimelineRead, storyRailRead and softRemove.
+ * A removal line is not an entry: it is never NEW and never counted.
  */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { page } from '$app/state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openCards } from './openCards';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import StoryPage from '../../routes/shell/story/[id]/+page.svelte';
-import DashboardHome from './DashboardHome.svelte';
-import CfpList from './CfpList.svelte';
 import { FIT_OPEN_MS } from './timelineClear';
 
 const NOW = new Date('2026-12-03T20:00:00.000Z');
@@ -275,110 +273,5 @@ describe('shapes only some readers get', () => {
 		expect(await screen.findByText('Row 0')).toBeVisible();
 		openCards();
 		expect(screen.getByText('Other')).toBeVisible();
-	});
-});
-
-type Row = Record<string, unknown>;
-const cfpItem = (id: string, hours: number): Row => ({
-	id,
-	roundupAt: hoursBack(hours),
-	title: `Title ${id}`,
-	url: null,
-	topic: null,
-	sourceName: null,
-	status: null,
-});
-const cfpStub: Row = { id: 'gone:1', removed: true, text: 'Removed on 2026-12-02: duplicate' };
-
-function cfpWrites() {
-	vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-	vi.setSystemTime(NOW);
-	const fetchMock = vi.fn(async () => jsonResponse(200, { ok: true }));
-	vi.stubGlobal('fetch', fetchMock);
-	return () =>
-		(fetchMock.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(init.body as string));
-}
-
-function cfpList(items: Row[], newCount: number, readUpTo: string | null) {
-	return render(CfpList, {
-		props: { cfp: { items, newCount, readUpTo, footer: null } as never, hasAccount: true },
-	});
-}
-
-describe('a removed CFP row', () => {
-	it('draws the line for that row only, and the dashboard still draws', async () => {
-		mock = installBriefFetchMock(({ url }) => {
-			if (url === '/api/me') return jsonResponse(200, { ok: true, user: null });
-			if (url === '/api/brief/overview') return jsonResponse(200, overview);
-			if (url === '/api/dashboard') {
-				return jsonResponse(200, {
-					ok: true,
-					developing: [],
-					quiet: [],
-					hidden: [],
-					categories: [],
-					trackers: { stories: [], weather: null },
-					morning: {},
-					breaking: [
-						{
-							id: 'b1',
-							occurredAt: NEWEST,
-							headline: 'Operator sees this',
-							label: 'reported',
-							sourceName: null,
-							via: null,
-							url: null,
-							storyId: null,
-							entryId: null,
-							private: false,
-							removed: { text: REMOVED },
-						},
-					],
-					cfp: { items: [cfpItem('a', 1), cfpStub, cfpItem('c', 3)], newCount: 0, readUpTo: NEWEST, footer: null },
-				});
-			}
-			return jsonResponse(404, {});
-		});
-		render(DashboardHome);
-		expect(await screen.findByText('Removed on 2026-12-02: duplicate')).toBeVisible();
-		expect(screen.queryByText('data unavailable')).toBeNull();
-		expect(screen.getByText('Title a')).toBeVisible();
-		expect(screen.getByText('Title c')).toBeVisible();
-		expect(screen.getByText('Operator sees this')).toBeVisible();
-	});
-
-	it('is not marked as new, and +N is the server count as sent (NEWS-336)', () => {
-		cfpWrites();
-		// The server leaves the removed row out of newCount, so 2 means the two live new rows.
-		cfpList([cfpItem('a', 1), cfpStub, cfpItem('c', 3), cfpItem('d', 9)], 2, hoursBack(5));
-		expect(screen.getByRole('heading', { name: /\+2$/ })).toBeVisible();
-		const line = screen.getByText('Removed on 2026-12-02: duplicate').closest('li') as HTMLElement;
-		expect(line).not.toHaveAttribute('data-new');
-		expect(line.textContent?.trim()).toBe('Removed on 2026-12-02: duplicate');
-	});
-
-	it('writes the newest live roundup time when the newest row was removed', async () => {
-		const writes = cfpWrites();
-		cfpList([cfpStub, cfpItem('b', 2), cfpItem('c', 3)], 3, null);
-		await act(() => vi.advanceTimersByTimeAsync(FIT_OPEN_MS + 100));
-		expect(writes()).toEqual([{ readUpTo: hoursBack(2) }]);
-	});
-
-	it('shows no +N and writes nothing when only removed rows are newer than the read place', async () => {
-		const writes = cfpWrites();
-		// The server sends 0: the only newer row is removed (NEWS-336).
-		cfpList([cfpStub, cfpItem('b', 2)], 0, hoursBack(2));
-		expect(screen.getByRole('heading').textContent).not.toContain('+');
-		await act(() => vi.advanceTimersByTimeAsync(FIT_OPEN_MS + 100));
-		expect(writes()).toEqual([]);
-	});
-
-	it('does not take one of the ten collapsed places', () => {
-		cfpWrites();
-		const items = [cfpStub, ...Array.from({ length: 12 }, (_, index) => cfpItem(`r${index}`, index + 1))];
-		cfpList(items, 0, NEWEST);
-		expect(screen.getByText('Title r9')).toBeVisible();
-		expect(screen.queryByText('Title r10')).toBeNull();
-		expect(screen.getByRole('button', { name: 'Show all' })).toBeVisible();
 	});
 });

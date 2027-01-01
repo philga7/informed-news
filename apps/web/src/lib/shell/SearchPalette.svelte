@@ -241,7 +241,7 @@
 			{:else if none}
 				<p>No matches for “{trimmed}”</p>
 				<p class="hint">
-					Searches titles and NOW lines of stories you can see, their updates, Breaking and CFP, topic names and
+					Searches titles and NOW lines of stories you can see, their updates, Breaking, topic names and
 					keywords, and outlet names. Hidden stories are never searched.
 				</p>
 			{/if}

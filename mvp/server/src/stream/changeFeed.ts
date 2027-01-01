@@ -19,14 +19,13 @@ export function changeChannel(): string {
   return configured && /^[a-z_][a-z0-9_]{0,62}$/.test(configured) ? configured : CHANGE_CHANNEL;
 }
 
-export const CHANGE_KINDS = ['story', 'entry', 'breaking', 'cfp', 'morning'] as const;
+export const CHANGE_KINDS = ['story', 'entry', 'breaking', 'morning'] as const;
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
 
 type Log = (message: string) => void;
 
-/** The ingest kinds map onto the change kinds; both CFP kinds are `cfp`, and an artifact shows on stories. */
+/** The ingest kinds map onto the change kinds; an artifact shows on stories, and the retired CFP kinds show nowhere. */
 export function changeKindOf(ingestKind: string): ChangeKind | null {
-  if (ingestKind === 'cfp_item' || ingestKind === 'cfp_day_note') return 'cfp';
   if (ingestKind === 'artifact') return 'story';
   return (CHANGE_KINDS as readonly string[]).includes(ingestKind) ? (ingestKind as ChangeKind) : null;
 }

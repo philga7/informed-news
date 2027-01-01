@@ -81,10 +81,10 @@ describe('live stream states (NEWS-384)', () => {
 		const { stream, changes } = setup();
 		stream.start();
 		latest().open();
-		latest().emit('change', '{"kinds":["breaking","cfp"]}');
+		latest().emit('change', '{"kinds":["breaking","entry"]}');
 		latest().emit('change', 'not json');
 		latest().emit('change', '{"kinds":[]}');
-		expect(changes).toEqual([['breaking', 'cfp']]);
+		expect(changes).toEqual([['breaking', 'entry']]);
 		stream.stop();
 	});
 

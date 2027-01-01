@@ -36,7 +36,6 @@ const DASHBOARD = {
 	trackers: { stories: [], weather: null },
 	morning: { bluf: null, weather: null, market: null, osint: null },
 	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 // NEWS-458: a reader who follows nothing gets the "Your stories" Home, which has no Hide. This one

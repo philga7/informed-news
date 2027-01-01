@@ -28,8 +28,6 @@
             "story",
             "entry",
             "breaking",
-            "cfp_item",
-            "cfp_day_note",
             "morning",
             "artifact"
           ]
@@ -85,40 +83,6 @@
           "then": {
             "type": "object",
             "$ref": "#/$defs/breaking"
-          }
-        },
-        {
-          "if": {
-            "type": "object",
-            "required": [
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "const": "cfp_item"
-              }
-            }
-          },
-          "then": {
-            "type": "object",
-            "$ref": "#/$defs/cfp_item"
-          }
-        },
-        {
-          "if": {
-            "type": "object",
-            "required": [
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "const": "cfp_day_note"
-              }
-            }
-          },
-          "then": {
-            "type": "object",
-            "$ref": "#/$defs/cfp_day_note"
           }
         },
         {
@@ -1206,100 +1170,6 @@
           }
         }
       ]
-    },
-    "cfp_item": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "id",
-        "roundupAt",
-        "title"
-      ],
-      "properties": {
-        "kind": {
-          "const": "cfp_item"
-        },
-        "id": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9._:-]{1,200}$"
-        },
-        "roundupAt": {
-          "type": "string",
-          "pattern": "^\\s*(\\d{4}-\\d{2}-\\d{2})[Tt ](\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?)(Z|z|[+-]\\d{2}:?\\d{2})\\s*$"
-        },
-        "title": {
-          "type": "string",
-          "pattern": "\\S"
-        },
-        "url": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "pattern": "\\S"
-        },
-        "topic": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "sourceName": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "status": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "enum": [
-            "working",
-            "unconfirmed",
-            "confirmed",
-            null
-          ]
-        },
-        "storyId": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "pattern": "^\\s*(?:\\S(?:[\\s\\S]{0,198}\\S)?\\s*)?$"
-        }
-      }
-    },
-    "cfp_day_note": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kind",
-        "day"
-      ],
-      "properties": {
-        "kind": {
-          "const": "cfp_day_note"
-        },
-        "day": {
-          "type": "string",
-          "pattern": "^\\s*\\d{4}-\\d{2}-\\d{2}\\s*$"
-        },
-        "stillWorking": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "dropped": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      }
     },
     "morning": {
       "type": "object",

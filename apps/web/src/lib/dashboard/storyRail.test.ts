@@ -285,7 +285,6 @@ describe('the rail in cards (NEWS-571)', () => {
 			{ startsOn: '2026-12-09', endsOn: '2026-12-11', label: 'Summit' },
 		],
 		breaking: [{ id: 'b', occurredAt: '2026-11-18T10:00:00Z', headline: 'B', label: 'on_record', storyId: null, entryId: null }],
-		cfp: [{ id: 'c', roundupAt: '2026-11-18T10:00:00Z', title: 'C', url: null, sourceName: null }],
 		artifacts: [{ id: 'a', type: 'Filing', title: 'F', issuer: 'I', url: 'https://x.example', date: null, reference: null }],
 		sources: { groups: [{ label: null, outlets: [{ name: 'AP', count: 2, url: null }, { name: 'BBC', count: 1, url: null }] }], note: null },
 		related: [{ id: 's2', title: 'Two', note: '' }],
@@ -299,7 +298,7 @@ describe('the rail in cards (NEWS-571)', () => {
 		expect(cards().map((card) => card.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
 			'Key details Seats · What to watch',
 			'Next dates Mon Nov 30 · Speaker vote · 1 more',
-			'In the news 1 breaking · 1 CFP item',
+			'In the news 1 breaking',
 			'Sources and records 1 record · 2 outlets · Entries per day',
 			'Related stories 2 stories',
 		]);

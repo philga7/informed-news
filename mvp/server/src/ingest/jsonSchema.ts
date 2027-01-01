@@ -1,5 +1,5 @@
 import { ARTIFACT_LIMITS } from '../store/postgres/artifactStore.js';
-import { INGEST_KINDS } from '../store/postgres/ingestStore.js';
+import { POSTED_INGEST_KINDS } from '../store/postgres/ingestStore.js';
 import {
   ACTOR_NAMES_MAX,
   BRIEF_CITES_MAX,
@@ -42,7 +42,6 @@ import { CALENDAR_DATE, CALLER_ID, ID_MAX, ZONED_TIMESTAMP } from '../store/post
 import { TAG_SLUG, TAG_SLUG_MAX } from '../store/postgres/storyDetailStore.js';
 import {
   ARTIFACT_TYPES,
-  CFP_STATUSES,
   ENTRY_LABELS,
   ENTRY_PRECISIONS,
   POSTED_MORNING_KINDS,
@@ -314,28 +313,6 @@ const breaking = object(
   { allOf: [when('viaUrl', required, { required: ['via'], properties: { via: required } }), when('entryId', required, { required: ['storyId'], properties: { storyId: required } })] },
 );
 
-const cfpItem = object(
-  FIELDS.cfp_item,
-  {
-    kind: { const: 'cfp_item' },
-    id,
-    roundupAt: instant,
-    title: required,
-    url: nullable(required),
-    topic: anyText,
-    sourceName: anyText,
-    status: nullable(oneOf(CFP_STATUSES)),
-    storyId: optionalPointer,
-  },
-  ['kind', 'id', 'roundupAt', 'title'],
-);
-
-const cfpDayNote = object(
-  FIELDS.cfp_day_note,
-  { kind: { const: 'cfp_day_note' }, day: calendarDate, stillWorking: anyText, dropped: anyText },
-  ['kind', 'day'],
-);
-
 const morning = object(
   FIELDS.morning,
   {
@@ -598,8 +575,8 @@ const checkPayload = object(
 const item: Schema = {
   type: 'object',
   required: ['kind'],
-  properties: { kind: { type: 'string', enum: [...INGEST_KINDS] } },
-  allOf: INGEST_KINDS.map((kind) => when('kind', { const: kind }, ref(kind))),
+  properties: { kind: { type: 'string', enum: [...POSTED_INGEST_KINDS] } },
+  allOf: POSTED_INGEST_KINDS.map((kind) => when('kind', { const: kind }, ref(kind))),
 };
 
 const batch: Schema = {
@@ -609,12 +586,10 @@ const batch: Schema = {
   properties: { items: list(ref('item'), LIMITS.batch, 1) },
 };
 
-const KIND_SCHEMAS: Record<(typeof INGEST_KINDS)[number], Schema> = {
+const KIND_SCHEMAS: Record<(typeof POSTED_INGEST_KINDS)[number], Schema> = {
   story,
   entry,
   breaking,
-  cfp_item: cfpItem,
-  cfp_day_note: cfpDayNote,
   morning,
   artifact,
 };

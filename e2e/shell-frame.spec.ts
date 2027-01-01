@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const ROUNDUP_AT = '2026-12-02T14:00:00.000Z';
+const POSTED_AT = '2026-12-02T14:00:00.000Z';
 
 const shortDashboard = {
 	ok: true,
@@ -11,22 +11,6 @@ const shortDashboard = {
 	trackers: { stories: [], weather: null },
 	morning: { bluf: null, weather: null, market: null, osint: null },
 	breaking: [],
-	cfp: {
-		items: [
-			{
-				id: 'cfp-1',
-				roundupAt: ROUNDUP_AT,
-				title: 'An update from the roundup',
-				url: null,
-				topic: null,
-				sourceName: null,
-				status: 'confirmed',
-			},
-		],
-		newCount: 1,
-		readUpTo: null,
-		footer: null,
-	},
 };
 
 async function installDashboard(page: Page, dashboard: Record<string, unknown>) {
@@ -36,35 +20,18 @@ async function installDashboard(page: Page, dashboard: Record<string, unknown>) 
 	await page.route('**/api/dashboard', (route) => route.fulfill({ json: dashboard }));
 }
 
-test('a short signed-in dashboard cannot scroll and clears CFP after about five seconds', async ({ page }) => {
+test('a short signed-in dashboard cannot scroll', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await installDashboard(page, shortDashboard);
-	let overviewRequestedAt = 0;
-	await page.route('**/api/brief/overview', (route) => {
-		overviewRequestedAt = Date.now();
-		return route.fulfill({ json: { ok: true } });
-	});
-	await page.route('**/api/cfp/read-marker', (route) =>
-		route.fulfill({ json: { ok: true, readUpTo: ROUNDUP_AT } }),
-	);
+	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { ok: true } }));
 
 	await page.goto('/shell');
-	const cfp = page.getByRole('heading', { name: /^CFP / });
-	await expect(cfp).toHaveText(/\+1$/);
-	expect(overviewRequestedAt).toBeGreaterThan(0);
+	await expect(page.getByRole('heading', { name: "What's moving" })).toBeVisible();
 	const scrollRange = await page.evaluate(() => {
 		const root = document.scrollingElement ?? document.documentElement;
 		return root.scrollHeight - root.clientHeight;
 	});
-	expect.soft(scrollRange).toBe(0);
-
-	const write = await page.waitForRequest(
-		(request) => request.method() === 'PUT' && new URL(request.url()).pathname === '/api/cfp/read-marker',
-		{ timeout: 8_000 },
-	);
-	expect(Date.now() - overviewRequestedAt).toBeGreaterThanOrEqual(4_500);
-	expect(write.postDataJSON()).toEqual({ readUpTo: ROUNDUP_AT });
-	await expect(cfp).not.toContainText('+1');
+	expect(scrollRange).toBe(0);
 });
 
 for (const width of [375, 390]) {
@@ -77,7 +44,7 @@ for (const width of [375, 390]) {
 				weather: {
 					id: 'weather-1',
 					body: '',
-					postedAt: ROUNDUP_AT,
+					postedAt: POSTED_AT,
 					link: null,
 					data: {
 						days: ['2026-12-02', '2026-12-03', '2026-12-04'],

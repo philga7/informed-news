@@ -33,15 +33,15 @@ const breaking = (id: string, storyId: string | null): BreakingItem =>
 
 describe('parsePanelSettings (NEWS-459)', () => {
 	it('reads the panels object of a /api/me/settings answer', () => {
-		expect(parsePanelSettings({ ok: true, panels: { moving: true, cfp: false, morning: true } })).toEqual({
+		expect(parsePanelSettings({ ok: true, panels: { moving: true, topics: false, morning: true } })).toEqual({
 			moving: true,
-			cfp: false,
+			topics: false,
 			morning: true,
 		});
 	});
 
-	it('keeps only true or false values, and gives null for anything that is not an answer', () => {
-		expect(parsePanelSettings({ ok: true, panels: { cfp: 'no', quiet: false } })).toEqual({ quiet: false });
+	it('keeps only true or false values of panels it knows (an older server still sends cfp), and gives null for anything that is not an answer', () => {
+		expect(parsePanelSettings({ ok: true, panels: { topics: 'no', cfp: true, quiet: false } })).toEqual({ quiet: false });
 		expect(parsePanelSettings({ ok: false })).toBeNull();
 		expect(parsePanelSettings(null)).toBeNull();
 		expect(parsePanelSettings({ ok: true, panels: [] })).toBeNull();
@@ -51,10 +51,9 @@ describe('parsePanelSettings (NEWS-459)', () => {
 describe('shownPanels (NEWS-459): one Home, drawn from panel settings', () => {
 	it('leaves Stories and Quiet out until the account opts in, with or without settings (NEWS-518)', () => {
 		const context = { admin: false, morningSent: false };
-		expect([...shownPanels(null, context)].sort()).toEqual(['cfp', 'moving', 'topics', 'trackers']);
-		expect([...shownPanels({}, context)].sort()).toEqual(['cfp', 'moving', 'topics', 'trackers']);
+		expect([...shownPanels(null, context)].sort()).toEqual(['moving', 'topics', 'trackers']);
+		expect([...shownPanels({}, context)].sort()).toEqual(['moving', 'topics', 'trackers']);
 		expect([...shownPanels({ stories: false, quiet: false }, context)].sort()).toEqual([
-			'cfp',
 			'moving',
 			'topics',
 			'trackers',
@@ -64,7 +63,7 @@ describe('shownPanels (NEWS-459): one Home, drawn from panel settings', () => {
 	it('shows Stories and Quiet when the settings turn them on, each on its own (NEWS-518)', () => {
 		const context = { admin: false, morningSent: false };
 		const both = shownPanels({ stories: true, quiet: true }, context);
-		expect([...both].sort()).toEqual(['cfp', 'moving', 'quiet', 'stories', 'topics', 'trackers']);
+		expect([...both].sort()).toEqual(['moving', 'quiet', 'stories', 'topics', 'trackers']);
 		expect(shownPanels({ stories: true }, context).has('quiet')).toBe(false);
 		expect(shownPanels({ quiet: true }, context).has('stories')).toBe(false);
 	});
@@ -74,8 +73,7 @@ describe('shownPanels (NEWS-459): one Home, drawn from panel settings', () => {
 	});
 
 	it('hides a panel its setting turns off', () => {
-		const shown = shownPanels({ cfp: false, topics: false, moving: true }, { admin: false, morningSent: false });
-		expect(shown.has('cfp')).toBe(false);
+		const shown = shownPanels({ topics: false, moving: true }, { admin: false, morningSent: false });
 		expect(shown.has('topics')).toBe(false);
 		expect(shown.has('moving')).toBe(true);
 	});
@@ -93,7 +91,7 @@ describe('shownPanels (NEWS-459): one Home, drawn from panel settings', () => {
 	it('with no settings (no account, or the read failed), Morning follows admin', () => {
 		expect(shownPanels(null, { admin: true, morningSent: true }).has('morning')).toBe(true);
 		expect(shownPanels(null, { admin: false, morningSent: true }).has('morning')).toBe(false);
-		expect(shownPanels(null, { admin: false, morningSent: false }).has('cfp')).toBe(true);
+		expect(shownPanels(null, { admin: false, morningSent: false }).has('topics')).toBe(true);
 	});
 });
 

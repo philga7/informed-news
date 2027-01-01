@@ -62,30 +62,6 @@
       "audience": "unsettled"
     },
     {
-      "id": "citizen-free-press",
-      "name": "Citizen Free Press",
-      "publisher": "Citizen Free Press",
-      "addresses": ["https://citizenfreepress.com/"],
-      "links": [],
-      "termsUrl": null,
-      "checkedOn": "2026-12-30",
-      "credit": null,
-      "limits": "No published terms on reuse were found.",
-      "audience": "unsettled"
-    },
-    {
-      "id": "bluesky",
-      "name": "News outlets on Bluesky",
-      "publisher": "18 news outlets, from their verified Bluesky accounts",
-      "addresses": ["https://public.api.bsky.app/xrpc/"],
-      "links": ["https://bsky.app/profile/"],
-      "termsUrl": "https://docs.bsky.app/docs/support/developer-guidelines",
-      "checkedOn": "2026-12-30",
-      "credit": "Name each outlet and link its own report. Our own headline, never the post's words.",
-      "limits": "Deleted posts must be honored: one deleted before the event posts is not used. No outlet's site is opened.",
-      "audience": "all"
-    },
-    {
       "id": "usgs",
       "name": "USGS earthquakes",
       "publisher": "U.S. Geological Survey",
@@ -96,27 +72,13 @@
       "credit": "Name USGS.",
       "limits": null,
       "audience": "all"
-    },
-    {
-      "id": "nhc",
-      "name": "National Hurricane Center",
-      "publisher": "U.S. National Weather Service",
-      "addresses": ["https://www.nhc.noaa.gov/CurrentStorms.json"],
-      "links": ["https://www.nhc.noaa.gov/"],
-      "termsUrl": "https://www.weather.gov/disclaimer",
-      "checkedOn": "2026-12-30",
-      "credit": "None required. Don't imply endorsement, or present changed text as official.",
-      "limits": null,
-      "audience": "all"
     }
   ],
   "feeds": [
     { "id": "weather", "name": "Weather", "agent": "Weather feeder", "sources": ["open-meteo", "nws"], "cron": "5 10 * * *" },
     { "id": "market", "name": "Market", "agent": "Market feeder", "sources": ["yahoo-finance"], "cron": "45 10,11 * * 1-5" },
-    { "id": "cfp", "name": "CFP", "agent": "CFP feeder", "sources": ["citizen-free-press"], "cron": "*/15 * * * *" },
     { "id": "eia", "name": "EIA figure", "agent": "EIA feeder", "sources": ["eia"], "cron": "0 18 * * 1-5" },
     { "id": "bls", "name": "BLS figure", "agent": "BLS feeder", "sources": ["bls"], "cron": "30 18 * * 1-5" },
-    { "id": "world", "name": "World events", "agent": "World events feeder", "sources": ["bluesky", "usgs", "nhc"], "cron": "*/5 * * * *" },
     { "id": "places", "name": "Earthquakes", "agent": "Places feeder", "sources": ["usgs"], "cron": "*/30 * * * *" }
   ]
 }

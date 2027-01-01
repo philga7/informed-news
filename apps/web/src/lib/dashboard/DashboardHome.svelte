@@ -22,7 +22,6 @@
 	} from './DevelopingList.svelte';
 	import { isBreakingList, type BreakingItem } from './breakingItem';
 	import MovingFeed from './MovingFeed.svelte';
-	import CfpList, { isCfpBlock, type CfpBlock } from './CfpList.svelte';
 	import MorningCards, { type MorningDeck } from './MorningCards.svelte';
 	import { parseMarketSeries, type MarketSeriesView } from './sparkline';
 	import { accountOf, createPageAccount } from '$lib/shell/pageAccount';
@@ -72,7 +71,6 @@
 		/** Left out for an account that may not see Morning (NEWS-446); Home then draws no Morning. */
 		morning?: MorningDeck;
 		breaking: BreakingItem[];
-		cfp: CfpBlock;
 		/** The header's update times (NEWS-340). An older server omits them. */
 		updates?: HeaderUpdates;
 	};
@@ -142,7 +140,7 @@
 
 	/**
 	 * NEWS-410: the first view paints with My topics in, so the Topics heatmap takes its final room
-	 * (its tiles, or the one-line note) at once and nothing below it (CFP, Quiet) moves when it lands.
+	 * (its tiles, or the one-line note) at once and nothing below it (Quiet) moves when it lands.
 	 * The wait is capped at TOPICS_WAIT_MS after the dashboard read; a slower read lands as before.
 	 */
 	const TOPICS_WAIT_MS = 1500;
@@ -163,8 +161,6 @@
 	/** "Only trackers with news" (NEWS-340): off at first, then remembered in this browser. */
 	const ONLY_NEWS_KEY = 'informed-news:only-trackers-with-news';
 	let onlyWithNews = $state(false);
-	/** The CFP data whose +N the block has cleared; a reload with new CFP data starts afresh. */
-	let cfpClearedKey = $state<string | null>(null);
 	/** NEWS-347: the weather card (id and time) whose +1 this page has cleared. */
 	let weatherClearedKey = $state<string | null>(null);
 	/** One action rule across the Developing and Quiet boxes. */
@@ -299,19 +295,14 @@
 		if (!isRecord(value.trackers) || !Array.isArray(value.trackers.stories)) return false;
 		if (value.morning !== undefined && !isRecord(value.morning)) return false;
 		if (!isBreakingList(value.breaking)) return false;
-		if (!isCfpBlock(value.cfp)) return false;
 		if (value.updates !== undefined && !isHeaderUpdates(value.updates)) return false;
 		return true;
 	}
 
-	/** Same key, same block: item ids, newCount and readUpTo. */
+	/** Same key, same card. */
 	function weatherKey(dashboard: { morning?: { weather: { id: string; postedAt: string } | null } }): string | null {
 		const card = dashboard.morning?.weather ?? null;
 		return card === null ? null : `${card.id}@${card.postedAt}`;
-	}
-
-	function cfpKey(cfp: CfpBlock): string {
-		return JSON.stringify([cfp.items.map((entry) => [entry.id, 'removed' in entry]), cfp.newCount, cfp.readUpTo]);
 	}
 
 	/**
@@ -533,7 +524,6 @@
 			developing: view.dashboard.developing,
 			quiet: view.dashboard.quiet,
 			hidden: view.dashboard.hidden,
-			cfpReadUpTo: view.dashboard.cfp.readUpTo,
 			topicStates,
 			skipped: readSkipped(sessionStore()),
 		});
@@ -558,7 +548,7 @@
 			...(empty ? [] : ["'developing right'"]),
 		];
 		const rows = [...wide.slice(0, -1).map(() => 'auto'), '1fr'].join(' ');
-		const narrow = ['trackers', 'yours', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet']
+		const narrow = ['trackers', 'yours', 'moving', 'morning', 'developing', 'topics', 'quiet']
 			.filter((area) =>
 				area === 'trackers' || (area === 'yours' ? empty : area === 'developing' ? !empty : panels.has(area)),
 			)
@@ -645,15 +635,6 @@
 							</div>
 						</Skeleton>
 					</div>
-					<div class="area cfp" data-area="cfp">
-						<Skeleton kind="box">
-							<Skeleton width="40%" />
-							<Skeleton />
-							<Skeleton width="90%" />
-							<Skeleton />
-							<Skeleton width="75%" />
-						</Skeleton>
-					</div>
 				</div>
 			</div>
 		</div>
@@ -680,7 +661,6 @@
 					(weatherClearedKey !== null && weatherClearedKey === weatherKey(view.dashboard))
 						? { ...view.dashboard.trackers, weather: null }
 						: view.dashboard.trackers}
-					cfpNew={view.hasAccount && cfpClearedKey !== cfpKey(view.dashboard.cfp) ? view.dashboard.cfp.newCount : 0}
 					showSwitch={view.hasAccount && shown.has('stories')}
 					onlyWithNews={view.hasAccount && onlyWithNews}
 					onToggle={setOnlyWithNews}
@@ -753,22 +733,6 @@
 					<div class="area topics" data-area="topics">
 						<TopicsHeatmap data={myTopics} loaded={myTopicsLoaded} />
 					</div>
-				{/if}
-				<!-- CfpList draws its own box. -->
-				{#if shown.has('cfp')}
-				<section class="area cfp" id="cfp" data-area="cfp">
-					<!-- A reload with new CFP data remounts the block, so its clearing starts afresh. -->
-					{#key cfpKey(view.dashboard.cfp)}
-						<CfpList
-							cfp={view.dashboard.cfp}
-							hasAccount={view.hasAccount}
-							compact
-							onCleared={() => {
-								if (view.kind === 'ready') cfpClearedKey = cfpKey(view.dashboard.cfp);
-							}}
-						/>
-					{/key}
-				</section>
 				{/if}
 				<!-- Quiet folds in the rail (NEWS-382); its rows are unchanged inside. -->
 				{#if shown.has('quiet')}
@@ -884,10 +848,6 @@
 
 	.topics {
 		grid-area: topics;
-	}
-
-	.cfp {
-		grid-area: cfp;
 	}
 
 	.quiet {
@@ -1014,7 +974,7 @@
 	}
 
 	/* One column until the two-column layout fits, in the Round 4 phone order (NEWS-382):
-	   trackers, feed, Morning, Developing, Topics, CFP, Quiet. The fallback is the skeleton's
+	   trackers, feed, Morning, Developing, Topics, Quiet. The fallback is the skeleton's
 	   areas, the panels that start on (NEWS-518). */
 	@media (max-width: 59.99rem) {
 		.grid {
@@ -1026,7 +986,6 @@
 				'morning'
 				'developing'
 				'topics'
-				'cfp'
 			);
 			grid-template-rows: none;
 		}

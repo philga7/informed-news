@@ -46,7 +46,7 @@ const ANSWER = {
 };
 
 const UPDATE = { kind: 'entry', label: 'Update', id: 'e 1', title: 'Talks stall', at: '2026-12-12T02:00:00.000Z', precision: 'time', storyId: 's1', entryId: 'e 1', url: null };
-const CFP = { ...UPDATE, kind: 'cfp_item', label: 'CFP', id: 'c1', title: 'Iran warns', storyId: null, entryId: null, url: 'https://cnn.com/iran' };
+const OUTSIDE = { ...UPDATE, kind: 'breaking', label: 'Breaking', id: 'c1', title: 'Iran warns', storyId: null, entryId: null, url: 'https://cnn.com/iran' };
 
 let restore: (() => void) | null = null;
 let calls: { url: string; method: string }[] = [];
@@ -136,14 +136,14 @@ describe('searchClient (NEWS-387)', () => {
 describe('Updates in search (NEWS-533)', () => {
 	it('draws each update with its label and age, opening its entry, its story or its source', () => {
 		const filing = { ...UPDATE, kind: 'filing', label: 'Filing', entryId: null, precision: 'day' };
-		const answer = parseSearchAnswer({ ...ANSWER, updates: [UPDATE, filing, CFP] }) as SearchAnswer;
+		const answer = parseSearchAnswer({ ...ANSWER, updates: [UPDATE, filing, OUTSIDE] }) as SearchAnswer;
 		const rows = searchRows('iran', answer, NOW);
 		expect(rows.map((row) => row.group)).toEqual(['stories', 'stories', 'updates', 'updates', 'updates', 'topics', 'sources']);
 		expect(rows.slice(2, 5).map((row) => [row.title, row.meta, row.href, row.external])).toEqual([
 			['Talks stall', 'Update · 13 h ago', '/shell/story/s1?entry=e%201', undefined],
 			// A kind the shell has never heard of needs no change here.
 			['Talks stall', 'Filing · Sat Dec 12', '/shell/story/s1', undefined],
-			['Iran warns', 'CFP · 13 h ago ↗', 'https://cnn.com/iran', true],
+			['Iran warns', 'Breaking · 13 h ago ↗', 'https://cnn.com/iran', true],
 		]);
 	});
 
@@ -151,24 +151,24 @@ describe('Updates in search (NEWS-533)', () => {
 		const { updates: _updates, ...older } = ANSWER;
 		expect(parseSearchAnswer(older)?.updates).toEqual([]);
 		for (const url of [null, 'javascript:alert(1)', 'https://[bad/x']) {
-			const answer = parseSearchAnswer({ ...ANSWER, updates: [{ ...CFP, url }, UPDATE] });
+			const answer = parseSearchAnswer({ ...ANSWER, updates: [{ ...OUTSIDE, url }, UPDATE] });
 			expect(answer?.updates).toEqual([UPDATE]);
 			expect(answer?.stories).toEqual(ANSWER.stories);
 		}
 	});
 
 	it('Enter opens an update on the page, and another site in a new tab with search left open', async () => {
-		serve(() => jsonResponse(200, { ...ANSWER, stories: [], updates: [CFP, UPDATE] }));
+		serve(() => jsonResponse(200, { ...ANSWER, stories: [], updates: [OUTSIDE, UPDATE] }));
 		const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
 		render(ShellHeader, { props: { signedIn: true } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Search' }));
 		await typeQuery('iran');
 		expect(screen.getByText('Updates')).toBeInTheDocument();
-		const cfp = screen.getByRole('option', { name: /Iran warns/ });
-		expect(cfp).toHaveAttribute('target', '_blank');
-		expect(cfp).toHaveAttribute('rel', 'noopener noreferrer');
+		const outside = screen.getByRole('option', { name: /Iran warns/ });
+		expect(outside).toHaveAttribute('target', '_blank');
+		expect(outside).toHaveAttribute('rel', 'noopener noreferrer');
 		// A click is left to the link itself.
-		expect(await fireEvent.click(cfp)).toBe(true);
+		expect(await fireEvent.click(outside)).toBe(true);
 		expect(box()).toHaveFocus();
 		await fireEvent.keyDown(box(), { key: 'Enter' });
 		expect(opened).toHaveBeenCalledWith('https://cnn.com/iran', '_blank', 'noopener,noreferrer');

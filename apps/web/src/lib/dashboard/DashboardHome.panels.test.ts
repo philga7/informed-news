@@ -36,12 +36,11 @@ const dashboard = {
 	categories: [],
 	trackers: { stories: [{ id: 's1', title: 'Iran talks', newCount: 2 }], weather: null },
 	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 const account = { ok: true, user: { id: 'u1' }, admin: false };
 /** What the server answers for an account that has chosen nothing. */
-const DEFAULTS = { trackers: true, moving: true, stories: false, topics: true, cfp: true, quiet: false };
+const DEFAULTS = { trackers: true, moving: true, stories: false, topics: true, quiet: false };
 
 let restore: (() => void) | null = null;
 

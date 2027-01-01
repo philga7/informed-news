@@ -28,7 +28,7 @@ const WAITING = feed({ id: 'market', name: 'Market', state: 'waiting', reportedA
 
 const emptyDashboard = {
 	ok: true, developing: [], quiet: [], hidden: [], categories: [], trackers: { stories: [], weather: null },
-	morning: { bluf: null, weather: null, market: null, osint: null }, breaking: [], cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
+	morning: { bluf: null, weather: null, market: null, osint: null }, breaking: [],
 };
 
 let active: ReturnType<typeof installBriefFetchMock> | null = null;

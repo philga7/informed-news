@@ -3,8 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { before, test, type TestContext } from 'node:test';
 import type { Pool } from 'pg';
 import {
-  createBreakingItem,
-  createCfpRoundupItem,
   createStory,
   createStoryEntry,
   ensureDashboardSchema,
@@ -94,7 +92,6 @@ test('an empty story returns empty rail parts and a null sources note', async (t
   assert.deepEqual(await rail(pool, story.id), {
     branches: [],
     breaking: [],
-    cfp: [],
     alsoIn: [],
     seats: [],
     modules: [],
@@ -776,38 +773,30 @@ test('modules: the five module kinds in sort then id order, with the lead flag (
   ]);
 });
 
-test('quakes: the card says when its feed last checked, and a USGS quake it lists is not in Breaking too (NEWS-556)', async (t) => {
+test('quakes: the card says when its feed last checked (NEWS-556)', async (t) => {
   const pool = await scratch(t);
   const story = await hub(pool, 'Iran');
   const quake = { magnitude: 5.9, place: 'Iran', at: '2026-12-02T10:00:00.000Z', url: 'https://earthquake.usgs.gov/earthquakes/eventpage/us1', reviewed: true };
   const payload = { minMagnitude: 4.5, days: 30, total: 1, rows: [{ ...quake, ids: ['us1', 'ir22'] }] };
-  const breaking = (id: string) =>
-    createBreakingItem(pool, TEST_WRITER, {
-      id, occurredAt: '2026-12-03T01:00:00.000Z', headline: id, label: 'official', sourceName: 'USGS', via: null, url: null, storyId: story.id, entryId: null,
-    });
-  for (const id of ['world:usgs:ir22', 'world:usgs:us2', 'desk:us1']) await breaking(id);
   const read = async () => {
     const result = await rail(pool, story.id);
     assert.ok(result && result.removed !== true);
     return result;
   };
-  assert.equal((await read()).breaking.length, 3);
 
   await createStoryPanel(pool, TEST_WRITER, { id: 'q', storyId: story.id, kind: 'quakes', title: 'Earthquakes', sort: 4, payload });
   const card = { id: 'q', kind: 'quakes', title: 'Earthquakes', payload };
   assert.deepEqual((await read()).modules, [{ ...card, checkedAt: null }]);
-  assert.deepEqual((await read()).breaking.map((item) => item.id).sort(), ['desk:us1', 'world:usgs:us2']);
 
   const good = new Date('2026-12-03T03:00:00.000Z');
   await recordFeedReport(pool, 'places', { outcome: 'worked', reading: { rows: 490, atLeast: 200, coversTo: '2026-12-02' } }, good);
   await recordFeedReport(pool, 'places', { outcome: 'failed', reason: 'x', reading: null }, new Date('2026-12-03T03:29:00.000Z'));
-  await recordFeedReport(pool, 'world', { outcome: 'worked', reading: { rows: 18, atLeast: 12, coversTo: '2026-12-02' } }, NOW);
+  await recordFeedReport(pool, 'weather', { outcome: 'worked', reading: { rows: 18, atLeast: 12, coversTo: '2026-12-02' } }, NOW);
   assert.equal((await read()).modules[0]?.checkedAt, good.toISOString());
 
   // A closed story is over: no card.
   await pool.query(`UPDATE stories SET status = 'closed', now_summary = 'It ended.', next_check_at = NULL WHERE id = $1`, [story.id]);
   assert.deepEqual((await read()).modules, []);
-  assert.equal((await read()).breaking.length, 3);
 });
 
 test('seats: the lead seats panel carries lead (NEWS-456)', async (t) => {
@@ -825,113 +814,6 @@ test('seats: the lead seats panel carries lead (NEWS-456)', async (t) => {
   assert.ok(result && result.removed !== true);
   assert.equal(result.seats[0]?.lead, true);
   assert.deepEqual(result.modules, []);
-});
-
-// NEWS-442: the story's CFP items, beside Breaking.
-
-function cfpItem(pool: Pool, id: string, storyId: string | null, roundupAt: string, title = id) {
-  return createCfpRoundupItem(pool, TEST_WRITER, { id, roundupAt, title, url: null, storyId });
-}
-
-async function cfpIds(pool: Pool, storyId: string, viewer: { userId: string | null; admin: boolean } = ANON) {
-  const result = await rail(pool, storyId, viewer);
-  assert.ok(result && result.removed !== true);
-  return result.cfp;
-}
-
-test('cfp: this story\'s items come back newest first by roundupAt, and other items are not mixed in (NEWS-442)', async (t) => {
-  const pool = await scratch(t);
-  const story = await hub(pool, 'Story');
-  const other = await hub(pool, 'Other');
-  await cfpItem(pool, 'c-old', story.id, '2026-12-01T10:00:00Z');
-  await cfpItem(pool, 'c-new', story.id, '2026-12-02T10:00:00Z', 'Newer');
-  await cfpItem(pool, 'c-mid', story.id, '2026-12-01T20:00:00Z');
-  await cfpItem(pool, 'c-other', other.id, '2026-12-02T11:00:00Z');
-  await cfpItem(pool, 'c-none', null, '2026-12-02T12:00:00Z');
-  const items = await cfpIds(pool, story.id);
-  assert.deepEqual(items.map((item) => item.id), ['c-new', 'c-mid', 'c-old']);
-  assert.deepEqual(items[0], {
-    id: 'c-new',
-    roundupAt: '2026-12-02T10:00:00.000Z',
-    title: 'Newer',
-    url: null,
-    topic: null,
-    sourceName: null,
-    status: null,
-    storyId: story.id,
-  });
-});
-
-test('cfp: another user\'s private story shows none to a non-owner, and all to the owner and the admin (NEWS-442)', async (t) => {
-  const pool = await scratch(t);
-  const owner = await user(pool, 'owner');
-  const other = await user(pool, 'other');
-  const admin = await user(pool, 'admin');
-  const story = await hub(pool, 'Private', { ownerUserId: owner.id });
-  await cfpItem(pool, 'c1', story.id, '2026-12-01T10:00:00Z');
-  assert.deepEqual((await cfpIds(pool, story.id, { userId: owner.id, admin: false })).map((i) => i.id), ['c1']);
-  assert.deepEqual((await cfpIds(pool, story.id, { userId: admin.id, admin: true })).map((i) => i.id), ['c1']);
-  assert.equal(await rail(pool, story.id, { userId: other.id, admin: false }), null);
-  assert.equal(await rail(pool, story.id, ANON), null);
-});
-
-test('cfp: a story the reader hid shows none, and another reader still sees them (NEWS-442)', async (t) => {
-  const pool = await scratch(t);
-  const reader = await user(pool, 'reader');
-  const other = await user(pool, 'other');
-  const story = await hub(pool, 'Story');
-  await cfpItem(pool, 'c1', story.id, '2026-12-01T10:00:00Z');
-  await setFollowState(pool, reader.id, { kind: 'story', storyId: story.id }, 'hide');
-  assert.deepEqual(await cfpIds(pool, story.id, { userId: reader.id, admin: false }), []);
-  assert.deepEqual(await cfpIds(pool, story.id, { userId: reader.id, admin: true }), []);
-  assert.deepEqual((await cfpIds(pool, story.id, { userId: other.id, admin: false })).map((i) => i.id), ['c1']);
-});
-
-test('cfp: a removed item is a removal stub in its place for everyone (NEWS-442)', async (t) => {
-  const pool = await scratch(t);
-  const story = await hub(pool, 'Story');
-  await cfpItem(pool, 'c1', story.id, '2026-12-01T10:00:00Z');
-  await cfpItem(pool, 'c2', story.id, '2026-12-02T10:00:00Z');
-  await cfpItem(pool, 'c3', story.id, '2026-12-03T10:00:00Z');
-  await softRemove(pool, TEST_WRITER, 'cfp_item', 'c2', 'duplicate');
-  for (const viewer of [ANON, { userId: null, admin: true }]) {
-    const items = await cfpIds(pool, story.id, viewer);
-    assert.deepEqual(items.map((i) => i.id), ['c3', 'c2', 'c1']);
-    const stub = items[1];
-    assert.ok(stub && 'removed' in stub);
-    assert.equal(typeof stub.removed.text, 'string');
-    assert.deepEqual(Object.keys(stub).sort(), ['id', 'removed']);
-  }
-});
-
-test('cfp: items of a removed story are only for the admin (NEWS-442)', async (t) => {
-  const pool = await scratch(t);
-  const story = await hub(pool, 'Story');
-  await cfpItem(pool, 'c1', story.id, '2026-12-01T10:00:00Z');
-  await softRemove(pool, TEST_WRITER, 'story', story.id, 'withdrawn');
-  const asAdmin = await rail(pool, story.id, { userId: null, admin: true });
-  assert.ok(asAdmin && asAdmin.removed !== true);
-  assert.deepEqual(asAdmin.cfp.map((i) => i.id), ['c1']);
-  const stub = asAdmin.cfp[0];
-  assert.ok(stub && 'removed' in stub);
-  assert.deepEqual(Object.keys(stub).sort(), ['id', 'removed']);
-  assert.match(stub.removed.text, /withdrawn/);
-});
-
-test('cfp: a hub returns only items that name the hub itself, not its branches\' (NEWS-442)', async (t) => {
-  const pool = await scratch(t);
-  const parent = await hub(pool, 'Hub');
-  const branch = await createStory(pool, TEST_WRITER, {
-    role: 'branch',
-    hubId: parent.id,
-    title: 'Branch',
-    status: 'developing',
-    ownerUserId: null,
-  });
-  await cfpItem(pool, 'c-hub', parent.id, '2026-12-01T10:00:00Z');
-  await cfpItem(pool, 'c-branch', branch.id, '2026-12-02T10:00:00Z');
-  assert.deepEqual((await cfpIds(pool, parent.id)).map((i) => i.id), ['c-hub']);
-  assert.deepEqual((await cfpIds(pool, branch.id)).map((i) => i.id), ['c-branch']);
 });
 
 const TALKS = { slug: 'talks', name: 'Talks' };

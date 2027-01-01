@@ -39,18 +39,18 @@ Each artifact is stored once, whatever stories use it, and attached to entries o
 
 The shape follows the [Menon Lab stack](https://themenonlab.blog/blog/osint-shadowbroker-crucix-thinkcreate-intel-stack): raw, then scoring, then output. Only the shape is borrowed. No external Crucix, Shadowbroker or IRONSIGHT dashboard is hosted ([decision](decisions/2026-12-23-osint-projects-review.md)).
 
-**Raw.** What the feeders and bots post: official figures, dated events, CFP items and Breaking, each with its source. The site itself fetches no news feeds or searches, and has no AI of its own ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572)). Signals and Places, below, add official figures and dated events.
+**Raw.** What the feeders and bots post: official figures, dated events and Breaking items, each with its source. The site itself fetches no news feeds or searches, and has no AI of its own ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572)). Signals and Places, below, add official figures and dated events.
 
 **Scoring.** Matching only: catching duplicates, search by meaning and linking an item to a story run on local embeddings on the VPS ([NEWS-478](https://informedcrew.atlassian.net/browse/NEWS-478), [decision](decisions/2026-12-18-local-embeddings.md)). No model scores stories for topics ([decision](decisions/2027-01-01-topic-scoring-not-replaced.md)), and there is no review queue. A topic holds the stories the admin adds to it.
 
-**Output.** Tracked stories, their briefs and the Morning cards in the app. Feeders in `feeders/`, run on the VPS and each its own ingest agent, post the Morning cards and the CFP list, and the Claude runner there checks tracked stories ([DECISIONS.md](DECISIONS.md#2026-12-14--site-feeds-move-off-grok-bot-to-feeders-on-the-vps-news-414)). Its checks can post entries, tags, links, artifacts and panels ([NEWS-516](https://informedcrew.atlassian.net/browse/NEWS-516)), so the remaining Story Desk checks can move to it. Setting up a new story still happens in Grok Bot's Story Desk, until a seeder on the VPS matches it. Claude Opus writes cited briefs of a story through the same runner (NEWS-478). Anthropic is the only paid AI provider, and topic stories get no AI summary ([decision](decisions/2027-01-01-no-topic-summaries.md)).
+**Output.** Tracked stories, their briefs and the Morning cards in the app. Feeders in `feeders/`, run on the VPS and each its own ingest agent, post the Morning cards and the official figures, and the Claude runner there checks tracked stories ([DECISIONS.md](DECISIONS.md#2026-12-14--site-feeds-move-off-grok-bot-to-feeders-on-the-vps-news-414)). Its checks can post entries, tags, links, artifacts and panels ([NEWS-516](https://informedcrew.atlassian.net/browse/NEWS-516)), so the remaining Story Desk checks can move to it. Setting up a new story still happens in Grok Bot's Story Desk, until a seeder on the VPS matches it. Claude Opus writes cited briefs of a story through the same runner (NEWS-478). Anthropic is the only paid AI provider, and topic stories get no AI summary ([decision](decisions/2027-01-01-no-topic-summaries.md)).
 
 ## Hosting and data
 
 - **Shell:** a public single-page app on Cloudflare Workers Static Assets at `news.informedcrew.com`.
 - **API:** `mvp/server` on the VPS, public at `news-api.informedcrew.com`. Signed out, it returns no topics, counts, stories or claims, except the one story featured on the landing page.
 - **Ingest:** tailnet-only (`srv2083376.tail564951.ts.net`). Feeders and bots post there, each with its own token.
-- **Data:** Postgres on the VPS holds accounts, stories and entries, Breaking, Morning items, CFP roundups, and artifacts (schema v17). Topics and the Brief are still JSON files on the VPS.
+- **Data:** Postgres on the VPS holds accounts, stories and entries, Breaking, Morning items, and artifacts (schema v17). Topics and the Brief are still JSON files on the VPS.
 - **Sign-in:** invite-only accounts today. Supabase Auth is planned ([NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424)), for sign-in only: users and data stay in the VPS Postgres.
 
 The steps are in [RUNBOOK.md](RUNBOOK.md).
@@ -98,4 +98,4 @@ The site has to beat the setup Phil started from, which was Telegram pings plus 
 
 The story page's NOW box opens with a Sitrep Bar: the current state in plain English, when it was last checked, and a "How we know" drawer ([decision](decisions/2026-12-30-sitrep-bar.md)).
 
-The home screen, the story page, the per-tracker new count, CFP, and the morning messages are recorded in [DECISIONS.md](DECISIONS.md).
+The home screen, the story page, the per-tracker new count, and the morning messages are recorded in [DECISIONS.md](DECISIONS.md).

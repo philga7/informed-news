@@ -30,7 +30,6 @@ const dashboard = {
 	trackers: { stories: [], weather: null },
 	morning: { bluf: null, weather: null, market, osint: null },
 	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 const series = {

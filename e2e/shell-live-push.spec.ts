@@ -33,9 +33,8 @@ function dashboard(breaking: ReturnType<typeof item>[]) {
 		trackers: { stories: [], weather: null },
 		morning: { bluf: null, weather: null, market: null, osint: null },
 		breaking,
-		cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
-		// The longest times line the header draws: stories, CFP, weather alerts and next.
-		updates: { storiesAt: ago(60), cfpAt: ago(58), alertsAt: ago(30) },
+		// The longest times line the header draws: stories and weather alerts.
+		updates: { storiesAt: ago(60), alertsAt: ago(30) },
 	};
 }
 

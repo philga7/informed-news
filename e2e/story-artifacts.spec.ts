@@ -65,7 +65,6 @@ function install(page: Page): Promise<void> {
 		modules: [],
 		branches: [],
 		breaking: [],
-		cfp: [],
 		artifacts,
 		alsoIn: [],
 	};

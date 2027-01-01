@@ -19,10 +19,10 @@ apps/web (SvelteKit shell UI)
 mvp/server (Express)
     → mvp/data/*.json
     clean-up (timer every REFRESH_INTERVAL_HOURS + startup catch-up): prunes old articles, fetches nothing
-    → Postgres (stories, entries, Morning items, CFP, Breaking, accounts)
+    → Postgres (stories, entries, Morning items, Breaking, accounts)
 feeders/ (cron on the VPS, each its own ingest agent)
     → POST /api/ingest/…
-    → Anthropic (story checks, story briefs, World events): the only hosted AI
+    → Anthropic (story checks, story briefs): the only hosted AI
 ```
 
 The shell (`apps/web`) is the only UI. The server serves the built shell when `WEB_BUILD_DIR` is set; `npm run dev` runs the Vite dev server with an `/api` proxy. The server starts a clean-up timer (`startRefreshScheduler` in `mvp/server/src/index.ts`) that prunes old stored stories and spends nothing. `REFRESH_INTERVAL_HOURS=off` turns it off. `npm run test:e2e` uses its own hermetic stack (`e2e/stack/`: own ports, seeded temp data dir, generated env file with the timer off) — never the dev server, `mvp/data` or `mvp/.env`. `npm test` in `mvp/server` runs through `src/testing/withTempDataDir.ts`, which points `MVP_DATA_DIR` at a fresh temp dir and fails the run if any test leaves files there, so a test that forgets a store stub or temp path is caught instead of touching `mvp/data`. Running a test file directly with `node --test` skips that net; wrap it the same way (`node --import tsx src/testing/withTempDataDir.ts node --import tsx --test <file>`). `createApp` never starts timers.
@@ -69,7 +69,7 @@ Do **not** treat `_legacy/` (including `_legacy/mvp-web`) as the primary product
 ### Data & API
 
 - Persist the running Brief via `mvp/server` store helpers — flat JSON files
-- New UI records (stories and entries, Morning items, CFP roundups) go through the Postgres store. App code calls that store and does not write SQL. Postgres is chosen over SQLite and Supabase. The data-layer memo's SQLite recommendation is superseded, and the 2026-11-12 proposed Supabase entry is superseded. Do not call Supabase for data: the live path uses Supabase Auth only: no Supabase database, data API or storage. Do not stand Postgres up on the VPS without Phil's approval. The password stays in `POSTGRES_PASSWORD` in the env file, not in the repo. The Postgres container receives only `POSTGRES_*` values from its own env file (`postgres.env` on the VPS). The QA app logs in as role `informed_news_qa` to database `informed_news_qa` on the shared `informed-news-db` network, and `instanceGuard` refuses the live database and the live role `informed_news`. The QA compose project does not define a Postgres service. `informed-news-db` is an external network, and neither project's `down` removes it.
+- New UI records (stories and entries, Morning items) go through the Postgres store. App code calls that store and does not write SQL. Postgres is chosen over SQLite and Supabase. The data-layer memo's SQLite recommendation is superseded, and the 2026-11-12 proposed Supabase entry is superseded. Do not call Supabase for data: the live path uses Supabase Auth only: no Supabase database, data API or storage. Do not stand Postgres up on the VPS without Phil's approval. The password stays in `POSTGRES_PASSWORD` in the env file, not in the repo. The Postgres container receives only `POSTGRES_*` values from its own env file (`postgres.env` on the VPS). The QA app logs in as role `informed_news_qa` to database `informed_news_qa` on the shared `informed-news-db` network, and `instanceGuard` refuses the live database and the live role `informed_news`. The QA compose project does not define a Postgres service. `informed-news-db` is an external network, and neither project's `down` removes it.
 - Protect mutating/list APIs with session middleware (`requireApiSession`)
 - Env vars load from `mvp/.env` (see `mvp/.env.example`)
 - Compat surface: [docs/MVP_API_COMPAT.md](docs/MVP_API_COMPAT.md)

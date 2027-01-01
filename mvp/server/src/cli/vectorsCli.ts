@@ -13,7 +13,7 @@ export const VECTORS_USAGE = [
   `matches lists the story links the site would make, from items dated in the last ${MATCH_DAYS} days (what it looks at) or more.`,
 ].join('\n');
 
-const NAMES = { entry: 'Story entries', breaking: 'Breaking items', cfp_item: 'CFP items' } as const;
+const NAMES = { entry: 'Story entries', breaking: 'Breaking items' } as const;
 
 const oneLine = (text: string | null) => (text ?? '(no headline)').replace(/\s+/g, ' ').trim();
 const day = (at: Date) => at.toISOString().slice(0, 10);
