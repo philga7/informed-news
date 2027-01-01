@@ -5,7 +5,7 @@ The rules the Market feeder (`feeders/market/`, [NEWS-415](https://informedcrew.
 ## The card
 
 - **NYSE trading days only** (weekdays that are not NYSE holidays; the list is `feeders/lib/nyse.mjs`, kept up in the repo). On a weekend or holiday the feeder posts nothing and exits 0. Id `market:YYYY-MM-DD` (the ET date), `card` `market`.
-- **When:** about 6:45 AM ET, before the BLUF reads the cards. Two cron lines (UTC) cover EST and EDT; the feeder acts only from 6:40 to 7:15 AM ET.
+- **When:** about 6:45 AM ET. Two cron lines (UTC) cover EST and EDT; the feeder acts only from 6:40 to 7:15 AM ET.
 - **Body:** two short sentences, about 110 to 150 characters:
   1. How the S&P 500, Nasdaq and Dow closed last session, each UP or DOWN with its % change (two decimals), or FLAT: `Last session the S&P 500 closed UP 0.45%, the Nasdaq UP 0.62% and the Dow DOWN 0.12%.`
   2. The biggest premarket mover of 1% or more from the mover list (the crypto ETFs IBIT, FBTC, ETHA and FETH left out), worded `<TICKER> is UP/DOWN x.xx% premarket.`; otherwise, if IBIT has a premarket price, `Bitcoin ETFs are UP/DOWN x.xx% premarket.`; otherwise `The VIX is at <value>.` (Market Bot's `daily-market-brief-send.py` builds it this way.)

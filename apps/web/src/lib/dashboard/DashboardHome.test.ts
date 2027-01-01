@@ -202,15 +202,14 @@ describe('DashboardHome', () => {
 		expect(await block(/^Topics/).findByText('My topics could not be loaded.')).toBeVisible();
 		expect(screen.queryByText('Not on this page yet')).not.toBeInTheDocument();
 
-		const cards = ['BLUF', 'Weather', 'Market brief', 'OSINT brief'] as const;
+		const cards = ['Weather', 'Market brief', 'OSINT brief'] as const;
 		for (const title of cards) {
 			expect(block(title).getByText('nothing yet')).toBeVisible();
 		}
-		follows(screen.getByRole('heading', { name: 'BLUF' }), screen.getByRole('heading', { name: 'Weather' }));
 		follows(screen.getByRole('heading', { name: 'Weather' }), screen.getByRole('heading', { name: 'Market brief' }));
 		follows(screen.getByRole('heading', { name: 'Market brief' }), screen.getByRole('heading', { name: 'OSINT brief' }));
-		// What's moving, CFP and the four Morning cards.
-		expect(screen.getAllByText('nothing yet')).toHaveLength(6);
+		// What's moving, CFP and the three Morning cards.
+		expect(screen.getAllByText('nothing yet')).toHaveLength(5);
 
 		expect(screen.queryByText('Missile test headline')).not.toBeInTheDocument();
 		expect(screen.queryByText('Roundup headline')).not.toBeInTheDocument();
@@ -282,7 +281,7 @@ describe('DashboardHome', () => {
 					developing: [iranTalks, followedFiller],
 					morning: {
 						...emptyDashboard.morning,
-						bluf: {
+						osint: {
 							id: 'm1',
 							postedAt: '2026-11-26T12:00:00.000Z',
 							body: 'The morning lead',
@@ -300,9 +299,9 @@ describe('DashboardHome', () => {
 		expect(await screen.findByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 		expect(block('Stories · following first').queryByText('nothing yet')).not.toBeInTheDocument();
 		expect(block('Stories · following first').getByText('Iran talks')).toBeVisible();
-		expect(screen.getByRole('heading', { name: 'BLUF' })).toBeVisible();
-		expect(block('BLUF').queryByText('nothing yet')).not.toBeInTheDocument();
-		expect(block('BLUF').getByText('The morning lead')).toBeVisible();
+		expect(screen.getByRole('heading', { name: 'OSINT brief' })).toBeVisible();
+		expect(block('OSINT brief').queryByText('nothing yet')).not.toBeInTheDocument();
+		expect(block('OSINT brief').getByText('The morning lead')).toBeVisible();
 		expect(block('Weather').getByText('nothing yet')).toBeVisible();
 	});
 

@@ -28,7 +28,7 @@ export function loadSources(file = SOURCES_FILE) {
 	return list;
 }
 
-// Same rule as the BLUF's: abbreviations and decimals don't end a sentence.
+// Abbreviations and decimals don't end a sentence.
 // Case-sensitive, and without "in", "No" or "est", so "Iran said no." still ends a sentence.
 const ABBREVIATIONS = /\b(?:Mr|Mrs|Ms|Dr|Gov|Sen|Rep|Pres|Gen|Lt|Col|Sgt|St|Mt|Ft|vs|Inc|Corp|Co|Jr|Sr|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec|approx)\./g;
 function countSentences(text) {

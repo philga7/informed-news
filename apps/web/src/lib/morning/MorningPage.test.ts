@@ -102,9 +102,9 @@ describe('Morning detail page (NEWS-368)', () => {
 		expect(days[0]).toHaveAttribute('data-posted', 'false');
 		expect(days[3]).toHaveAttribute('data-posted', 'true');
 		const pills = within(screen.getByRole('navigation', { name: 'Same day' })).getAllByRole('link');
-		expect(pills.map((pill) => pill.textContent?.trim())).toEqual(['OSINT', 'BLUF', 'Weather', 'Market']);
+		expect(pills.map((pill) => pill.textContent?.trim())).toEqual(['OSINT', 'Weather', 'Market']);
 		expect(pills[0]).toHaveAttribute('aria-current', 'page');
-		expect(pills[1]).toHaveAttribute('href', '/shell/morning/bluf/2026-11-12');
+		expect(pills[1]).toHaveAttribute('href', '/shell/morning/weather/2026-11-12');
 		expect(screen.getByRole('link', { name: '← Home' })).toHaveAttribute('href', '/shell');
 	});
 
@@ -204,6 +204,10 @@ describe('Morning detail page (NEWS-368)', () => {
 			'/shell/morning/market/2026-11-12',
 			'/shell/morning/osint/2026-11-12',
 		]);
+		// NEWS-559: the card ended; its past pages say so and promise no next day.
+		expect(screen.getByText('The BLUF is no longer written. Past ones stay here.')).toBeVisible();
+		expect(screen.getByText('none later →')).toBeVisible();
+		expect(screen.queryByText(/not yet/)).toBeNull();
 		const breaking = screen.getByRole('region', { name: /Breaking/ });
 		const items = within(breaking).getAllByRole('listitem');
 		expect(items[0]).toHaveTextContent('CEC chair partly grants request');

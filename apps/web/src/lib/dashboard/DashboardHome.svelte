@@ -612,7 +612,7 @@
 				<div class="area morning" data-area="morning">
 					<Skeleton width="72px" />
 					<div class="sk-cards">
-						{#each [3, 4, 4, 3] as lines, card (card)}
+						{#each [4, 4, 3] as lines, card (card)}
 							<Skeleton kind="box" height="118px">
 								<Skeleton width="45%" />
 								{#each Array.from({ length: lines - 1 }) as _, line (line)}
@@ -951,7 +951,7 @@
 
 	.sk-cards {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr);
 		gap: 1rem;
 		margin-top: 0.7rem;
 	}
@@ -986,6 +986,10 @@
 	@media (max-width: 72rem) {
 		.sk-cards {
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		}
+
+		.sk-cards > :global(:last-child) {
+			grid-column: 1 / -1;
 		}
 	}
 
