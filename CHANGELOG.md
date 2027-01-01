@@ -1,3 +1,9 @@
+## [0.163.1](https://github.com/philga7/informed-news/compare/v0.163.0...v0.163.1) (2027-01-01)
+
+### Bug Fixes
+
+* **NEWS-561:** stop a crafted page from freezing the server ([#600](https://github.com/philga7/informed-news/issues/600)) ([64e616e](https://github.com/philga7/informed-news/commit/64e616effe3041eb7e8f6347d73b7b4a67d9a5c4))
+
 ## [0.163.0](https://github.com/philga7/informed-news/compare/v0.162.0...v0.163.0) (2027-01-01)
 
 ### Features
