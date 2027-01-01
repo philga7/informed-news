@@ -1,3 +1,9 @@
+## [0.162.0](https://github.com/philga7/informed-news/compare/v0.161.1...v0.162.0) (2027-01-01)
+
+### Features
+
+* **NEWS-522:** create and edit stories on the site ([#597](https://github.com/philga7/informed-news/issues/597)) ([6b9c8e3](https://github.com/philga7/informed-news/commit/6b9c8e304eca617df7fda4b8412aba187f61f754))
+
 ## [0.161.1](https://github.com/philga7/informed-news/compare/v0.161.0...v0.161.1) (2027-01-01)
 
 ### Bug Fixes
