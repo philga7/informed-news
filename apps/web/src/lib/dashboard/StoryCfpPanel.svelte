@@ -13,16 +13,12 @@
 	let {
 		items,
 		now = new Date(),
-		folded = false,
-		onSummaryClick = () => {},
 		admin = false,
 		onUnlinked = () => {},
 	}: {
 		/** Newest first, as the rail sends them. */
 		items: (RailCfpItem | RailCfpStub)[];
 		now?: Date;
-		folded?: boolean;
-		onSummaryClick?: (event: MouseEvent) => void;
 		/** NEWS-534: the operator may unlink an item the site matched. */
 		admin?: boolean;
 		onUnlinked?: (id: string) => void;
@@ -39,75 +35,60 @@
 </script>
 
 {#if items.length > 0}
-	<section class="card" aria-labelledby="rail-cfp">
-		<details class="fold" open={!folded}>
-			<summary class="head" onclick={onSummaryClick}>
-				<span class="h3" role="heading" aria-level="3" id="rail-cfp">CFP ABOUT THIS STORY</span>
-				{#if overflow && !expanded}<span class="count">{FIRST_VIEW} of {items.length}</span>{/if}
-			</summary>
-			<ul class="cfp-rows" id="rail-cfp-rows">
-				{#each shown as entry (entry.id)}
-					{#if 'removed' in entry}
-						<li class="removal">{stubText(entry)}</li>
-					{:else}
-						<li>
-							<span class="time">{cfpTimeLabel(entry.roundupAt, now)}</span>
-							<span class="body">
-								<span class="title">{entry.title}</span>
-								{#if isHttpUrl(entry.url)}
-									{#if entry.sourceName}
-										<a class="source" href={entry.url} target="_blank" rel="noopener noreferrer">{entry.sourceName}<span aria-hidden="true">↗</span></a>
-									{:else}
-										<a class="source" href={entry.url} target="_blank" rel="noopener noreferrer" aria-label="Open source">↗</a>
-									{/if}
-								{:else if entry.sourceName}
-									<span class="source">{entry.sourceName}</span>
+	<section aria-labelledby="rail-cfp">
+		<div class="head">
+			<h4 id="rail-cfp">CFP ABOUT THIS STORY</h4>
+			{#if overflow && !expanded}<span class="count">{FIRST_VIEW} of {items.length}</span>{/if}
+		</div>
+		<ul class="cfp-rows" id="rail-cfp-rows">
+			{#each shown as entry (entry.id)}
+				{#if 'removed' in entry}
+					<li class="removal">{stubText(entry)}</li>
+				{:else}
+					<li>
+						<span class="time">{cfpTimeLabel(entry.roundupAt, now)}</span>
+						<span class="body">
+							<span class="title">{entry.title}</span>
+							{#if isHttpUrl(entry.url)}
+								{#if entry.sourceName}
+									<a class="source" href={entry.url} target="_blank" rel="noopener noreferrer">{entry.sourceName}<span aria-hidden="true">↗</span></a>
+								{:else}
+									<a class="source" href={entry.url} target="_blank" rel="noopener noreferrer" aria-label="Open source">↗</a>
 								{/if}
-								{#if entry.matched}
-									<MatchedNote kind="cfp_item" id={entry.id} title={entry.title} {admin} onUnlinked={() => onUnlinked(entry.id)} />
-								{/if}
-							</span>
-						</li>
-					{/if}
-				{/each}
-			</ul>
-			{#if overflow}
-				<button
-					type="button"
-					class="toggle"
-					aria-expanded={expanded}
-					aria-controls="rail-cfp-rows"
-					onclick={() => (expanded = !expanded)}>
-					{expanded ? 'Show fewer' : `Show all ${items.length}`}
-				</button>
-			{/if}
-		</details>
+							{:else if entry.sourceName}
+								<span class="source">{entry.sourceName}</span>
+							{/if}
+							{#if entry.matched}
+								<MatchedNote kind="cfp_item" id={entry.id} title={entry.title} {admin} onUnlinked={() => onUnlinked(entry.id)} />
+							{/if}
+						</span>
+					</li>
+				{/if}
+			{/each}
+		</ul>
+		{#if overflow}
+			<button
+				type="button"
+				class="toggle"
+				aria-expanded={expanded}
+				aria-controls="rail-cfp-rows"
+				onclick={() => (expanded = !expanded)}>
+				{expanded ? 'Show fewer' : `Show all ${items.length}`}
+			</button>
+		{/if}
 	</section>
 {/if}
 
 <style>
-	/* The rail's card look; custom properties come from .story-rail. */
-	.card {
-		background: var(--tl-card);
-		border: 1px solid var(--tl-line);
-		border-radius: 8px;
-		padding: 0.75rem 0.8rem 0.85rem;
-		min-width: 0;
-	}
-
+	/* Custom properties come from .story-rail. */
 	.head {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 0.5rem;
-		list-style: none;
 	}
 
-	.head::-webkit-details-marker {
-		display: none;
-	}
-
-	.h3,
+	h4,
 	.count {
 		font-family: var(--font-mono);
 		font-variant-caps: all-small-caps;
@@ -118,8 +99,7 @@
 		color: var(--tl-muted);
 	}
 
-	.h3 {
-		display: block;
+	h4 {
 		margin: 0 0 0.55rem;
 		overflow-wrap: anywhere;
 	}
@@ -127,22 +107,6 @@
 	.count {
 		letter-spacing: 0;
 		white-space: nowrap;
-	}
-
-	/* Closed on any width (a phone turned to landscape), as the rail's other panels. */
-	.fold:not([open]) > .head {
-		align-items: center;
-		cursor: pointer;
-	}
-
-	.fold:not([open]) > .head .h3 {
-		margin: 0;
-	}
-
-	.fold:not([open]) > .head::after {
-		content: '▾';
-		color: var(--tl-muted);
-		font-size: 0.75rem;
 	}
 
 	.cfp-rows {
@@ -213,28 +177,8 @@
 		cursor: pointer;
 	}
 
-	/* A phone: the section is a 44px row that folds, rows narrow, the button spans the card. */
+	/* A phone: rows narrow, the button spans the card. */
 	@media (max-width: 39.99rem) {
-		.head {
-			align-items: center;
-			min-height: 44px;
-			cursor: pointer;
-		}
-
-		.head .h3 {
-			margin: 0;
-		}
-
-		.head::after {
-			content: '▾';
-			color: var(--tl-muted);
-			font-size: 0.75rem;
-		}
-
-		details[open] > .head::after {
-			content: '▴';
-		}
-
 		.cfp-rows li {
 			grid-template-columns: 3.4rem minmax(0, 1fr);
 		}

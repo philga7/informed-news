@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderOpen } from './openCards';
 import { cleanup } from '@testing-library/svelte';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import { FIT_OPEN_MS } from './timelineClear';
@@ -333,7 +334,7 @@ describe('StoryModule (NEWS-456)', () => {
 
 describe('the rail with modules (NEWS-456)', () => {
 	it('draws modules, Breaking and Also in, and leaves the lead out', () => {
-		render(StoryRail, {
+		renderOpen(StoryRail, {
 			props: {
 				rail: {
 					...empty,
@@ -360,7 +361,7 @@ describe('the rail with modules (NEWS-456)', () => {
 
 describe('Breaking dates (NEWS-456)', () => {
 	it('shows a Breaking item on its New York day', () => {
-		render(StoryRail, {
+		renderOpen(StoryRail, {
 			props: {
 				rail: {
 					...empty,
@@ -437,7 +438,7 @@ describe('the lead above the timeline (NEWS-456)', () => {
 			note: null,
 			lead: true,
 		};
-		render(StoryTimeline, { props: { timeline, highlightId: null, rail: { ...empty, seats: [seat] } } });
+		renderOpen(StoryTimeline, { props: { timeline, highlightId: null, rail: { ...empty, seats: [seat] } } });
 		const lead = document.querySelector('[data-lead="seats"]');
 		const section = document.querySelector('section.timeline');
 		expect(lead).not.toBeNull();
@@ -449,7 +450,7 @@ describe('the lead above the timeline (NEWS-456)', () => {
 	});
 
 	it('draws the lead module above the timeline, and a tap on a front picks its chip', async () => {
-		render(StoryTimeline, {
+		renderOpen(StoryTimeline, {
 			props: { timeline, highlightId: null, rail: { ...empty, modules: [{ ...fronts, lead: true }] } },
 		});
 		const lead = document.querySelector('[data-lead="fronts"]');
@@ -479,7 +480,7 @@ describe('the lead above the timeline (NEWS-456)', () => {
 			});
 			vi.setSystemTime(NOW);
 			const mock = installBriefFetchMock(() => jsonResponse(200, { ok: true, readUpTo: null, lastOpenedAt: null }));
-			render(StoryTimeline, {
+			renderOpen(StoryTimeline, {
 				props: {
 					timeline: { ...timeline, hasAccount: true, readUpTo: '2026-11-18T00:00:00.000Z' },
 					highlightId: null,
@@ -523,7 +524,7 @@ describe('the lead above the timeline (NEWS-456)', () => {
 	});
 
 	it('looks as today when no panel is marked lead', () => {
-		render(StoryTimeline, { props: { timeline, highlightId: null, rail: { ...empty, modules: [fronts] } } });
+		renderOpen(StoryTimeline, { props: { timeline, highlightId: null, rail: { ...empty, modules: [fronts] } } });
 		expect(document.querySelector('[data-lead]')).toBeNull();
 	});
 });
@@ -553,7 +554,7 @@ describe('the Earthquakes card (NEWS-556)', () => {
 			},
 		],
 	});
-	const draw = (body: unknown) => render(StoryRail, { props: { rail: readStoryRail(body), entries: [], now: NIGHT } });
+	const draw = (body: unknown) => renderOpen(StoryRail, { props: { rail: readStoryRail(body), entries: [], now: NIGHT } });
 
 	it('shows size, place, time in ET and a link to USGS, and when it was checked', () => {
 		draw(sent([row(1), row(2, { reviewed: false, type: 'explosion' })]));

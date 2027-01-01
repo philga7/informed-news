@@ -1892,6 +1892,19 @@ describe('What changed digest (NEWS-299)', () => {
 		expect(within(region).queryByText('Old change')).not.toBeInTheDocument();
 	});
 
+	it('shows three lines, then all of them, and always the unchanged line (NEWS-571)', async () => {
+		const many = entry({ id: 'n1', occurredAt: NEWEST_AT, headline: 'Newer one', changes: ['A1', 'A2', 'A3', 'A4', 'A5'] });
+		renderStory(digest({ entries: [many], unchangedNote: 'Talks location' }));
+		const region = await screen.findByRole('region', { name: HEADING });
+		const rows = () => within(region).getAllByRole('listitem').length;
+		expect(rows()).toBe(4);
+		expect(within(region).getByText('Unchanged: Talks location')).toBeVisible();
+		await fireEvent.click(within(region).getByRole('button', { name: 'Show all 5 changes' }));
+		expect(rows()).toBe(6);
+		await fireEvent.click(within(region).getByRole('button', { name: 'Show fewer' }));
+		expect(rows()).toBe(4);
+	});
+
 	it('sits above the timeline card', async () => {
 		renderStory(digest());
 		const region = await screen.findByRole('region', { name: HEADING });

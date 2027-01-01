@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderOpen } from './openCards';
 import StoryRail from './StoryRail.svelte';
 import { readStoryRail, type StoryRail as Rail } from './storyRail';
 
@@ -9,7 +10,7 @@ const cfp = { id: 'cfp:1', roundupAt: '2026-12-20T10:00:00Z', title: 'Tanker hit
 const flash = { id: 'b 1', occurredAt: '2026-12-20T10:00:00Z', headline: 'Strike reported', label: 'reported' as const, storyId: 's', entryId: null };
 
 function draw(admin: boolean) {
-	return render(StoryRail, {
+	return renderOpen(StoryRail, {
 		props: {
 			rail: { ...empty, cfp: [{ ...cfp, matched: true }, { ...cfp, id: 'cfp:2', title: 'Named by its poster' }], breaking: [{ ...flash, matched: true }] },
 			entries: [],

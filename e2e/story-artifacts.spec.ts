@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openCards } from './open-cards';
 
 /**
  * Artifacts (NEWS-515): the rail panel's place and layout and the timeline links,
@@ -82,15 +83,12 @@ for (const width of [1280, 390, 320]) {
 		await page.setViewportSize({ width, height: 900 });
 		await install(page);
 		await page.goto('/shell/story/story-1');
+		await openCards(page);
 		const panel = page.getByRole('region', { name: 'ARTIFACTS' });
 		await expect(panel).toBeVisible();
 		const phone = width < 640;
-		if (phone) {
-			const closed = page.locator('.story-rail details:not([open]) > summary');
-			while ((await closed.count()) > 0) await closed.first().click();
-		}
-		const headings = await page.locator('.story-rail').getByRole('heading', { level: 3 }).allTextContents();
-		expect(headings.slice(-2)).toEqual(['ARTIFACTS', 'SOURCES - CITED IN THESE ENTRIES']);
+		const headings = await page.locator('.story-rail').getByRole('heading', { level: 4 }).allTextContents();
+		expect(headings.slice(0, 2)).toEqual(['ARTIFACTS', 'SOURCES - CITED IN THESE ENTRIES']);
 		await expect(panel.getByText('5 of 7')).toBeVisible();
 		const button = panel.getByRole('button', { name: 'Show all 7' });
 		if (phone) {

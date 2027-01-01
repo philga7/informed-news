@@ -52,6 +52,11 @@ for (const width of [1280, 390]) {
 		await install(page);
 		await page.goto('/shell/story/hub-1');
 		const box = page.getByRole('region', { name: 'Branches' });
+		const heading = box.locator('summary');
+		await expect(heading).toHaveText(/Branches · 7/);
+		await expect(box.getByRole('listitem')).toHaveCount(0);
+		expect((await heading.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+		await heading.click();
 		await expect(box.getByRole('listitem')).toHaveCount(5);
 		const [now, list, follow] = await Promise.all([
 			page.locator('.now-box').boundingBox(),

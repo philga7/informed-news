@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderOpen } from './openCards';
 import StoryTimeline, { type Timeline } from './StoryTimeline.svelte';
 import { listedBranches, readStoryRail, type RailBranch, type StoryRail as Rail } from './storyRail';
 
@@ -37,7 +38,7 @@ const hub = (extra: Partial<Timeline> = {}): Timeline => ({
 });
 
 const draw = (branches: RailBranch[], rail: Partial<Rail> = {}, timeline = hub()) =>
-	render(StoryTimeline, { props: { timeline, highlightId: null, rail: { ...empty, branches, ...rail } } });
+	renderOpen(StoryTimeline, { props: { timeline, highlightId: null, rail: { ...empty, branches, ...rail } } });
 const box = () => screen.getByRole('region', { name: 'Branches' });
 const rows = () => within(box()).getAllByRole('listitem');
 
@@ -60,8 +61,15 @@ describe("a hub's branches (NEWS-550)", () => {
 		expect(within(rows()[0]!).getByText('updated Dec 29')).toBeVisible();
 		expect(within(rows()[1]!).getByText('Waiting')).toBeVisible();
 		expect(within(rows()[1]!).getByText('updated Dec 21, 2025')).toBeVisible();
-		expect(within(box()).getByText('2')).toBeVisible();
+		expect(within(box()).getByText('· 2')).toBeVisible();
 		expect(within(box()).queryByRole('button')).not.toBeInTheDocument();
+	});
+
+	it('is closed until opened, with its count in the heading (NEWS-571)', () => {
+		render(StoryTimeline, { props: { timeline: hub(), highlightId: null, rail: { ...empty, branches: [branch('a')] } } });
+		expect(box().querySelector('details')).not.toHaveAttribute('open');
+		expect(within(box()).getByText('· 1')).toBeVisible();
+		expect(screen.getByText('Branch a')).not.toBeVisible();
 	});
 
 	it('sits after the NOW box and before Follow', () => {
@@ -76,7 +84,7 @@ describe("a hub's branches (NEWS-550)", () => {
 		const view = draw([]);
 		expect(screen.queryByText('Branches')).not.toBeInTheDocument();
 		view.unmount();
-		render(StoryTimeline, { props: { timeline: hub(), highlightId: null, rail: null } });
+		renderOpen(StoryTimeline, { props: { timeline: hub(), highlightId: null, rail: null } });
 		expect(screen.queryByText('Branches')).not.toBeInTheDocument();
 	});
 
@@ -84,10 +92,8 @@ describe("a hub's branches (NEWS-550)", () => {
 		const seven = Array.from({ length: 7 }, (_, i) => branch(`b${i}`));
 		const view = draw(seven);
 		expect(rows()).toHaveLength(5);
-		expect(within(box()).getByText('5 of 7')).toBeVisible();
 		await fireEvent.click(within(box()).getByRole('button', { name: 'Show all 7' }));
 		expect(rows()).toHaveLength(7);
-		expect(within(box()).getByText('7')).toBeVisible();
 		expect(within(box()).getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
 		await view.rerender({ timeline: hub({ id: 'other' }) });
 		expect(rows()).toHaveLength(5);

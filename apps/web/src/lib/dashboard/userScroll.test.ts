@@ -56,6 +56,15 @@ describe('trackUserScroll (NEWS-321)', () => {
 		expect(scroll.gesture).toBe(false);
 	});
 
+	it('Space on a card heading opens the card: it is not a scroll (NEWS-571)', () => {
+		document.body.innerHTML = '<details><summary>Card</summary></details>';
+		scroll = trackUserScroll({ keys: SCROLL_KEYS, keyIgnore: 'fields' });
+		window.dispatchEvent(key(' ', document.querySelector('summary')!));
+		expect(scroll.gesture).toBe(false);
+		window.dispatchEvent(key(' ', document.body));
+		expect(scroll.gesture).toBe(true);
+	});
+
 	it('hold() extends the gesture and drop() ends it at once', () => {
 		scroll = trackUserScroll({ keys: SCROLL_KEYS_VERTICAL, keyIgnore: 'controls' });
 		window.dispatchEvent(new Event('wheel'));

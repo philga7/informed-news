@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { openCards, renderOpen } from './openCards';
 import StoryRail from './StoryRail.svelte';
 import {
 	entriesPerDay,
@@ -102,7 +103,7 @@ describe('entries chart buckets on long stories (NEWS-330)', () => {
 	});
 
 	it('titles the chart by its bars and labels the axis to match', () => {
-		render(StoryRail, { props: { rail: empty, entries: ends('2025-01-01', '2026-01-02'), now: NOW } });
+		renderOpen(StoryRail, { props: { rail: empty, entries: ends('2025-01-01', '2026-01-02'), now: NOW } });
 		expect(screen.getByRole('heading', { name: 'ENTRIES PER MONTH' })).toBeVisible();
 		expect(screen.getByText('Jan 2025')).toBeVisible();
 		expect(screen.getByText('Jan 2026')).toBeVisible();
@@ -111,7 +112,7 @@ describe('entries chart buckets on long stories (NEWS-330)', () => {
 	});
 
 	it('titles a weekly chart ENTRIES PER WEEK', () => {
-		render(StoryRail, { props: { rail: empty, entries: ends('2026-01-01', '2026-03-03'), now: NOW } });
+		renderOpen(StoryRail, { props: { rail: empty, entries: ends('2026-01-01', '2026-03-03'), now: NOW } });
 		expect(screen.getByRole('heading', { name: 'ENTRIES PER WEEK' })).toBeVisible();
 		expect(screen.getByRole('img', { name: 'Entries per week from Dec 29, 2025 to Mar 2, 2026' })).toBeVisible();
 	});
@@ -139,7 +140,7 @@ describe('seats total (NEWS-330)', () => {
 	}
 
 	it('places the mark at the threshold share of the total, and leaves the rest of the bar empty', () => {
-		render(StoryRail, { props: { rail: seatsRail(120), entries: [], now: NOW } });
+		renderOpen(StoryRail, { props: { rail: seatsRail(120), entries: [], now: NOW } });
 		expect(markLeft()).toBe(`${(61 / 120) * 100}%`);
 		const rest = document.querySelector('[data-rest="true"]');
 		expect(rest).toBeInstanceOf(HTMLElement);
@@ -148,7 +149,7 @@ describe('seats total (NEWS-330)', () => {
 	});
 
 	it('without a total, the bar is the segments and the mark is at threshold over their sum', () => {
-		render(StoryRail, { props: { rail: seatsRail(null), entries: [], now: NOW } });
+		renderOpen(StoryRail, { props: { rail: seatsRail(null), entries: [], now: NOW } });
 		expect(markLeft()).toBe(`${(61 / 101) * 100}%`);
 		expect(document.querySelector('[data-rest="true"]')).toBeNull();
 	});
@@ -198,7 +199,7 @@ describe('Story rail panels', () => {
 			},
 			related: [{ id: 'hub-1', title: 'Iran war', note: 'Hub. Netanyahu keeps war powers as caretaker' }],
 		};
-		render(StoryRail, {
+		renderOpen(StoryRail, {
 			props: {
 				rail,
 				now: NOW,
@@ -243,7 +244,7 @@ describe('Story rail panels', () => {
 	it('does not link a javascript citation url', () => {
 		expect(httpCitation('javascript:alert(1)')).toBe(false);
 		expect(httpCitation('https://toi.example/1')).toBe(true);
-		render(StoryRail, {
+		renderOpen(StoryRail, {
 			props: {
 				rail: {
 					...empty,
@@ -261,7 +262,7 @@ describe('Story rail panels', () => {
 	});
 
 	it('hides an empty rail, a note with no sources, and a story with no entries', () => {
-		const { container } = render(StoryRail, {
+		const { container } = renderOpen(StoryRail, {
 			props: {
 				rail: { ...empty, sources: { groups: [], note: 'Only a note' } },
 				entries: [],
@@ -274,24 +275,51 @@ describe('Story rail panels', () => {
 	});
 });
 
-describe('StoryRail sections fold on a phone (NEWS-344)', () => {
-	afterEach(() => {
-		vi.unstubAllGlobals();
+describe('the rail in cards (NEWS-571)', () => {
+	const full: Rail = {
+		...empty,
+		seats: [{ title: 'Seats', segments: [{ name: 'Bloc', value: 10 }], threshold: null, note: null }],
+		modules: [{ id: 'w', kind: 'watch', title: 'What to watch', items: ['One'] }],
+		dates: [
+			{ startsOn: '2026-11-30', endsOn: null, label: 'Speaker vote' },
+			{ startsOn: '2026-12-09', endsOn: '2026-12-11', label: 'Summit' },
+		],
+		breaking: [{ id: 'b', occurredAt: '2026-11-18T10:00:00Z', headline: 'B', label: 'on_record', storyId: null, entryId: null }],
+		cfp: [{ id: 'c', roundupAt: '2026-11-18T10:00:00Z', title: 'C', url: null, sourceName: null }],
+		artifacts: [{ id: 'a', type: 'Filing', title: 'F', issuer: 'I', url: 'https://x.example', date: null, reference: null }],
+		sources: { groups: [{ label: null, outlets: [{ name: 'AP', count: 2, url: null }, { name: 'BBC', count: 1, url: null }] }], note: null },
+		related: [{ id: 's2', title: 'Two', note: '' }],
+		alsoIn: [{ tag: { slug: 't', name: 'T' }, stories: [{ id: 's2', title: 'Two' }, { id: 's3', title: 'Three' }] }],
+	};
+	const entries = [{ occurredAt: '2026-11-12', precision: 'day' as const }];
+	const cards = () => [...document.querySelectorAll('.story-rail details')];
+
+	it('puts every panel in five closed cards, each saying what is inside', () => {
+		render(StoryRail, { props: { rail: full, entries, now: NOW, storyId: 's' } });
+		expect(cards().map((card) => card.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			'Key details Seats · What to watch',
+			'Next dates Mon Nov 30 · Speaker vote · 1 more',
+			'In the news 1 breaking · 1 CFP item',
+			'Sources and records 1 record · 2 outlets · Entries per day',
+			'Related stories 2 stories',
+		]);
+		for (const card of cards()) expect(card).not.toHaveAttribute('open');
+		expect(screen.getByText('Speaker vote')).not.toBeVisible();
 	});
 
-	const rail = (): Rail => ({ ...empty, dates: [{ startsOn: '2026-11-30', endsOn: null, label: 'Speaker vote' }] });
-
-	it('opens every section on a wide screen', () => {
-		vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }));
-		render(StoryRail, { props: { rail: rail(), entries: [], now: NOW } });
-		const fold = screen.getByText('NEXT DATES').closest('details');
-		expect(fold).toHaveAttribute('open');
+	it('leaves out a card with nothing in it', () => {
+		render(StoryRail, { props: { rail: { ...empty, dates: full.dates }, entries: [], now: NOW } });
+		expect(cards()).toHaveLength(1);
+		expect(screen.getByRole('region', { name: 'Next dates' })).toBeVisible();
 	});
 
-	it('folds every section on a phone until tapped', async () => {
-		vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), media: query }));
-		render(StoryRail, { props: { rail: rail(), entries: [], now: NOW } });
-		await vi.waitFor(() => expect(screen.getByText('NEXT DATES').closest('details')).not.toHaveAttribute('open'));
+	it('keeps an opened card open on a new read, and closes it on another story', async () => {
+		const view = render(StoryRail, { props: { rail: full, entries, now: NOW, storyId: 's' } });
+		openCards();
+		await view.rerender({ rail: { ...full, dates: [...full.dates] }, storyId: 's' });
+		expect(cards().every((card) => card.hasAttribute('open'))).toBe(true);
+		await view.rerender({ rail: full, storyId: 'other' });
+		expect(cards().some((card) => card.hasAttribute('open'))).toBe(false);
 	});
 });
 
@@ -330,7 +358,7 @@ describe('seats drawn as a chamber (NEWS-456)', () => {
 
 	it('draws one seat per seat, coalition from the left, unheld in the middle, with the threshold label', async () => {
 		screenWidth(1280);
-		render(StoryRail, { props: { rail: knesset(), entries: [], now: NOW } });
+		renderOpen(StoryRail, { props: { rail: knesset(), entries: [], now: NOW } });
 		await vi.waitFor(() => expect(document.querySelector('[data-seats="chamber"]')).not.toBeNull());
 		const seats = [...document.querySelectorAll('[data-seat]')].map((seat) => seat.getAttribute('data-seat'));
 		expect(seats).toHaveLength(120);
@@ -347,22 +375,21 @@ describe('seats drawn as a chamber (NEWS-456)', () => {
 
 	it('draws a chamber on a 390px phone', async () => {
 		screenWidth(390);
-		render(StoryRail, { props: { rail: knesset(), entries: [], now: NOW } });
+		renderOpen(StoryRail, { props: { rail: knesset(), entries: [], now: NOW } });
 		await vi.waitFor(() => expect(document.querySelector('[data-seats="chamber"]')).not.toBeNull());
 	});
 
 	it('draws the bar on a phone under 360px', async () => {
 		screenWidth(320);
-		render(StoryRail, { props: { rail: knesset(), entries: [], now: NOW } });
-		await vi.waitFor(() => expect(screen.getByText('26th Knesset').closest('details')).not.toHaveAttribute('open'));
-		expect(document.querySelector('[data-seats="bar"]')).not.toBeNull();
+		renderOpen(StoryRail, { props: { rail: knesset(), entries: [], now: NOW } });
+		await vi.waitFor(() => expect(document.querySelector('[data-seats="bar"]')).not.toBeNull());
 		expect(document.querySelector('[data-seats="chamber"]')).toBeNull();
 	});
 
 	it('draws the bar for a chamber over 650 seats', async () => {
 		screenWidth(1280);
 		const rail = knesset(651);
-		render(StoryRail, { props: { rail, entries: [], now: NOW } });
+		renderOpen(StoryRail, { props: { rail, entries: [], now: NOW } });
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(document.querySelector('[data-seats="bar"]')).not.toBeNull();
 		expect(document.querySelector('[data-seats="chamber"]')).toBeNull();
@@ -373,7 +400,7 @@ describe('seats drawn as a chamber (NEWS-456)', () => {
 		const rail = knesset(120);
 		const panel = rail.seats[0];
 		if (panel !== undefined) panel.segments = [{ name: 'Coalition', value: 60.5 }, { name: 'Opposition', value: 49.5 }];
-		render(StoryRail, { props: { rail, entries: [], now: NOW } });
+		renderOpen(StoryRail, { props: { rail, entries: [], now: NOW } });
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(document.querySelector('[data-seats="bar"]')).not.toBeNull();
 		expect(document.querySelector('[data-seats="chamber"]')).toBeNull();
@@ -381,7 +408,7 @@ describe('seats drawn as a chamber (NEWS-456)', () => {
 
 	it('draws exactly 650 seats as a chamber', async () => {
 		screenWidth(1280);
-		render(StoryRail, { props: { rail: knesset(650), entries: [], now: NOW } });
+		renderOpen(StoryRail, { props: { rail: knesset(650), entries: [], now: NOW } });
 		await vi.waitFor(() => expect(document.querySelectorAll('[data-seat]')).toHaveLength(650));
 	});
 
@@ -390,7 +417,7 @@ describe('seats drawn as a chamber (NEWS-456)', () => {
 		const rail = knesset();
 		const panel = rail.seats[0];
 		if (panel !== undefined) panel.threshold = null;
-		render(StoryRail, { props: { rail, entries: [], now: NOW } });
+		renderOpen(StoryRail, { props: { rail, entries: [], now: NOW } });
 		await vi.waitFor(() => expect(document.querySelector('[data-seats="chamber"]')).not.toBeNull());
 		expect(document.querySelector('[data-threshold-label="true"]')).toBeNull();
 	});

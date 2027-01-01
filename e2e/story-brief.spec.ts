@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * The AI-written brief in the story's NOW box (NEWS-482): two columns on a computer, one 44px row
- * until tapped on a phone, and links that jump to the cited entry. Routes are mocked.
+ * The AI-written brief in the story's NOW box (NEWS-482): one row until opened (NEWS-571), then
+ * two columns on a computer and one on a phone, and links that jump to the cited entry. Routes are mocked.
  */
 
 const LONG = 'X'.repeat(200);
@@ -46,12 +46,15 @@ const region = (page: Page) => page.getByRole('region', { name: 'Brief' });
 const noSideScroll = (page: Page) =>
 	page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('computer: open, two columns, and a link jumps to an entry further down, twice', async ({ page }) => {
+test('computer: one row, then two columns, and a link jumps to an entry further down, twice', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await open(page);
 	const points = region(page).getByRole('listitem');
+	const row = region(page).getByRole('button', { name: /Brief · 4 points · Dec 29/i });
+	await expect(row).toBeVisible();
+	await expect(points).toHaveCount(0);
+	await row.click();
 	await expect(points).toHaveCount(4);
-	await expect(region(page).getByRole('button')).toBeHidden();
 	const [a, b] = [await points.nth(0).boundingBox(), await points.nth(1).boundingBox()];
 	expect(a?.y).toBe(b?.y);
 	expect(b!.x).toBeGreaterThan(a!.x + a!.width - 1);
