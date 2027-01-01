@@ -1,3 +1,9 @@
+## [0.164.0](https://github.com/philga7/informed-news/compare/v0.163.1...v0.164.0) (2027-01-01)
+
+### Features
+
+* **NEWS-571:** fold the story page into collapsible cards ([#605](https://github.com/philga7/informed-news/issues/605)) ([0a1c487](https://github.com/philga7/informed-news/commit/0a1c48754285123f600190b01ac169732e92828f))
+
 ## [0.163.1](https://github.com/philga7/informed-news/compare/v0.163.0...v0.163.1) (2027-01-01)
 
 ### Bug Fixes
