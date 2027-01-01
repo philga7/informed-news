@@ -135,6 +135,7 @@ describe('DashboardHome', () => {
 			'/api/me',
 			'/api/admin/missing-links',
 			'/api/admin/feeds',
+			'/api/admin/suggestions',
 			'/api/dashboard',
 		]);
 		expect(mock.calls.every((call) => call.credentials === 'include')).toBe(true);
@@ -220,6 +221,7 @@ describe('DashboardHome', () => {
 			{ url: '/api/me', method: 'GET', body: undefined, credentials: 'include' },
 			{ url: '/api/admin/missing-links', method: 'GET', body: undefined, credentials: 'include' },
 			{ url: '/api/admin/feeds', method: 'GET', body: undefined, credentials: 'include' },
+			{ url: '/api/admin/suggestions', method: 'GET', body: undefined, credentials: 'include' },
 			{ url: '/api/dashboard', method: 'GET', body: undefined, credentials: 'include' },
 		]);
 		expect(mock.calls.filter((call) => call.url === '/api/brief/overview')).toHaveLength(1);

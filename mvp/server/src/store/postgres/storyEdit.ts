@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { findAgentByName } from './agentStore.js';
 import { KEPT_FIELDS, SITE_STORY_AGENT, type KeptField } from './ingestStore.js';
+import { linkSuggestion, markSuggestionAdded, suggestionRefusal } from './suggestionStore.js';
 import { inTransaction } from './storeSupport.js';
 import { storyRole, storyStatus, type StoryRole, type StoryStatus } from './vocabulary.js';
 
@@ -166,7 +167,8 @@ async function hubRefusal(client: PoolClient, hubId: string): Promise<string | n
   return null;
 }
 
-export type NewDraft = Required<StoryEdit> & { hubId: string | null };
+/** `suggestionId`: the reader's suggestion the story is made from, answered when it is published. */
+export type NewDraft = Required<StoryEdit> & { hubId: string | null; suggestionId?: string | null };
 
 /** A new draft. Every field that can be kept is the admin's from the start. */
 export async function createDraft(
@@ -186,6 +188,11 @@ export async function createDraft(
   return inTransaction(pool, async (client) => {
     if (draft.hubId !== null) {
       const error = await hubRefusal(client, draft.hubId);
+      if (error !== null) return { result: 'refused' as const, error };
+    }
+    const suggestionId = draft.suggestionId ?? null;
+    if (suggestionId !== null) {
+      const error = await suggestionRefusal(client, suggestionId);
       if (error !== null) return { result: 'refused' as const, error };
     }
     await client.query(
@@ -208,6 +215,7 @@ export async function createDraft(
       ],
     );
     await setCategories(client, id, draft.categoryIds, adminUserId);
+    if (suggestionId !== null) await linkSuggestion(client, suggestionId, id);
     return { result: 'created' as const, id };
   });
 }
@@ -298,6 +306,7 @@ export async function publishDraft(pool: Pool, id: string, now: Date = new Date(
         WHERE id = $1`,
       [id, now],
     );
+    await markSuggestionAdded(client, id, now);
     return { result: 'published' };
   });
 }

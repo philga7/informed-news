@@ -21,6 +21,8 @@ export const ADMIN_CATEGORIES_HREF = `${ADMIN_HREF}/categories`;
 export const ADMIN_INTEGRATIONS_HREF = `${ADMIN_AGENTS_HREF}#integrations`;
 export const ADMIN_CHECKS_HREF = `${ADMIN_HREF}/checks`;
 export const ADMIN_STORIES_HREF = `${ADMIN_HREF}/stories`;
+/** Readers' suggestions, for the admin to answer (NEWS-522). */
+export const ADMIN_SUGGESTIONS_HREF = `${ADMIN_HREF}/suggestions`;
 /** The admin's New story page (NEWS-522). */
 export const ADMIN_NEW_STORY_HREF = `${ADMIN_STORIES_HREF}/new`;
 /** The admin's Edit page of a story (NEWS-522). */
@@ -31,6 +33,8 @@ export const adminEditHref = (storyId: string): string => `${ADMIN_STORIES_HREF}
  * "Stories" here while an entry with this href is in SHELL_NAV (NEWS-301).
  */
 export const STORIES_HREF = '/shell/stories';
+/** Where a reader suggests a story (NEWS-522). */
+export const SUGGEST_HREF = `${STORIES_HREF}/suggest`;
 
 export const SHELL_NAV: readonly { page: Exclude<ShellPage, 'settings' | 'admin'>; href: string; label: string }[] = [
 	{ page: 'home', href: '/shell', label: 'Home' },

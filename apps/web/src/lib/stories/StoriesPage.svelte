@@ -17,6 +17,7 @@
 	import { accountOf, createPageAccount } from '$lib/shell/pageAccount';
 	import { watchSession } from '$lib/shell/sessionRecheck';
 	import Skeleton from '$lib/shell/Skeleton.svelte';
+	import { SUGGEST_HREF } from '$lib/shell/shellNav';
 	import { signInHref } from '$lib/shell/signInReturn';
 	import { categoryFromSearch, filterStories, STATUS_FILTERS, withNewsCount } from './storyFilters';
 	import { canWrite } from '$lib/write/writeLoad';
@@ -44,7 +45,7 @@
 		| { kind: 'loading' }
 		| { kind: 'signed-out' }
 		| { kind: 'unavailable' }
-		| { kind: 'ready'; data: StoriesOk; hasAccount: boolean; writer: boolean };
+		| { kind: 'ready'; data: StoriesOk; hasAccount: boolean; writer: boolean; admin: boolean };
 
 	let view = $state<View>({ kind: 'loading' });
 	let categoryId = $state<string | null>(null);
@@ -113,7 +114,7 @@
 			if (categoryId !== null && !body.categories.some((category) => category.id === categoryId)) {
 				categoryId = null;
 			}
-			view = { kind: 'ready', data: body, hasAccount, writer: canWrite(meBody) };
+			view = { kind: 'ready', data: body, hasAccount, writer: canWrite(meBody), admin: isRecord(meBody) && meBody.admin === true };
 		} catch {
 			if (generation !== loadGeneration || !alive) return;
 			view = { kind: 'unavailable' };
@@ -186,7 +187,11 @@
 				>{#if (view.data.closedCount ?? 0) > 0}{` · ${view.data.closedCount} closed`}{/if}
 			</p>
 			{#if view.writer}
-				<a class="new-story" href={NEW_STORY_HREF} data-new-story>New private story</a>
+				<div class="new-links">
+					<!-- The admin makes the story instead (NEWS-522). -->
+					{#if !view.admin}<a class="new-story plain" href={SUGGEST_HREF}>Suggest a story</a>{/if}
+					<a class="new-story" href={NEW_STORY_HREF} data-new-story>New private story</a>
+				</div>
 			{/if}
 		{:else if view.kind === 'loading'}
 			<!-- The summary's own text box, so the heading line keeps its loaded height. -->
@@ -351,8 +356,19 @@
 		color: #ededed;
 	}
 
-	.new-story {
+	.new-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
 		margin-left: auto;
+	}
+
+	.new-story.plain {
+		border-color: #3f3f46;
+		color: #ededed;
+	}
+
+	.new-story {
 		display: inline-flex;
 		align-items: center;
 		min-height: 2rem;
@@ -461,8 +477,13 @@
 			gap: 0.3rem;
 		}
 
-		.new-story {
+		.new-links {
 			margin-left: 0;
+			width: 100%;
+		}
+
+		.new-story {
+			flex: 1 1 auto;
 			justify-content: center;
 			min-height: 44px;
 		}

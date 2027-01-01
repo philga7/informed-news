@@ -35,6 +35,8 @@
 	import FeedsLine from '$lib/admin/FeedsLine.svelte';
 	import { readFeeds, type Feed } from '$lib/admin/feeds';
 	import MissingLinksLine from '$lib/admin/MissingLinksLine.svelte';
+	import SuggestionsLine from '$lib/suggest/SuggestionsLine.svelte';
+	import { readQueue } from '$lib/suggest/suggestions';
 	import { readMissingLinks, waitBriefly, type MissingLinkGroup } from '$lib/admin/missingLinks';
 	import LostBanner from '$lib/shell/LostBanner.svelte';
 	import { classifyFailure, isOnline, statusClass, type FailureKind } from '$lib/api/reachability';
@@ -92,6 +94,8 @@
 	/** NEWS-547: agents' new entries with no source link, read for the admin alone. */
 	let missingLinks = $state<MissingLinkGroup[]>([]);
 	let feeds = $state<Feed[]>([]);
+	/** NEWS-522: readers' suggestions waiting for the admin. */
+	let suggestions = $state(0);
 	/** The Topics heatmap's data (My topics, NEWS-312 and NEWS-386), read after the dashboard is ready. */
 	let myTopics = $state<MyTopicsData | null>(null);
 	let myTopicsLoaded = $state(false);
@@ -210,6 +214,7 @@
 		admin = false;
 		missingLinks = [];
 		feeds = [];
+		suggestions = 0;
 		lost = null;
 		view = { kind: 'signed-out' };
 	}
@@ -372,7 +377,7 @@
 						)
 						.catch(() => 'failed' as const)
 				: Promise.resolve(null);
-			// The admin's two notices (NEWS-547, NEWS-551), read alongside too, so each line lands with the
+			// The admin's notices (NEWS-547, NEWS-551, NEWS-522), read alongside too, so each line lands with the
 			// first view. A failed read keeps the last one.
 			const noticesRead: Promise<unknown> = admin
 				? Promise.all([
@@ -382,11 +387,15 @@
 						readFeeds().then((read) => {
 							if (read !== null && alive && generation === loadGeneration) feeds = read;
 						}),
+						readQueue().then((read) => {
+							if (read.kind === 'ready' && alive && generation === loadGeneration) suggestions = read.value.counts.waiting;
+						}),
 					])
 				: Promise.resolve();
 			if (!admin) {
 				missingLinks = [];
 				feeds = [];
+				suggestions = 0;
 			}
 			const noticesWait = waitBriefly(noticesRead);
 			const dashboard = await fetch(apiUrl('/api/dashboard'), { credentials: 'include' });
@@ -659,6 +668,7 @@
 		{#if admin}
 			<FeedsLine {feeds} />
 			<MissingLinksLine groups={missingLinks} />
+			<SuggestionsLine waiting={suggestions} />
 		{/if}
 		<!-- The Round 4 feed-first layout (NEWS-382). The DOM order is the phone's visual order
 		     (NEWS-391): trackers, feed, Morning, Developing, then the rail. At 960px and up the grid
