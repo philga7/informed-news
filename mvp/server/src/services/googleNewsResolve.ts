@@ -1,9 +1,11 @@
-import * as cheerio from 'cheerio';
 import {
   getCachedGoogleNewsUrl,
   putCachedGoogleNewsUrl,
 } from '../store/googleNewsUrlCacheStore.js';
 import { googleArticleIdFromUrl } from './googleNewsRss.js';
+import type { GoogleNewsSignature } from './googleNewsSignature.js';
+import { logSafe } from './logSafe.js';
+import { pageParser } from './pageParse.js';
 import { USER_AGENT } from './userAgent.js';
 import { GOOGLE_RESOLVE_TIMEOUT_MS } from './topicSearchConfig.js';
 
@@ -18,10 +20,12 @@ export type ResolveGoogleNewsUrlDeps = {
   fetch?: typeof fetch;
 };
 
-type Signature = { sig: string; ts: number };
-
-async function fetchSignature(articleId: string, fetchImpl: typeof fetch): Promise<Signature | null> {
-  const response = await fetchImpl(`https://news.google.com/articles/${articleId}`, {
+async function fetchSignature(
+  articleId: string,
+  fetchImpl: typeof fetch,
+): Promise<GoogleNewsSignature | null> {
+  const pageUrl = `https://news.google.com/articles/${articleId}`;
+  const response = await fetchImpl(pageUrl, {
     headers: { 'User-Agent': USER_AGENT },
     signal: AbortSignal.timeout(GOOGLE_RESOLVE_TIMEOUT_MS),
   });
@@ -29,14 +33,16 @@ async function fetchSignature(articleId: string, fetchImpl: typeof fetch): Promi
     throw new Error(`article page ${response.status}`);
   }
 
-  const $ = cheerio.load(await response.text());
-  const el = $('[data-n-a-sg][data-n-a-ts]').first();
-  const sig = el.attr('data-n-a-sg');
-  const ts = el.attr('data-n-a-ts');
-  return sig && ts && /^\d+$/.test(ts) ? { sig, ts: Number(ts) } : null;
+  const html = await response.text();
+  try {
+    return await pageParser.parse({ kind: 'googleSignature', html });
+  } catch (err) {
+    // Reason first: these addresses are long, and a log line is cut at the end.
+    throw new Error(`${(err as Error).message} (${pageUrl})`);
+  }
 }
 
-function buildBatchExecuteBody(articleId: string, { sig, ts }: Signature): string {
+function buildBatchExecuteBody(articleId: string, { sig, ts }: GoogleNewsSignature): string {
   const inner = JSON.stringify([
     'garturlreq',
     [
@@ -127,7 +133,7 @@ export async function resolveGoogleNewsUrl(
     }
     return url;
   } catch (err) {
-    console.warn(`[googleNewsResolve] ${articleId}: ${(err as Error).message}`);
+    console.warn(`[googleNewsResolve] ${articleId}: ${logSafe(err)}`);
     return null;
   }
 }
