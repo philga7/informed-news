@@ -3,15 +3,13 @@
  * articles triage can no longer use. Their triage records go at the next
  * triage write and their Brief caches at the next Brief prune.
  */
-import { pruneArticles, readEvidenceLinks, readTriage } from '../store/index.js';
+import { pruneArticles, readTriage } from '../store/index.js';
 import type { Article } from '../types/article.js';
-import type { EvidenceLink } from '../types/claim.js';
 import type { TriageStore } from '../types/triage.js';
 import { ARTICLE_RETENTION_DAYS, TRIAGE_WINDOW_HOURS } from './triageConfig.js';
 
 export type ArticleRetentionDeps = {
   readTriage?: () => Promise<TriageStore>;
-  readEvidenceLinks?: () => Promise<EvidenceLink[]>;
   pruneArticles?: (selectKept: (articles: readonly Article[]) => Article[]) => Promise<number>;
 };
 
@@ -38,17 +36,16 @@ function lastSeenAt(article: Article): number {
 /**
  * Keep an article while it was last seen within ARTICLE_RETENTION_DAYS (has a
  * triage record) or TRIAGE_WINDOW_HOURS (no record), or while a kept-by-age
- * record names it (`duplicateOf`, `memberIds`), or an evidence link cites it.
+ * record names it (`duplicateOf`, `memberIds`).
  */
 function selectKept(
   articles: readonly Article[],
   triage: TriageStore,
-  citedIds: ReadonlySet<string>,
   now: Date,
 ): Article[] {
   const orphanCutoff = now.getTime() - TRIAGE_WINDOW_HOURS * HOUR_MS;
   const triagedCutoff = now.getTime() - ARTICLE_RETENTION_DAYS * 24 * HOUR_MS;
-  const keptIds = new Set(citedIds);
+  const keptIds = new Set<string>();
   for (const article of articles) {
     const record = triage.records[article.id];
     if (!(lastSeenAt(article) >= (record ? triagedCutoff : orphanCutoff))) continue;
@@ -59,7 +56,7 @@ function selectKept(
   return articles.filter((article) => keptIds.has(article.id));
 }
 
-/** Unreadable triage or evidence links → nothing is pruned. Never throws; failures are returned in `errors`. */
+/** Unreadable triage → nothing is pruned. Never throws; failures are returned in `errors`. */
 export async function pruneArticleStore(
   options: { now: Date },
   deps: ArticleRetentionDeps = {},
@@ -72,19 +69,9 @@ export async function pruneArticleStore(
     result.errors.push(`triage: ${errorMessage(err)}`);
     return result;
   }
-  let citedIds: Set<string>;
-  try {
-    const links = await (deps.readEvidenceLinks ?? (() => readEvidenceLinks()))();
-    citedIds = new Set(
-      links.map((link) => link.articleId).filter((id): id is string => id !== null),
-    );
-  } catch (err) {
-    result.errors.push(`evidence links: ${errorMessage(err)}`);
-    return result;
-  }
   try {
     result.articles = await (deps.pruneArticles ?? ((select) => pruneArticles(select)))(
-      (articles) => selectKept(articles, triage, citedIds, options.now),
+      (articles) => selectKept(articles, triage, options.now),
     );
   } catch (err) {
     result.errors.push(`articles prune: ${errorMessage(err)}`);

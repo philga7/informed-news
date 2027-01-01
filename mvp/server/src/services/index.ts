@@ -1,5 +1,4 @@
 export { fetchCfpArticles } from './cfpFetch.js';
-export type { BriefClaimItem, BriefClaimVerbiage } from '../types/briefClaim.js';
 export type { CfpFetchOptions, CfpFetchResult } from './cfpFetch.js';
 export { fetchAllSources } from './fetchAllSources.js';
 export type { FetchAllOptions, FetchAllResult } from './fetchAllSources.js';
@@ -161,56 +160,13 @@ export type {
   CuratedRssFetchOptions,
   CuratedRssFetchResult,
 } from './curatedRssFetch.js';
-export {
-  classifyFraming,
-  articleFieldsFromClassifyResult,
-  getOllamaClient,
-  getOllamaModelName,
-  isOllamaAvailable,
-  resetOllamaClient,
-  CLASSIFY_RAW_DELIMITER,
-} from './ollamaFraming.js';
-export type {
-  FramingInput,
-  FramingClassifyResult,
-  FramingClassifySuccess,
-  FramingClassifyFailure,
-} from './ollamaFraming.js';
+export { getOllamaClient, getOllamaModelName } from './ollamaClient.js';
 export {
   getTypeSafeClient,
   getTypeSafeModelName,
   resetTypeSafeClientForTests,
   systemOne,
 } from './typesafeClient.js';
-export {
-  CHOICE_CONFIDENCE_FLOOR,
-  SCORE_CONFIDENCE_FLOOR,
-  buildClaimJudgeQuestions,
-  judgeClaimCandidate,
-  routeClaimJudgeAnswers,
-} from './typesafeClaimQuestions.js';
-export type {
-  ClaimJudgeAnswers,
-  ClaimJudgeResult,
-  ClaimJudgeState,
-} from './typesafeClaimQuestions.js';
-export {
-  classifyUnclassifiedArticles,
-  classifyArticleById,
-  sortNewestFirst,
-} from './classifyArticles.js';
-export {
-  extractClaimsFromArticles,
-} from './extractClaims.js';
-export type {
-  ExtractClaimsOptions,
-  ExtractClaimsResult,
-} from './extractClaims.js';
-export type {
-  ClassifyBatchOptions,
-  ClassifyBatchResult,
-  ClassifyOneResult,
-} from './classifyArticles.js';
 export {
   OWNED_BATCH_ID,
   OWNED_CATEGORY_UUID,
@@ -219,9 +175,7 @@ export {
   buildOwnedBatchInfo,
   buildOwnedCategoriesResponse,
   buildOwnedStoriesResponse,
-  ownedBriefFixtureArticles,
-  filterArticlesForBrief,
-  resolveOwnedBriefArticles,
+  ownedBriefFixture,
   buildBriefOverview,
   buildTopicBriefBatchInfo,
   buildTopicBriefCategoriesResponse,
@@ -235,57 +189,9 @@ export type {
 } from './briefAdapter.js';
 export { createBriefCacheRouter, createBriefOverviewRouter, createKiteBriefRouter, createOwnedBriefLoader, createTopicSummaryReader } from './briefRoutes.js';
 export type { CreateKiteBriefRouterDeps } from './briefRoutes.js';
-export { buildBriefClaimsFeed, loadBriefClaims } from './briefClaims.js';
-export type { BuildBriefClaimsFeedInput, LoadBriefClaimsDeps } from './briefClaims.js';
 
-export {
-  buildEnrichmentPrompt,
-  enrichCluster,
-  parseEnrichmentResponse,
-} from './ollamaEnrichment.js';
-export type { EnrichMemberInput, EnrichClusterResult } from './ollamaEnrichment.js';
-export {
-  buildClaimVerbiagePrompt,
-  generateClaimVerbiage,
-  parseClaimVerbiageResponse,
-} from './ollamaClaimVerbiage.js';
-export type {
-  ClaimHeadlineInput,
-  ClaimVerbiageInput,
-  ClaimVerbiageResult,
-} from './ollamaClaimVerbiage.js';
-export { proposeClaimCandidates } from './ollamaProposeClaims.js';
-export type {
-  ClaimCandidate,
-  ProposeClaimsInput,
-  ProposeClaimsOptions,
-  ProposeClaimsResult,
-  ProposeClaimsSuccess,
-  ProposeClaimsFailure,
-} from './ollamaProposeClaims.js';
-export { enrichUnenrichedClusters } from './enrichClusters.js';
-export type { EnrichBatchOptions, EnrichBatchResult } from './enrichClusters.js';
-export { enrichAcceptedClaims } from './enrichClaims.js';
-export type { EnrichClaimsOptions, EnrichClaimsResult } from './enrichClaims.js';
-export { buildRadarFeed } from './radarFeed.js';
-export type {
-  RadarCluster,
-  RadarHeadline,
-  RadarHeadlineSourceKind,
-  RadarResponse,
-} from './radarFeed.js';
-export {
-  buildClaimsRadarFeed,
-  loadClaimsRadar,
-} from './claimsRadar.js';
-export type {
-  ClaimRadarEvidenceCounts,
-  ClaimRadarItem,
-  ClaimRadarLinkedHeadline,
-  ClaimsRadarResponse,
-} from './claimsRadar.js';
-export { articleMatchesMute, claimMatchesMute, clusterMatchesMute } from './muteMatch.js';
-export { briefClusterKey, isSoloClusterKey } from './briefClusterKey.js';
+export { articleMatchesMute } from './muteMatch.js';
+export { briefClusterKey } from './briefClusterKey.js';
 export {
   buildManualSeedArticle,
   createManualSeed,

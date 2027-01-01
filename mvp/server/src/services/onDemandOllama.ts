@@ -6,7 +6,7 @@
  * error (unreachable host, bad key, bad payload) is reported at once.
  */
 import { ON_DEMAND_OLLAMA_RETRIES } from './briefConfig.js';
-import { createAbortableOllamaClient } from './ollamaFraming.js';
+import { createAbortableOllamaClient } from './ollamaClient.js';
 
 export const OLLAMA_TIMEOUT_MESSAGE = 'Ollama API request timed out';
 

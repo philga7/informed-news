@@ -1,9 +1,8 @@
 /**
- * Structured framing / bias analysis from Ollama Cloud.
- * UI should label results: "AI-assisted framing analysis — not ground truth."
+ * Structured framing / bias analysis from Ollama Cloud. Nothing writes it since the batch classifier
+ * was removed (NEWS-563); articles stored before then may still carry it.
  */
 import type { BriefRunMeta, RefreshMeta } from './brief.js';
-import type { SourceTier } from './claim.js';
 import type { SearchProvider, TopicSearchMeta } from './topicSearch.js';
 import type { TriageRunMeta } from './triage.js';
 
@@ -34,6 +33,9 @@ export type FramingAnalysis = {
   confidence: number;
 };
 
+/** How close a source is to the event; the refresh counts each tier. */
+export type SourceTier = 'primary' | 'sensor';
+
 /** `xcancel` is legacy only (NEWS-123); refresh no longer creates these rows. */
 export type SourceKind = 'cfp' | 'xcancel' | 'rss' | 'manual' | 'search';
 
@@ -58,7 +60,7 @@ export type Article = {
   id: string;
   title: string;
   sourceKind: SourceKind;
-  /** Primary vs sensor source tiering for claims desk. Undefined treated as 'sensor'. */
+  /** Primary or sensor source. Undefined treated as 'sensor'. */
   sourceTier?: SourceTier;
   /** CFP item URL or tweet URL; input to the id hash */
   canonicalUrl: string;
@@ -135,7 +137,7 @@ export function bodyNewlyUsable(before: ArticleBody, after: ArticleBody): boolea
   return usableBodyText(after) !== null && usableBodyText(before) === null;
 }
 
-/** Field values of an unclassified article; batch classify picks these rows up. */
+/** Field values of an article with no framing analysis. */
 export const UNCLASSIFIED = {
   classification: null,
   classifiedAt: null,

@@ -4,9 +4,9 @@ import type {
   BodyStatus,
   FramingAnalysis,
   SourceKind,
+  SourceTier,
 } from '../types/article.js';
 import { truncateBodyText } from '../types/article.js';
-import type { SourceTier } from '../types/claim.js';
 import type { SearchProvider } from '../types/topicSearch.js';
 import { SEARCH_PROVIDERS } from '../types/topicSearch.js';
 import { articleIdFromCanonicalUrl } from './articleId.js';

@@ -1,3 +1,9 @@
+## [0.161.1](https://github.com/philga7/informed-news/compare/v0.161.0...v0.161.1) (2027-01-01)
+
+### Bug Fixes
+
+* **NEWS-566:** keep Like and Not relevant for the admin only ([#595](https://github.com/philga7/informed-news/issues/595)) ([cd55170](https://github.com/philga7/informed-news/commit/cd55170e084ac83773624862d9b49e1625c745bd))
+
 ## [0.161.0](https://github.com/philga7/informed-news/compare/v0.160.2...v0.161.0) (2027-01-01)
 
 ### Features

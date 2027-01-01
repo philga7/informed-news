@@ -9,9 +9,11 @@
 		reasonText: string;
 		/** Optional criteria ref shown quietly after the reason */
 		criteriaRef?: string | null;
+		/** NEWS-566: only the admin may read the feedback list, so only they get the entry's id. */
+		admin?: boolean;
 	}
 
-	let { reasonText, criteriaRef = null }: Props = $props();
+	let { reasonText, criteriaRef = null, admin = false }: Props = $props();
 
 	let open = $state(false);
 
@@ -36,8 +38,10 @@
 			Advisory — AI-assisted judgment, not ground truth
 			{#if criteriaRef}
 				<span aria-hidden="true"> · </span>
-				{#if feedbackId}
+				{#if feedbackId && admin}
 					<FeedbackCriteriaLink {feedbackId} />
+				{:else if feedbackId}
+					<span>the admin's feedback</span>
 				{:else}
 					<span class="font-mono text-[10px]">{criteriaRef}</span>
 				{/if}

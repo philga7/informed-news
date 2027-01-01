@@ -69,12 +69,11 @@ describe('NEWS-42 nav shell route map', () => {
 		assert.match(retiredSection, /NEWS-91/);
 	});
 
-	it('marks the claims desk parked in CLAIMS_DISCERNMENT (NEWS-91)', () => {
+	it('keeps the discernment standard and says the claims desk is gone (NEWS-563)', () => {
 		const doc = readFileSync(join(root, 'docs/CLAIMS_DISCERNMENT.md'), 'utf8');
-		assert.match(doc, /Parked \(Epic L, NEWS-91\)/);
-		assert.match(doc, /Running claims manually/);
-		assert.match(doc, /POST \/api\/claims\/extract/);
-		assert.match(doc, /POST \/api\/claims\/enrich/);
+		assert.match(doc, /The claims desk is gone/);
+		assert.match(doc, /status \+ evidence/);
+		assert.doesNotMatch(doc, /\/api\/claims/);
 	});
 
 	it('ships /shell/topics and /shell/filtered in the shell, and Kite is gone (NEWS-311, NEWS-313)', () => {

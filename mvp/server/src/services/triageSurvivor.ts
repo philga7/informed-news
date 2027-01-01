@@ -113,8 +113,7 @@ export async function prepareSurvivor(
  * The fields survivor prep owns, from `prepared` onto the stored row: publisher link, citations,
  * body, publisherTitle, image, and publishedAt only when the stored one is empty. Everything else
  * (classification, cluster, topic search stamps, fetchedAt) keeps its stored value, except that a
- * body newly usable for framing clears classification: it was made without the body, and batch
- * classify re-runs `classification === null` rows.
+ * body newly usable for framing clears an old classification, which was made without the body.
  */
 export function withSurvivorFields(stored: Article, prepared: Article): Article {
   const patched: Article = {

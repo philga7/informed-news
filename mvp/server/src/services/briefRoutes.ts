@@ -5,16 +5,10 @@ import { Router } from 'express';
 import type { Response } from 'express';
 import {
   readArticles,
-  readBriefMembership,
   readBriefSeen,
   readBriefFullStories,
   readBriefSummaries,
   readCitationCheckLogs,
-  readClaimEnrichments,
-  readClaimMembership,
-  readClaims,
-  readClusterEnrichments,
-  readEvidenceLinks,
   readMeta,
   readMuteRules,
   readTopics,
@@ -38,16 +32,14 @@ import {
   buildTopicBriefCategoriesResponse,
   buildTopicBriefStoriesResponse,
   ownedBriefFixtureEnrichments,
-  resolveOwnedBriefArticles,
+  ownedBriefFixture,
   type KiteBatchStoriesResponse,
 } from './briefAdapter.js';
-import { loadBriefClaims } from './briefClaims.js';
 import { resolveRefreshIntervalHours } from './briefConfig.js';
 import { getRefreshRunner } from './refreshRunner.js';
 import { composeTopicBrief, currentProviderConfig, providerKeysOn, type TopicBrief } from './topicBrief.js';
 
 export type CreateKiteBriefRouterDeps = {
-  loadBriefClaims?: typeof loadBriefClaims;
   readArticles?: typeof readArticles;
   readTriage?: typeof readTriage;
   readTopics?: typeof readTopics;
@@ -57,8 +49,6 @@ export type CreateKiteBriefRouterDeps = {
   readBriefFullStories?: typeof readBriefFullStories;
   readCitationCheckLogs?: typeof readCitationCheckLogs;
   readMeta?: typeof readMeta;
-  readBriefMembership?: typeof readBriefMembership;
-  readClusterEnrichments?: typeof readClusterEnrichments;
   now?: () => Date;
   /** Default: the process refresh runner */
   isRefreshRunning?: () => boolean;
@@ -109,19 +99,12 @@ export function createOwnedBriefLoader(deps: CreateKiteBriefRouterDeps = {}): (a
   const readFullStories = deps.readBriefFullStories ?? readBriefFullStories;
   const readCheckLogs = deps.readCitationCheckLogs ?? readCitationCheckLogs;
   const readServerMeta = deps.readMeta ?? readMeta;
-  const readMembership = deps.readBriefMembership ?? readBriefMembership;
 
   return async function loadOwnedBrief(at: Date): Promise<OwnedBrief> {
     const stored = await readAllArticles();
     if (stored.length === 0) {
-      const [membership, mutes] = await Promise.all([readMembership(), readMutes()]);
-      const { articles } = resolveOwnedBriefArticles(
-        stored,
-        membership.acceptedClusterIds,
-        at,
-        mutes.rules,
-      );
-      return { fixture: true, articles };
+      const mutes = await readMutes();
+      return { fixture: true, articles: ownedBriefFixture(at, mutes.rules) };
     }
 
     const degraded: BriefDegradedStore[] = [];
@@ -192,35 +175,17 @@ export function createTopicSummaryReader(deps: CreateKiteBriefRouterDeps = {}): 
 }
 
 /**
- * Kite-shaped brief endpoints: topics, counts, stories and claims. The app mounts
+ * Kite-shaped brief endpoints: topics, counts and stories. The app mounts
  * them after the session guard, so signed out each one is a 401 (NEWS-365). The
  * one brief read open signed out is `createBriefOverviewRouter`.
  */
 export function createKiteBriefRouter(
   deps: CreateKiteBriefRouterDeps = {},
 ): Router {
-  const loadClaims = deps.loadBriefClaims ?? loadBriefClaims;
-  const readEnrichments = deps.readClusterEnrichments ?? readClusterEnrichments;
   const now = deps.now ?? (() => new Date());
   const router = Router();
 
   const loadOwnedBrief = createOwnedBriefLoader(deps);
-
-  async function loadEnrichments() {
-    const records = await readEnrichments();
-    const map = new Map(
-      records
-        .filter((r) => r.enrichment !== null)
-        .map((r) => [r.key, r.enrichment!] as const),
-    );
-
-    const fixture = ownedBriefFixtureEnrichments();
-    for (const [key, enrichment] of fixture.entries()) {
-      if (!map.has(key)) map.set(key, enrichment);
-    }
-
-    return map;
-  }
 
   async function sendBatchInfo(res: Response): Promise<void> {
     const at = now();
@@ -257,7 +222,7 @@ export function createKiteBriefRouter(
             : undefined;
         body = buildOwnedStoriesResponse(owned.articles, req.params.categoryId, {
           limit: Number.isFinite(limit) ? limit : undefined,
-          enrichments: await loadEnrichments(),
+          enrichments: ownedBriefFixtureEnrichments(),
         });
       } else {
         body = buildTopicBriefStoriesResponse(owned.brief, req.params.categoryId, {
@@ -295,29 +260,6 @@ export function createKiteBriefRouter(
       );
     } catch (err) {
       res.status(500).json({ error: errorMessage(err) });
-    }
-  });
-
-  router.get('/batches/:batchId/claims', async (req, res) => {
-    try {
-      const batchId = req.params.batchId;
-      if (batchId !== OWNED_BATCH_ID && batchId !== 'latest') {
-        res.status(404).json({ error: 'Batch not found' });
-        return;
-      }
-
-      const body = await loadClaims({
-        readClaims,
-        readEvidenceLinks,
-        readArticles: deps.readArticles ?? readArticles,
-        readMuteRules,
-        readClaimMembership,
-        readClaimEnrichments,
-      });
-      res.json({ ok: true, claims: body.claims });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      res.status(500).json({ error: message });
     }
   });
 
