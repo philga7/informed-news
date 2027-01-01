@@ -39,9 +39,11 @@ for (const width of [1280, 320]) {
 		await page.setViewportSize({ width, height: 900 });
 		await install(page, false);
 		await page.goto('/shell/stories');
-		await page.getByRole('link', { name: 'Suggest a story' }).waitFor();
-		await check(page, 1280, `stories-${width}`);
-		await page.getByRole('link', { name: 'Suggest a story' }).click();
+		const link = page.getByRole('link', { name: 'Suggest a story' });
+		await link.waitFor();
+		if (width < 640) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+		await check(page, width, 'stories');
+		await link.click();
 		await expect(page.getByText('2 of 3 waiting')).toBeVisible();
 		await expect(page.getByText('Note: “Covered by the other story.”')).toBeVisible();
 		await check(page, width, 'suggest');
