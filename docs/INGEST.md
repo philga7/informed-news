@@ -1,6 +1,6 @@
 # Ingest contract
 
-How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, CFP items, the CFP footer, Morning items, and artifacts. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275, 2026-12-03 NEWS-265, 2026-12-09 NEWS-367, 2026-12-13 NEWS-378). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
+How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, Morning items, and artifacts. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275, 2026-12-03 NEWS-265, 2026-12-09 NEWS-367, 2026-12-13 NEWS-378). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
 
 Users do not use this route. They read and write through session routes in the site, which share the same store and field rules (built with the UI steps in [ROADMAP.md](ROADMAP.md#ui-build-sequence-2026-11-16)).
 
@@ -28,7 +28,7 @@ An agent is added, listed, turned off, turned back on and given a new token with
 
 **Last used** is the last time the agent's token was accepted on an ingest request, a read or a post. A request that is accepted and then refused for its content (a **422**, say) counts. A **401** never does. The time is the database's clock, is written beside the request, and never goes back. If it can't be written, the request still goes through, the server log says so, and the next call records it. An agent added before this column existed says `never` until its next call. This is not the admin Agents page's "last wrote", which comes from the times of the rows the agent wrote.
 
-The feeders in `feeders/` ([RUNBOOK.md](RUNBOOK.md#feeders)) are agents too, one per feeder, such as "Weather feeder" ([NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)), "Market feeder" ([NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415)), "CFP feeder" ([NEWS-416](https://informedcrew.atlassian.net/browse/NEWS-416)), the "Claude runner" that checks due stories ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417), [STORY_DESK.md](STORY_DESK.md)), the "EIA feeder" ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34)) and the "BLS feeder" ([NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541)). Each posts with its own token, read from the VPS feeders env file.
+The feeders in `feeders/` ([RUNBOOK.md](RUNBOOK.md#feeders)) are agents too, one per feeder, such as "Weather feeder" ([NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)), "Market feeder" ([NEWS-415](https://informedcrew.atlassian.net/browse/NEWS-415)), the "Claude runner" that checks due stories ([NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417), [STORY_DESK.md](STORY_DESK.md)), the "EIA feeder" ([NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34)) and the "BLS feeder" ([NEWS-541](https://informedcrew.atlassian.net/browse/NEWS-541)). Each posts with its own token, read from the VPS feeders env file.
 
 ### Moving from `INGEST_TOKEN` (once per instance, QA first, then live)
 
@@ -47,7 +47,7 @@ Every request sends `Authorization: Bearer <token>`, the agent's own token (the 
 |---|---|
 | `POST /api/ingest` with one item `{ "kind": …, … }` | Stores one item |
 | `POST /api/ingest` with `{ "items": [ … ] }` | Stores 1 to 100 items in order, each in its own transaction. An entry can follow its story in the same batch. One request writes up to 2,000 rows, nested rows included; a larger batch is refused whole with **422** |
-| `GET /api/ingest/<kind>/<id>` | Reads back what the site holds for one item as `{ "kind", "item" }`. The item uses the same field names as the post, so a Morning item's card is `card`. The CFP footer's id is its day. The item also says who wrote it, in `writtenBy`, and a story who created it, in `createdBy` (see [Who wrote what](#who-wrote-what)). It also carries `removedAt`, `removedReason`, and `removedBy`, and an entry carries `corrects` and `correctedBy` (see [Corrections and soft removes](#corrections-and-soft-removes)). A private story reads back only for the agent that created it (see [Private stories](#private-stories)). A story the admin gave watch instructions carries them as `watchInstructions` beside `item`, for the Claude runner alone (see [What the admin edits](#what-the-admin-edits)) |
+| `GET /api/ingest/<kind>/<id>` | Reads back what the site holds for one item as `{ "kind", "item" }`. The item uses the same field names as the post, so a Morning item's card is `card`. The item also says who wrote it, in `writtenBy`, and a story who created it, in `createdBy` (see [Who wrote what](#who-wrote-what)). It also carries `removedAt`, `removedReason`, and `removedBy`, and an entry carries `corrects` and `correctedBy` (see [Corrections and soft removes](#corrections-and-soft-removes)). A private story reads back only for the agent that created it (see [Private stories](#private-stories)). A story the admin gave watch instructions carries them as `watchInstructions` beside `item`, for the Claude runner alone (see [What the admin edits](#what-the-admin-edits)) |
 | `GET /api/ingest/story` | Lists the stories the calling agent may see, by story id, as `{ "items": [ … ], "nextCursor": … }`: every shared story, plus the private stories that agent created, including removed ones. A private story with no creator (written before agents) is listed for no agent, and a story the admin has not published yet (a draft) is left out. Each item has `id`, `role`, `hubId`, `title`, `status`, `lastCheckedAt`, `nextCheckAt`, `removed` (`true` or `false`), and `latestEntry` (`id`, `headline`, `occurredAt`, `precision`, in the read-back's forms) or `null` when the story has no unremoved entries. The latest entry is the newest one that is not removed: the greatest `occurredAt`, then the greatest id. There is no story-search read. Use it to see a story's state before posting. Paged: `?limit=` is an integer from 1 to 200 (default 50), and `?cursor=` is the opaque `nextCursor` of the page before; `nextCursor` is `null` on the last page. A limit that is not such an integer, or a cursor this route did not issue, answers **422** `invalid`. Full entries and `ownerUserId` are in the read-back, not here |
 | `GET /api/ingest/due` | Lists the calling agent's stories whose next check has come, as `{ "items": [ … ], "more": … }`. See [Due checks](#due-checks) |
 | `GET /api/ingest/story/<id>/entries` | A story's latest entries, newest first, as `{ "storyId", "items": [ … ] }`. See [A story's recent entries](#a-storys-recent-entries) |
@@ -64,7 +64,7 @@ One item answers with its status and `{ "kind", "id", "outcome" }`, plus `"owner
 |---|---|---|
 | 201 | `created` | New item stored |
 | 200 | `unchanged` | The same id with the same content was already stored. Nothing changed |
-| 200 | `updated` | A story, one of its nested rows, a CFP footer, an artifact, or an entry given [the links it lacked](#adding-links-to-a-stored-entry) changed |
+| 200 | `updated` | A story, one of its nested rows, an artifact, or an entry given [the links it lacked](#adding-links-to-a-stored-entry) changed |
 | 409 | `conflict` | The id is already stored with different content (fixed kinds), a nested id belongs to another story, a story's role or hub would change, another agent's artifact would change, or an artifact's link is already stored under another id. For that last one the answer also has `artifactId`, the stored one |
 | 422 | `invalid` | The item breaks a rule. `error` says which field and why |
 | 422 | `missing` | The item refers to a story, entry, source, artifact, category or user that does not exist |
@@ -78,17 +78,16 @@ Errors never contain SQL text, constraint names or table names. A `missing` erro
 Every item carries its own `id`: 1 to 200 letters, digits, `.`, `_`, `:` or `-`, for example `grok:story:musk-spacex`. Ids are the agent's. The site never makes one for an item an agent posts. (The site makes the ids for what users write in the site.)
 
 - **Story:** created, or its own fields are replaced by the new post. Its role and hub cannot change.
-- **Entry, Breaking item, CFP item, Morning item:** fixed once stored. Sending the same id again with the same content changes nothing. Different content is a 409, with one exception for an entry: [links it was stored without](#adding-links-to-a-stored-entry). To correct an entry, post a new entry with a new id and `corrects` (see [Corrections and soft removes](#corrections-and-soft-removes)).
-- **CFP footer:** one per day. A new note for a day replaces the old.
+- **Entry, Breaking item, Morning item:** fixed once stored. Sending the same id again with the same content changes nothing. Different content is a 409, with one exception for an entry: [links it was stored without](#adding-links-to-a-stored-entry). To correct an entry, post a new entry with a new id and `corrects` (see [Corrections and soft removes](#corrections-and-soft-removes)).
 - **Artifact:** corrected by its first writer, by sending the same id again. See [`artifact`](#artifact).
 
 A retry of anything is always safe. (A late retry of an entry's first post, after its links were added, answers 409 and changes nothing.)
 
-An id that points at another row is at most 200 characters once trimmed, because no id is longer: `hubId`, `ownerUserId`, `links[].toStoryId`, an entry's `storyId` and `corrects`, a citation's `sourceId`, each of a story's or an entry's `artifactIds`, a Breaking item's `storyId` and `entryId`, and a CFP item's `storyId`. A longer one is **422** `invalid`, naming the field. The [JSON Schema](#json-schema) refuses it too.
+An id that points at another row is at most 200 characters once trimmed, because no id is longer: `hubId`, `ownerUserId`, `links[].toStoryId`, an entry's `storyId` and `corrects`, a citation's `sourceId`, each of a story's or an entry's `artifactIds`, and a Breaking item's `storyId` and `entryId`. A longer one is **422** `invalid`, naming the field. The [JSON Schema](#json-schema) refuses it too.
 
 ## Who wrote what
 
-Every row an agent posts records the agent as its writer: the story and each of its nested rows, entries, Breaking items, CFP items, the CFP footer, Morning items, and artifacts. (Users will write through the site's own routes, and their rows record the user.) A read-back shows an agent as `"writtenBy": { "agent": "<agent id>", "name": "<agent name>" }`. A user stays `"writtenBy": { "user": "<user id>" }`. A row written before agents existed and not claimed shows `null`. The name is the one stored for that agent, and it still appears after the agent is turned off.
+Every row an agent posts records the agent as its writer: the story and each of its nested rows, entries, Breaking items, Morning items, and artifacts. (Users will write through the site's own routes, and their rows record the user.) A read-back shows an agent as `"writtenBy": { "agent": "<agent id>", "name": "<agent name>" }`. A user stays `"writtenBy": { "user": "<user id>" }`. A row written before agents existed and not claimed shows `null`. The name is the one stored for that agent, and it still appears after the agent is turned off.
 
 For example, a Breaking item posted by the agent named Grok Bot reads back as:
 
@@ -98,7 +97,7 @@ For example, a Breaking item posted by the agent named Grok Bot reads back as:
 
 A story that same agent created has the same object on `createdBy`. A later edit by another agent changes `writtenBy` only.
 
-- A post that changes nothing keeps the writer the row had. The same entry, Breaking, CFP or Morning item posted again by another agent is `unchanged`, and still names its first writer.
+- A post that changes nothing keeps the writer the row had. The same entry, Breaking or Morning item posted again by another agent is `unchanged`, and still names its first writer.
 - A story keeps the agent that created it (`createdBy`, the same `{ "agent", "name" }`, `{ "user" }`, or `null`), unless the operator hands it to another agent with `npm run checks --prefix mvp/server -- reassign` ([Handing a story to another agent](#handing-a-story-to-another-agent)); that changes `createdBy` only. Its `writtenBy` is the last agent whose post changed it or one of its nested rows. Each nested row keeps the agent that last changed it. The read-back does not repeat those nested writers.
 - Another agent may re-post a shared story today, but not change who can see it: a re-post by an agent that did not create the story and that sets, changes or clears `ownerUserId` answers **409**, unless the admin has set who can see the story; then the owner is kept and the rest accepted (see [Private stories](#private-stories)). Only the agent that created a story may soft-remove it. A fixed item may be removed only by the agent that wrote it first (see [Corrections and soft removes](#corrections-and-soft-removes)). A private story is only its creator's (see [Private stories](#private-stories)).
 - A story written before agents and not claimed can be posted unchanged, and entries and other items can point at it, but a post that would change it, its own fields or a nested row, answers **409** until the operator claims it (see [Agents](#agents)).
@@ -107,7 +106,7 @@ A story that same agent created has the same object on `createdBy`. A later edit
 
 A time must carry its zone. Accepted: `2026-11-23T18:45:00-05:00`, `2026-11-23T18:45:00-0500`, `2026-11-23 23:45:00Z`, `2026-11-23t23:45z`. Seconds and fractions are optional. A time with no zone is refused. Times are stored in UTC. A calendar date is `YYYY-MM-DD`.
 
-A new `entry` or `breaking` item whose `occurredAt` is more than 2 minutes after the site's clock is refused with **422** (`occurredAt is more than 2 minutes after the server's time`). A day-only entry is refused when its date is after the site's UTC date plus one day (**422** `occurredAt is after today`), because a reader's local today can be a day ahead of UTC. Check the sending computer's clock if you see this. A time inside the 2 minutes is stored, and every read leaves it out until that time comes. A stored item posted again unchanged is never refused. `occurredUntil`, CFP, Morning and story fields are not checked ([DECISIONS.md](DECISIONS.md#2026-12-08--one-rule-for-times-after-now-news-343-news-352-news-324)).
+A new `entry` or `breaking` item whose `occurredAt` is more than 2 minutes after the site's clock is refused with **422** (`occurredAt is more than 2 minutes after the server's time`). A day-only entry is refused when its date is after the site's UTC date plus one day (**422** `occurredAt is after today`), because a reader's local today can be a day ahead of UTC. Check the sending computer's clock if you see this. A time inside the 2 minutes is stored, and every read leaves it out until that time comes. A stored item posted again unchanged is never refused. `occurredUntil`, Morning and story fields are not checked ([DECISIONS.md](DECISIONS.md#2026-12-08--one-rule-for-times-after-now-news-343-news-352-news-324)).
 
 ## Labels and fixed values
 
@@ -118,7 +117,6 @@ Values are sent in the lowercase form the database stores. The definitions are i
 | Entry and Breaking `label` | `official_ruling`, `official`, `on_record`, `reported`, `working`, `single_outlet`, `claim_no_new_evidence`, `claim_no_evidence_shown` |
 | Story `status` | `developing`, `active`, `stalled`, `waiting`, `closed` (see [Closing a story](#closing-a-story)) |
 | Story `role` | `hub`, `branch` |
-| CFP `status` | `working`, `unconfirmed`, `confirmed` |
 | Morning `card` | `bluf`, `weather`, `market`. Reads and removes also take `osint` |
 | Entry `precision` | `time`, `day` |
 | Artifact `type` | `filing`, `ruling`, `executive_order`, `statute`, `report`, `dataset`, `transcript`, `document` |
@@ -237,25 +235,9 @@ A primary record, such as a court filing or a ruling ([NEWS-515](https://informe
 
 A Breaking item may point at a private story. Users other than its owner and the admin (the `OPERATOR_EMAIL` account) will not see it; `GET /api/dashboard` applies that rule, and leaves out items about a story the reader has hidden.
 
-### `cfp_item`
+### `cfp_item` and `cfp_day_note` (ended)
 
-| Field | Type | Notes |
-|---|---|---|
-| `id` | id | Required |
-| `roundupAt` | time | Required |
-| `title` | text | Required |
-| `url`, `topic`, `sourceName` | text | Optional |
-| `status` | `working`, `unconfirmed` or `confirmed` | Optional |
-| `storyId` | story id | Optional. The story must exist, with the same refusal as a Breaking item's `storyId` (**422** `missing`). The story's page lists the item |
-
-A CFP item is fixed once stored, so a re-post with a different `storyId` (or with none, or one added to an item stored without) is **409**, like any other changed content; the same post again is `unchanged`. Items stored before `storyId` existed keep none: there is no back-fill. A CFP item may point at a private story. Users other than its owner and the admin (the `OPERATOR_EMAIL` account) will not see it in the story's page, which leaves out items about a story the reader has hidden. Another agent's private story answers **422** `missing`, and a new item on a removed story answers **422** `storyId <id> is removed`, as for a Breaking item. A hub does not roll up its branches' items: its page lists only items whose `storyId` is the hub itself. The Home CFP block does not show the link ([NEWS-442](https://informedcrew.atlassian.net/browse/NEWS-442)).
-
-### `cfp_day_note` (the CFP footer)
-
-| Field | Type | Notes |
-|---|---|---|
-| `day` | date | Required. The day the note is filed under. It is also the id |
-| `stillWorking`, `dropped` | text | One line each. Optional |
+CFP ended with [NEWS-567](https://informedcrew.atlassian.net/browse/NEWS-567) ([decision](decisions/2027-01-01-news-triggers-checks-cfp-goes.md)). A post of either kind is **422** (`CFP is retired: cfp_item is no longer accepted`). Stored ones read back and can be removed as before. Nothing on the site shows them.
 
 ### `morning`
 
@@ -343,7 +325,7 @@ A story panel's `payload` is checked by its `kind`:
   The branch and entry ids are checked against what is stored when the post arrives, so post the branch or entry first. Panels already stored are not checked again.
 - A panel whose id ends in `:p-official` holds a story's official figures, and belongs to the feeder that posts it ([decision](decisions/2026-12-27-official-figures-panel.md)). Don't post to one. The site does not enforce this; the Claude runner does for its own posts.
 - `brief` (NEWS-482, [decision](decisions/2026-12-29-story-briefs.md)): `{ "writtenAt": "2026-12-29T08:12:00-05:00", "readEntryIds": [ … ], "points": [ { "text": "The strait is open to escorted tankers.", "entryIds": [ … ] } ] }`. There are 3 to 5 points, each with a `text` of 1 to 300 characters and 1 to 5 `entryIds`; `readEntryIds` lists the 1 to 50 entries it was written from, and every cited entry must be among them. Each cited entry must be an unremoved entry of this story, or the post is **422**. Any other key is refused, so a point can't carry a label: the site shows the weakest label among its entries. It is drawn in the story's NOW box, not with the other panels, and can't be the `lead`. The panel's id ends in `:p-brief` and belongs to the Brief feeder ([rules](feeders/brief.md)). Don't post one.
-- `quakes` (NEWS-556, [decision](decisions/2026-12-30-earthquakes-card.md)): `{ "minMagnitude": 4.5, "days": 30, "total": 1, "rows": [ { "ids": ["us7000u7fl"], "magnitude": 4.6, "place": "117 km SSE of Kūh Sefīd, Iran", "at": "2026-12-20T14:37:03.001Z", "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7fl", "reviewed": true } ] }`. There are 0 to 100 `rows`, newest first, and `total` counts every quake, so it is at least the number of rows. `days` is a whole number from 1 to 365, and a magnitude is 0 to 10. A row has 1 to 20 `ids` (every id USGS gives the quake), and an optional `type`, USGS's word when it is not an earthquake. Any other key is **422**. The panel's id ends in `:p-quakes` and belongs to the Places feeder ([rules](feeders/places.md)). Don't post one. The site adds the time of the feeder's last good run report, leaves a Breaking item with the id `world:usgs:<id>` off the story page when the card lists that id, and doesn't show the card on a closed story.
+- `quakes` (NEWS-556, [decision](decisions/2026-12-30-earthquakes-card.md)): `{ "minMagnitude": 4.5, "days": 30, "total": 1, "rows": [ { "ids": ["us7000u7fl"], "magnitude": 4.6, "place": "117 km SSE of Kūh Sefīd, Iran", "at": "2026-12-20T14:37:03.001Z", "url": "https://earthquake.usgs.gov/earthquakes/eventpage/us7000u7fl", "reviewed": true } ] }`. There are 0 to 100 `rows`, newest first, and `total` counts every quake, so it is at least the number of rows. `days` is a whole number from 1 to 365, and a magnitude is 0 to 10. A row has 1 to 20 `ids` (every id USGS gives the quake), and an optional `type`, USGS's word when it is not an earthquake. Any other key is **422**. The panel's id ends in `:p-quakes` and belongs to the Places feeder ([rules](feeders/places.md)). Don't post one. The site adds the time of the feeder's last good run report and doesn't show the card on a closed story.
 - `check` (NEWS-523, [decision](decisions/2026-12-30-sitrep-bar.md)): the record of a story's last check, which the top of the NOW box is drawn from. `{ "checkedAt": "2026-12-30T21:20:00-05:00", "searches": 6, "sites": [ "reuters.com" ], "entriesAdded": 3, "line": { "text": "Talks have a date.", "entryIds": [ … ] } }`. `searches` and `entriesAdded` are whole numbers from 0 to 100. `sites` lists up to 100 bare host names in lower case, each once: never a link, a page title or the words searched for. `line` is optional: a `text` of 1 to 240 characters and the 1 to 5 `entryIds` it rests on, each an unremoved entry of this story, or the post is **422**. Any other key is refused, so a line can't carry a label: the site shows the weakest label among its entries. The site uses a record only while its `checkedAt` is the same moment as the story's `lastCheckedAt`, so send both in one post; after a check that sends none, the page says that what it looked at was not recorded. The panel's id ends in `:p-check` and it can't be the `lead`. The Claude runner posts one with every check of its own; an agent that checks its own stories may do the same.
 - `lead`: a panel may carry `"lead": true` (or `false`/`null`) beside `payload`, on any kind. At most one panel in a post may be the lead, or the post is **422**; the site draws the lead panel first. A story has one lead: when a post names a new lead, every other stored panel of the story loses its `lead`, including panels the post leaves out. A story read back (`GET /api/ingest/story/<id>`) shows `lead: true` on that panel. Post the panel again without `lead` to drop it. The flag is kept inside the stored payload, so there is no schema change; a payload key named `lead` is therefore reserved, and any kind refuses it (422).
 - Any other kind: any JSON object up to 32 KB and 100 levels deep (see [JSON Schema](#json-schema)). The depth check runs on every post, so a deeper panel stored before NEWS-500 makes a re-post of it **422**: flatten it, or leave it out of the post (a panel left out keeps what is stored). A post without these fields behaves as it always did, with one exception: a panel of any kind whose payload has a key named `lead` is now refused, because the key is reserved for the flag above.
@@ -527,7 +509,7 @@ A read-back adds `removedAt`, `removedReason`, and `removedBy`. When the item is
 | 422 `invalid` | `corrects <id> belongs to another story` |
 | 422 `missing` | `corrects <id> does not exist` (missing, or an entry this agent cannot see) |
 
-What the dashboard and the story page return is in the decision. The shell draws the one-line stub for a removed story, a removed entry, and a removed CFP item ([NEWS-334](https://informedcrew.atlassian.net/browse/NEWS-334)).
+What the dashboard and the story page return is in the decision. The shell draws the one-line stub for a removed story and a removed entry ([NEWS-334](https://informedcrew.atlassian.net/browse/NEWS-334)).
 
 ## Feed reports
 
@@ -548,7 +530,7 @@ The site keeps one row per feed and answers `{ "ok": true }`. A `worked` report 
 
 ## Live push
 
-Since [NEWS-384](https://informedcrew.atlassian.net/browse/NEWS-384), a write that changes something sends a Postgres `NOTIFY` on the channel `informed_news_changes`. It goes out after the write commits, as one notify per request, naming only the kinds that changed, for example `{"kinds":["breaking","cfp"]}` (`cfp_item` and `cfp_day_note` are both `cfp`, and `artifact` is `story`). An `unchanged` re-post, a refused item and a repeat removal send nothing. A failed notify is logged and never fails the post. Nothing in the contract changes for an agent: the requests, results and statuses are as above.
+Since [NEWS-384](https://informedcrew.atlassian.net/browse/NEWS-384), a write that changes something sends a Postgres `NOTIFY` on the channel `informed_news_changes`. It goes out after the write commits, as one notify per request, naming only the kinds that changed, for example `{"kinds":["breaking","entry"]}` (`artifact` is `story`, and a CFP removal sends nothing). An `unchanged` re-post, a refused item and a repeat removal send nothing. A failed notify is logged and never fails the post. Nothing in the contract changes for an agent: the requests, results and statuses are as above.
 
 Signed-in readers' pages listen through `GET /api/stream` (server-sent events, session only). Each event carries the kinds and no content; the page re-reads `/api/dashboard`, which applies the private, hidden and removed rules.
 

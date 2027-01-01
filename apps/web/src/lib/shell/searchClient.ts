@@ -5,7 +5,7 @@
  */
 import { formatTimeAgoShort } from '$lib/brief/assemble';
 import { CARD_TITLE, dayLabel, etDateOf, CURRENT_CARDS, morningHref } from '$lib/morning/morningModel';
-import { isHttpUrl } from '$lib/dashboard/cfpFormat';
+import { isHttpUrl } from '$lib/dashboard/rowFormat';
 import { SHELL_NAV } from './shellNav';
 import { apiUrl } from '$lib/api/apiUrl';
 
@@ -24,7 +24,7 @@ export type SearchStory = {
 	latestEntryPrecision: string | null;
 };
 
-/** An entry, Breaking item, CFP item or any later kind (NEWS-533). The server says what to call it and where it opens. */
+/** An entry, Breaking item or any later kind (NEWS-533). The server says what to call it and where it opens. */
 export type SearchUpdate = {
 	kind: string;
 	label: string;
@@ -153,7 +153,7 @@ function withAge(kind: string, at: string, precision: string | null, now: Date):
 	return when === null ? kind : `${kind} · ${when}`;
 }
 
-/** "Update · 13 h ago" opens its story at the entry; "CFP · 2 d ago ↗" opens another site. */
+/** "Update · 13 h ago" opens its story at the entry; "Breaking · 2 d ago ↗" opens another site. */
 function updateRow(update: SearchUpdate, now: Date): SearchRow {
 	const row = { key: `update:${update.kind}:${update.id}`, group: 'updates' as const, title: update.title, extra: null };
 	const meta = withAge(update.label, update.at, update.precision, now);

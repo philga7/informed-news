@@ -7,7 +7,7 @@ function overview(partial: { version?: string; signedIn?: boolean }) {
 	return { ok: true, version: partial.version ?? '9.9.9', signedIn: partial.signedIn ?? true };
 }
 
-const UPDATES = { storiesAt: '2026-12-06T21:00:00.000Z', cfpAt: null, alertsAt: null };
+const UPDATES = { storiesAt: '2026-12-06T21:00:00.000Z', alertsAt: null };
 
 function track() {
 	const seen: RefreshWatchState[] = [];

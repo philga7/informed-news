@@ -21,7 +21,7 @@ describe('ShellHeader server render (NEWS-372)', () => {
 		render(ShellHeader, {
 			props: {
 				showTimes: true,
-				updates: { storiesAt: STORIES_AT, cfpAt: null, alertsAt: null },
+				updates: { storiesAt: STORIES_AT, alertsAt: null },
 			},
 		}).body;
 

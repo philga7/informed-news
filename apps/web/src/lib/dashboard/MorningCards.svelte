@@ -433,7 +433,7 @@
 	const views = $derived(viewsFor(morning, new Date()));
 
 	/**
-	 * NEWS-347: the Weather +1 clears under the CFP rule. A scroll the reader makes that
+	 * NEWS-347: the Weather +1 clears as the reader passes it. A scroll the reader makes that
 	 * carries the card's bottom past the top of the screen, or reaching the end of the page,
 	 * or five seconds on a page that cannot scroll, writes the card's `postedAt`. Loading
 	 * the page or the Weather pill's jump writes nothing.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import type { Pool } from 'pg';
 import { setFollowState } from '../store/postgres/followStore.js';
-import { addBreaking, addCfp, addEntry, addStory, scratchVectorPool } from '../testing/vectorTestDb.js';
+import { addBreaking, addEntry, addStory, scratchVectorPool } from '../testing/vectorTestDb.js';
 import { EMBED_DIMS } from './embedClient.js';
 import type { EmbedItem } from './embedText.js';
 import { ITEM_KINDS, type KindSpecs, storedItemsSql, unnamedItemsSql } from './itemKinds.js';
@@ -41,7 +41,6 @@ async function place(store: VectorStore, distances: Record<string, number>): Pro
   await store.save(items, Object.values(distances).map(at));
 }
 
-const linkCfp = (pool: Pool) => pool.query("UPDATE cfp_roundup_items SET url = 'https://cnn.com/' || id");
 const ids = (found: FoundItem[]) => found.map((item) => item.id);
 
 test('word matches come first, newest first, then the closest by meaning down to 0.30', async (t) => {
@@ -84,17 +83,13 @@ test('each kind says what it is and where it opens', async (t) => {
   await addBreaking(pool, 'b-story', 's', '2026-12-04T00:00:00Z');
   await addBreaking(pool, 'b-link', null, '2026-12-03T00:00:00Z');
   await addBreaking(pool, 'b-nowhere', null, '2026-12-03T00:00:00Z');
-  await addCfp(pool, 'c', 's', '2026-12-02T00:00:00Z');
   await pool.query("UPDATE breaking_items SET headline = 'Match', url = 'https://ap.org/1' WHERE id <> 'b-nowhere'");
   await pool.query("UPDATE breaking_items SET headline = 'Match', url = 'javascript:alert(1)' WHERE id = 'b-nowhere'");
-  await linkCfp(pool);
-  await pool.query("UPDATE cfp_roundup_items SET title = 'Match'");
   const row = { precision: 'time' };
   assert.deepEqual(await search(PHIL, 'match', 5, NOW), [
     { ...row, kind: 'entry', label: 'Update', id: 'e', title: 'Headline e', at: '2026-12-05T00:00:00.000Z', storyId: 's', entryId: 'e', url: null },
     { ...row, kind: 'breaking', label: 'Breaking', id: 'b-story', title: 'Match', at: '2026-12-04T00:00:00.000Z', storyId: 's', entryId: null, url: null },
     { ...row, kind: 'breaking', label: 'Breaking', id: 'b-link', title: 'Match', at: '2026-12-03T00:00:00.000Z', storyId: null, entryId: null, url: 'https://ap.org/1' },
-    { ...row, kind: 'cfp_item', label: 'CFP', id: 'c', title: 'Match', at: '2026-12-02T00:00:00.000Z', storyId: null, entryId: null, url: 'https://cnn.com/c' },
   ]);
 });
 
@@ -121,13 +116,11 @@ async function fillStories(pool: Pool, store: VectorStore): Promise<void> {
   const add = async (suffix: string, story: string, when: string, removed: boolean) => {
     await addEntry(pool, `e-${suffix}`, story, when, { removed });
     await addBreaking(pool, `b-${suffix}`, story, when, removed);
-    await addCfp(pool, `c-${suffix}`, story, when, removed);
-    Object.assign(distances, { [`entry/e-${suffix}`]: 0.1, [`breaking/b-${suffix}`]: 0.1, [`cfp_item/c-${suffix}`]: 0.1 });
+    Object.assign(distances, { [`entry/e-${suffix}`]: 0.1, [`breaking/b-${suffix}`]: 0.1 });
   };
   for (const story of ['shared', 'private', 'gone', 'hidden']) await add(story, story, '2026-12-01T00:00:00Z', false);
   await add('removed', 'shared', '2026-12-01T00:00:00Z', true);
   await add('ahead', 'shared', '2026-12-29T00:00:00Z', false);
-  await linkCfp(pool);
   await place(store, distances);
 }
 
@@ -138,12 +131,12 @@ test('private, hidden, removed and future items follow the dashboard rules, by w
     const found = ids(await search(viewer, query, 50, NOW));
     return { stories: [...new Set(found.map((id) => id.slice(2)))].sort(), count: found.length };
   };
-  // "e-", "b-" and "c-" are in every title; "zebra" is in none, so those are found by meaning alone.
+  // "e-" and "b-" are in every title; "zebra" is in none, so those are found by meaning alone.
   for (const query of ['zebra', '-']) {
-    assert.deepEqual(await seen(PHIL, query), { stories: ['private', 'shared'], count: 6 }, query);
-    assert.deepEqual(await seen(OTHER, query), { stories: ['hidden', 'shared'], count: 6 }, query);
-    assert.deepEqual(await seen({ admin: false, userId: null } as never, query), { stories: ['hidden', 'shared'], count: 6 }, query);
-    assert.deepEqual(await seen(ADMIN, query), { stories: ['hidden', 'private', 'shared'], count: 9 }, query);
+    assert.deepEqual(await seen(PHIL, query), { stories: ['private', 'shared'], count: 4 }, query);
+    assert.deepEqual(await seen(OTHER, query), { stories: ['hidden', 'shared'], count: 4 }, query);
+    assert.deepEqual(await seen({ admin: false, userId: null } as never, query), { stories: ['hidden', 'shared'], count: 4 }, query);
+    assert.deepEqual(await seen(ADMIN, query), { stories: ['hidden', 'private', 'shared'], count: 6 }, query);
   }
 });
 
@@ -185,7 +178,6 @@ test('a new kind of feed item plugs in with one description: vectors, search and
       text: "''",
       url: 'i.link',
       entryId: 'NULL::text',
-      opens: 'source',
     },
   };
   const { pool, drop } = await scratchVectorPool(process.env.INFORMED_NEWS_TEST_DATABASE_URL);
@@ -210,6 +202,6 @@ test('a new kind of feed item plugs in with one description: vectors, search and
   const mine = await search(PHIL, 'brief', 5, NOW);
   assert.deepEqual(mine.map((item) => [item.id, item.label, item.precision, item.url]), [
     ['f1', 'Filing', 'day', 'https://court.gov/1'],
-    ['f2', 'Filing', 'day', 'https://court.gov/2'],
+    ['f2', 'Filing', 'day', null],
   ]);
 });

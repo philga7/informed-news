@@ -8,7 +8,7 @@ import { changePassword, panelRows, passwordProblem, readViewer } from './settin
 vi.mock('$app/state', () => import('../../tests/app-state.svelte'));
 
 const ME = { ok: true, user: { id: 'u1', email: 'riley@example.com' }, admin: false };
-const READER_PANELS = { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true };
+const READER_PANELS = { trackers: true, moving: true, stories: true, topics: true, quiet: true };
 const OPERATOR_PANELS = { ...READER_PANELS, morning: true };
 
 type Handler = Parameters<typeof installBriefFetchMock>[0];
@@ -61,9 +61,9 @@ describe('Settings page: Home panels (NEWS-460)', () => {
 		install({});
 		render(SettingsPage);
 		await screen.findByText('riley@example.com');
-		await waitFor(() => expect(document.querySelectorAll('[data-panel-row]')).toHaveLength(5));
+		await waitFor(() => expect(document.querySelectorAll('[data-panel-row]')).toHaveLength(4));
 		const kinds = [...document.querySelectorAll('[data-panel-row]')].map((row) => row.getAttribute('data-panel-row'));
-		expect(kinds).toEqual(['moving', 'stories', 'topics', 'cfp', 'quiet']);
+		expect(kinds).toEqual(['moving', 'stories', 'topics', 'quiet']);
 		expect(toggleFor("What's moving").checked).toBe(true);
 		expect(toggleFor('Stories').checked).toBe(true);
 		expect(screen.queryByText('always on')).toBeNull();
@@ -77,9 +77,9 @@ describe('Settings page: Home panels (NEWS-460)', () => {
 	});
 
 	it('shows a panel the account hid as off', async () => {
-		install({ panels: { ...READER_PANELS, cfp: false } });
+		install({ panels: { ...READER_PANELS, moving: false } });
 		render(SettingsPage);
-		await waitFor(() => expect(toggleFor('CFP roundup').checked).toBe(false));
+		await waitFor(() => expect(toggleFor("What's moving").checked).toBe(false));
 	});
 
 	it('turns Stories and Quiet on from their default of off, and puts one back when its save fails (NEWS-518)', async () => {
@@ -168,10 +168,10 @@ describe('Settings page: Home panels (NEWS-460)', () => {
 		});
 		render(SettingsPage);
 		await fireEvent.click(await waitFor(() => toggleFor('Topics')));
-		await fireEvent.click(toggleFor('CFP roundup'));
+		await fireEvent.click(toggleFor("What's moving"));
 		await fireEvent.click(toggleFor('Quiet'));
 		await waitFor(() => expect(Object.keys(pending)).toHaveLength(3));
-		pending.cfp!(jsonResponse(200, { ok: true, panels: { ...READER_PANELS, cfp: false } }));
+		pending.moving!(jsonResponse(200, { ok: true, panels: { ...READER_PANELS, moving: false } }));
 		pending.topics!(jsonResponse(503, { ok: false }));
 		pending.quiet!(jsonResponse(503, { ok: false }));
 		await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
@@ -179,7 +179,7 @@ describe('Settings page: Home panels (NEWS-460)', () => {
 		expect(rows).toEqual(['topics', 'quiet']);
 		expect(toggleFor('Topics').checked).toBe(true);
 		expect(toggleFor('Quiet').checked).toBe(true);
-		expect(toggleFor('CFP roundup').checked).toBe(false);
+		expect(toggleFor("What's moving").checked).toBe(false);
 	});
 
 	it('goes to sign in when a save finds the session has ended', async () => {
@@ -192,12 +192,11 @@ describe('Settings page: Home panels (NEWS-460)', () => {
 	it('names each toggle after its panel', async () => {
 		install({});
 		render(SettingsPage);
-		await waitFor(() => expect(screen.getAllByRole('checkbox')).toHaveLength(5));
+		await waitFor(() => expect(screen.getAllByRole('checkbox')).toHaveLength(4));
 		expect(screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual([
 			"Show What's moving",
 			'Show Stories',
 			'Show Topics',
-			'Show CFP roundup',
 			'Show Quiet',
 		]);
 	});
@@ -325,7 +324,7 @@ describe('settings client (NEWS-460)', () => {
 
 	it('gives a missing toggle its default: Stories and Quiet off, the rest on (NEWS-518)', () => {
 		const on = Object.fromEntries(panelRows({}).map((r) => [r.kind, r.on]));
-		expect(on).toEqual({ moving: true, stories: false, topics: true, cfp: true, quiet: false });
+		expect(on).toEqual({ moving: true, stories: false, topics: true, quiet: false });
 	});
 
 	it('checks both password fields and the length', () => {

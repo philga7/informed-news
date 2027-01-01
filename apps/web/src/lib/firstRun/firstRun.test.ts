@@ -43,7 +43,6 @@ function input(over: Partial<PickerInput> = {}): PickerInput {
 		developing: [story('a')],
 		quiet: [],
 		hidden: [],
-		cfpReadUpTo: null,
 		topicStates: new Map(),
 		skipped: false,
 		...over,
@@ -76,10 +75,6 @@ describe('showsPicker', () => {
 				}),
 			),
 		).toBe(false);
-	});
-
-	it('does not show when the CFP block has a read place', () => {
-		expect(showsPicker(input({ cfpReadUpTo: '2026-12-01T09:00:00Z' }))).toBe(false);
 	});
 
 	it('does not show once a topic is followed or hidden', () => {

@@ -6,11 +6,9 @@ import { hashAgentToken } from '../../ingest/agentToken.js';
 import { ensureTestAgent, scratchSchemaPool, TEST_AGENT_ID, TEST_WRITER, testPool } from '../../testing/dashboardTestDb.js';
 
 const TEST_READER = { agentId: TEST_AGENT_ID };
-import { ensureDashboardSchema, readStory } from './dashboardStore.js';
+import { createCfpRoundupItem, ensureDashboardSchema, readStory, setCfpDayNote } from './dashboardStore.js';
 import {
   putBreakingItem,
-  putCfpDayNote,
-  putCfpItem,
   putEntry,
   putMorningItem,
   putStory,
@@ -270,7 +268,7 @@ test('an entry is fixed: the same post is unchanged, a different one is a confli
   await refused(putEntry(pool, TEST_WRITER, { ...entry, id: uid('entry'), storyId: 'no-such-story' }), 'missing');
 });
 
-test('Breaking, CFP and Morning items are fixed; the CFP footer is replaced by day', async (t) => {
+test('Breaking and Morning items are fixed', async (t) => {
   const pool = store(t);
   const reader = await user(pool);
   const privateStory = storyPost({ ownerUserId: reader.id });
@@ -297,19 +295,6 @@ test('Breaking, CFP and Morning items are fixed; the CFP footer is replaced by d
   assert.deepEqual([back.viaUrl, back.adminOnly], ['https://finder.example/1', true]);
   assert.equal(await readIngested(pool, 'breaking', mine.id, { agentId: 'another' }), null);
 
-  const cfp = { id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Iran strikes', url: null, status: 'working' as const };
-  assert.equal((await putCfpItem(pool, TEST_WRITER, cfp)).outcome, 'created');
-  assert.equal((await putCfpItem(pool, TEST_WRITER, cfp)).outcome, 'unchanged');
-  await refused(putCfpItem(pool, TEST_WRITER, { ...cfp, status: 'unconfirmed' }), 'conflict');
-
-  // NEWS-442: a CFP item may name its story, as a Breaking item does.
-  const linked = { ...cfp, id: uid('cfp'), storyId: privateStory.id };
-  assert.equal((await putCfpItem(pool, TEST_WRITER, linked)).outcome, 'created', 'a private story is accepted');
-  assert.equal((await putCfpItem(pool, TEST_WRITER, linked)).outcome, 'unchanged');
-  await refused(putCfpItem(pool, TEST_WRITER, { ...linked, storyId: null }), 'conflict');
-  await refused(putCfpItem(pool, TEST_WRITER, { ...linked, id: uid('cfp'), storyId: uid('story') }), 'missing', /does not exist/);
-  await refused(putCfpItem(pool, TEST_WRITER, { ...cfp, id: uid('cfp'), storyId: 'no-such-story' }), 'missing', /does not exist/);
-
   const morning = {
     id: uid('morning'),
     kind: 'market' as const,
@@ -327,32 +312,17 @@ test('Breaking, CFP and Morning items are fixed; the CFP footer is replaced by d
   );
   await refused(putMorningItem(pool, TEST_WRITER, { ...morning, body: 'Other' }), 'conflict');
   await refused(putMorningItem(pool, TEST_WRITER, { ...morning, id: uid('m'), data: { quotes: [] } }), 'invalid');
-
-  const day = `20${String(Math.floor(Math.random() * 70) + 30)}-01-0${1 + Math.floor(Math.random() * 9)}`;
-  await pool.query('DELETE FROM cfp_day_notes WHERE day = $1', [day]);
-  const note = { day, stillWorking: 'Iran blockade', dropped: null };
-  assert.deepEqual(await putCfpDayNote(pool, TEST_WRITER, note), { id: day, outcome: 'created' });
-  assert.equal((await putCfpDayNote(pool, TEST_WRITER, note)).outcome, 'unchanged');
-  assert.equal((await putCfpDayNote(pool, TEST_WRITER, { ...note, dropped: 'Cabinet rumor' })).outcome, 'updated');
-  assert.deepEqual(await readIngested(pool, 'cfp_day_note', day, TEST_READER), {
-    ...note,
-    dropped: 'Cabinet rumor',
-    writtenBy: { agent: TEST_AGENT_ID, name: 'Test agent' },
-    removedAt: null,
-    removedReason: null,
-    removedBy: null,
-  });
-  assert.equal(await readIngested(pool, 'cfp_day_note', 'not-a-day', TEST_READER), null);
 });
 
 test('two posts racing on one new id: one is created, the other is unchanged or a conflict', async (t) => {
   const pool = store(t);
-  const item = { id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Same', url: null };
-  const results = await Promise.all([putCfpItem(pool, TEST_WRITER, item), putCfpItem(pool, TEST_WRITER, item), putCfpItem(pool, TEST_WRITER, item)]);
+  const item = { id: uid('b'), occurredAt: '2026-11-23T21:00:00Z', headline: 'Same', label: 'reported' as const };
+  const put = (post: typeof item) => putBreakingItem(pool, TEST_WRITER, post);
+  const results = await Promise.all([put(item), put(item), put(item)]);
   assert.deepEqual(results.map((r) => r.outcome).sort(), ['created', 'unchanged', 'unchanged']);
 
-  const other = { id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'A', url: null };
-  const settled = await Promise.allSettled([putCfpItem(pool, TEST_WRITER, other), putCfpItem(pool, TEST_WRITER, { ...other, title: 'B' })]);
+  const other = { ...item, id: uid('b'), headline: 'A' };
+  const settled = await Promise.allSettled([put(other), put({ ...other, headline: 'B' })]);
   assert.deepEqual(settled.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
   const loser = settled.find((r) => r.status === 'rejected') as PromiseRejectedResult;
   assert.equal((loser.reason as DashboardStoreError).reason, 'conflict');
@@ -692,7 +662,7 @@ test('the first writer can remove an entry, a Breaking item, a CFP item, a CFP f
   };
   await putBreakingItem(pool, TEST_WRITER, breaking);
   const cfp = { id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Iran strikes', url: null, status: 'working' as const };
-  await putCfpItem(pool, TEST_WRITER, cfp);
+  await createCfpRoundupItem(pool, TEST_WRITER, cfp);
   const morning = {
     id: uid('morning'),
     kind: 'market' as const,
@@ -704,7 +674,7 @@ test('the first writer can remove an entry, a Breaking item, a CFP item, a CFP f
   await putMorningItem(pool, TEST_WRITER, morning);
   const day = `20${String(30 + Math.floor(Math.random() * 70))}-06-${String(10 + Math.floor(Math.random() * 18))}`;
   await pool.query('DELETE FROM cfp_day_notes WHERE day = $1', [day]);
-  await putCfpDayNote(pool, TEST_WRITER, { day, stillWorking: 'Iran blockade', dropped: null });
+  await setCfpDayNote(pool, TEST_WRITER, { day, stillWorking: 'Iran blockade', dropped: null });
 
   const at = new Date('2026-12-03T15:00:00.000Z');
   const rows: Array<{
@@ -990,22 +960,6 @@ test('a new link waits out a concurrent removal of its target and is refused', a
   assert.equal(await readStory(pool, from.id), null);
 });
 
-test("another agent's CFP item cannot name a private story, and a new one cannot name a removed story (NEWS-442)", async (t) => {
-  const pool = store(t);
-  const owner = await user(pool);
-  const other = await otherWriter(pool);
-  const personal = storyPost({ ownerUserId: owner.id });
-  await putStory(pool, TEST_WRITER, personal);
-  const item = { id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Strike', url: null, storyId: personal.id };
-  await refused(putCfpItem(pool, other, item), 'missing', /does not exist/);
-  assert.equal((await pool.query('SELECT 1 FROM cfp_roundup_items WHERE id = $1', [item.id])).rowCount, 0);
-
-  const gone = storyPost();
-  await putStory(pool, TEST_WRITER, gone);
-  await softRemove(pool, TEST_WRITER, 'story', gone.id, 'withdrawn');
-  await refused(putCfpItem(pool, TEST_WRITER, { ...item, storyId: gone.id }), 'invalid', /is removed$/);
-});
-
 test("a CFP item about a private story reads back, and is removed, only for agents that may see the story (NEWS-442)", async (t) => {
   const pool = store(t);
   const creator = await otherWriter(pool);
@@ -1014,14 +968,14 @@ test("a CFP item about a private story reads back, and is removed, only for agen
   const personal = storyPost({ ownerUserId: owner.id });
   await putStory(pool, creator, personal);
   const item = { id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Strike', url: null, storyId: personal.id };
-  await putCfpItem(pool, creator, item);
+  await createCfpRoundupItem(pool, creator, item);
   assert.ok(await readIngested(pool, 'cfp_item', item.id, creator));
   assert.equal(await readIngested(pool, 'cfp_item', item.id, stranger), null);
   await assert.rejects(softRemove(pool, stranger, 'cfp_item', item.id, 'dup'), /no cfp_item/);
   assert.deepEqual(await softRemove(pool, creator, 'cfp_item', item.id, 'dup'), { outcome: 'removed' });
 
   const shared = { ...item, id: uid('cfp'), storyId: null };
-  await putCfpItem(pool, creator, shared);
+  await createCfpRoundupItem(pool, creator, shared);
   assert.ok(await readIngested(pool, 'cfp_item', shared.id, stranger));
 });
 

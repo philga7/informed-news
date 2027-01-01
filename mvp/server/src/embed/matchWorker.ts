@@ -14,16 +14,21 @@ export const MATCH_CHECK_MS = 60_000;
 
 type Log = (message: string) => void;
 
-/** The kinds MATCH_KINDS names, such as `cfp_item,breaking`. A name that can't be matched turns matching off. */
+/** Retired with CFP (NEWS-567). A server's env may still name it, and that must not turn the other kinds off. */
+const RETIRED_KIND = 'cfp_item';
+
+/** The kinds MATCH_KINDS names, such as `breaking`. A name that can't be matched turns matching off. */
 export function openMatchKinds(env: NodeJS.ProcessEnv, log: Log = (message) => console.log(message)): string[] {
-  const names = [...new Set((env.MATCH_KINDS ?? '').split(',').map((name) => name.trim()).filter(Boolean))];
+  const named = [...new Set((env.MATCH_KINDS ?? '').split(',').map((name) => name.trim()).filter(Boolean))];
+  const names = named.filter((name) => name !== RETIRED_KIND);
+  if (names.length < named.length) log(`Story matching: ${RETIRED_KIND} in MATCH_KINDS is ignored, CFP is retired`);
   const known = matchableKinds();
   const wrong = names.filter((name) => !known.includes(name));
   if (wrong.length > 0) {
     log(`Story matching off (MATCH_KINDS has ${wrong.join(', ')}; it takes ${known.join(', ')})`);
     return [];
   }
-  log(names.length > 0 ? `Story matching on (${names.join(', ')})` : 'Story matching off (MATCH_KINDS is not set)');
+  log(names.length > 0 ? `Story matching on (${names.join(', ')})` : 'Story matching off (MATCH_KINDS names no kind)');
   return names;
 }
 

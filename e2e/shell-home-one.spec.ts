@@ -46,10 +46,9 @@ const dashboard = {
 	trackers: { stories: [{ id: 's1', title: followed.title, newCount: 3 }], weather: null },
 	morning: { bluf: null, weather: null, market: null, osint: null },
 	breaking: [breaking('b1', 's1', 'Strike near Hormuz'), breaking('b2', 's2', 'Recount ordered')],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
-const panels = { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true };
+const panels = { trackers: true, moving: true, stories: true, topics: true, quiet: true };
 
 async function serve(page: Page, as: 'operator' | 'tester', change: Record<string, boolean> = {}) {
 	const admin = as === 'operator';

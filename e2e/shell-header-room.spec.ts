@@ -25,9 +25,8 @@ function dashboard() {
 		trackers: { stories: [], weather: null },
 		morning: { bluf: null, weather: null, market: null, osint: null },
 		breaking: [],
-		cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
-		// The longest times line the header draws: stories, CFP and weather alerts.
-		updates: { storiesAt: ago(60), cfpAt: ago(58), alertsAt: ago(30) },
+		// The longest times line the header draws: stories and weather alerts.
+		updates: { storiesAt: ago(60), alertsAt: ago(30) },
 	};
 }
 
@@ -124,16 +123,16 @@ const ROWS = [
 	{
 		name: 'today\'s times and OFF · AS OF 10:42 PM',
 		now: '2026-12-12T22:50:00',
-		times: { storiesAt: '2026-12-12T22:00:00', cfpAt: '2026-12-12T22:02:00', alertsAt: '2026-12-12T21:59:00' },
+		times: { storiesAt: '2026-12-12T22:00:00', alertsAt: '2026-12-12T21:59:00' },
 		chip: 'OFF · AS OF 10:42 PM',
 		weekdays: 0,
 	},
 	{
 		name: "yesterday's times and LIVE",
 		now: '2026-12-13T00:30:00',
-		times: { storiesAt: '2026-12-12T22:00:00', cfpAt: '2026-12-12T22:02:00', alertsAt: '2026-12-12T21:59:00' },
+		times: { storiesAt: '2026-12-12T22:00:00', alertsAt: '2026-12-12T21:59:00' },
 		chip: 'LIVE',
-		weekdays: 3,
+		weekdays: 2,
 	},
 ];
 
@@ -145,7 +144,6 @@ for (const row of ROWS) {
 		const local = (wall: string) => page.evaluate((w) => new Date(w).toISOString(), wall);
 		const times = {
 			storiesAt: await local(row.times.storiesAt),
-			cfpAt: await local(row.times.cfpAt),
 			alertsAt: await local(row.times.alertsAt),
 		};
 		await page.route('**/api/me', (route) =>
@@ -155,7 +153,7 @@ for (const row of ROWS) {
 		await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: times } }));
 		await page.route('**/api/brief/overview', (route) => route.fulfill({ json: STATUS }));
 		await page.goto('/');
-		await expect(page.locator('#shell-header-times time')).toHaveCount(3);
+		await expect(page.locator('#shell-header-times time')).toHaveCount(2);
 		await page.evaluate(() => document.fonts.ready);
 		// The real Search button (on Linux its hint reads "Ctrl K", wider than the Mac's "⌘K") and the chip.
 		await expect(page.locator('[data-header-slot="search"] button')).toContainText('Ctrl K');

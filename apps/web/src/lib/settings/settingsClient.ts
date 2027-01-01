@@ -144,7 +144,6 @@ const ROWS: readonly { kind: PanelKind; label: string; note: string }[] = [
 	{ kind: 'moving', label: "What's moving", note: 'Breaking and stories with news. Starts on "Yours".' },
 	{ kind: 'stories', label: 'Stories', note: 'Open stories, the ones you follow first.' },
 	{ kind: 'topics', label: 'Topics', note: 'The topics heatmap, last 2 days.' },
-	{ kind: 'cfp', label: 'CFP roundup', note: "Today's outside roundup, newest first." },
 	{ kind: 'quiet', label: 'Quiet', note: 'Your stories with nothing new.' },
 	{ kind: 'morning', label: 'Morning', note: 'Weather and markets. Only on your account.' },
 ];

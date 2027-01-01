@@ -2,9 +2,8 @@ import type { Pool } from 'pg';
 import { putArtifact } from '../store/postgres/artifactStore.js';
 import {
   INGEST_KINDS,
+  POSTED_INGEST_KINDS,
   putBreakingItem,
-  putCfpDayNote,
-  putCfpItem,
   putEntry,
   putMorningItem,
   putStory,
@@ -15,7 +14,6 @@ import type { Writer } from '../store/postgres/writer.js';
 import type { JsonObject } from '../store/postgres/storeSupport.js';
 import type {
   ArtifactType,
-  CfpStatus,
   EntryLabel,
   EntryPrecision,
   MorningKind,
@@ -63,8 +61,6 @@ export const FIELDS = {
   ],
   entrySource: ['sourceId', 'url', 'label'],
   breaking: ['kind', 'id', 'occurredAt', 'headline', 'label', 'sourceName', 'via', 'viaUrl', 'url', 'storyId', 'entryId', 'adminOnly'],
-  cfp_item: ['kind', 'id', 'roundupAt', 'title', 'url', 'topic', 'sourceName', 'status', 'storyId'],
-  cfp_day_note: ['kind', 'day', 'stillWorking', 'dropped'],
   morning: ['kind', 'id', 'card', 'body', 'link', 'postedAt', 'data'],
   artifact: ['kind', 'id', 'type', 'title', 'issuer', 'url', 'date', 'reference'],
 } as const;
@@ -80,7 +76,7 @@ export type ParsedItem = {
   kind: IngestKind;
   /** Rows the item writes, nested rows included: the batch total is capped. */
   rows: number;
-  /** The id the result reports: the item's id, or the day of a CFP footer note. */
+  /** The id the result reports: the item's id. */
   id: string;
   /** Stores the item, recording `writer` as who wrote it (NEWS-263). */
   put: (pool: Pool, writer: Writer) => Promise<PutResult>;
@@ -287,28 +283,6 @@ function parseBreaking(r: Reader): ParsedItem {
   return { kind: 'breaking', id, rows: 1, put: (pool, writer) => putBreakingItem(pool, writer, post) };
 }
 
-function parseCfpItem(r: Reader): ParsedItem {
-  r.only(FIELDS.cfp_item);
-  const id = r.text('id');
-  const post = {
-    id,
-    roundupAt: r.text('roundupAt'),
-    title: r.text('title'),
-    url: r.optionalText('url'),
-    topic: r.optionalText('topic'),
-    sourceName: r.optionalText('sourceName'),
-    status: r.optionalText('status') as CfpStatus | null,
-    storyId: r.optionalText('storyId'),
-  };
-  return { kind: 'cfp_item', id, rows: 1, put: (pool, writer) => putCfpItem(pool, writer, post) };
-}
-
-function parseCfpDayNote(r: Reader): ParsedItem {
-  r.only(FIELDS.cfp_day_note);
-  const post = { day: r.text('day'), stillWorking: r.optionalText('stillWorking'), dropped: r.optionalText('dropped') };
-  return { kind: 'cfp_day_note', id: post.day, rows: 1, put: (pool, writer) => putCfpDayNote(pool, writer, post) };
-}
-
 function parseMorning(r: Reader): ParsedItem {
   r.only(FIELDS.morning);
   const id = r.text('id');
@@ -352,7 +326,7 @@ export function parseItem(value: unknown): ParsedItem {
   const fields = value as Fields;
   const kind = fields.kind;
   if (!isIngestKind(kind)) {
-    throw new IngestInputError(`kind must be one of ${INGEST_KINDS.join(', ')}`);
+    throw new IngestInputError(`kind must be one of ${POSTED_INGEST_KINDS.join(', ')}`);
   }
   const r = new Reader(fields, kind);
   switch (kind) {
@@ -363,9 +337,8 @@ export function parseItem(value: unknown): ParsedItem {
     case 'breaking':
       return parseBreaking(r);
     case 'cfp_item':
-      return parseCfpItem(r);
     case 'cfp_day_note':
-      return parseCfpDayNote(r);
+      throw new IngestInputError(`CFP is retired: ${kind} is no longer accepted`);
     case 'morning':
       return parseMorning(r);
     case 'artifact':

@@ -6,16 +6,16 @@
 import type { BreakingItem } from './breakingItem';
 import type { DashboardStory } from './DevelopingList.svelte';
 
-export type PanelKind = 'trackers' | 'morning' | 'moving' | 'stories' | 'topics' | 'cfp' | 'quiet';
+export type PanelKind = 'trackers' | 'morning' | 'moving' | 'stories' | 'topics' | 'quiet';
 
 /** A panel kind to true (shown) or false (hidden), as the settings answer lists it. */
 export type PanelSettings = Partial<Record<PanelKind, boolean>>;
 
-const KINDS: readonly PanelKind[] = ['trackers', 'morning', 'moving', 'stories', 'topics', 'cfp', 'quiet'];
+const KINDS: readonly PanelKind[] = ['trackers', 'morning', 'moving', 'stories', 'topics', 'quiet'];
 /** Shown whatever the settings say (the server refuses to hide it). */
 const ALWAYS_ON: readonly PanelKind[] = ['trackers'];
 /** On unless the settings turn them off. */
-const DEFAULT_ON: readonly PanelKind[] = ['moving', 'topics', 'cfp'];
+const DEFAULT_ON: readonly PanelKind[] = ['moving', 'topics'];
 
 /**
  * Whether a panel is on: the settings' value, else its default. Stories and Quiet are off until the

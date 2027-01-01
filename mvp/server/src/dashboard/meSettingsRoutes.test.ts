@@ -88,7 +88,7 @@ async function call(
 
 const OPERATOR = 'operator@example.com';
 // Stories and Quiet start off (NEWS-518): a reader opts in to them.
-const DEFAULTS = { trackers: true, moving: true, stories: false, topics: true, cfp: true, quiet: false };
+const DEFAULTS = { trackers: true, moving: true, stories: false, topics: true, quiet: false };
 
 async function operator(pool: Pool): Promise<UserRecord> {
   return createUser(pool, { email: OPERATOR, displayName: 'Operator', passwordHash });
@@ -131,15 +131,18 @@ test('settings: a save reads back, is per account, and writes only what changed'
   const cookie = await login(base, { email: reader.email, password: 'secret' });
   const otherCookie = await login(base, { email: other.email, password: 'secret' });
 
-  const saved = await call(base, 'PUT', '/api/me/settings', cookie, { panels: { cfp: false, quiet: true } });
-  assert.deepEqual(saved, { status: 200, body: { ok: true, panels: { ...DEFAULTS, cfp: false, quiet: true } } });
+  const saved = await call(base, 'PUT', '/api/me/settings', cookie, { panels: { topics: false, quiet: true } });
+  assert.deepEqual(saved, { status: 200, body: { ok: true, panels: { ...DEFAULTS, topics: false, quiet: true } } });
+  // A choice saved for a panel that is gone (CFP) is passed over.
+  await pool.query("INSERT INTO user_panel_settings (user_id, kind, visible, updated_at) VALUES ($1, 'cfp', false, now())", [reader.id]);
   assert.deepEqual((await call(base, 'GET', '/api/me/settings', cookie)).body, saved.body);
+  await pool.query("DELETE FROM user_panel_settings WHERE kind = 'cfp'");
   assert.deepEqual((await call(base, 'GET', '/api/me/settings', otherCookie)).body, { ok: true, panels: DEFAULTS });
-  assert.deepEqual(await readPanelSettings(pool, reader.id, false), { ...DEFAULTS, cfp: false, quiet: true });
+  assert.deepEqual(await readPanelSettings(pool, reader.id, false), { ...DEFAULTS, topics: false, quiet: true });
 
   // Back to the default removes the row, so a row exists only while it differs; the same value twice is fine.
-  await call(base, 'PUT', '/api/me/settings', cookie, { panels: { cfp: true } });
-  const again = await call(base, 'PUT', '/api/me/settings', cookie, { panels: { cfp: true } });
+  await call(base, 'PUT', '/api/me/settings', cookie, { panels: { topics: true } });
+  const again = await call(base, 'PUT', '/api/me/settings', cookie, { panels: { topics: true } });
   assert.deepEqual((again.body as { panels: object }).panels, { ...DEFAULTS, quiet: true });
   const rows = await pool.query('SELECT kind FROM user_panel_settings WHERE user_id = $1 ORDER BY kind', [reader.id]);
   assert.deepEqual(rows.rows, [{ kind: 'quiet' }]);
@@ -163,16 +166,17 @@ test('settings: an unknown kind, a bad body, hiding an always-on kind, or Mornin
   const cookie = await login(base, { email: reader.email, password: 'secret' });
   const bodies: unknown[] = [
     { panels: { nope: true } },
+    { panels: { cfp: false } },
     { panels: { 'my-brief': true } },
     { panels: { trackers: false } },
     { panels: { morning: true } },
     { panels: { morning: false } },
-    { panels: { cfp: 'no' } },
-    { panels: { cfp: false, nope: true } },
-    { panels: { cfp: false, trackers: false } },
+    { panels: { topics: 'no' } },
+    { panels: { topics: false, nope: true } },
+    { panels: { topics: false, trackers: false } },
     { panels: [] },
     { panels: null },
-    { cfp: false },
+    { topics: false },
     {},
   ];
   for (const body of bodies) {
@@ -239,14 +243,14 @@ test('settings: signed out is 401; signed in with no account is 403; no database
   const pool = await scratch(t);
   const base = await serveWith(t, pool);
   assert.equal((await call(base, 'GET', '/api/me/settings')).status, 401);
-  assert.equal((await call(base, 'PUT', '/api/me/settings', '', { panels: { cfp: false } })).status, 401);
+  assert.equal((await call(base, 'PUT', '/api/me/settings', '', { panels: { topics: false } })).status, 401);
   const noAccount = await serve(t, { ingest: { pool, ready: async () => undefined } });
   const cookie = await login(noAccount, { password: 'pw' });
   assert.deepEqual(await call(noAccount, 'GET', '/api/me/settings', cookie), {
     status: 403,
     body: { ok: false, error: 'needs an account' },
   });
-  assert.equal((await call(noAccount, 'PUT', '/api/me/settings', cookie, { panels: { cfp: false } })).status, 403);
+  assert.equal((await call(noAccount, 'PUT', '/api/me/settings', cookie, { panels: { topics: false } })).status, 403);
 
   const reader = await user(pool, 'reader');
   const down = await serve(t, { ingest: { pool: null, ready: async () => undefined }, accounts: createAccounts(pool, {}) });
@@ -276,5 +280,5 @@ test('settings: an empty save changes nothing, the operator is matched in any ca
 
   const down = await serve(t, { ingest: { pool: null, ready: async () => undefined }, accounts: createAccounts(pool, {}) });
   const downCookie = await login(down, { email: reader.email, password: 'secret' });
-  assert.equal((await call(down, 'PUT', '/api/me/settings', downCookie, { panels: { cfp: false } })).status, 503);
+  assert.equal((await call(down, 'PUT', '/api/me/settings', downCookie, { panels: { topics: false } })).status, 503);
 });

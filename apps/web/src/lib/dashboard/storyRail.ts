@@ -3,7 +3,7 @@
  * same in every process timezone. The chart uses the day the entry row shows.
  */
 
-import { isHttpUrl } from './cfpFormat';
+import { isHttpUrl } from './rowFormat';
 import { isEntryLabel, type EntryLabel } from './entryLabels';
 
 export type RailSeat = {
@@ -41,8 +41,6 @@ export type StoryRail = {
 	branches?: RailBranch[];
 	/** Breaking items about this story (NEWS-455). */
 	breaking?: RailBreaking[];
-	/** CFP items about this story, newest first (NEWS-442). Absent from an older server: none. */
-	cfp?: (RailCfpItem | RailCfpStub)[];
 	/** The primary records behind this story, newest first (NEWS-515). Absent from an older server: none. */
 	artifacts?: (Artifact | ArtifactStub)[];
 	/** Other stories that share one of this story's tags (NEWS-455). */
@@ -111,20 +109,6 @@ export type RailBreaking = {
 	/** The site linked it to the story, not whoever posted it (NEWS-534). */
 	matched?: true;
 };
-
-/** A CFP item about this story (NEWS-442 read, NEWS-489 panel). */
-export type RailCfpItem = {
-	id: string;
-	roundupAt: string;
-	title: string;
-	url: string | null;
-	sourceName: string | null;
-	/** The site linked it to the story, not whoever posted it (NEWS-534). */
-	matched?: true;
-};
-
-/** A removed CFP item keeps its place: the rail sends `{ id, removed: { text } }`. */
-export type RailCfpStub = { id: string; removed: { text: string } };
 
 /** A primary record behind a story or an entry (NEWS-515). */
 export type Artifact = {
@@ -399,25 +383,6 @@ function breakingFrom(value: unknown): RailBreaking | null {
 	return item;
 }
 
-function cfpFrom(value: unknown): RailCfpItem | RailCfpStub | null {
-	if (!isRecord(value) || !isText(value.id)) return null;
-	if (value.removed !== undefined) {
-		return isRecord(value.removed) && isText(value.removed.text)
-			? { id: value.id, removed: { text: value.removed.text } }
-			: null;
-	}
-	if (!isText(value.roundupAt) || Number.isNaN(Date.parse(value.roundupAt)) || !isText(value.title)) return null;
-	const item: RailCfpItem = {
-		id: value.id,
-		roundupAt: value.roundupAt,
-		title: value.title,
-		url: isText(value.url) ? value.url : null,
-		sourceName: isText(value.sourceName) ? value.sourceName : null,
-	};
-	if (value.matched === true) item.matched = true;
-	return item;
-}
-
 const ARTIFACT_WORDS = new Map([
 	['filing', 'Filing'],
 	['ruling', 'Ruling'],
@@ -494,7 +459,6 @@ export function readStoryRail(value: unknown): StoryRail | null {
 		check: checkFrom(raw.check),
 		branches: listOf(raw.branches, branchFrom),
 		breaking: listOf(raw.breaking, breakingFrom),
-		cfp: listOf(raw.cfp, cfpFrom),
 		artifacts: readArtifacts(raw.artifacts),
 		alsoIn: listOf(raw.alsoIn, alsoInFrom),
 	};
@@ -687,7 +651,6 @@ export function railHints(rail: {
 	panels: { title: string }[];
 	dates: RailDate[];
 	breaking: number;
-	cfp: number;
 	artifacts: number;
 	outlets: number;
 	chart: string | null;
@@ -709,7 +672,7 @@ export function railHints(rail: {
 						next.label,
 						rail.dates.length > 1 && `${rail.dates.length - 1} more`,
 					]),
-		news: line([rail.breaking > 0 && `${rail.breaking} breaking`, counted(rail.cfp, 'CFP item', 'CFP items')]),
+		news: line([rail.breaking > 0 && `${rail.breaking} breaking`]),
 		sources: line([counted(rail.artifacts, 'record', 'records'), counted(rail.outlets, 'outlet', 'outlets'), rail.chart]),
 		related: line([counted(new Set(rail.stories).size, 'story', 'stories')]),
 	};
@@ -784,7 +747,6 @@ export function storyRailVisible(rail: StoryRail | null, entries: RailEntry[]): 
 	if (rail.related.length > 0) return true;
 	if (panels.modules.length > 0) return true;
 	if ((rail.breaking ?? []).length > 0) return true;
-	if ((rail.cfp ?? []).length > 0) return true;
 	if ((rail.artifacts ?? []).length > 0) return true;
 	if ((rail.alsoIn ?? []).length > 0) return true;
 	return false;

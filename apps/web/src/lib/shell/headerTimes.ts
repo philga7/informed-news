@@ -1,14 +1,13 @@
 /**
- * The shell header's update times (NEWS-340): "Stories updated 9:00 PM · CFP 9:02 PM ·
+ * The shell header's update times (NEWS-340): "Stories updated 9:00 PM ·
  * weather alerts 9:59 PM", in the viewer's local time. A part with no
  * value is left out. From 640px up the header uses the short labels, "Updated 9:00 PM ·
- * CFP 9:02 PM · alerts 9:59 PM" (NEWS-390); the phone keeps the long ones.
+ * alerts 9:59 PM" (NEWS-390); the phone keeps the long ones.
  */
 
 /** What `/api/dashboard` and `/api/dashboard/updates` send as `updates`. */
 export type HeaderUpdates = {
 	storiesAt: string | null;
-	cfpAt: string | null;
 	alertsAt: string | null;
 };
 
@@ -17,7 +16,6 @@ export type HeaderPart = { label: string; short: string; iso: string; text: stri
 
 const LABELS: [keyof HeaderUpdates, string, string][] = [
 	['storiesAt', 'Stories updated', 'Updated'],
-	['cfpAt', 'CFP', 'CFP'],
 	['alertsAt', 'weather alerts', 'alerts'],
 ];
 
@@ -28,7 +26,7 @@ function timeOrNull(value: unknown): value is string | null {
 export function isHeaderUpdates(value: unknown): value is HeaderUpdates {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
 	const record = value as Record<string, unknown>;
-	return timeOrNull(record.storiesAt) && timeOrNull(record.cfpAt) && timeOrNull(record.alertsAt);
+	return timeOrNull(record.storiesAt) && timeOrNull(record.alertsAt);
 }
 
 function sameLocalDay(a: Date, b: Date): boolean {

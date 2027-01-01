@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 const WIDTHS = [1280, 390, 375, 320] as const;
 const READER = { ok: true, user: { id: 'reader', email: 'riley@example.com' }, admin: false };
 const OPERATOR = { ok: true, user: { id: 'phil', email: 'phil@example.com' }, admin: true };
-const PANELS = { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true };
+const PANELS = { trackers: true, moving: true, stories: true, topics: true, quiet: true };
 
 function story(id: string, title: string, hoursAgo: number, category: [string, string], over: Record<string, unknown> = {}) {
 	return {
@@ -47,7 +47,6 @@ const DASHBOARD = {
 	categories: [],
 	trackers: { stories: [], weather: null },
 	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 const OVERVIEW = {

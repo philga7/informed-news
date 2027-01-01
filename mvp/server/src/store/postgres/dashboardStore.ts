@@ -849,6 +849,7 @@ export async function insertCfpRoundupItem(
   );
 }
 
+/** Nothing posts CFP since NEWS-567; tests use this and `setCfpDayNote` for the items stored before. */
 export async function createCfpRoundupItem(
   pool: Pool,
   writer: Writer,

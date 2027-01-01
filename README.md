@@ -52,7 +52,7 @@ See `mvp/.env.example` for the API:
 
 All topics shows the stories you add by hand with **Add story**, for two days, grouped by your topics. Nothing fills it on its own: the server fetches no feeds or searches and calls no AI (NEWS-572). Its one timed job prunes old stories every `REFRESH_INTERVAL_HOURS`. Details: [docs/BRIEF.md](docs/BRIEF.md).
 
-Hosted AI runs only in `feeders/`, on the VPS, with Anthropic: the story checks, the story briefs and the World events ([docs/RUNBOOK.md](docs/RUNBOOK.md#feeders)). Search by meaning uses a local embedding model.
+Hosted AI runs only in `feeders/`, on the VPS, with Anthropic: the story checks and the story briefs ([docs/RUNBOOK.md](docs/RUNBOOK.md#feeders)). Search by meaning uses a local embedding model.
 
 Brief guide: [docs/BRIEF.md](docs/BRIEF.md). Owned brief: [docs/OWNED_BRIEF.md](docs/OWNED_BRIEF.md). API compat: [docs/MVP_API_COMPAT.md](docs/MVP_API_COMPAT.md). Route map: [docs/ROUTE_MAP.md](docs/ROUTE_MAP.md). Kagi service cleanup: [docs/KAGI_SERVICE_CLEANUP.md](docs/KAGI_SERVICE_CLEANUP.md). License: [THIRD_PARTY.md](THIRD_PARTY.md).
 

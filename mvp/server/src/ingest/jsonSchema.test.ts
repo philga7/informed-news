@@ -7,7 +7,7 @@ import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import express from 'express';
 import type { Pool } from 'pg';
 import { ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
-import { INGEST_KINDS } from '../store/postgres/ingestStore.js';
+import { POSTED_INGEST_KINDS } from '../store/postgres/ingestStore.js';
 import { ARTIFACT_TYPES } from '../store/postgres/vocabulary.js';
 import { SHAPED_PANEL_KINDS } from '../store/postgres/jsonShapes.js';
 import { createCategory } from '../store/postgres/storyDetailStore.js';
@@ -51,10 +51,7 @@ const dayEntry = (over: Json = {}): Json => entry({ precision: 'day', occurredAt
 const breaking = (over: Json = {}): Json => ({
   kind: 'breaking', id: uid(), occurredAt: '2026-01-15T10:00:00Z', headline: 'Ping', label: 'official', ...over,
 });
-const cfp = (over: Json = {}): Json => ({ kind: 'cfp_item', id: uid(), roundupAt: '2026-01-15T10:00:00Z', title: 'Call', ...over });
 /** A day of its own for each note, so samples do not overwrite one another. */
-const day = () => new Date(Date.UTC(2000, 0, 1) + ++counter * 86_400_000).toISOString().slice(0, 10);
-const note = (over: Json = {}): Json => ({ kind: 'cfp_day_note', day: day(), ...over });
 const artifact = (over: Json = {}): Json => ({
   kind: 'artifact', id: uid(), type: 'filing', title: 'Complaint', issuer: 'SDNY', url: `https://example.gov/${uid('doc')}`, ...over,
 });
@@ -222,8 +219,6 @@ const SAMPLES: Sample[] = [
   ['no', 'breaking storyId of 201', () => breaking({ storyId: x(201) })],
   ['server', 'breaking entryId of 200', () => breaking({ storyId: fixtures.hub, entryId: x(200) })],
   ['no', 'breaking entryId of 201', () => breaking({ storyId: fixtures.hub, entryId: x(201) })],
-  ['server', 'CFP storyId of 200', () => cfp({ storyId: x(200) })],
-  ['no', 'CFP storyId of 201', () => cfp({ storyId: x(201) })],
   // A category id has no length limit: a stored category may be longer than other ids (NEWS-511).
   ['server', 'unknown category of 201', () => story({ categoryIds: [x(201)] })],
 
@@ -405,21 +400,9 @@ const SAMPLES: Sample[] = [
   ['no', 'breaking with a body', () => breaking({ body: 'b' })],
   ['server', 'breaking in the future', () => breaking({ occurredAt: '2999-01-01T00:00Z' })],
 
-  // CFP item and footer.
-  ['ok', 'minimal CFP item', () => cfp()],
-  ['ok', 'full CFP item', () => cfp({ url: 'u', topic: ' ', sourceName: 's', status: 'confirmed', storyId: fixtures.hub })],
-  ['ok', 'CFP nulls', () => cfp({ url: null, status: null, storyId: null })],
-  ['no', 'CFP with a blank url', () => cfp({ url: '' })],
-  ['no', 'CFP with a blank status', () => cfp({ status: '' })],
-  ['no', 'CFP without a title', () => cfp({ title: ' ' })],
-  ['no', 'CFP with an unknown field', () => cfp({ x: 1 })],
-  ['server', 'CFP about no story', () => cfp({ storyId: 'nowhere' })],
-  ['ok', 'footer', () => note({ stillWorking: 's', dropped: null })],
-  ['ok', 'footer with space round its day', () => note({ day: ` ${day()} ` })],
-  ['no', 'footer without a day', () => note({ day: undefined })],
-  ['no', 'footer with an id', () => note({ id: uid() })],
-  ['no', 'footer with a bad day', () => note({ day: 'today' })],
-  ['server', 'footer on Feb 30', () => note({ day: '2026-02-30' })],
+  // CFP, which is retired (NEWS-567).
+  ['no', 'CFP item', () => ({ kind: 'cfp_item', id: uid(), roundupAt: '2026-01-15T10:00:00Z', title: 'Call' })],
+  ['no', 'CFP footer', () => ({ kind: 'cfp_day_note', day: '2026-01-15' })],
 
   // Artifact, and attaching one (NEWS-515).
   ...ARTIFACT_TYPES.map((type): Sample => ['ok', `${type} artifact`, () => artifact({ type })]),
@@ -583,7 +566,7 @@ test('the samples cover every kind, every shaped panel kind and every Morning ca
   const kinds = new Set(posted.map((item) => item.kind));
   const panels = new Set(posted.flatMap((item) => ((item.panels ?? []) as Json[]).map((p) => p.kind)));
   const cards = new Set(posted.filter((item) => item.data).map((item) => item.card));
-  assert.deepEqual(INGEST_KINDS.filter((kind) => !kinds.has(kind)), []);
+  assert.deepEqual(POSTED_INGEST_KINDS.filter((kind) => !kinds.has(kind)), []);
   assert.deepEqual(SHAPED_PANEL_KINDS.filter((kind) => !panels.has(kind)), []);
   assert.deepEqual(POSTED_MORNING_KINDS.filter((kind) => !cards.has(kind)), []);
 });

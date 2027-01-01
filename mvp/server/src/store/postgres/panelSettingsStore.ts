@@ -9,13 +9,13 @@ import { DashboardStoreError, asInstant, inTransaction, pgErrorCode, requiredTex
  * - `trackers` is always on and cannot be hidden.
  * - `morning` is the operator's: on by default for the operator, and not a
  *   setting at all for any other account (it stays off and is never listed).
- * - `moving`, `topics` and `cfp` start on and any account may hide them.
+ * - `moving` and `topics` start on and any account may hide them.
  * - `stories` and `quiet` start off and any account may turn them on (NEWS-518):
  *   a followed story with news is already in the trackers line and What's moving.
  */
 
 export const ALWAYS_ON_PANELS = ['trackers'] as const;
-export const TOGGLE_PANELS = ['moving', 'stories', 'topics', 'cfp', 'quiet'] as const;
+export const TOGGLE_PANELS = ['moving', 'stories', 'topics', 'quiet'] as const;
 /** The toggles that start off: a reader opts in to them. */
 const DEFAULT_OFF_PANELS: readonly PanelKind[] = ['stories', 'quiet'];
 export const OPERATOR_PANELS = ['morning'] as const;
@@ -26,7 +26,7 @@ export type PanelKind =
   | (typeof OPERATOR_PANELS)[number];
 
 /** Panels in Home's fixed order. */
-export const PANEL_KINDS: readonly PanelKind[] = ['trackers', 'morning', 'moving', 'stories', 'topics', 'cfp', 'quiet'];
+export const PANEL_KINDS: readonly PanelKind[] = ['trackers', 'morning', 'moving', 'stories', 'topics', 'quiet'];
 
 export type PanelSettings = Partial<Record<PanelKind, boolean>>;
 

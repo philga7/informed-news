@@ -166,7 +166,6 @@ test('signed in, / is Home', async ({ page }) => {
 				trackers: { stories: [], weather: null },
 				morning: { bluf: null, weather: null, market: null, osint: null },
 				breaking: [],
-				cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 			},
 		}),
 	);

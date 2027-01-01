@@ -81,7 +81,6 @@ const dashboard = {
 	trackers: { stories: [], weather: null },
 	morning: { bluf: null, weather: null, market: null, osint: null },
 	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 let restore: (() => void) | null = null;
@@ -102,10 +101,10 @@ afterEach(() => {
 	restore = null;
 });
 
-const PHONE_ORDER = ['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet'];
+const PHONE_ORDER = ['trackers', 'moving', 'morning', 'developing', 'topics', 'quiet'];
 
 describe('Home grid areas (NEWS-382)', () => {
-	it('draws the areas in the phone order in the DOM, with Topics, CFP and Quiet in the rail (NEWS-391)', async () => {
+	it('draws the areas in the phone order in the DOM, with Topics and Quiet in the rail (NEWS-391)', async () => {
 		serve();
 		const { container } = render(DashboardHome);
 		await screen.findByRole('heading', { name: /Stories · following first/ });
@@ -118,7 +117,6 @@ describe('Home grid areas (NEWS-382)', () => {
 		const right = container.querySelector('[data-column="right"]');
 		expect([...(right?.querySelectorAll<HTMLElement>('[data-area]') ?? [])].map((el) => el.dataset.area)).toEqual([
 			'topics',
-			'cfp',
 			'quiet',
 		]);
 	});
@@ -133,7 +131,7 @@ describe('Home grid areas (NEWS-382)', () => {
 		expect(grid).toMatch(/grid-template-rows:\s*var\(--rows-wide,\s*auto\s+auto\s+auto\s+1fr\)/);
 	});
 
-	it('takes the phone order in one column below 960px: trackers, feed, Morning, Developing, Topics, CFP', () => {
+	it('takes the phone order in one column below 960px: trackers, feed, Morning, Developing, Topics', () => {
 		const pieces = topLevel(styleOf('lib/dashboard/DashboardHome.svelte'));
 		const narrow = pieces.find((piece) => /^@media\s*\(\s*max-width:\s*59\.99rem\s*\)$/.test(piece.prelude));
 		expect(narrow).toBeDefined();

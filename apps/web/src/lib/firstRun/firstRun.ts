@@ -106,7 +106,6 @@ export type PickerInput = {
 	developing: readonly DashboardStory[];
 	quiet: readonly DashboardStory[];
 	hidden: readonly HiddenStory[];
-	cfpReadUpTo: string | null;
 	/** The reader's topic follow and hide states; null when they could not be read. */
 	topicStates: ReadonlyMap<string, TopicState> | null;
 	skipped: boolean;
@@ -120,7 +119,7 @@ export type PickerInput = {
 export function showsPicker(input: PickerInput): boolean {
 	if (!input.hasAccount || input.admin || input.skipped) return false;
 	if (input.topicStates === null || input.topicStates.size > 0) return false;
-	if (input.hidden.length > 0 || input.cfpReadUpTo !== null) return false;
+	if (input.hidden.length > 0) return false;
 	const rows = [...input.developing, ...input.quiet];
 	if (rows.some((story) => story.followState === 'follow' || story.readUpTo !== null || story.mine === true))
 		return false;

@@ -6,7 +6,7 @@ import express from 'express';
 import type { Pool } from 'pg';
 import { createApp } from '../app.js';
 import { addAgent, disableAgent, setAgentTokenHash } from '../store/postgres/agentStore.js';
-import { createMorningItem, ensureDashboardSchema } from '../store/postgres/dashboardStore.js';
+import { createCfpRoundupItem, createMorningItem, ensureDashboardSchema, setCfpDayNote } from '../store/postgres/dashboardStore.js';
 import { addCategory } from '../store/postgres/categoryStore.js';
 import { softRemove } from '../store/postgres/softRemove.js';
 import { createUser } from '../store/postgres/userStore.js';
@@ -485,44 +485,31 @@ test('a refused item answers 409 or 422 with a reason and no SQL text', async (t
   assert.equal((await post('/api/ingest', { json: '{' })).status, 400);
 });
 
-test('a confirmed CFP item is stored and read back; a status outside the list is refused (NEWS-270)', async (t) => {
+test('a new CFP item or footer is refused, and stored ones still read and can be removed (NEWS-567)', async (t) => {
   const post = await serve(t, config());
-  const item = { kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Strike', status: 'confirmed' };
-  assert.equal((await post('/api/ingest', { json: item })).status, 201);
-  const read = await post(`/api/ingest/cfp_item/${item.id}`);
-  assert.equal(read.status, 200);
-  assert.equal(((await read.json()) as { item: { status: string } }).item.status, 'confirmed');
+  const id = uid('cfp');
+  const day = `2098-03-${String(1 + Math.floor(Math.random() * 28)).padStart(2, '0')}`;
+  await pool.query('DELETE FROM cfp_day_notes WHERE day = $1', [day]);
+  for (const json of [
+    { kind: 'cfp_item', id, roundupAt: '2026-11-23T21:00:00Z', title: 'Strike' },
+    { kind: 'cfp_day_note', day, stillWorking: 'Strike' },
+  ]) {
+    const res = await post('/api/ingest', { json });
+    assert.equal(res.status, 422);
+    assert.match(((await res.json()) as { error: string }).error, new RegExp(`CFP is retired: ${json.kind} is no longer accepted`));
+  }
+  assert.equal((await post(`/api/ingest/cfp_item/${id}`)).status, 404);
+  const other = (await (await post('/api/ingest', { json: { kind: 'widget' } })).json()) as { error: string };
+  assert.doesNotMatch(other.error, /cfp/);
 
-  const refused = await post('/api/ingest', { json: { ...item, id: uid('cfp'), status: 'verified' } });
-  assert.equal(refused.status, 422);
-  assert.match(((await refused.json()) as { error: string }).error, /unexpected CFP status verified/);
-});
-
-test('a CFP item with a storyId is stored and read back with it; without one it is as before (NEWS-442)', async (t) => {
-  const post = await serve(t, config());
-  const hub = story(uid('story'));
-  assert.equal((await post('/api/ingest', { json: hub })).status, 201);
-  const plain = { kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Plain' };
-  assert.equal((await post('/api/ingest', { json: plain })).status, 201);
-  const readPlain = (await (await post(`/api/ingest/cfp_item/${plain.id}`)).json()) as { item: { storyId: string | null } };
-  assert.equal(readPlain.item.storyId, null);
-
-  const linked = { ...plain, id: uid('cfp'), title: 'Linked', storyId: hub.id };
-  assert.equal((await post('/api/ingest', { json: linked })).status, 201);
-  const read = (await (await post(`/api/ingest/cfp_item/${linked.id}`)).json()) as { item: { storyId: string } };
-  assert.equal(read.item.storyId, hub.id);
-
-  const again = await post('/api/ingest', { json: linked });
-  assert.equal(again.status, 200);
-  assert.equal(((await again.json()) as { outcome: string }).outcome, 'unchanged');
-  const other = story(uid('story'));
-  assert.equal((await post('/api/ingest', { json: other })).status, 201);
-  assert.equal((await post('/api/ingest', { json: { ...linked, storyId: other.id } })).status, 409);
-  assert.equal((await post('/api/ingest', { json: { ...linked, storyId: null } })).status, 409);
-
-  const unknown = await post('/api/ingest', { json: { ...plain, id: uid('cfp'), storyId: 'no-such-story' } });
-  assert.equal(unknown.status, 422);
-  assert.match(((await unknown.json()) as { error: string }).error, /storyId no-such-story does not exist/);
+  // From before, as the store holds them.
+  await createCfpRoundupItem(pool, TEST_WRITER, { id, roundupAt: '2026-11-23T21:00:00Z', title: 'Strike', url: null, status: 'confirmed' });
+  await setCfpDayNote(pool, TEST_WRITER, { day, stillWorking: 'Strike', dropped: null });
+  const read = (await (await post(`/api/ingest/cfp_item/${id}`)).json()) as { item: Record<string, unknown> };
+  assert.deepEqual([read.item.title, read.item.status], ['Strike', 'confirmed']);
+  assert.equal((await post(`/api/ingest/cfp_day_note/${day}`)).status, 200);
+  assert.equal((await post(`/api/ingest/cfp_item/${id}/remove`, { json: { reason: 'Wrong' } })).status, 200);
+  assert.equal((await post(`/api/ingest/cfp_day_note/${day}/remove`, { json: { reason: 'Wrong' } })).status, 200);
 });
 
 test('a batch runs in order with a result per item, and one bad item does not stop the others', async (t) => {
@@ -534,8 +521,6 @@ test('a batch runs in order with a result per item, and one bad item does not st
     { kind: 'entry', id: uid('entry'), storyId: hub.id, occurredAt: '2026-11-03', precision: 'day', headline: 'H', label: 'working' },
     { kind: 'entry', id: uid('entry'), storyId: hub.id, occurredAt: 'yesterday', precision: 'time', headline: 'H', label: 'working' },
     { kind: 'breaking', id: uid('b'), occurredAt: '2026-11-23T21:00:00Z', headline: 'Private story ping', label: 'single_outlet', storyId: hub.id },
-    { kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Iran blockade', sourceName: '@Osint613', status: 'unconfirmed' },
-    { kind: 'cfp_day_note', day: '2026-11-23', stillWorking: 'Iran blockade', dropped: null },
     { kind: 'morning', id: uid('m'), card: 'market', body: 'Indices slipped.', postedAt: '2026-11-23T11:32:00Z', data: { quotes: [{ label: 'VIX', value: 18.65 }] } },
   ];
   const res = await post('/api/ingest', { json: { items } });
@@ -548,9 +533,7 @@ test('a batch runs in order with a result per item, and one bad item does not st
       [1, 'entry', 201],
       [2, 'entry', 422],
       [3, 'breaking', 201],
-      [4, 'cfp_item', 201],
-      [5, 'cfp_day_note', results[5]?.status === 201 ? 201 : 200],
-      [6, 'morning', 201],
+      [4, 'morning', 201],
     ],
   );
   assert.match(results[2]?.error ?? '', /occurredAt must be a timestamp/);
@@ -679,12 +662,12 @@ test('review fixes: bearer in any case, null sort, names on a parse failure, the
   assert.equal((await post('/api/ingest', { json: withPanel })).status, 201);
 
   const res = await post('/api/ingest', {
-    json: { items: [{ kind: 'entry', id: 'e-1', headlin: 'typo' }, { kind: 'cfp_day_note', day: 'Monday' }, { kind: 7 }] },
+    json: { items: [{ kind: 'entry', id: 'e-1', headlin: 'typo' }, { kind: 'breaking', id: 'b-1' }, { kind: 7 }] },
   });
   const { results } = (await res.json()) as { results: Array<{ kind?: string; id?: string; status: number }> };
   assert.deepEqual(results.map(({ kind, id, status }) => ({ kind, id, status })), [
     { kind: 'entry', id: 'e-1', status: 422 },
-    { kind: 'cfp_day_note', id: 'Monday', status: 422 },
+    { kind: 'breaking', id: 'b-1', status: 422 },
     { kind: undefined, id: undefined, status: 422 },
   ]);
 
@@ -999,8 +982,6 @@ test('corrects is 422 for self, a correction, a live correction, another story, 
   for (const json of [
     { ...story(), corrects: original.id },
     { kind: 'breaking', id: uid('b'), occurredAt: '2026-11-23T21:00:00Z', headline: 'Ping', label: 'reported', corrects: original.id },
-    { kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Iran strikes', corrects: original.id },
-    { kind: 'cfp_day_note', day: '2026-11-23', corrects: original.id },
     { kind: 'morning', id: uid('m'), card: 'bluf', body: 'The picture.', postedAt: '2026-11-23T11:32:00Z', corrects: original.id },
   ]) {
     const res = await post('/api/ingest', { json });
@@ -1210,11 +1191,10 @@ test('an unknown kind is 404, and a CFP footer id that is not a day is 404', asy
   assert.deepEqual(await day.json(), { error: 'no cfp_day_note with this id' });
 });
 
-test('a read-back of a removed entry and a removed CFP item names the removal, and a live item leaves the three fields null', async (t) => {
+test('a read-back of a removed entry and a removed Breaking item names the removal, and a live item leaves the three fields null', async (t) => {
   const post = await serve(t, config());
   const hub = story();
   const entry = postedEntry(hub.id, { headline: 'Still standing' });
-  const cfp = { kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-11-23T21:00:00Z', title: 'Strike', status: 'confirmed' };
   const ping = { kind: 'breaking', id: uid('b'), occurredAt: '2026-11-26T09:00:00Z', headline: 'Ping', label: 'reported' };
   const morning = {
     kind: 'morning',
@@ -1224,9 +1204,7 @@ test('a read-back of a removed entry and a removed CFP item names the removal, a
     postedAt: '2026-11-23T11:32:00Z',
     data: { quotes: [{ label: 'S&P', value: 7520.93 }] },
   };
-  const day = `2099-03-${String(1 + Math.floor(Math.random() * 28)).padStart(2, '0')}`;
-  const note = { kind: 'cfp_day_note', day, stillWorking: 'Iran blockade', dropped: null };
-  for (const json of [hub, entry, cfp, ping, morning, note]) {
+  for (const json of [hub, entry, ping, morning]) {
     assert.equal((await post('/api/ingest', { json })).status, 201, JSON.stringify(json).slice(0, 80));
   }
 
@@ -1249,10 +1227,8 @@ test('a read-back of a removed entry and a removed CFP item names the removal, a
   assert.deepEqual(removal(liveEntry), none);
   for (const [kind, id] of [
     ['story', hub.id],
-    ['cfp_item', cfp.id],
     ['breaking', ping.id],
     ['morning', morning.id],
-    ['cfp_day_note', day],
   ] as const) {
     assert.deepEqual(removal(await read(kind, id)), none, kind);
   }
@@ -1261,7 +1237,7 @@ test('a read-back of a removed entry and a removed CFP item names the removal, a
   assert.deepEqual(await softRemove(pool, { agentId: TEST_AGENT_ID }, 'entry', entry.id, 'withdrawn', at), {
     outcome: 'removed',
   });
-  assert.deepEqual(await softRemove(pool, { agentId: TEST_AGENT_ID }, 'cfp_item', cfp.id, 'duplicate', at), {
+  assert.deepEqual(await softRemove(pool, { agentId: TEST_AGENT_ID }, 'breaking', ping.id, 'duplicate', at), {
     outcome: 'removed',
   });
 
@@ -1274,7 +1250,7 @@ test('a read-back of a removed entry and a removed CFP item names the removal, a
     removedReason: 'withdrawn',
     removedBy: { agent: TEST_AGENT_ID, name: 'Test agent' },
   });
-  assert.deepEqual(removal(await read('cfp_item', cfp.id)), {
+  assert.deepEqual(removal(await read('breaking', ping.id)), {
     removedAt: '2026-12-03T18:12:00.000Z',
     removedReason: 'duplicate',
     removedBy: { agent: TEST_AGENT_ID, name: 'Test agent' },
@@ -1457,7 +1433,6 @@ test('an id that points at another row is at most 200 characters: 422 naming the
   const breaking = (over: object) => ({
     kind: 'breaking', id: uid('breaking'), occurredAt: '2026-01-15T10:00:00Z', headline: 'H', label: 'official', ...over,
   });
-  const cfp = (over: object) => ({ kind: 'cfp_item', id: uid('cfp'), roundupAt: '2026-01-15T10:00:00Z', title: 'Call', ...over });
 
   // Each field that points at a row, the post that carries it, and the status of an unknown id of 200.
   const cases: Array<[string, (pointer: string) => { kind: string; id: string }, number]> = [
@@ -1469,7 +1444,6 @@ test('an id that points at another row is at most 200 characters: 422 naming the
     ['sourceId', (p) => entry({ sources: [{ sourceId: p }] }), 422],
     ['storyId', (p) => breaking({ storyId: p }), 422],
     ['entryId', (p) => breaking({ storyId: hub.id, entryId: p }), 422],
-    ['storyId', (p) => cfp({ storyId: p }), 422],
   ];
   for (const [field, make, known] of cases) {
     for (const length of [201, 20_000]) {
@@ -1492,7 +1466,7 @@ test('an id that points at another row is at most 200 characters: 422 naming the
 
   // In a batch the other items are stored as usual.
   const [first, last] = [uid('story'), uid('story')];
-  const res = await post('/api/ingest', { json: { items: [story(first), cfp({ storyId: randomId(20_000) }), story(last)] } });
+  const res = await post('/api/ingest', { json: { items: [story(first), breaking({ storyId: randomId(20_000) }), story(last)] } });
   assert.equal(res.status, 200);
   const { results } = (await res.json()) as { results: Array<{ status: number }> };
   assert.deepEqual(results.map((r) => r.status), [201, 422, 201]);

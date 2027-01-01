@@ -23,7 +23,7 @@ describe('ShellFrame header on a phone (NEWS-344)', () => {
 			if (url === '/api/dashboard/updates') {
 				return jsonResponse(200, {
 					ok: true,
-					updates: { storiesAt: '2026-12-04T15:00:00.000Z', cfpAt: '2026-12-04T15:02:00.000Z', alertsAt: null },
+					updates: { storiesAt: '2026-12-04T15:00:00.000Z', alertsAt: '2026-12-04T15:02:00.000Z' },
 				});
 			}
 			return jsonResponse(404, { ok: false });
@@ -34,10 +34,10 @@ describe('ShellFrame header on a phone (NEWS-344)', () => {
 			expect(fold).toHaveAttribute('aria-expanded', 'false');
 			expect(fold).toHaveAttribute('aria-controls', 'shell-header-times');
 			expect(fold.textContent).toMatch(/Updated .+/);
-			expect(fold.textContent).not.toMatch(/CFP/);
+			expect(fold.textContent).not.toMatch(/alerts/);
 			fold.click();
 			await vi.waitFor(() => expect(fold).toHaveAttribute('aria-expanded', 'true'));
-			expect(document.getElementById('shell-header-times')?.textContent).toMatch(/CFP/);
+			expect(document.getElementById('shell-header-times')?.textContent).toMatch(/alerts/);
 		} finally {
 			mock.restore();
 		}
@@ -86,7 +86,7 @@ describe('ShellFrame Admin link (NEWS-463)', () => {
 		installBriefFetchMock(({ url }) => {
 			if (url === '/api/brief/overview') return jsonResponse(200, OVERVIEW);
 			if (url === '/api/me') return jsonResponse(200, { ok: true, user: { id: 'u1' }, admin });
-			if (url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: { storiesAt: null, cfpAt: null, alertsAt: null } });
+			if (url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: { storiesAt: null, alertsAt: null } });
 			return jsonResponse(404, { ok: false });
 		});
 		render(ShellFrame, { props: { children } });

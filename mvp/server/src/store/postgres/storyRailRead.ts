@@ -18,7 +18,7 @@ import { ENTRY_LABELS, entryLabel, entryPrecision, weakestLabel, type EntryLabel
  * citations on removed entries. An admin still counts every entry. A related
  * link whose target story is removed is absent unless the viewer is admin. An
  * admin link keeps its title and note and adds `removed`. The rail also carries
- * the site's own associations (NEWS-455): `branches`, `breaking`, `cfp` and `alsoIn`,
+ * the site's own associations (NEWS-455): `branches`, `breaking` and `alsoIn`,
  * and the story modules the agent sent (NEWS-456): `modules`.
  */
 
@@ -255,14 +255,6 @@ async function withQuakeChecks(pool: Pool, modules: StoryRailModule[], closed: b
   const report = (await listFeedReports(pool)).find((row) => row.feed === QUAKES_FEED);
   const checkedAt = report?.lastGoodAt?.toISOString() ?? null;
   return modules.map((module) => (module.kind === 'quakes' ? { ...module, checkedAt } : module));
-}
-
-/** The Breaking items without a USGS quake the story's own card lists: one quake, one row (NEWS-556). */
-function withoutListedQuakes(breaking: StoryAssociations['breaking'], modules: StoryRailModule[]): StoryAssociations['breaking'] {
-  const rows = modules.flatMap((module) => (module.kind === 'quakes' ? (module.payload.rows as { ids: string[] }[]) : []));
-  // The World events feeder's id for a quake: feeders/world/agencies.mjs.
-  const listed = new Set(rows.flatMap((row) => row.ids.map((id) => `world:usgs:${id}`)));
-  return breaking.filter((item) => !listed.has(item.id));
 }
 
 type StandingRow = { id: string; headline: string; label: string; occurred_at: Date; occurred_precision: string };
@@ -577,7 +569,6 @@ export async function readStoryRail(
   const associations = await readStoryAssociations(pool, story, viewer, now, options.matchKinds);
   return {
     ...associations,
-    breaking: withoutListedQuakes(associations.breaking, modules),
     seats: await listSeats(pool, storyId),
     modules,
     ...(brief === null ? {} : { brief }),

@@ -150,10 +150,9 @@ const DASHBOARD = {
 			private: false,
 		},
 	],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
-const PANELS = { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true };
+const PANELS = { trackers: true, moving: true, stories: true, topics: true, quiet: true };
 
 /** `/api/me` for one account, or for a password-only session with none. */
 function me(account: string | null) {

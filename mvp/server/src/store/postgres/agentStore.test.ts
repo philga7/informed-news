@@ -15,7 +15,7 @@ import {
   setAgentTokenHash,
 } from './agentStore.js';
 import { createStory, ensureDashboardSchema } from './dashboardStore.js';
-import { putCfpDayNote, putEntry, putMorningItem, putStory } from './ingestStore.js';
+import { putEntry, putMorningItem, putStory } from './ingestStore.js';
 import { DashboardStoreError } from './storeSupport.js';
 import { createUser } from './userStore.js';
 import { writerParams } from './writer.js';
@@ -200,18 +200,11 @@ test('an unclaimed story is not changed until it is claimed; claim gives it to a
   assert.equal((await putStory(pool, { agentId: a }, { ...post, title: 'Changed' })).outcome, 'updated');
 });
 
-test('writers: a CFP footer or Morning item posted again unchanged by another agent keeps its first writer', async (t) => {
+test('writers: a Morning item posted again unchanged by another agent keeps its first writer', async (t) => {
   const pool = await scratch(t);
   const a = (await addAgent(pool, { name: 'A', tokenHash: hash(1) })).agent.id;
   const b = (await addAgent(pool, { name: 'B', tokenHash: hash(2) })).agent.id;
-  const note = { day: '2026-11-26', stillWorking: 'x', dropped: null };
-  assert.equal((await putCfpDayNote(pool, { agentId: a }, note)).outcome, 'created');
-  assert.equal((await putCfpDayNote(pool, { agentId: b }, note)).outcome, 'unchanged');
   const cols = `SELECT written_by_agent_id, written_by_user_id FROM`;
-  assert.equal((await writer(pool, `${cols} cfp_day_notes`))?.written_by_agent_id, a);
-  assert.equal((await putCfpDayNote(pool, { agentId: b }, { ...note, dropped: 'y' })).outcome, 'updated');
-  assert.equal((await writer(pool, `${cols} cfp_day_notes`))?.written_by_agent_id, b);
-
   const item = { id: 'm1', kind: 'bluf' as const, body: 'BLUF', link: null, postedAt: '2026-11-26T11:00:00Z' };
   assert.equal((await putMorningItem(pool, { agentId: a }, item)).outcome, 'created');
   assert.equal((await putMorningItem(pool, { agentId: b }, item)).outcome, 'unchanged');

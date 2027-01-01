@@ -15,7 +15,6 @@ const emptyDashboard = {
 	trackers: { stories: [], weather: null },
 	morning: { bluf: null, weather: null, market: null, osint: null },
 	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 const account = { ok: true, user: { email: 'a@b.co' }, admin: false };
 const iran = {

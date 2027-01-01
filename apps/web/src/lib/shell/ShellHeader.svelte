@@ -127,7 +127,6 @@
 			? headerParts(
 					{
 						storiesAt: updates?.storiesAt ?? null,
-						cfpAt: updates?.cfpAt ?? null,
 						alertsAt: updates?.alertsAt ?? null,
 					},
 					now,
@@ -136,7 +135,7 @@
 	);
 	/**
 	 * NEWS-344: on a phone the times fold to one short line that opens for the rest
-	 * (PhoneHome). "Updated <stories>"; the line opens to CFP, weather
+	 * (PhoneHome). "Updated <stories>"; the line opens to weather
 	 * alerts and the date. Wide screens show everything and no toggle.
 	 */
 	let timesOpen = $state(false);

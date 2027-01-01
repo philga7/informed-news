@@ -14,14 +14,13 @@ const three: Trackers = {
 function renderLine(
 	props: Partial<{
 		trackers: Trackers;
-		cfpNew: number;
 		showSwitch: boolean;
 		onlyWithNews: boolean;
 		onToggle: (on: boolean) => void;
 	}> = {},
 ) {
 	return render(TrackersLine, {
-		props: { trackers: none, cfpNew: 0, showSwitch: true, onlyWithNews: false, onToggle: () => {}, ...props },
+		props: { trackers: none, showSwitch: true, onlyWithNews: false, onToggle: () => {}, ...props },
 	});
 }
 
@@ -39,30 +38,22 @@ describe('TrackersLine (NEWS-340)', () => {
 		expect(screen.getByRole('heading', { name: '1 tracker has news' })).toBeVisible();
 	});
 
-	it('counts stories, CFP and Weather as trackers', () => {
-		renderLine({ trackers: three, cfpNew: 11 });
-		expect(screen.getByRole('heading', { name: '4 trackers have news' })).toBeVisible();
-	});
-
-	it('leaves CFP out of the count and the pills when nothing in it is new', () => {
-		renderLine({ trackers: three, cfpNew: 0 });
+	it('counts stories and Weather as trackers', () => {
+		renderLine({ trackers: three });
 		expect(screen.getByRole('heading', { name: '3 trackers have news' })).toBeVisible();
-		expect(screen.queryByRole('link', { name: /CFP/ })).toBeNull();
 	});
 
-	it('links each story pill to its story, and CFP and Weather to their blocks, in order', () => {
-		renderLine({ trackers: three, cfpNew: 11 });
+	it('links each story pill to its story, and Weather to its block, in order', () => {
+		renderLine({ trackers: three });
 		const links = screen.getAllByRole('link');
 		expect(links.map((link) => link.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
 			'Israel election +2',
 			'Iran war +1',
-			'CFP roundups +11',
 			'Weather +1',
 		]);
 		expect(links.map((link) => link.getAttribute('href'))).toEqual([
 			'/shell/story/s1',
 			'/shell/story/s%2F2',
-			'#cfp',
 			'#morning-weather',
 		]);
 	});

@@ -8,7 +8,7 @@ const OVERVIEW = {
 	signedIn: true,
 	version: '9.9.9',
 };
-const UPDATES = { storiesAt: '2026-12-14T10:00:00.000Z', cfpAt: null, alertsAt: null };
+const UPDATES = { storiesAt: '2026-12-14T10:00:00.000Z', alertsAt: null };
 
 afterEach(() => {
 	cleanup();

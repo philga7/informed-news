@@ -8,7 +8,7 @@
 	import { onMount, tick as settle, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { breakingHref, type BreakingItem } from './breakingItem';
-	import { cfpTimeLabel, isHttpUrl } from './cfpFormat';
+	import { rowTimeLabel, isHttpUrl } from './rowFormat';
 	import type { DashboardStory, StoryStatus } from './DevelopingList.svelte';
 	import LabelExplainer from './LabelExplainer.svelte';
 	import {
@@ -185,7 +185,7 @@
 	function when(row: FeedRow, now: number): When {
 		if (row.kind === 'breaking') {
 			const iso = row.item.occurredAt;
-			return { relative: relativePhrase(iso, now), clock: cfpTimeLabel(iso, new Date(now), true), iso };
+			return { relative: relativePhrase(iso, now), clock: rowTimeLabel(iso, new Date(now), true), iso };
 		}
 		const { latestEntryAt, latestEntryPrecision } = row.story;
 		if (latestEntryAt === null) return null;
@@ -196,7 +196,7 @@
 		if (latestEntryPrecision === 'time') {
 			return {
 				relative: relativePhrase(latestEntryAt, now),
-				clock: cfpTimeLabel(latestEntryAt, new Date(now), true),
+				clock: rowTimeLabel(latestEntryAt, new Date(now), true),
 				iso: latestEntryAt,
 			};
 		}

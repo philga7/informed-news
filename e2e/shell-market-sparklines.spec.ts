@@ -29,8 +29,19 @@ const dashboard = {
 	categories: [],
 	trackers: { stories: [], weather: null },
 	morning: { bluf: null, weather: null, market, osint: null },
-	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
+	// Enough rows to fill a phone screen, so the page footer starts below it.
+	breaking: [1, 2, 3, 4].map((n) => ({
+		id: `b${n}`,
+		occurredAt: new Date(NOW.getTime() - n * 3_600_000).toISOString(),
+		headline: `Talks resume in Doha, round ${n}`,
+		label: 'reported',
+		sourceName: 'Reuters',
+		via: null,
+		url: null,
+		storyId: null,
+		entryId: null,
+		private: false,
+	})),
 };
 
 const series = {

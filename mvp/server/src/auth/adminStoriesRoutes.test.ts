@@ -758,13 +758,13 @@ test('the MVP password may read the checks (a read), and an empty list is still 
 
 test('the admin unlinks a matched item; others get 404, a password session 403, and an unknown item 404 (NEWS-534)', async (t) => {
   const { pool, base, adminCookie, readerCookie, admin } = await world(t);
-  const path = `/api/admin/matches/cfp_item/${encodeURIComponent('cfp:1')}/remove`;
+  const path = `/api/admin/matches/breaking/${encodeURIComponent('b:1')}/remove`;
   assert.equal((await send(base, 'POST', path, adminCookie, {})).status, 404);
   await pool.query(
     `CREATE TABLE item_story_links (kind text, item_id text, entry_id text, distance float8, matched_at timestamptz,
        removed_at timestamptz, removed_by_user_id text, PRIMARY KEY (kind, item_id))`,
   );
-  await pool.query("INSERT INTO item_story_links (kind, item_id, entry_id, distance) VALUES ('cfp_item', 'cfp:1', 'e', 0.1)");
+  await pool.query("INSERT INTO item_story_links (kind, item_id, entry_id, distance) VALUES ('breaking', 'b:1', 'e', 0.1)");
   const reader = await send(base, 'POST', path, readerCookie, {});
   assert.deepEqual([reader.status, reader.body], [404, NOT_FOUND]);
   assert.equal((await send(base, 'POST', path, '', {})).status, 401);

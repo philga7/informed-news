@@ -1121,7 +1121,7 @@ test('follow and hide on a removed story answer a reader as a missing story; the
   }
 });
 
-test('updates: newest visible entry, newest live CFP item and the weather alerts time (NEWS-340)', async (t) => {
+test('updates: newest visible entry and the weather alerts time (NEWS-340)', async (t) => {
   const pool = await scratch(t);
   const owner = await user(pool, 'owner');
   const other = await user(pool, 'other');
@@ -1132,9 +1132,8 @@ test('updates: newest visible entry, newest live CFP item and the weather alerts
   const gone = await hub(pool, 'Gone hub');
   await entry(pool, gone.id, '2026-12-03T09:00:00.000Z');
   await softRemove(pool, TEST_WRITER, 'story', gone.id, 'wrong story', REMOVED_AT);
+  // A stored CFP item is kept and never read: the block and its time stay empty for a shell from before.
   await createCfpRoundupItem(pool, TEST_WRITER, { id: 'cfp:1', roundupAt: '2026-12-01T21:02:00.000Z', title: 'One', url: null });
-  await createCfpRoundupItem(pool, TEST_WRITER, { id: 'cfp:2', roundupAt: '2026-12-02T21:02:00.000Z', title: 'Two', url: null });
-  await softRemove(pool, TEST_WRITER, 'cfp_item', 'cfp:2', 'duplicate', REMOVED_AT);
   await createMorningItem(pool, TEST_WRITER, {
     id: 'wx-1',
     kind: 'weather',
@@ -1147,9 +1146,10 @@ test('updates: newest visible entry, newest live CFP item and the weather alerts
   const anon = await readDashboard(pool, { userId: other.id, admin: false }, { morning: true });
   assert.deepEqual(anon.updates, {
     storiesAt: '2026-12-01T20:00:00.000Z',
-    cfpAt: '2026-12-01T21:02:00.000Z',
+    cfpAt: null,
     alertsAt: '2026-12-02T02:59:00.000Z',
   });
+  assert.deepEqual(anon.cfp, { items: [], newCount: 0, readUpTo: null, footer: null });
   const asOwner = await readDashboard(pool, { userId: owner.id, admin: false }, { morning: true });
   assert.equal(asOwner.updates.storiesAt, '2026-12-02T09:00:00.000Z');
   const asAdmin = await readDashboard(pool, { userId: null, admin: true }, { morning: true });
@@ -1251,7 +1251,7 @@ test('rows: a story whose only entries are in the future reads like one with non
   assert.equal(row?.newCount, 0);
 });
 
-// NEWS-347: the weather read place, written the way the CFP one is.
+// NEWS-347: the weather read place.
 async function putWeatherMarker(
   base: string,
   cookie: string,

@@ -4,7 +4,7 @@ import type { ItemKind } from './itemKinds.js';
 export type EmbedItem = {
   kind: ItemKind;
   id: string;
-  /** An entry's or Breaking item's headline, or a CFP title. */
+  /** An entry's or Breaking item's headline. */
   title: string | null;
   /** An entry's body and change list; blank for the other kinds. */
   text: string;

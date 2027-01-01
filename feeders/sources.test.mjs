@@ -6,20 +6,18 @@ import { eiaSpec } from './eia/figure.mjs';
 import { blsSpec } from './bls/figure.mjs';
 import { weatherSpec } from './weather/card.mjs';
 import { marketSpec } from './market/card.mjs';
-import { cfpSpec } from './cfp/feed.mjs';
-import { worldSpec } from './world/events.mjs';
 import { placesSpec } from './places/quakes.mjs';
 import { isRealDate } from './lib/checks.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const { sources, feeds } = JSON.parse(read('./sources.json'));
 const byId = new Map(sources.map((s) => [s.id, s]));
-const SPECS = [eiaSpec, blsSpec, weatherSpec, marketSpec, cfpSpec, worldSpec, placesSpec];
+const SPECS = [eiaSpec, blsSpec, weatherSpec, marketSpec, placesSpec];
 
 /** The Claude jobs read the web, not one source, and keep their own lists. */
 const NOT_FEEDS = ['lib', 'runner'];
 /** In use before the records were (Phil, Dec 30, 2026). A feed added later must have settled terms. */
-const UNSETTLED_ALLOWED = ['market', 'cfp'];
+const UNSETTLED_ALLOWED = ['market'];
 /** The failure line, and the link in a user agent. */
 const OURS = ['https://api.telegram.org/bot', 'https://github.com/philga7/informed-news'];
 
@@ -64,7 +62,7 @@ test('another address on a known host still needs a record', () => {
 	assert.equal(known('https://${host}.finance.yahoo.com/v7/', byId.get('yahoo-finance')), false);
 });
 
-test('no feed but Market and CFP uses a source whose terms are not settled', () => {
+test('no feed but Market uses a source whose terms are not settled', () => {
 	for (const feed of feeds) {
 		const open = feed.sources.filter((id) => byId.get(id).audience === 'unsettled');
 		if (!UNSETTLED_ALLOWED.includes(feed.id)) assert.deepEqual(open, [], `settle the terms before ${feed.id} goes live`);
@@ -87,8 +85,7 @@ test('every source record is whole', () => {
 });
 
 test("each feed's schedule and agent are the RUNBOOK's", () => {
-	// A line may also look up the local model's address (NEWS-554).
-	const runbook = read('../docs/RUNBOOK.md').replaceAll(' EMBED_URL=$(/opt/informed-news/scripts/embed-url.sh)', '');
+	const runbook = read('../docs/RUNBOOK.md');
 	for (const feed of feeds) {
 		assert.ok(runbook.includes(`\n${feed.cron} root FEEDERS_ENV_FILE=/etc/informed-news/feeders.env /usr/bin/node /opt/informed-news/feeders/${feed.id}/post.mjs `), `${feed.id}: cron line`);
 		assert.ok(runbook.includes(`\`feeders/${feed.id}/post.mjs\` | ${feed.agent} |`), `${feed.id}: agent name`);
@@ -112,4 +109,10 @@ test('the OSINT job is gone: no token to set and no cron line to add (NEWS-419)'
 	assert.match(cron, /run-checks\.mjs/);
 	assert.doesNotMatch(cron, /osint/i);
 	assert.deepEqual(readdirSync(new URL('./runner/', import.meta.url)).filter((f) => f.includes('osint')), []);
+});
+
+test('the CFP and World events feeds are gone: no token to set and no cron line to add (NEWS-567)', () => {
+	assert.doesNotMatch(read('./feeders.env.example'), /CFP|WORLD/);
+	const cron = [...read('../docs/RUNBOOK.md').matchAll(/```cron\n([\s\S]*?)```/g)].map((m) => m[1]).join('');
+	assert.doesNotMatch(cron, /feeders\/(cfp|world)\//);
 });

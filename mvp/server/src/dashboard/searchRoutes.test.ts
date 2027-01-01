@@ -342,7 +342,7 @@ test('GET /api/search: updates by word, then by meaning, under the private rule 
 test('GET /api/search: a failed update read leaves updates empty and still answers (NEWS-533)', async (t) => {
   const pool = await scratch(t);
   await story(pool, 'Iran story');
-  await pool.query('ALTER TABLE cfp_roundup_items RENAME COLUMN title TO name');
+  await pool.query('ALTER TABLE breaking_items RENAME COLUMN headline TO name');
   const lines: string[] = [];
   t.mock.method(console, 'error', (line: string) => lines.push(line));
   const base = await serve(t, { ingest: ingest(pool), readTopicSummaries: async () => [] });

@@ -49,17 +49,6 @@ type BreakingFixture = {
   via?: string;
   storyId?: string;
 };
-type CfpItemFixture = {
-  kind: 'cfp_item';
-  id: string;
-  roundupAt: string;
-  title: string;
-  topic?: string;
-  sourceName?: string;
-  url?: string;
-  status?: string;
-};
-type CfpDayNoteFixture = { kind: 'cfp_day_note'; day: string; stillWorking?: string; dropped?: string };
 type MorningFixture = {
   kind: 'morning';
   id: string;
@@ -69,10 +58,10 @@ type MorningFixture = {
   data?: Record<string, unknown>;
 };
 export type SeedMorningFixture = {
-  items: (BreakingFixture | CfpItemFixture | CfpDayNoteFixture | MorningFixture)[];
+  items: (BreakingFixture | MorningFixture)[];
 };
 
-/** Test-only. Breaking, CFP and Morning items from Grok Bot's export; post `seedFixture` first. */
+/** Test-only. Breaking and Morning items from Grok Bot's export; post `seedFixture` first. */
 export const seedMorningFixture = JSON.parse(
   readFileSync(new URL('./fixtures/seedMorning.json', import.meta.url), 'utf8'),
 ) as SeedMorningFixture;

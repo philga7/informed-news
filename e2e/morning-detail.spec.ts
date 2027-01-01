@@ -56,13 +56,13 @@ const ANSWERS: Record<string, unknown> = {
 		sections: SECTIONS.slice(0, 2),
 	}),
 	bluf: answer('bluf', { sections: [SECTIONS[0]] }, {
-		breaking: [1, 2, 3].map((n) => ({ id: `b${n}`, occurredAt: ago(n * 60), headline: `Breaking headline ${n} ${LONG_WORD}`, label: 'reported', sourceName: 'Reuters', via: 'CFP', url: 'https://example.com/b', storyId: null, entryId: null, private: false })),
+		breaking: [1, 2, 3].map((n) => ({ id: `b${n}`, occurredAt: ago(n * 60), headline: `Breaking headline ${n} ${LONG_WORD}`, label: 'reported', sourceName: 'Reuters', via: 'Dow Jones', url: 'https://example.com/b', storyId: null, entryId: null, private: false })),
 	}),
 };
 
 async function mockApi(page: Page): Promise<void> {
 	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }));
-	await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: { storiesAt: ago(30), cfpAt: ago(30), alertsAt: ago(45) } } }));
+	await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: { storiesAt: ago(30), alertsAt: ago(45) } } }));
 	await page.route('**/api/brief/overview', (route) => route.fulfill({ json: { ok: true, version: 'e2e', signedIn: true, refresh: { running: false, runningSince: null, last: null }, topics: [] } }));
 	await page.route('**/api/morning/*/*', (route) => {
 		const card = new URL(route.request().url()).pathname.split('/')[3] ?? '';
@@ -118,8 +118,7 @@ test('a Morning card on the dashboard opens its page for the day it shows', asyn
 					osint: { id: 'osint:2026-11-12', postedAt: ago(120), body: 'Washington is pairing diplomacy with force protection.', link: null, data: null },
 				},
 				breaking: [],
-				cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
-				updates: { storiesAt: ago(30), cfpAt: ago(30), alertsAt: ago(45) },
+				updates: { storiesAt: ago(30), alertsAt: ago(45) },
 			},
 		}),
 	);

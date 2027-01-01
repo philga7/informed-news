@@ -46,7 +46,6 @@ const dashboard = {
 	categories: [],
 	trackers: { stories: [], weather: null },
 	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 const overview = {
@@ -250,7 +249,7 @@ describe('the first sign-in redirect (NEWS-458)', () => {
 	it('does not send an account with a read place', async () => {
 		serve(tester, {
 			...dashboard,
-			cfp: { ...dashboard.cfp, readUpTo: '2026-12-01T09:00:00.000Z' },
+			developing: dashboard.developing.map((story, i) => (i === 0 ? { ...story, readUpTo: '2026-12-01T09:00:00.000Z' } : story)),
 		});
 		render(DashboardHome);
 		await settled();

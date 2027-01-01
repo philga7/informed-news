@@ -50,31 +50,16 @@ const breaking = (id: string, minutes: number) => ({
 	private: false,
 });
 
-function dashboard(items: ReturnType<typeof breaking>[], cfpNew = 0) {
+function dashboard(items: ReturnType<typeof breaking>[], newsStories: { id: string; title: string; newCount: number }[] = []) {
 	return {
 		ok: true,
 		developing: [],
 		quiet: [],
 		hidden: [],
 		categories: [],
-		trackers: { stories: [], weather: null },
+		trackers: { stories: newsStories, weather: null },
 		morning: { bluf: null, weather: null, market: null, osint: null },
 		breaking: items,
-		cfp: {
-			items: Array.from({ length: cfpNew }, (_, i) => ({
-				id: `c${i}`,
-				roundupAt: ago(10 + i),
-				title: `CFP ${i}`,
-				url: null,
-				topic: null,
-				sourceName: null,
-				status: null,
-				new: true,
-			})),
-			newCount: cfpNew,
-			readUpTo: null,
-			footer: null,
-		},
 	};
 }
 
@@ -152,15 +137,15 @@ describe('Home live push (NEWS-384)', () => {
 		latest().onopen?.(new Event('open'));
 		const reads = () => calls.filter((call) => call.url === '/api/dashboard').length;
 		const before = reads();
-		served = dashboard([breaking('new', 1), itemA], 2);
-		latest().emit('change', '{"kinds":["breaking","cfp"]}');
+		served = dashboard([breaking('new', 1), itemA], [{ id: 's9', title: 'Iran war', newCount: 2 }]);
+		latest().emit('change', '{"kinds":["breaking","entry"]}');
 		latest().emit('change', '{"kinds":["breaking"]}');
 		await vi.advanceTimersByTimeAsync(300);
 		// Two events close together make one read.
 		expect(reads()).toBe(before + 1);
 		expect(feedRows()).toEqual(['b:a']);
-		// Counts update in place: CFP's +N shows, and the push wrote nothing (no read place moved).
-		expect(screen.getByRole('heading', { name: /^CFP/ }).textContent).toMatch(/\+2/);
+		// Counts update in place: a story's pill shows, and the push wrote nothing (no read place moved).
+		expect(screen.getByRole('link', { name: 'Iran war +2' })).toBeVisible();
 		expect(calls.filter((call) => call.method !== 'GET')).toEqual([]);
 		await fireEvent.click(screen.getByRole('button', { name: 'Show 1 new row' }));
 		expect(feedRows()).toEqual(['b:new', 'b:a']);

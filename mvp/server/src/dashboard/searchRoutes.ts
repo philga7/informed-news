@@ -15,7 +15,7 @@ import { viewerFrom } from './dashboardRoutes.js';
  *   hidden and removed rules), by title or NOW line, newest entry first;
  * - desired topics the viewer has not hidden, by name or keyword, followed first, then
  *   the Brief's order;
- * - updates (NEWS-533): entries, Breaking and CFP items holding the words, then the closest
+ * - updates (NEWS-533): entries and Breaking items holding the words, then the closest
  *   by meaning (embed/itemSearch.ts);
  * - cited outlets from the Sources page's 30-day read, by name, most citations first.
  * The other three are a case-insensitive substring test in memory over reads the pages

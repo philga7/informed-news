@@ -44,7 +44,6 @@ const dashboard = {
 	categories: [],
 	trackers: { stories: [], weather: null },
 	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 const overview = {

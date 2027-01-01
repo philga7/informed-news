@@ -32,7 +32,7 @@ const breaking = (n: number, minutes: number) => ({
 	headline: `Breaking headline ${n} ${LONG_WORD}`,
 	label: n % 3 === 0 ? 'official_ruling' : 'reported',
 	sourceName: 'Reuters',
-	via: 'CFP',
+	via: 'Dow Jones',
 	url: 'https://example.com/b',
 	storyId: null,
 	entryId: null,
@@ -49,7 +49,6 @@ const dashboard = {
 	morning: { bluf: null, weather: null, market: null, osint: null },
 	// Eight past items and one dated two minutes ahead, which waits for its time.
 	breaking: [...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => breaking(n, n * 45 - 43)), breaking(9, -1.5)],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 async function serve(page: Page, delayMs = 0) {

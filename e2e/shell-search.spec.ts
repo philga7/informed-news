@@ -45,8 +45,8 @@ const ANSWER = {
 			url: null,
 		},
 		{
-			kind: 'cfp_item',
-			label: 'CFP',
+			kind: 'breaking',
+			label: 'Breaking',
 			id: 'c1',
 			title: 'Iran warns shipping companies',
 			at: ago(5 * 60),
@@ -73,8 +73,7 @@ function dashboard() {
 		trackers: { stories: [], weather: null },
 		morning: { bluf: null, weather: null, market: null, osint: null },
 		breaking: [],
-		cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
-		updates: { storiesAt: ago(60), cfpAt: ago(58), alertsAt: ago(30) },
+		updates: { storiesAt: ago(60), alertsAt: ago(30) },
 	};
 }
 
@@ -143,7 +142,7 @@ test('Ctrl-K opens search; arrows move across groups; Enter opens the story; Esc
 	await expect(page).toHaveURL(/\/shell\/story\/s1$/);
 });
 
-test('Updates: an entry opens its story at that entry, a CFP item its source in a new tab (NEWS-533)', async ({ page, context }) => {
+test('Updates: an entry opens its story at that entry, a Breaking item with no story its source in a new tab (NEWS-533)', async ({ page, context }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await serve(page);
 	await page.route('**/api/stories/s1/**', (route) => route.fulfill({ status: 404, json: { ok: false } }));
@@ -153,7 +152,7 @@ test('Updates: an entry opens its story at that entry, a CFP item its source in 
 	await box(page).fill('iran');
 	await expect(dialog(page).getByText('Updates', { exact: true })).toBeVisible();
 	const opened = context.waitForEvent('page');
-	await dialog(page).getByRole('option', { name: /CFP · 5 h ago ↗/ }).click();
+	await dialog(page).getByRole('option', { name: /Breaking · 5 h ago ↗/ }).click();
 	expect((await opened).url()).toBe('https://example.com/iran-warns');
 	await expect(dialog(page)).toBeVisible();
 	await dialog(page).getByRole('option', { name: /Update · 3 h ago/ }).click();

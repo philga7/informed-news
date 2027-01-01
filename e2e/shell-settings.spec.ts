@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const WIDTHS = [1280, 390, 375, 320] as const;
 const ME = { ok: true, user: { id: 'reader', email: 'riley.longer-address@example.com' }, admin: false };
-const PANELS = { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true };
+const PANELS = { trackers: true, moving: true, stories: true, topics: true, quiet: true };
 const STATUS = {
 	ok: true,
 	signedIn: true,
@@ -56,7 +56,7 @@ for (const width of WIDTHS) {
 			await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
 			await expect(page.getByText('riley.longer-address@example.com')).toBeVisible();
 			const toggles = page.getByRole('checkbox');
-			await expect(toggles).toHaveCount(5);
+			await expect(toggles).toHaveCount(4);
 			for (const label of await page.locator('label.show').all()) {
 				expect((await label.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 			}
@@ -132,12 +132,12 @@ test('a good save sticks across a reload', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await install(page);
 	await page.goto('/shell/settings');
-	const cfp = page.locator('[data-panel-row="cfp"] input');
-	await cfp.click();
-	await expect(cfp).not.toBeChecked();
-	await expect(cfp).not.toHaveAttribute('aria-disabled', 'true');
+	const topics = page.locator('[data-panel-row="topics"] input');
+	await topics.click();
+	await expect(topics).not.toBeChecked();
+	await expect(topics).not.toHaveAttribute('aria-disabled', 'true');
 	await page.reload();
-	await expect(page.locator('[data-panel-row="cfp"] input')).not.toBeChecked();
+	await expect(page.locator('[data-panel-row="topics"] input')).not.toBeChecked();
 });
 
 test('the operator sees a Morning toggle; changing the password clears the form', async ({ page }) => {

@@ -75,10 +75,6 @@
 						</div>
 					{/each}
 				</div>
-				<p class="small">
-					Separate from labels: the Breaking and CFP lists come from outside roundups and carry those roundups' own status words
-					(working, unconfirmed, confirmed). They aren't our labels.
-				</p>
 			</section>
 
 			<section id="writers">
@@ -245,12 +241,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-	}
-
-	.small {
-		font-family: var(--font-mono);
-		font-size: 12px;
-		color: #8b8b93;
 	}
 
 	.rows {

@@ -12,7 +12,7 @@ export function jsonResponse(status: number, body: unknown): Response {
  * those panels. `extra` adds or changes kinds (Morning, for the operator).
  */
 export function optedInSettings(extra: Record<string, boolean> = {}): Response {
-	const panels = { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true, ...extra };
+	const panels = { trackers: true, moving: true, stories: true, topics: true, quiet: true, ...extra };
 	return jsonResponse(200, { ok: true, panels });
 }
 

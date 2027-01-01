@@ -15,7 +15,6 @@ const dashboard = {
 	trackers: { stories: [], weather: null },
 	morning: { bluf: null, weather: null, market: null, osint: null },
 	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 async function signedOut(page: Page) {
@@ -119,10 +118,10 @@ const fullDashboard = {
 	quiet: [{ ...story, id: 'story-2', title: 'Fed rates', newCount: 0, nowSummary: 'Waiting.', followState: 'follow' }],
 };
 
-const PHONE_ORDER = ['trackers', 'moving', 'morning', 'developing', 'topics', 'cfp', 'quiet'];
+const PHONE_ORDER = ['trackers', 'moving', 'morning', 'developing', 'topics', 'quiet'];
 
 /** Every panel on: Stories and Quiet are opt-in (NEWS-518). */
-const ALL_PANELS = { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true, morning: true };
+const ALL_PANELS = { trackers: true, moving: true, stories: true, topics: true, quiet: true, morning: true };
 
 async function serveHome(page: Page, delayMs = 0, panels: Record<string, boolean> = ALL_PANELS) {
 	await page.route('**/api/me/settings', (route) => route.fulfill({ json: { ok: true, panels } }));
@@ -152,7 +151,7 @@ async function sideways(page: Page): Promise<boolean> {
 }
 
 for (const width of [1280, 960]) {
-	test(`Home at ${width} is trackers, the Morning strip, then the feed and Stories beside Topics, CFP and Quiet (NEWS-382)`, async ({
+	test(`Home at ${width} is trackers, the Morning strip, then the feed and Stories beside Topics and Quiet (NEWS-382)`, async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width, height: 900 });
@@ -164,8 +163,7 @@ for (const width of [1280, 960]) {
 		expect(boxes.moving.y).toBeGreaterThan(boxes.morning.y);
 		expect(boxes.developing.y).toBeGreaterThan(boxes.moving.y);
 		expect(boxes.topics.x).toBeGreaterThan(boxes.moving.x + boxes.moving.width - 1);
-		expect(boxes.cfp.y).toBeGreaterThan(boxes.topics.y);
-		expect(boxes.quiet.y).toBeGreaterThan(boxes.cfp.y);
+		expect(boxes.quiet.y).toBeGreaterThan(boxes.topics.y);
 		// 1.65fr : 1fr, give or take the gap.
 		expect(boxes.moving.width / boxes.topics.width).toBeGreaterThan(1.5);
 		expect(boxes.moving.width / boxes.topics.width).toBeLessThan(1.8);

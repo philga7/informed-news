@@ -70,21 +70,7 @@ const dashboard = {
 		storyId: null,
 		entryId: null,
 	})),
-	cfp: {
-		items: [1, 2, 3].map((n) => ({
-			id: `cfp${n}`,
-			roundupAt: ago(n * 30),
-			title: `${LONG_HEADLINE} ${n}`,
-			url: null,
-			topic: 'Iran',
-			sourceName: LONG_SOURCE,
-			status: 'working',
-		})),
-		newCount: 3,
-		readUpTo: null,
-		footer: null,
-	},
-	updates: { storiesAt: ago(30), cfpAt: ago(30), alertsAt: ago(45) },
+	updates: { storiesAt: ago(30), alertsAt: ago(45) },
 };
 
 const overview = {
@@ -121,7 +107,7 @@ async function mockApi(page: Page): Promise<void> {
 	await page.route('**/api/me', (route) => route.fulfill({ json: { ok: true, user: { id: 'reader', email: 'reader@example.com' }, admin: true } }));
 	// Every panel on: Stories and Quiet are opt-in (NEWS-518).
 	await page.route('**/api/me/settings', (route) =>
-		route.fulfill({ json: { ok: true, panels: { trackers: true, moving: true, stories: true, topics: true, cfp: true, quiet: true, morning: true } } }),
+		route.fulfill({ json: { ok: true, panels: { trackers: true, moving: true, stories: true, topics: true, quiet: true, morning: true } } }),
 	);
 	await page.route('**/api/dashboard', (route) => route.fulfill({ json: dashboard }));
 	await page.route('**/api/dashboard/updates', (route) => route.fulfill({ json: { ok: true, updates: dashboard.updates } }));
@@ -215,8 +201,8 @@ for (const width of [375, 390]) {
 		test('dashboard: blocks in the phone order, Quiet last', async ({ page }) => {
 			await page.goto('/');
 			const top = async (name: RegExp) => (await box(page.getByRole('heading', { name }).first())).y;
-			// The Round 4 phone order (NEWS-382): trackers, feed, Morning, Developing, Topics, CFP, Quiet.
-			const order = [/^Breaking|^What's moving/, /^Morning/, /^Stories · following first/, /^Topics/, /^CFP/, /^Quiet/];
+			// The Round 4 phone order (NEWS-382): trackers, feed, Morning, Developing, Topics, Quiet.
+			const order = [/^Breaking|^What's moving/, /^Morning/, /^Stories · following first/, /^Topics/, /^Quiet/];
 			let previous = -1;
 			for (const name of order) {
 				const y = await top(name);

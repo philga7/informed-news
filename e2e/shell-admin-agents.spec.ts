@@ -88,7 +88,6 @@ const DASHBOARD = {
 		osint: null,
 	},
 	breaking: [],
-	cfp: { items: [], newCount: 0, readUpTo: null, footer: null },
 };
 
 async function install(page: Page, options: { admin: boolean; forbidChanges?: boolean }) {
