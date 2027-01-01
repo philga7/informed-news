@@ -1,8 +1,8 @@
 /**
- * Publisher HTML is parsed synchronously (cheerio), which blocks the event loop and starves
- * /healthz (Docker healthcheck timeout is 5s). Bound the work: yield first so queued I/O runs,
- * drop <script>/<style> contents (they can be megabytes of JSON on Next.js-style pages and
- * never hold article text), then cap how much markup is handed to the parser.
+ * Fetched HTML is parsed synchronously (cheerio), in a worker thread with a time limit
+ * (pageParse.ts). This runs there too: on a hostile page the strip alone can take many seconds.
+ * It bounds the work: drop <script>/<style> contents (they can be megabytes of JSON on
+ * Next.js-style pages and never hold article text), then cap how much markup is parsed.
  */
 export const MAX_PARSE_HTML_CHARS = 1_000_000;
 
