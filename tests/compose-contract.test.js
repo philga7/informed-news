@@ -49,14 +49,11 @@ describe('NEWS-109 compose.yaml contract', () => {
 			'timeout: 5s',
 			'retries: 3',
 			'start_period: 20s',
-			'SEARXNG_URL',
-			'TOPIC_SEARCH_ENABLED',
 		];
 		for (const substring of requiredSubstrings) {
 			assert.ok(contents.includes(substring), `missing required substring: ${substring}`);
 		}
 
-		assert.doesNotMatch(contents, /SEARXNG_URL\s*:/, 'SEARXNG_URL must not appear as environment assignment');
 		assert.doesNotMatch(
 			contents,
 			/^\s*image:\s*informed-news:ci\s*$/m,
@@ -68,10 +65,13 @@ describe('NEWS-109 compose.yaml contract', () => {
 		}
 	});
 
-	it('does not embed localhost SearXNG URLs in compose.yaml', () => {
-		const contents = readFileSync(join(root, 'compose.yaml'), 'utf8');
-		for (const url of ['127.0.0.1:8888', 'localhost:8888']) {
-			assert.ok(!contents.includes(url), `must not include SearXNG bind URL: ${url}`);
+	it('names no retired provider or search setting (NEWS-572)', () => {
+		for (const rel of ['compose.yaml', 'compose.embed.yaml', '.github/workflows/ci.yml']) {
+			assert.doesNotMatch(
+				readFileSync(join(root, rel), 'utf8'),
+				/OLLAMA|TYPESAFE|SEARXNG|searxng|TOPIC_SEARCH|TRIAGE_|COURTLISTENER/,
+				rel,
+			);
 		}
 	});
 

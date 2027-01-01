@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import StoryArticle from './StoryArticle.svelte';
 import type { BriefStory } from './briefClient';
 
@@ -8,67 +8,56 @@ const story = {
 	title: 'Grid story',
 	cluster_number: 1,
 	informed_article_id: 'a',
-	informed_summary_status: 'ok',
-	short_summary: 'A summary.',
+	informed_added_by_you: true,
 	articles: [{ title: 'The piece', link: 'https://example.com/piece', domain: 'example.com' }],
-	timeline: [{ date: 'Monday', content: 'The vote' }],
-	perspectives: [{ text: 'One view', sources: [{ name: 'Paper', url: 'https://example.com/p' }] }],
-	quote: 'A line',
-	quote_author: 'A person',
-	informed_full_story_updated: 'New outlets',
-	informed_full_story_status: 'ok',
 } satisfies BriefStory;
 
-describe('StoryArticle reader parity', () => {
-	it('shows source links, timeline, perspective, quote, and Updated on an open card', () => {
-		render(StoryArticle, {
-			props: {
-				story,
-				storyIndex: 0,
-				expanded: true,
-				blurred: false,
-				blurKeywords: [],
-				selected: false,
-				linked: false,
-				shared: false,
-				read: false,
-				onToggle: () => {},
-				onReveal: () => {},
-				onReadToggle: () => {},
-				onLoadFull: () => {},
-				onRemoved: () => {},
-			},
-		});
-		expect(screen.getByRole('link', { name: 'example.com' })).toHaveAttribute(
-			'href',
-			'https://example.com/piece',
-		);
-		expect(screen.getByText(/The vote/)).toBeTruthy();
-		expect(screen.getByText(/One view/)).toBeTruthy();
-		expect(screen.getByText('A line')).toBeTruthy();
-		expect(screen.getByText('Updated: New outlets')).toBeTruthy();
+function draw(props: { expanded?: boolean; admin?: boolean; onToggle?: () => void } = {}) {
+	render(StoryArticle, {
+		props: {
+			story,
+			storyIndex: 0,
+			expanded: props.expanded ?? false,
+			blurred: false,
+			blurKeywords: [],
+			selected: false,
+			linked: false,
+			shared: false,
+			read: false,
+			onToggle: props.onToggle ?? (() => {}),
+			onReveal: () => {},
+			onReadToggle: () => {},
+			onRemoved: () => {},
+			admin: props.admin ?? false,
+		},
+	});
+}
+
+afterEach(cleanup);
+
+describe('StoryArticle (NEWS-572)', () => {
+	it('shows the headline, that it was added by hand, and the original link, with nothing to open', () => {
+		draw();
+		expect(screen.getByText('Grid story')).toBeVisible();
+		expect(screen.getByText('Added by you')).toBeVisible();
+		expect(screen.getByRole('link', { name: 'example.com' })).toHaveAttribute('href', 'https://example.com/piece');
+		expect(screen.queryByRole('button', { name: 'Grid story' })).toBeNull();
+		expect(screen.queryByText(/summary|full story/i)).toBeNull();
 	});
 
-	it('shows the full-story loading line while a request is in flight', () => {
-		render(StoryArticle, {
-			props: {
-				story: { ...story, informed_full_story_status: 'missing' },
-				storyIndex: 0,
-				expanded: true,
-				blurred: false,
-				blurKeywords: [],
-				selected: false,
-				linked: false,
-				shared: false,
-				read: false,
-				fullPhase: { phase: 'loading' },
-				onToggle: () => {},
-				onReveal: () => {},
-				onReadToggle: () => {},
-				onLoadFull: () => {},
-				onRemoved: () => {},
-			},
-		});
-		expect(screen.getByText('Loading full story…')).toBeTruthy();
+	it("opens the admin's Remove and Less like this from the headline", async () => {
+		const onToggle = vi.fn();
+		draw({ admin: true, onToggle });
+		const title = screen.getByRole('button', { name: 'Grid story' });
+		expect(title).toHaveAttribute('aria-expanded', 'false');
+		expect(screen.queryByRole('region', { name: 'Story actions' })).toBeNull();
+		await fireEvent.click(title);
+		expect(onToggle).toHaveBeenCalledTimes(1);
+		cleanup();
+
+		draw({ admin: true, expanded: true });
+		expect(screen.getByRole('region', { name: 'Story actions' })).toBeVisible();
+		expect(screen.getByTestId('seed-remove')).toBeInTheDocument();
+		expect(screen.getByTestId('less-like-this')).toBeInTheDocument();
 	});
 });

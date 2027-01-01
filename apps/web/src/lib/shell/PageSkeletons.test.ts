@@ -247,7 +247,6 @@ function briefStory(id: string, title: string) {
 
 const OVERVIEW = {
 	ok: true,
-	filteredOut: 3,
 	notices: [],
 	sections: [
 		{ topicId: 'israel', name: 'Israel politics', level: 'core', storyIds: ['s1'], moreIds: [] },
@@ -255,11 +254,10 @@ const OVERVIEW = {
 	],
 	quiet: [],
 	topics: [
-		{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 1, filteredOut: 41, lastNewAt: null, keywords: [] },
-		{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 1, filteredOut: 63, lastNewAt: null, keywords: [] },
+		{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 1, lastNewAt: null },
+		{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 1, lastNewAt: null },
 	],
 	signedIn: true,
-	keysOn: false,
 	version: '0.79.0',
 };
 

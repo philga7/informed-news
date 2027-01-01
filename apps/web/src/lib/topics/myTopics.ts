@@ -14,9 +14,7 @@ export type TopicSummary = {
 	name: string;
 	level: TopicLevel;
 	shown: number;
-	filteredOut: number;
 	lastNewAt: string | null;
-	keywords: string[];
 };
 
 export type TopicState = 'follow' | 'hide';
@@ -38,13 +36,12 @@ export type MyTopicsData = {
 /** Signed out: no topics, counts or states (NEWS-365). */
 export const SIGNED_OUT_TOPICS: MyTopicsData = { summaries: [], states: new Map(), signedIn: false, canFollow: false };
 
-/** The Brief's window: shown and filtered-out counts cover the last two days. */
+/** The Brief's window: shown counts cover the last two days. */
 export const TOPIC_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 export const TOPICS_HREF = '/shell/topics';
 /** Edit topics lives in the admin Categories & topics tab (NEWS-465). */
 export const TOPICS_EDIT_HREF = ADMIN_CATEGORIES_HREF;
-export const FILTERED_HREF = '/shell/filtered';
 
 export function topicHref(topicId: string, storyId?: string | null): string {
 	const base = `${TOPICS_HREF}/${encodeURIComponent(topicId)}`;
@@ -70,11 +67,7 @@ export function parseTopicSummaries(body: unknown): TopicSummary[] {
 			name: raw.name,
 			level: raw.level === 'watch' ? 'watch' : 'core',
 			shown: count(raw.shown),
-			filteredOut: count(raw.filteredOut),
 			lastNewAt: typeof raw.lastNewAt === 'string' ? raw.lastNewAt : null,
-			keywords: Array.isArray(raw.keywords)
-				? raw.keywords.filter((k): k is string => typeof k === 'string' && k.trim() !== '')
-				: [],
 		});
 	}
 	return out;
@@ -101,8 +94,8 @@ export function orderMyTopics(
 	return { visible: [...followed, ...rest], hidden };
 }
 
-export function countsLabel(summary: Pick<TopicSummary, 'shown' | 'filteredOut'>): string {
-	return `${summary.shown} shown · ${summary.filteredOut} filtered out`;
+export function countsLabel(summary: Pick<TopicSummary, 'shown'>): string {
+	return `${summary.shown} shown`;
 }
 
 export function hiddenLabel(n: number): string {
@@ -111,23 +104,18 @@ export function hiddenLabel(n: number): string {
 
 export const LEVEL_NAME: Record<TopicLevel, string> = { core: 'Core', watch: 'Watch' };
 
-const MAX_KEYWORDS = 4;
-
 /**
- * "Why shown": only rules the topic really has. The level, the keywords (only
- * sent to a signed-in reader, at most four), and "nothing new since <day>" when
- * nothing is shown and the last kept story is older than the window.
+ * "Why shown": the level, that its stories are added by hand (the topic scoring that found them was
+ * retired, NEWS-572), and "nothing added since <day>" when nothing is shown and the last one is
+ * older than the window.
  */
 export function whyShown(summary: TopicSummary, now: Date, timeZone?: string): string {
-	const parts = [LEVEL_NAME[summary.level]];
-	if (summary.keywords.length > 0) {
-		parts.push(`keywords ${summary.keywords.slice(0, MAX_KEYWORDS).join(', ')}`);
-	}
+	const parts = [LEVEL_NAME[summary.level], 'stories added by hand'];
 	if (summary.shown === 0 && summary.lastNewAt) {
 		const at = Date.parse(summary.lastNewAt);
 		if (!Number.isNaN(at) && at < now.getTime() - TOPIC_WINDOW_MS) {
 			const day = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone }).format(new Date(at));
-			parts.push(`nothing new since ${day}`);
+			parts.push(`nothing added since ${day}`);
 		}
 	}
 	return parts.join(' · ');

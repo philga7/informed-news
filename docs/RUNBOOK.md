@@ -18,7 +18,6 @@ git clone https://github.com/philga7/informed-news.git /opt/informed-news
 - First-time laptop/VPS setup: create it by copying `mvp/.env.example` to `/opt/informed-news/.env`, set owner `root:root` and mode `600`, then edit the placeholders. Do not paste a real password into any doc. Do not print the file.
 - Compose interpolates `$` in env values. A bcrypt `MVP_PASSWORD_HASH` must be single-quoted, or each `$` written as `$$`, or login breaks.
 - The key list lives in `mvp/.env.example`. Required: a password (`MVP_PASSWORD` or `MVP_PASSWORD_HASH`) and `SESSION_SECRET`. Everything else is optional.
-- On the VPS set `SEARXNG_URL=http://searxng:8080`.
 - Nanobot's env file and Compose project stay separate from this one. Informed News uses the Compose project `informed-news` and only joins the external network `nanobot-mem0`.
 - A QA instance uses a different env file. See [QA instance](#qa-instance).
 
@@ -231,7 +230,29 @@ That `--build` is the laptop image only. The VPS live image is the promoted tag,
 
 ## Healthy Brief
 
-With `SEARXNG_URL` set, one topic refresh shows SearXNG results in the Brief. To start that refresh, sign in on Topics, then press Refresh on the Brief. If `REFRESH_INTERVAL_HOURS` is not `off`, startup catch-up also refreshes.
+All topics is empty unless someone added a story in the last two days, and so is the Topics heatmap on Home. That is normal since [NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572): the server fetches nothing. To see one story in the Brief, sign in as the admin and use Add story.
+
+### Retiring Ollama Cloud and TypeSafe
+
+[NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572), [decision](decisions/2027-01-01-anthropic-only.md). Once, with the release that drops them. The server starts with the old settings still set, so the order does not matter and nothing breaks in between. Never print an env file, a rendered Compose config or a value.
+
+1. Deploy the server, then the shell, as usual ([Live promotion](#live-promotion)). An open old page shows its Refresh button until it is reloaded, and pressing it fails.
+2. Take these lines out of `/opt/informed-news/.env` and `/opt/informed-news/qa.env`, commented-out copies included. This edits each file in place, keeps its owner and mode, and prints only how many lines are left (`0`). Each release's backup of the live file (`.env.bak-vX.Y.Z`) still has them until you remove it:
+
+   ```bash
+   for f in /opt/informed-news/.env /opt/informed-news/qa.env; do
+     retired='^[[:space:]]*#?[[:space:]]*(export[[:space:]]+)?(OLLAMA_[A-Z_]*|TYPESAFE_[A-Z_]*|TRIAGE_[A-Z_]*|COURTLISTENER_API_TOKEN|SEARXNG_URL|TOPIC_SEARCH_ENABLED|CFP_FEED_URL|FETCH_LIMIT|RADAR_FETCH_LIMIT)='
+     sed --in-place --follow-symlinks -E "/$retired/d" "$f"
+     grep -cE "$retired" "$f"
+   done
+   ```
+
+   `sed` runs as root and keeps the mode; check the owner afterwards with `stat -c '%U:%G %a' <file>` (`root:root 600` live, `deploy:deploy 600` QA).
+3. Recreate each container so it stops carrying them: QA with [Recreate without a build](#recreate-without-a-build), live with `docker compose up -d --no-build --pull never`.
+4. SearXNG has no reader left in this app. Stop its container only if nothing else on the `nanobot-mem0` network uses it.
+5. Phil revokes the two keys at Ollama Cloud and TypeSafe.
+
+Nothing in the data directory needs deleting. `brief-summaries.json`, `brief-full-stories.json`, `feedback.json`, `citation-*.json` and `google-news-url-cache.json` are no longer read.
 
 ## Public-access checks (Phil)
 
@@ -320,9 +341,7 @@ A ready QA process returns 200. This document does not claim that curl has been 
 
 ### Scheduler
 
-`REFRESH_INTERVAL_HOURS=off` keeps the timer and the startup catch-up off. Refresh only during a capped window.
-
-QA Bot refreshes from the shell header's Refresh button, not a raw POST. Sign in at `/shell/sign-in`: with the email sign-in, or leave the email blank to sign in with the site password alone (`/shell/topics/edit` now 404s signed out), then read the header's status dot and fetch time. If the provider keys are off, Refresh is disabled. Turn the two provider keys on in `/opt/informed-news/qa.env` and recreate the container with the command in [Recreate without a build](#recreate-without-a-build), then press Refresh once. One press starts one fetch. Do not send a raw `POST /api/fetch`. The live env file stays untouched. Keys off remains the standing state outside a capped window.
+`REFRESH_INTERVAL_HOURS=off` keeps the clean-up timer and its startup catch-up off. There is no Refresh button and nothing to fetch ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572)).
 
 ### Recreate without a build
 

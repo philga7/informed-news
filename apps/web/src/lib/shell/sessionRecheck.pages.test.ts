@@ -11,7 +11,6 @@ import SettingsPage from '$lib/settings/SettingsPage.svelte';
 import SourcesPage from '$lib/sources/SourcesPage.svelte';
 import StoriesPage from '$lib/stories/StoriesPage.svelte';
 import TopicsPage from '$lib/topics/TopicsPage.svelte';
-import FilteredPage from '../../routes/shell/filtered/+page.svelte';
 import StoryPage from '../../routes/shell/story/[id]/+page.svelte';
 import { reloadPage } from './reloadPage';
 
@@ -37,15 +36,13 @@ type Session = 'in' | 'ended' | 'unavailable' | 'error' | 'offline';
 
 const OVERVIEW = {
 	ok: true,
-	filteredOut: 3,
 	notices: [],
 	sections: [{ topicId: 'israel', name: 'Israel politics', level: 'core', storyIds: ['s1'], moreIds: [] }],
 	quiet: [],
 	topics: [
-		{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 1, filteredOut: 41, lastNewAt: null, keywords: [] },
+		{ topicId: 'israel', name: 'Israel politics', level: 'core', shown: 1, lastNewAt: null },
 	],
 	signedIn: true,
-	keysOn: false,
 	version: '0.71.0',
 };
 
@@ -98,31 +95,6 @@ const TIMELINE = {
 	unchangedNote: null,
 	earlierSummary: null,
 	entries: [],
-};
-
-const FILTERED = {
-	ok: true,
-	scope: 'last',
-	run: null,
-	counts: { clickbait: 1 },
-	items: [
-		{
-			articleId: 'a1',
-			title: 'A muted story',
-			url: 'https://example.com/a1',
-			publisherDomain: 'example.com',
-			publishedAt: '2026-12-01T12:00:00.000Z',
-			sourceKind: 'search',
-			reason: 'clickbait',
-			group: 'clickbait',
-			final: true,
-			stage: 'headline',
-			mutedBy: null,
-			topics: [{ id: 'israel', name: 'Israel politics' }],
-			duplicateOf: null,
-			triagedAt: '2026-12-01T12:05:00.000Z',
-		},
-	],
 };
 
 const SOURCES = {
@@ -198,7 +170,6 @@ function signedInAnswer(url: string, account: string | null): Response {
 	if (url === '/api/batches/latest') return jsonResponse(200, { id: 'b1' });
 	if (url === '/api/batches/b1/categories') return jsonResponse(200, { categories: [{ id: 'world', categoryName: 'Brief' }] });
 	if (url.startsWith('/api/batches/b1/categories/world/stories')) return jsonResponse(200, { stories: [BRIEF_STORY] });
-	if (url.startsWith('/api/triage/filtered')) return jsonResponse(200, FILTERED);
 	if (url === '/api/stories') return jsonResponse(200, { ok: true, stories: [TRACKED], hidden: [], categories: [] });
 	if (url === '/api/stories/a/timeline') return jsonResponse(200, TIMELINE);
 	if (url === '/api/me/settings') return jsonResponse(200, { ok: true, panels: PANELS });
@@ -281,15 +252,6 @@ const CASES: Case[] = [
 		signIn: 'Sign in to see this topic',
 		lateReads: ['/api/topic-states'],
 		loadReads: 2,
-	},
-	{
-		name: 'Filtered',
-		path: '/shell/filtered',
-		component: FilteredPage,
-		content: 'A muted story',
-		signIn: 'Sign in to see filtered stories',
-		lateReads: ['/api/triage/filtered?scope=last'],
-		loadReads: 1,
 	},
 	{
 		name: 'Stories',

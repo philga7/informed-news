@@ -47,7 +47,7 @@ test('shellOwnsPath is false for lookalikes and non-shell routes', () => {
     '/listen',
     '/desk',
     '/2026-09-30/world',
-    '/api/fetch',
+    '/api/topics',
   ];
   for (const pathname of notOwned) {
     assert.equal(shellOwnsPath(pathname), false, pathname);

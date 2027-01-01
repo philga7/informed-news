@@ -91,8 +91,6 @@ const overview = {
 	ok: true,
 	version: 'e2e',
 	signedIn: true,
-	keysOn: true,
-	refresh: { running: false, runningSince: null, last: { ok: true, startedAt: ago(40), completedAt: ago(35), error: null } },
 	topics: [],
 };
 
@@ -187,14 +185,14 @@ for (const width of [375, 390]) {
 			await mockApi(page);
 		});
 
-		test('header: name and Refresh on one line, the four links below, the times as one line that opens', async ({ page }) => {
+		test('header: name and Search on one line, the four links below, the times as one line that opens', async ({ page }) => {
 			await page.goto('/');
 			await expect(page.getByRole('heading', { name: 'Stories · following first' })).toBeVisible();
 			const header = page.locator('header.shell-header');
 			const name = header.getByText('informed-news', { exact: true });
-			const refresh = header.getByRole('button', { name: 'Refresh' });
-			expect(sameLine(await box(name), await box(refresh))).toBe(true);
-			expect((await box(refresh)).height).toBeGreaterThanOrEqual(44);
+			const search = header.getByRole('button', { name: 'Search' });
+			expect(sameLine(await box(name), await box(search))).toBe(true);
+			expect((await box(search)).height).toBeGreaterThanOrEqual(44);
 			for (const label of ['Home', 'Stories', 'Topics', 'Sources']) {
 				const link = header.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: label });
 				const b = await box(link);

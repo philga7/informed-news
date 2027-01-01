@@ -75,7 +75,7 @@
 			<p class="key placeholder" aria-hidden="true">{KEY}</p>
 		{/if}
 	{:else if quiet}
-		<p class="note">Nothing new: no topic shown an item in 2 days.</p>
+		<p class="note">Topic scoring has been retired, so topics no longer fill on their own. A story added by hand shows here for two days.</p>
 	{:else}
 		<ul class="grid" aria-label="Topics">
 			{#each visible as topic (topic.topicId)}

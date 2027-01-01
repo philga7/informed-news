@@ -1,6 +1,6 @@
 /**
- * Auto-refresh scheduler (NEWS-88): one check at startup, then one every
- * REFRESH_CHECK_MINUTES. A check is one meta read; it starts a refresh when
+ * Brief cleanup timer (NEWS-88): one check at startup, then one every
+ * REFRESH_CHECK_MINUTES. A check is one meta read; it starts a cleanup when
  * the last success is older than the interval. A laptop that slept catches up
  * on the next tick after wake. Never throws.
  */
@@ -12,7 +12,7 @@ import {
   REFRESH_RETRY_MINUTES,
   resolveRefreshIntervalHours,
 } from './briefConfig.js';
-import { getRefreshRunner, type RefreshRunner } from './refreshRunner.js';
+import { createRefreshRunner, type RefreshRunner } from './refreshRunner.js';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -32,7 +32,7 @@ export type RefreshScheduler = {
   enabled: boolean;
   /** null when disabled */
   intervalHours: number | null;
-  /** Resolves when the startup check (and any refresh it started) settles */
+  /** Resolves when the startup check (and any cleanup it started) settles */
   startupCheck: Promise<void>;
   stop(): void;
 };
@@ -79,7 +79,7 @@ export function startRefreshScheduler(
     return { enabled: false, intervalHours: null, startupCheck: Promise.resolve(), stop() {} };
   }
 
-  const runner = deps.runner ?? getRefreshRunner();
+  const runner = deps.runner ?? createRefreshRunner();
   const readServerMeta = deps.readMeta ?? (() => readMeta());
   const now = deps.now ?? (() => new Date());
   const log = deps.log ?? ((message: string) => console.log(message));
@@ -94,19 +94,17 @@ export function startRefreshScheduler(
       try {
         meta = await readServerMeta();
       } catch (err) {
-        log(`Auto-refresh check skipped (meta read failed): ${errorMessage(err)}`);
+        log(`Brief cleanup check skipped (meta read failed): ${errorMessage(err)}`);
         return;
       }
       if (!isRefreshDue(meta, intervalHours, now())) return;
 
-      log(`Auto-refresh (${trigger}) starting`);
       const result = await runner.run(trigger);
-      log(
-        `Auto-refresh (${trigger}) ${result.joined ? 'joined running refresh' : 'done'}: ` +
-          `${result.fetch.fetched} fetched, ${result.brief.summaries.generated} summaries`,
-      );
+      // The runner has already logged what failed.
+      if (result.errors.length > 0) return;
+      log(`Brief cleanup (${trigger}) done: ${result.articles} articles and ${result.records} records removed`);
     } catch (err) {
-      log(`Auto-refresh (${trigger}) failed: ${errorMessage(err)}`);
+      log(`Brief cleanup (${trigger}) failed: ${errorMessage(err)}`);
     }
   };
 

@@ -96,8 +96,6 @@ function appDeps(pool: Pool | null, accounts?: Accounts): CreateAppDeps {
     readTopics: async () => ({ topics: [TOPIC], updatedAt: null }),
     readMuteRules: async () => ({ rules: [], updatedAt: null }),
     readBriefSeen: async () => ({ seen: {}, updatedAt: null }),
-    readBriefSummaries: async () => ({ summaries: {}, updatedAt: null }),
-    readBriefFullStories: async () => ({ fullStories: {}, updatedAt: null }),
     readMeta: async () => ({ lastFetchAt: null, lastError: null }),
   };
 }

@@ -5,7 +5,7 @@ import type { MyTopicsData, TopicState, TopicSummary } from './myTopics';
 import { HEAT_STEPS } from './topicsHeatmap';
 
 function summary(topicId: string, fields: Partial<TopicSummary> = {}): TopicSummary {
-	return { topicId, name: topicId, level: 'core', shown: 0, filteredOut: 0, lastNewAt: null, keywords: [], ...fields };
+	return { topicId, name: topicId, level: 'core', shown: 0, lastNewAt: null, ...fields };
 }
 
 const NOW = new Date('2026-12-12T15:00:00Z');
@@ -13,9 +13,9 @@ const NOW = new Date('2026-12-12T15:00:00Z');
 function data(fields: Partial<MyTopicsData> = {}): MyTopicsData {
 	return {
 		summaries: [
-			summary('israel', { name: 'Israel politics', shown: 6, filteredOut: 41, keywords: ['Knesset', 'Eisenkot', 'Netanyahu', 'CEC', 'Lapid'] }),
-			summary('iran', { name: 'Iran war', shown: 9, filteredOut: 63 }),
-			summary('fed', { name: 'Fed & rates', level: 'watch', filteredOut: 12, lastNewAt: '2026-12-08T12:00:00Z' }),
+			summary('israel', { name: 'Israel politics', shown: 6 }),
+			summary('iran', { name: 'Iran war', shown: 9 }),
+			summary('fed', { name: 'Fed & rates', level: 'watch', lastNewAt: '2026-12-08T12:00:00Z' }),
 		],
 		states: new Map<string, TopicState>(),
 		signedIn: true,
@@ -31,13 +31,13 @@ function tiles(): HTMLElement[] {
 afterEach(cleanup);
 
 describe('TopicsHeatmap (NEWS-386)', () => {
-	it('draws one tile per visible topic with its name and "N shown · M out", shaded by shown', () => {
+	it('draws one tile per visible topic with its name and "N shown", shaded by shown', () => {
 		render(TopicsHeatmap, { props: { data: data(), loaded: true, now: NOW } });
 		expect(screen.getByRole('heading', { name: /^Topics · (last )?2 days$/ })).toBeInTheDocument();
 		const list = tiles();
 		expect(list).toHaveLength(3);
 		expect(list[0]?.textContent).toContain('Israel politics');
-		expect(list[0]?.textContent).toContain('6 shown · 41 out');
+		expect(list[0]?.textContent).toContain('6 shown');
 		expect(list[0]?.dataset.heat).toBe('3');
 		expect(list[1]?.dataset.heat).toBe('5');
 		expect(list[2]?.dataset.heat).toBe('0');
@@ -71,16 +71,15 @@ describe('TopicsHeatmap (NEWS-386)', () => {
 		await fireEvent.click(israel);
 		expect(israel).toHaveAttribute('aria-expanded', 'true');
 		const why = screen.getByTestId('topics-why');
-		expect(why.textContent).toContain('Israel politics · 6 shown · 41 filtered out · why shown');
-		// The same wording as My topics: level, up to four keywords.
-		expect(why.textContent).toContain('Core · keywords Knesset, Eisenkot, Netanyahu, CEC');
-		expect(why.textContent).not.toContain('Lapid');
+		expect(why.textContent).toContain('Israel politics · 6 shown · why shown');
+		// The same wording as My topics.
+		expect(why.textContent).toContain('Core · stories added by hand');
 
 		// Another tile swaps the line; only one is open.
 		const fed = screen.getByRole('button', { name: /^Fed & rates/ });
 		await fireEvent.click(fed);
 		expect(israel).toHaveAttribute('aria-expanded', 'false');
-		expect(screen.getByTestId('topics-why').textContent).toContain('Watch · nothing new since Tue');
+		expect(screen.getByTestId('topics-why').textContent).toContain('Watch · stories added by hand · nothing added since Tue');
 
 		await fireEvent.click(fed);
 		expect(fed).toHaveAttribute('aria-expanded', 'false');
@@ -102,10 +101,10 @@ describe('TopicsHeatmap (NEWS-386)', () => {
 		expect(screen.queryByTestId('topics-why')).toBeNull();
 	});
 
-	it('says nothing new when no visible topic has shown an item in 2 days', () => {
-		const quiet = data({ summaries: [summary('fed', { name: 'Fed & rates', filteredOut: 12 })] });
+	it('says topics no longer fill on their own when no visible topic has shown an item in 2 days', () => {
+		const quiet = data({ summaries: [summary('fed', { name: 'Fed & rates' })] });
 		render(TopicsHeatmap, { props: { data: quiet, loaded: true, now: NOW } });
-		expect(screen.getByText('Nothing new: no topic shown an item in 2 days.')).toBeVisible();
+		expect(screen.getByText('Topic scoring has been retired, so topics no longer fill on their own. A story added by hand shows here for two days.')).toBeVisible();
 		expect(screen.queryByRole('list', { name: 'Topics' })).toBeNull();
 		expect(screen.getByRole('link', { name: 'All topics ›' })).toBeInTheDocument();
 	});
@@ -117,7 +116,7 @@ describe('TopicsHeatmap (NEWS-386)', () => {
 			states,
 		});
 		const { container } = render(TopicsHeatmap, { props: { data: quiet, loaded: true, now: NOW } });
-		expect(screen.getByText('Nothing new: no topic shown an item in 2 days.')).toBeVisible();
+		expect(screen.getByText('Topic scoring has been retired, so topics no longer fill on their own. A story added by hand shows here for two days.')).toBeVisible();
 		expect(container.textContent).not.toContain('Iran war');
 	});
 

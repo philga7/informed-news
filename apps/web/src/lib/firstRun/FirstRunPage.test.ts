@@ -51,8 +51,8 @@ const overview = {
 	ok: true,
 	signedIn: true,
 	topics: [
-		{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 1, filteredOut: 0, lastNewAt: null, keywords: [] },
-		{ topicId: 'fed', name: 'Fed & rates', level: 'core', shown: 1, filteredOut: 0, lastNewAt: null, keywords: [] },
+		{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 1, lastNewAt: null },
+		{ topicId: 'fed', name: 'Fed & rates', level: 'core', shown: 1, lastNewAt: null },
 	],
 };
 

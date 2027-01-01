@@ -1,21 +1,17 @@
 import type { Topic } from '../types/topic.js';
 import type { TriageStore } from '../types/triage.js';
-import { TRIAGE_WINDOW_HOURS } from './triageConfig.js';
+import { isAddedStory } from './addedStories.js';
 
 /**
  * One row per desired topic for the My topics box (NEWS-312). Shown is what the
- * Brief shows for the topic now (its section, top and More). Filtered out is
- * every dropped triage record whose candidate topics include it, triaged in the
- * last TRIAGE_WINDOW_HOURS, the same two days the Brief covers. A drop with no
- * candidate topic counts for no topic.
+ * Brief shows for the topic now (its section, top and More).
  */
 export type TopicSummary = {
   topicId: string;
   name: string;
   level: 'core' | 'watch';
   shown: number;
-  filteredOut: number;
-  /** Newest triagedAt of a kept record for the topic, any age; null if none. */
+  /** When the newest added story for the topic was saved, any age; null if none. */
   lastNewAt: string | null;
   /** The topic's keywords. */
   keywords: string[];
@@ -26,23 +22,17 @@ export function buildTopicSummaries(input: {
   sections: readonly { topicId: string; storyIds: readonly string[]; moreIds: readonly string[] }[];
   quiet: readonly { id: string }[];
   triage: TriageStore;
-  now: Date;
 }): TopicSummary[] {
   const desired = input.topics.filter((t) => t.kind === 'desired');
   const byId = new Map(desired.map((t) => [t.id, t]));
-  const windowStart = input.now.getTime() - TRIAGE_WINDOW_HOURS * 60 * 60 * 1000;
 
-  const filteredOut = new Map<string, number>();
   const lastNew = new Map<string, number>();
   for (const rec of Object.values(input.triage.records)) {
+    if (!isAddedStory(rec)) continue;
     const at = Date.parse(rec.triagedAt);
     if (Number.isNaN(at)) continue;
     for (const topicId of new Set(rec.topicIds)) {
-      if (rec.status === 'dropped') {
-        if (at >= windowStart) filteredOut.set(topicId, (filteredOut.get(topicId) ?? 0) + 1);
-      } else if (rec.status === 'kept') {
-        if (at > (lastNew.get(topicId) ?? -Infinity)) lastNew.set(topicId, at);
-      }
+      if (at > (lastNew.get(topicId) ?? -Infinity)) lastNew.set(topicId, at);
     }
   }
 
@@ -67,7 +57,6 @@ export function buildTopicSummaries(input: {
       name: t.name,
       level: t.level === 'watch' ? 'watch' : 'core',
       shown: shown.get(id) ?? 0,
-      filteredOut: filteredOut.get(id) ?? 0,
       lastNewAt: last === undefined ? null : new Date(last).toISOString(),
       keywords: [...t.keywords],
     };

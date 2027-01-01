@@ -13,14 +13,13 @@ function compatRow(doc, method, path) {
 }
 
 describe('NEWS-43 MVP API compat surface', () => {
-	it('keeps health and session-gated article/fetch routes in the server', () => {
+	it('keeps health and session-gated article routes in the server', () => {
 		const src = readFileSync(join(root, 'mvp/server/src/app.ts'), 'utf8');
 		assert.match(src, /app\.get\('\/health'/);
 		assert.match(src, /status:\s*'ok'/);
 		assert.match(src, /app:\s*'mvp-server'/);
 		assert.match(src, /app\.get\('\/api\/articles'/);
 		assert.match(src, /app\.get\('\/api\/articles\/:id'/);
-		assert.match(src, /app\.post\('\/api\/fetch'/);
 		assert.match(src, /app\.post\('\/api\/brief\/seed'/);
 		assert.match(src, /app\.get\('\/api\/brief\/mutes'/);
 		assert.match(src, /app\.post\('\/api\/brief\/mutes'/);
@@ -29,11 +28,6 @@ describe('NEWS-43 MVP API compat surface', () => {
 		assert.match(src, /app\.post\('\/api\/topics'/);
 		assert.match(src, /app\.patch\('\/api\/topics\/:id'/);
 		assert.match(src, /app\.delete\('\/api\/topics\/:id'/);
-		assert.match(src, /app\.get\('\/api\/feedback'/);
-		assert.match(src, /app\.post\('\/api\/feedback'/);
-		assert.match(src, /app\.patch\('\/api\/feedback\/:id'/);
-		assert.match(src, /app\.delete\('\/api\/feedback\/:id'/);
-		assert.match(src, /app\.get\('\/api\/triage\/filtered'/);
 		assert.match(src, /app\.post\('\/api\/brief\/stories\/:articleId\/less-like-this'/);
 		assert.match(src, /app\.post\('\/api\/brief\/stories\/:articleId\/remove'/);
 		assert.match(src, /requireApiSession/);
@@ -57,7 +51,6 @@ describe('NEWS-43 MVP API compat surface', () => {
 			'mvp/server/src/services/index.ts',
 			'mvp/server/src/services/briefRoutes.ts',
 			'mvp/server/src/services/briefAdapter.test.ts',
-			'mvp/server/src/services/briefFullStories.ts',
 			'mvp/server/src/app.test.ts',
 		]) {
 			const text = readFileSync(join(root, rel), 'utf8');
@@ -76,7 +69,6 @@ describe('NEWS-43 MVP API compat surface', () => {
 		const doc = readFileSync(join(root, 'docs/MVP_API_COMPAT.md'), 'utf8');
 		assert.match(doc, /GET \| `\/health`/);
 		assert.match(doc, /GET \| `\/api\/articles`/);
-		assert.match(doc, /POST \| `\/api\/fetch`/);
 		assert.match(doc, /POST \| `\/api\/brief\/seed`/);
 		assert.match(doc, /GET \| `\/api\/brief\/mutes`/);
 		assert.match(doc, /POST \| `\/api\/brief\/mutes`/);
@@ -85,24 +77,14 @@ describe('NEWS-43 MVP API compat surface', () => {
 		assert.match(doc, /POST \| `\/api\/topics`/);
 		assert.match(doc, /PATCH \| `\/api\/topics\/:id`/);
 		assert.match(doc, /DELETE \| `\/api\/topics\/:id`/);
-		assert.match(doc, /GET \| `\/api\/feedback`/);
-		assert.match(doc, /POST \| `\/api\/feedback`/);
-		assert.match(doc, /PATCH \| `\/api\/feedback\/:id`/);
-		assert.match(doc, /DELETE \| `\/api\/feedback\/:id`/);
-		assert.match(doc, /GET \| `\/api\/triage\/filtered`/);
 		assert.match(doc, /POST \| `\/api\/brief\/stories\/:articleId\/less-like-this`/);
 		assert.match(doc, /POST \| `\/api\/brief\/stories\/:articleId\/remove`/);
-		assert.match(doc, /filteredOut/);
 		assert.match(doc, /Session/);
-		assert.match(doc, /CFP/);
 		assert.match(doc, /NEWS-46/);
 	});
 
 	it('retires xcancel ingest and points X history at birdclaw (NEWS-123)', () => {
 		const doc = readFileSync(join(root, 'docs/MVP_API_COMPAT.md'), 'utf8');
-		const fetchRow = compatRow(doc, 'POST', '/api/fetch');
-		assert.doesNotMatch(fetchRow, /optional xcancel/i);
-		assert.doesNotMatch(fetchRow, /`xcancel`/);
 		assert.match(doc, /birdclaw/i);
 		assert.match(doc, /NEWS-123/);
 		assert.doesNotMatch(doc, /Empty `XCANCEL_PROFILES`/);
@@ -127,6 +109,19 @@ describe('NEWS-43 MVP API compat surface', () => {
 			/\| `\/api\/(?:radar|claims|classify|enrich|batches\/[^/`]+\/claims|brief\/(?:membership|accept|unaccept|track|untrack))/,
 		);
 		assert.doesNotMatch(envExample, /(?:CLASSIFY|ENRICH|CLAIMS_EXTRACT)_BATCH_LIMIT/);
+	});
+
+	it('retires the refresh, scoring, summary and feedback routes (NEWS-572)', () => {
+		const src = ['app.ts', 'services/briefRoutes.ts']
+			.map((rel) => readFileSync(join(root, 'mvp/server/src', rel), 'utf8'))
+			.join('\n');
+		assert.doesNotMatch(src, /'(?:\/api)?\/(?:fetch|feedback|triage)\b|stories\/:articleId\/(?:summary|full)'/);
+		const doc = readFileSync(join(root, 'docs/MVP_API_COMPAT.md'), 'utf8');
+		assert.match(doc, /## Retired routes/);
+		assert.doesNotMatch(
+			doc,
+			/^\| \w+ \| `\/api\/(?:fetch|feedback|triage|brief\/stories\/:articleId\/(?:summary|full))/m,
+		);
 	});
 
 	it('documents seeds on the topic Brief (NEWS-98)', () => {

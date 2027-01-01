@@ -72,7 +72,7 @@ export function lessLikeThisOutletButton(domain: string): string {
 }
 
 export function lessLikeThisAddedCopy(name: string): string {
-	return `Added "${name}" to undesired topics. Matching stories are hidden the next time the Brief loads, and filtered out from the next refresh.`;
+	return `Added "${name}" to undesired topics. Matching stories are hidden the next time the Brief loads.`;
 }
 
 export function lessLikeThisAlreadyBlockedCopy(domain: string): string {

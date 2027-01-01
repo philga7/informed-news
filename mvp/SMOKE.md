@@ -1,8 +1,6 @@
-# MVP E2E smoke checklist
+# API smoke checklist
 
-Verify the greenfield path: **login → Refresh → dual citations + depth honesty + clusters / selection signal** (CFP always; curated RSS when `radar-sources.json` is present).
-
-There is no review step: a refresh runs the whole pipeline (sources → topic search → triage → Brief summaries → full stories) and the Brief at `/brief` shows triage's kept stories by topic ([docs/BRIEF.md](../docs/BRIEF.md)). X/Twitter history is not part of Refresh ([NEWS-123](https://informedcrew.atlassian.net/browse/NEWS-123); [docs/BIRDCLAW.md](../docs/BIRDCLAW.md)).
+A quick check of `mvp/server` on its own: **sign in → topics → Add story → it shows in the Brief → remove it**. Nothing here calls an outside service except the one page you add. The product UI is the shell on :5173.
 
 ## Prerequisites
 
@@ -10,7 +8,7 @@ There is no review step: a refresh runs the whole pipeline (sources → topic se
 
    ```bash
    cp mvp/.env.example mvp/.env
-   # Edit mvp/.env — set MVP_PASSWORD, SESSION_SECRET, and OLLAMA_API_KEY
+   # Edit mvp/.env — set MVP_PASSWORD and SESSION_SECRET
    ```
 
 2. Install and start:
@@ -21,58 +19,26 @@ There is no review step: a refresh runs the whole pipeline (sources → topic se
    npm run server   # or npm run dev (server + shell)
    ```
 
-3. API health: [http://localhost:3001/health](http://localhost:3001/health). Product UI is the shell on :5173; this checklist is **API-oriented** (the old React feed is archived at `_legacy/mvp-web/`).
+3. API health: [http://localhost:3001/health](http://localhost:3001/health).
 
-## Checklist (CFP-only)
-
-Use curl + session cookie (see Optional API-only checks below). Interactive React feed steps require optionally running `_legacy/mvp-web` — not the product path.
+## Checklist
 
 | Step | Action | Pass when |
 |------|--------|-----------|
-| 1. Login | `POST /api/login` with `MVP_PASSWORD` | `{"ok":true}` + session cookie |
-| 2. Refresh | `POST /api/fetch` | Status shows fetched count; articles include CFP `sourceKind`; response has **no** `xcancel` field |
-| 3. Depth honesty | Inspect article JSON after fetch | Some `bodyStatus: ok` with `bodyText`; others unavailable/blocked — not silent |
-| 4. Publisher title / selection | Find item whose `publisherTitle` differs from CFP `title` | Both present when scrape succeeded; selection signal fields honest (not a truth verdict) |
-| 5. Dual links | Inspect `citations` | **CFP** \| **Original** when scrape succeeded |
-| 6. Topic Brief | `GET /api/brief/overview` with the session cookie after a refresh (without it: only `ok`, `version` and `signedIn: false`) | `ok: true`, `sections` per desired topic with kept stories, `refresh.lastSuccess` set (kept stories need topics + triage; Jev / Ollama keys optional) |
-| 7. Manual seed (optional) | `POST /api/brief/seed` with `{ "title": "Smoke test seed", "topicId": "<desired topic id from GET /api/topics>", "urls": ["https://example.com/story"] }` | `ok: true` with `articleId`, `clusterId`, `topicId`; `GET /api/brief/overview` (session cookie) lists `articleId` first in that topic's section (pinned, **Added by you** on `/`). A muted or duplicate story → `409` with the reason. Undo with `POST /api/brief/stories/<articleId>/remove` → `{ "ok": true }` (NEWS-98) |
-
-## Checklist (curated RSS)
-
-With committed `mvp/server/config/radar-sources.json` present (default in repo), repeat Refresh:
-
-| Step | Action | Pass when |
-|------|--------|-----------|
-| 8. Refresh with curated | `POST /api/fetch` | Response includes `curated: { skipped, sources, fetched, errors, articles }`; ≥1 article has `sourceKind: "rss"` |
-| 9. Curated citations | Inspect an RSS article | Citations use the source name + article URL (not CFP labels) |
-| 10. Honest failure | If one feed fails (network / parse) | CFP still succeeds; failure appears in `curated.errors` — not silent |
-
-Empty or missing `radar-sources.json` keeps CFP-only Refresh green (`curated.skipped: true`); no RSS items required.
-
-## Optional API-only checks
-
-Frozen compat surface (health + articles/fetch while the shell is the UI): [docs/MVP_API_COMPAT.md](../docs/MVP_API_COMPAT.md).
-
-With a valid session cookie (after browser login), or via curl after `POST /api/login`:
+| 1. Sign in | `POST /api/login` with `MVP_PASSWORD` | `{"ok":true}` + session cookie |
+| 2. Topics | `GET /api/topics` | `ok: true` with the topic list |
+| 3. Empty Brief | `GET /api/brief/overview` with the session cookie (without it: only `ok`, `version` and `signedIn: false`) | `ok: true`; every desired topic is in `sections` or `quiet` |
+| 4. Add story | `POST /api/brief/seed` with `{ "title": "Smoke test seed", "topicId": "<desired topic id from step 2>", "urls": ["https://example.com/story"] }` | `ok: true` with `articleId`; step 3 again lists that id in the topic's section. A muted or duplicate story → `409` with the reason |
+| 5. Remove | `POST /api/brief/stories/<articleId>/remove` | `{ "ok": true }`, and the id is gone from the overview |
+| 6. Retired routes | `POST /api/fetch` with the session cookie | `404` ([NEWS-572](https://informedcrew.atlassian.net/browse/NEWS-572)) |
 
 ```bash
 curl -s http://localhost:3001/health
 curl -s -c /tmp/mvp-cookies -X POST http://localhost:3001/api/login \
   -H 'Content-Type: application/json' \
   -d "{\"password\":\"$MVP_PASSWORD\"}"
-curl -s -b /tmp/mvp-cookies -X POST http://localhost:3001/api/fetch
-curl -s -b /tmp/mvp-cookies http://localhost:3001/api/articles | head
+curl -s -b /tmp/mvp-cookies http://localhost:3001/api/topics | head -c 400
+curl -s -b /tmp/mvp-cookies http://localhost:3001/api/brief/overview
 ```
 
-Quick body-status spot-check (after fetch):
-
-```bash
-curl -s -b /tmp/mvp-cookies http://localhost:3001/api/articles \
-  | node -e 'let d="";process.stdin.on("data",c=>d+=c);process.stdin.on("end",()=>{const a=JSON.parse(d).articles||JSON.parse(d);const rows=(Array.isArray(a)?a:[]).slice(0,8).map(x=>({sourceKind:x.sourceKind,bodyStatus:x.bodyStatus,hasBody:Boolean(x.bodyText)}));console.log(rows)})'
-```
-
-## Notes
-
-- Fetch alone confirms CFP RSS + publisher URL scrape + **best-effort body scrape** (no paywall bypass). The same `POST /api/fetch` also runs enabled curated RSS when config is present (CFP → curated → topic search).
-- Depth honesty on the card: excerpt when original text is present; honest unavailable/blocked when not.
-- Selection signal: differing CFP vs publisher headlines (and missing publisher original) are plain-language cues — not a partisan blindspot score or truth verdict.
+Every route and its answers: [docs/MVP_API_COMPAT.md](../docs/MVP_API_COMPAT.md). How the Brief works: [docs/BRIEF.md](../docs/BRIEF.md).

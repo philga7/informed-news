@@ -11,7 +11,7 @@ When you need tweet evidence or account history, use **[birdclaw](https://github
 - Optional cached live sync through operator-owned transports
 - Read-only **MCP** for agents against the local cache (no DMs / no write tools in that path)
 
-It is archive-first and operator-owned. It does not replace CFP, curated RSS, or topic search.
+It is archive-first and operator-owned. It does not feed the site.
 
 ## Operator path (when tweet evidence is needed again)
 
@@ -28,7 +28,7 @@ It is archive-first and operator-owned. It does not replace CFP, curated RSS, or
 
 ## Legacy store rows
 
-Articles already stored with `sourceKind: 'xcancel'` remain readable (tweet text as body, `bodyStatus: not_applicable`). Refresh no longer creates new ones. Classify and triage still treat that kind as a normal article when present.
+Articles already stored with `sourceKind: 'xcancel'` remain readable (tweet text as body, `bodyStatus: not_applicable`). Nothing creates new ones, and the Brief does not show them.
 
 ## Out of scope here
 

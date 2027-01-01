@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * Topics and Filtered out in the shell (NEWS-311). The routes are mocked, as in
+ * Edit topics in the shell (NEWS-311). The routes are mocked, as in
  * story-timeline-wrap.spec.ts. jsdom has no layout, hence Playwright for the
  * phone widths: long text must wrap, so the page never scrolls sideways.
  */
@@ -61,34 +61,6 @@ async function installApi(page: Page, topics: Topic[]): Promise<{ topics: Topic[
 			}),
 		),
 	);
-	await page.route('**/api/triage/filtered**', (route) =>
-		route.fulfill(
-			json({
-				ok: true,
-				scope: 'last',
-				run: null,
-				counts: { clickbait: 1 },
-				items: [
-					{
-						articleId: 'a1',
-						title: LONG,
-						url: LONG,
-						publisherDomain: LONG,
-						publishedAt: null,
-						sourceKind: 'search',
-						reason: 'clickbait',
-						group: 'clickbait',
-						final: true,
-						stage: 'headline',
-						mutedBy: null,
-						topics: [{ id: 't1', name: LONG }],
-						duplicateOf: null,
-						triagedAt: '2026-12-01T12:05:00.000Z',
-					},
-				],
-			}),
-		),
-	);
 	return state;
 }
 
@@ -108,16 +80,15 @@ test('add a topic, then remove it', async ({ page }) => {
 });
 
 for (const width of [375, 390]) {
-	for (const path of ['/shell/admin/categories', '/shell/filtered']) {
+	for (const path of ['/shell/admin/categories']) {
 		test(`${path} does not scroll sideways at ${width}px`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 800 });
 			await installApi(page, [
 				topic('t1', LONG, { description: LONG, keywords: [LONG], searchQuery: LONG, notes: LONG }),
 			]);
 			await page.goto(path);
-			await expect(page.getByRole('heading', { level: 1, name: path === '/shell/admin/categories' ? 'Categories & topics' : 'Filtered out' })).toBeVisible();
-			if (path === '/shell/admin/categories') await expect(page.getByRole('article', { name: LONG })).toBeVisible();
-			else await expect(page.getByTestId('filtered-item')).toBeVisible();
+			await expect(page.getByRole('heading', { level: 1, name: 'Categories & topics' })).toBeVisible();
+			await expect(page.getByRole('article', { name: LONG })).toBeVisible();
 
 			const overflow = await page.evaluate(() => ({
 				scrollWidth: document.documentElement.scrollWidth,

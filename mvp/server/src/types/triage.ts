@@ -18,10 +18,6 @@ export const TRIAGE_STATIC_REASONS = [
 ] as const;
 export type TriageStaticReason = (typeof TRIAGE_STATIC_REASONS)[number];
 export type TriageReason = TriageStaticReason | `muted:${string}` | `blocklist:${string}`;
-export const NON_FINAL_REASONS: ReadonlySet<TriageReason> = new Set<TriageReason>([
-  'not_scored_budget',
-  'not_scored_error',
-]);
 
 export type TriageStatus = 'kept' | 'dropped';
 export type TriageStage =

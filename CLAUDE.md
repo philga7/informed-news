@@ -4,7 +4,7 @@ Repo-specific notes. Shared rules live in `~/.claude/CLAUDE.md`. Product invaria
 
 ## What this is
 
-Informed News: an OSINT-oriented product shell. The operator's topics drive sources and filtering. The shell (`apps/web`) is the only UI; Kite was removed (NEWS-313). `npm run dev` runs the server plus the shell dev server. `mvp/server` owns the pipeline and owned-brief adapter.
+Informed News: an OSINT-oriented product shell. The shell (`apps/web`) is the only UI; Kite was removed (NEWS-313). `npm run dev` runs the server plus the shell dev server. `mvp/server` owns the pipeline and owned-brief adapter.
 
 Jira: project **NEWS** (informedcrew.atlassian.net, cloudId `ebcd227d-1f6d-4a54-a6d7-cfe70e377a50`). Details are in `.cursor/rules/jira-news.mdc`. Ordering lives in `docs/ROADMAP.md`.
 
@@ -32,13 +32,13 @@ cd apps/web && bun run build
 npm run test:e2e             # local only; hermetic stack, not CI
 ```
 
-Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without spending refresh budget.
+The server's only timer prunes old stored stories and spends nothing; `REFRESH_INTERVAL_HOURS=off` turns it off. Anthropic is the only paid AI provider, used in `feeders/` only ([decision](docs/decisions/2027-01-01-anthropic-only.md)).
 
 ## Layout
 
 | Path | Role |
 |---|---|
-| `apps/web/` | The UI (SvelteKit shell): dashboard at `/` and `/shell`, Brief on All topics (`/shell/topics`) and topic pages (`/shell/topics/<id>`; `/brief` and `/latest/…` redirect there), Edit topics, Filtered. Unit tests live there |
+| `apps/web/` | The UI (SvelteKit shell): dashboard at `/` and `/shell`, Brief on All topics (`/shell/topics`) and topic pages (`/shell/topics/<id>`; `/brief` and `/latest/…` redirect there), Edit topics. Unit tests live there |
 | `mvp/server/` | Express API + pipeline |
 | `mvp/data/` | Runtime JSON (never commit) |
 | `mvp/.env` | Secrets (never commit); see `mvp/.env.example` |
@@ -46,7 +46,7 @@ Set `REFRESH_INTERVAL_HOURS=off` when you need the server up without spending re
 | `docs/PRODUCT_SPEC.md` | What the product does now, in plain language (updated when behavior changes) |
 | `docs/WHATS_NEW.md` | Reader-facing changelog (not semantic-release `CHANGELOG.md`). Written only by `npm run docs:collect` from `docs/whats-new.d/` |
 | `docs/whats-new.d/`, `docs/decisions/` | One file per change; the collect PR folds them into `WHATS_NEW.md` and the `DECISIONS.md` index |
-| `docs/` | Brief, triage, owned-brief, birdclaw, etc. |
+| `docs/` | Brief, owned-brief, birdclaw, etc. |
 | `.cursor/skills/` | Repo skills; `news-ship-loop` is the ship entry point |
 | `AGENTS.md` | Product invariants for agents |
 | `tests/` | Root `node --test` contracts (wired via `test:repo`) |

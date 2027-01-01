@@ -17,10 +17,6 @@ const ALLOWED_VALUES = [
   /^change-me/,
   /^(true|false|off|no|0)$/,
   /^\d+$/,
-  /^https:\/\/citizenfreepress\.com\/feed\/$/,
-  /^http:\/\/searxng:8080$/,
-  /^http:\/\/127\.0\.0\.1:8888$/,
-  /^(glm-5\.3-flash|jev-1\.13\.0)$/,
 ];
 
 const KEY_VALUES = {
@@ -88,4 +84,11 @@ test("mvp/.env.example groups required and optional keys", () => {
   assert.match(text, /^# Required/m);
   assert.match(text, /^# Optional/m);
   assert.ok(text.indexOf("# Required") < text.indexOf("# Optional"));
+});
+
+test(".env.example names no retired provider or fetch setting (NEWS-572)", () => {
+  const retired = [...parseExample().keys()].filter((key) =>
+    /^(OLLAMA_|TYPESAFE_|TRIAGE_|COURTLISTENER_|SEARXNG_|TOPIC_SEARCH_|CFP_FEED_URL$|(RADAR_)?FETCH_LIMIT$)/.test(key),
+  );
+  assert.deepEqual(retired, []);
 });

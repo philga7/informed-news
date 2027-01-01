@@ -1,23 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { REFRESH_ERROR, REFRESH_LOGIN, REFRESH_POLL_MAX_MS, REFRESH_POLL_MS } from '$lib/brief/briefClient';
 import { installBriefFetchMock, jsonResponse } from '$lib/brief/fetchMock';
 import { beginWrite, endWrite } from './pendingWrites';
 import { createRefreshWatch, FIRST_TIMES_WAIT_MS, REFRESH_RECHECK_MS, type RefreshWatchState } from './refreshWatch';
 
-type Last = { ok: boolean; completedAt: string } | null;
-
-function overview(partial: { running?: boolean; last?: Last; signedIn?: boolean; keysOn?: boolean }) {
-	return {
-		ok: true,
-		version: '9.9.9',
-		signedIn: partial.signedIn ?? true,
-		keysOn: partial.keysOn ?? true,
-		refresh: {
-			running: partial.running ?? false,
-			runningSince: partial.running ? '2026-12-06T20:00:00.000Z' : null,
-			last: partial.last ?? null,
-		},
-	};
+function overview(partial: { version?: string; signedIn?: boolean }) {
+	return { ok: true, version: partial.version ?? '9.9.9', signedIn: partial.signedIn ?? true };
 }
 
 const UPDATES = { storiesAt: '2026-12-06T21:00:00.000Z', cfpAt: null, alertsAt: null };
@@ -36,68 +23,7 @@ afterEach(() => {
 });
 
 describe('createRefreshWatch (NEWS-345)', () => {
-	it('watches a running refresh until it ends, then enables Refresh and reads the times again', async () => {
-		vi.useFakeTimers({ shouldAdvanceTime: true });
-		let running = true;
-		let updatesReads = 0;
-		const mock = installBriefFetchMock(({ url }) => {
-			if (url === '/api/brief/overview') return jsonResponse(200, overview({ running }));
-			if (url === '/api/dashboard/updates') {
-				updatesReads += 1;
-				return jsonResponse(200, { ok: true, updates: UPDATES });
-			}
-			return jsonResponse(404, { ok: false });
-		});
-		restore = mock.restore;
-		const { watch, last } = track();
-		await watch.load();
-		expect(last().status?.running).toBe(true);
-		expect(updatesReads).toBe(1);
-		running = false;
-		await vi.advanceTimersByTimeAsync(REFRESH_POLL_MS);
-		await vi.waitFor(() => expect(last().status?.running).toBe(false));
-		await vi.waitFor(() => expect(updatesReads).toBe(2));
-		expect(last().updates).toEqual(UPDATES);
-		watch.stop();
-	});
-
-	it('shows Refresh failed, keeps it while no newer run is known, and clears it after a newer successful run', async () => {
-		const known: Last = { ok: true, completedAt: '2026-12-06T22:00:00.000Z' };
-		let last: Last = known;
-		const mock = installBriefFetchMock(({ url, method }) => {
-			if (url === '/api/brief/overview') return jsonResponse(200, overview({ last }));
-			if (url === '/api/fetch' && method === 'POST') return jsonResponse(502, { ok: false });
-			return jsonResponse(404, { ok: false });
-		});
-		restore = mock.restore;
-		const { watch, last: state } = track();
-		await watch.load();
-		await watch.refresh();
-		expect(state().message).toBe(REFRESH_ERROR);
-		await watch.load();
-		expect(state().message).toBe(REFRESH_ERROR);
-		last = { ok: true, completedAt: '2026-12-06T22:05:00.000Z' };
-		await watch.load();
-		expect(state().message).toBeNull();
-		watch.stop();
-	});
-
-	it('shows the login line, not Refresh failed, when the refresh POST is refused signed out', async () => {
-		const mock = installBriefFetchMock(({ url, method }) => {
-			if (url === '/api/brief/overview') return jsonResponse(200, overview({}));
-			if (url === '/api/fetch' && method === 'POST') return jsonResponse(401, { ok: false });
-			return jsonResponse(404, { ok: false });
-		});
-		restore = mock.restore;
-		const { watch, last } = track();
-		await watch.load();
-		await watch.refresh();
-		expect(last().message).toBe(REFRESH_LOGIN);
-		expect(last().refreshing).toBe(false);
-		watch.stop();
-	});
-
-	it('has no status for a signed-out overview, so the header leaves out Refresh', async () => {
+	it('has no status for a signed-out overview, so the header leaves out the times', async () => {
 		const mock = installBriefFetchMock(({ url }) => {
 			if (url === '/api/brief/overview') return jsonResponse(200, overview({ signedIn: false }));
 			return jsonResponse(404, { ok: false });
@@ -106,7 +32,6 @@ describe('createRefreshWatch (NEWS-345)', () => {
 		const { watch, last } = track();
 		await watch.load();
 		expect(last().status).toBeNull();
-		expect(mock.calls.some((call) => call.url === '/api/fetch')).toBe(false);
 		watch.stop();
 	});
 
@@ -220,8 +145,8 @@ describe('createRefreshWatch hardening (NEWS-353)', () => {
 	it('ignores an older overview read that arrives after a newer one', async () => {
 		let releaseFirst: (response: Response) => void = () => {};
 		let reads = 0;
-		const older = overview({ running: true, last: { ok: false, completedAt: '2026-12-06T20:00:00.000Z' } });
-		const newer = overview({ running: false, last: { ok: true, completedAt: '2026-12-06T22:00:00.000Z' } });
+		const older = overview({ version: 'older' });
+		const newer = overview({ version: 'newer' });
 		const mock = installBriefFetchMock(({ url }) => {
 			if (url === '/api/brief/overview') {
 				reads += 1;
@@ -238,25 +163,23 @@ describe('createRefreshWatch hardening (NEWS-353)', () => {
 		const first = watch.load();
 		await vi.waitFor(() => expect(reads).toBe(1));
 		await watch.load();
-		expect(watch.state.status?.running).toBe(false);
+		expect(watch.state.status?.version).toBe('newer');
 		const changes = seen.length;
 		releaseFirst(jsonResponse(200, older));
 		await first;
-		expect(watch.state.status?.running).toBe(false);
-		expect(watch.state.status?.lastFetchOk).toBe(true);
-		expect(watch.state.message).toBeNull();
+		expect(watch.state.status?.version).toBe('newer');
 		expect(seen.length).toBe(changes);
 		expect(bodies).toEqual([newer]);
 		watch.stop();
 	});
 
-	it('stop() clears the poll timer, so nothing more is read or reported', async () => {
+	it('stop() clears the re-check timer, so nothing more is read or reported', async () => {
 		vi.useFakeTimers({ shouldAdvanceTime: true });
 		let reads = 0;
 		const mock = installBriefFetchMock(({ url }) => {
 			if (url === '/api/brief/overview') {
 				reads += 1;
-				return jsonResponse(200, overview({ running: true }));
+				return jsonResponse(200, overview({}));
 			}
 			if (url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: UPDATES });
 			return jsonResponse(404, { ok: false });
@@ -265,38 +188,14 @@ describe('createRefreshWatch hardening (NEWS-353)', () => {
 		const seen: RefreshWatchState[] = [];
 		const watch = createRefreshWatch({ onChange: (state) => seen.push(state) });
 		await watch.load();
+		watch.start();
 		expect(reads).toBe(1);
 		const changes = seen.length;
 		watch.stop();
 		expect(vi.getTimerCount()).toBe(0);
-		await vi.advanceTimersByTimeAsync(REFRESH_POLL_MS * 5);
+		await vi.advanceTimersByTimeAsync(REFRESH_RECHECK_MS * 2);
 		expect(reads).toBe(1);
 		expect(seen.length).toBe(changes);
-	});
-
-	it('stops polling at the poll limit and leaves the running line, with no failure', async () => {
-		vi.useFakeTimers();
-		let reads = 0;
-		const mock = installBriefFetchMock(({ url }) => {
-			if (url === '/api/brief/overview') {
-				reads += 1;
-				return jsonResponse(200, overview({ running: true }));
-			}
-			if (url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: UPDATES });
-			return jsonResponse(404, { ok: false });
-		});
-		restore = mock.restore;
-		const { watch, last } = track();
-		await watch.load();
-		await vi.advanceTimersByTimeAsync(REFRESH_POLL_MAX_MS);
-		const atLimit = reads;
-		expect(atLimit).toBe(1 + REFRESH_POLL_MAX_MS / REFRESH_POLL_MS);
-		await vi.advanceTimersByTimeAsync(REFRESH_POLL_MS * 10);
-		expect(reads).toBe(atLimit);
-		expect(vi.getTimerCount()).toBe(0);
-		expect(last().status?.running).toBe(true);
-		expect(last().message).toBeNull();
-		watch.stop();
 	});
 
 	it('still reports a dropped load as finished, so the page does not wait on it', async () => {
@@ -318,10 +217,10 @@ describe('createRefreshWatch hardening (NEWS-353)', () => {
 		await vi.waitFor(() => expect(reads).toBe(1));
 		await watch.load();
 		expect(loaded).toBe(1);
-		releaseFirst(jsonResponse(200, overview({ running: true })));
+		releaseFirst(jsonResponse(200, overview({ version: 'older' })));
 		await first;
 		expect(loaded).toBe(2);
-		expect(watch.state.status?.running).toBe(false);
+		expect(watch.state.status?.version).toBe('9.9.9');
 		watch.stop();
 	});
 });

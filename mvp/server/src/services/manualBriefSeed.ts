@@ -14,11 +14,12 @@ import {
 } from '../store/index.js';
 import { scrapePublisherBody, type PublisherBodyResult } from './publisherBodyScrape.js';
 import { publisherDomainFromUrl } from './publisherScrape.js';
+import { isAddedStory } from './addedStories.js';
 import { TRIAGE_WINDOW_HOURS } from './triageConfig.js';
 import { seedOutletCount, storiesAreDuplicates } from './triageDedupe.js';
 import { muteReason } from './triageKeywords.js';
 
-/** Single attempt, shorter than the refresh scrape: the operator is waiting on the save. */
+/** Single attempt: the operator is waiting on the save. */
 export const MANUAL_SEED_SCRAPE_TIMEOUT_MS = 8000;
 
 const WINDOW_MS = TRIAGE_WINDOW_HOURS * 60 * 60 * 1000;
@@ -246,7 +247,7 @@ function findKeptDuplicate(
 ): { record: TriageRecord; article: Article } | null {
   const byId = new Map(articles.map((a) => [a.id, a]));
   for (const record of Object.values(triage.records)) {
-    if (record.status !== 'kept') continue;
+    if (!isAddedStory(record)) continue;
     const article = byId.get(record.articleId);
     if (!article || !inWindow(article, now)) continue;
     if (
@@ -263,8 +264,8 @@ function findKeptDuplicate(
 
 /**
  * Save an operator seed as a kept story under one desired topic. Refused (nothing
- * written) when a mute rule / undesired topic would hide it or it duplicates a kept
- * story in the window.
+ * written) when a mute rule / undesired topic would hide it or it duplicates a story
+ * added in the window.
  */
 export async function createManualSeed(
   input: ManualSeedInput,
@@ -338,7 +339,7 @@ export async function createManualSeed(
     labels: [],
     duplicateOf: null,
     memberIds: [],
-    outletCount: seedOutletCount(saved, []),
+    outletCount: seedOutletCount(saved),
     significance: null,
     bodyChecked: false,
     jevCalls: 0,
@@ -368,9 +369,8 @@ export type RemoveManualSeedResult =
   | { ok: false; status: 409; error: 'not_a_seed' };
 
 /**
- * Take a seed off the Brief: delete its triage record (no dropped trace) and the
- * records triage dropped as its duplicates, so those articles are re-triaged on
- * their own at the next refresh. The article stays in the store until the article prune drops it.
+ * Take a seed off the Brief: delete its triage record and the records dropped as its duplicates.
+ * The article stays in the store until the article prune drops it.
  */
 export async function removeManualSeed(
   articleId: string,

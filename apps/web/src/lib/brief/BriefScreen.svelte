@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { signInHere } from '$lib/shell/signInReturn';
 	import { goto, replaceState } from '$app/navigation';
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
@@ -7,8 +6,6 @@
 	import { TOPICS_EDIT_HREF, TOPICS_HREF } from '$lib/topics/myTopics';
 	import { readViewerAdmin } from '$lib/shell/viewerAdmin';
 	import {
-		applyFullStory,
-		autoFullStoryRequestKeys,
 		BRIEF_ALL_FILTERED,
 		BRIEF_LESS_LABEL,
 		BRIEF_LEVEL_LABEL,
@@ -17,7 +14,6 @@
 		filteredCountLabel,
 		BRIEF_SEEN_SAVE_ERROR,
 		createSeenBatcher,
-		fullStoryErrorCopy,
 		groupTopicBrief,
 		hideFilteredStories,
 		isTopicBriefStory,
@@ -25,47 +21,30 @@
 		moreLabel,
 		newlyExpandedKeys,
 		openKeysForFilterDecision,
-		nextRefreshLabel,
 		quietLine,
 		SHARED_STORY_NOT_FOUND,
 		shouldFilterStory,
-		shouldRequestFullStory,
 		storyKey,
 		storyKeys,
 		survivingExpandedStories,
 		toggleExpandAllKeys,
-		updatedLabel,
 		type ContentFilterSettings,
 	} from './assemble';
 	import {
 		buildSeedPayload,
-		fetchFilteredVerdicts,
-		fetchRefreshState,
 		fetchSeedTopics,
-		filteredOutLinkLabel,
 		deleteBriefSeen,
 		loadBrief,
 		postBriefSeen,
-		postFullStory,
-		postRefresh,
 		postSeed,
-		postSummary,
 		readSinglePage,
 		readStoryCount,
-		REFRESH_ERROR,
-		REFRESH_LOGIN,
-		REFRESH_POLL_MAX_MS,
-		REFRESH_POLL_MS,
-		settleRefresh,
 		sharedHrefVisit,
 		storyIndexFromPath,
 		type BriefStatus,
 		type BriefStory,
-		type FilteredVerdictItem,
 		type SeedTopic,
 	} from './briefClient';
-	import FetchStatus from '$lib/dashboard/FetchStatus.svelte';
-	import FilteredVerdictList from './FilteredVerdictList.svelte';
 	import {
 		createGgDetector,
 		createKeyboardSelection,
@@ -104,9 +83,6 @@
 		onSignedOut?: () => void;
 	} = $props();
 
-	const VERDICT_VIEWS = ['approved', 'filtered', 'all'] as const;
-	type VerdictView = (typeof VERDICT_VIEWS)[number];
-
 	const SETTINGS_TABS = ['language', 'stories', 'about', 'filters'] as const;
 	type SettingsTab = (typeof SETTINGS_TABS)[number];
 
@@ -134,11 +110,6 @@
 	let singlePage = $state(false);
 	let expandedStories = $state<Record<string, boolean>>({});
 	let readStories = $state<Record<string, boolean>>({});
-	let summaryRequests = $state<Record<string, 'loading' | 'login' | 'error'>>({});
-	let fullStoryRequests = $state<
-		Record<string, { phase: 'loading' | 'login' | 'error'; message?: string }>
-	>({});
-	let clockNow = $state(new Date());
 	let seenError = $state(false);
 	let readAnnouncement = $state('');
 	const seen = createSeenBatcher({
@@ -163,24 +134,13 @@
 		readStories = next;
 		seen.add(fresh);
 	}
-	const fullStarted = new Set<string>();
 	let previousExpanded: Record<string, boolean> = {};
 	let openMore = $state<Record<string, boolean>>({});
 	let revealed = $state<Set<string>>(new Set());
 	let matchByKey = $state<Record<string, string[]>>({});
 	let filterSessionSawOpen = $state(false);
-	let verdictView = $state<VerdictView>('approved');
-	let filteredItems = $state<FilteredVerdictItem[] | null>(null);
-	let filteredLoading = $state(false);
-	let filteredUnauthenticated = $state(false);
-	let filteredRequested = false;
-	let filteredLoadSeq = 0;
-	let refreshing = $state(false);
-	let refreshMessage = $state<string | null>(null);
-	/** False after destroy so an in-flight overview read does not reload or start another poll. */
-	let refreshWatchAlive = true;
-	/** The single poll while the loaded status says a fetch is already running. */
-	let runningWatch: { timer: number | null; waited: number } | null = null;
+	/** False after destroy, so a late read tells the page nothing. */
+	let alive = true;
 	let selectedIndex = $state(-1);
 	let announcement = $state('');
 	let sharedActive = $state(false);
@@ -191,7 +151,7 @@
 	let settingsTab = $state<SettingsTab>('language');
 	let addStoryOpen = $state(false);
 	/**
-	 * NEWS-445: Refresh, Add story, Less like this, Remove and feedback change what every reader sees,
+	 * NEWS-445: Add story, Less like this and Remove change what every reader sees,
 	 * so they are the admin's alone. Hidden until /api/me says this reader is the admin.
 	 */
 	let admin = $state(false);
@@ -208,8 +168,6 @@
 	let carryKey: string | null = null;
 	let lastSharedHref = '';
 	let linkedAppliedPath = '';
-	const requestedSummaries = new Set<string>();
-	const summaryGeneration = new Map<string, number>();
 
 	const showTopics = $derived(loaded && overview !== null && !singlePage && !sharedActive);
 	const grouped = $derived(
@@ -261,10 +219,10 @@
 	);
 	const renderedStories = $derived.by(() => {
 		if (!loaded || sharedActive) return [];
-		if (showTopics) return showsApproved(verdictView) ? visibleTopicStories : [];
+		if (showTopics) return visibleTopicStories;
 		return flatShown;
 	});
-	/** Read controls need a sign-in, as Refresh does (NEWS-221). */
+	/** Read controls need a sign-in (NEWS-221). */
 	const canMarkRead = $derived(status?.signedIn === true);
 	/** So do Brief settings, whichever way they open (NEWS-357). */
 	const canSet = $derived(status?.signedIn === true);
@@ -281,49 +239,6 @@
 	);
 	const coreTopics = $derived(seedTopics.filter((topic) => topic.level === 'core'));
 	const watchTopics = $derived(seedTopics.filter((topic) => topic.level === 'watch'));
-
-	function showsApproved(view: VerdictView): boolean {
-		switch (view) {
-			case 'approved':
-			case 'all':
-				return true;
-			case 'filtered':
-				return false;
-			default: {
-				const unreachable: never = view;
-				return unreachable;
-			}
-		}
-	}
-
-	function showsFiltered(view: VerdictView): boolean {
-		switch (view) {
-			case 'filtered':
-			case 'all':
-				return true;
-			case 'approved':
-				return false;
-			default: {
-				const unreachable: never = view;
-				return unreachable;
-			}
-		}
-	}
-
-	function verdictLabel(view: VerdictView): string {
-		switch (view) {
-			case 'approved':
-				return 'Approved';
-			case 'filtered':
-				return 'Filtered';
-			case 'all':
-				return 'All';
-			default: {
-				const unreachable: never = view;
-				return unreachable;
-			}
-		}
-	}
 
 	function settingsLabel(tab: SettingsTab): string {
 		switch (tab) {
@@ -400,6 +315,14 @@
 		});
 	}
 
+	/** Following the link to the original is opening the story, so it counts as read. */
+	function followStory(story: BriefStory): void {
+		if (!canMarkRead || !story.id || !isTopicBriefStory(story)) return;
+		markRead([story.id]);
+		// The page is about to go, so don't wait for the batch.
+		void seen.flush();
+	}
+
 	function markAllRead(): void {
 		const ids: string[] = [];
 		for (const story of renderedStories) {
@@ -422,6 +345,7 @@
 	}
 
 	function expandAll(): void {
+		if (!admin) return;
 		const list = renderedStories;
 		expandedStories = toggleExpandAllKeys(
 			list.map((story) => storyKey(story)),
@@ -435,6 +359,15 @@
 		if (!story || sharedActive) return;
 		if (kind !== 'close' && isBlurred(story)) {
 			revealStory(story);
+			return;
+		}
+		if (!admin) {
+			// Only the admin's cards unfold, so opening one follows its link.
+			if (kind !== 'close') {
+				document
+					.querySelector<HTMLAnchorElement>(`[data-story-index="${nav.selectedIndex}"] .article-links a`)
+					?.click();
+			}
 			return;
 		}
 		const key = storyKey(story);
@@ -610,114 +543,15 @@
 			readStories = { ...readStories, ...Object.fromEntries(serverSeen.map((id) => [id, true])) };
 		}
 		overview = data.overview;
-		// A failed overview read must not hide Refresh or its failure message.
+		// A failed overview read must not hide the signed-in controls.
 		status = data.status ?? status;
 		categoryName = data.categoryName;
 		const first = !loaded;
 		loaded = true;
 		// Not after this Brief is gone: a late read must not end a newer Brief's wait (NEWS-363).
-		if (first && refreshWatchAlive) onLoaded?.();
-		if (data.status?.signedIn === false && refreshWatchAlive) onSignedOut?.();
+		if (first && alive) onLoaded?.();
+		if (data.status?.signedIn === false && alive) onSignedOut?.();
 		expandedStories = survivingExpandedStories(previous, data.stories);
-		// Clear the one-shot latch here, not from a render effect. Fetch again
-		// only when Filtered or All is already showing.
-		filteredRequested = false;
-		if (showsFiltered(verdictView)) void loadFiltered();
-		watchRunningFetch();
-	}
-
-	function clearRunningWatch(): void {
-		if (!runningWatch) return;
-		if (runningWatch.timer !== null) window.clearTimeout(runningWatch.timer);
-		runningWatch = null;
-	}
-
-	/**
-	 * A load that found a fetch already running has no click to settle. Read the
-	 * overview until that run stops, then reload. Do not POST. Do not call
-	 * settleRefresh: an older finished run is this run's result, not a failure.
-	 * At the poll cap, leave “Refreshing…” and do not invent a failure.
-	 */
-	function watchRunningFetch(): void {
-		// The click path awaits postRefresh and settleRefresh itself.
-		if (!browser || !refreshWatchAlive || refreshing) return;
-		if (!status?.running) {
-			clearRunningWatch();
-			return;
-		}
-		if (runningWatch) return;
-		const watch: { timer: number | null; waited: number } = { timer: null, waited: 0 };
-		runningWatch = watch;
-		const schedule = (): void => {
-			watch.timer = window.setTimeout(() => {
-				watch.timer = null;
-				void readRunningFetch();
-			}, REFRESH_POLL_MS);
-		};
-		const readRunningFetch = async (): Promise<void> => {
-			if (runningWatch !== watch) return;
-			watch.waited += REFRESH_POLL_MS;
-			const state = await fetchRefreshState();
-			if (!refreshWatchAlive || runningWatch !== watch) return;
-			if (state && !state.running) {
-				runningWatch = null;
-				await reload();
-				return;
-			}
-			if (!refreshWatchAlive || runningWatch !== watch) return;
-			if (watch.waited >= REFRESH_POLL_MAX_MS) {
-				runningWatch = null;
-				return;
-			}
-			schedule();
-		};
-		schedule();
-	}
-
-	async function refreshBrief(): Promise<void> {
-		// One control: signed in, keys on, and neither a click nor a server run already in flight.
-		if (refreshing || !status?.signedIn || !status.keysOn || status.running) return;
-		refreshing = true;
-		refreshMessage = null;
-		await seen.flush();
-		const clickedAt = Date.now();
-		const result = await postRefresh();
-		if (!result.ok && result.unauthenticated) {
-			refreshing = false;
-			refreshMessage = REFRESH_LOGIN;
-			return;
-		}
-		// The long POST can drop while the server keeps working. Ask the server before
-		// calling it a failure, and reload whenever the job ended.
-		const outcome = result.ok ? 'succeeded' : await settleRefresh(clickedAt);
-		await reload();
-		refreshing = false;
-		if (outcome === 'failed') refreshMessage = REFRESH_ERROR;
-		// reload() ran while this click was still in flight, so it did not start
-		// a watch. If that reload found a fetch still running, follow it.
-		watchRunningFetch();
-	}
-
-	async function loadFiltered(): Promise<void> {
-		if (filteredRequested) return;
-		filteredRequested = true;
-		const seq = ++filteredLoadSeq;
-		filteredLoading = true;
-		const result = await fetchFilteredVerdicts();
-		if (seq !== filteredLoadSeq) return;
-		filteredLoading = false;
-		if (result.ok) {
-			filteredItems = result.items;
-			filteredUnauthenticated = false;
-			return;
-		}
-		filteredItems = null;
-		filteredUnauthenticated = result.unauthenticated;
-	}
-
-	function setVerdict(view: VerdictView): void {
-		verdictView = view;
-		if (showsFiltered(view)) void loadFiltered();
 	}
 
 	async function viewLatest(): Promise<void> {
@@ -725,69 +559,6 @@
 		// paints the topic list on this page, then `goto` remounts BriefScreen and
 		// drops a selection made in that gap.
 		await goto(TOPICS_HREF);
-	}
-
-	function releaseSummary(id: string): void {
-		if (!requestedSummaries.delete(id)) return;
-		summaryGeneration.set(id, (summaryGeneration.get(id) ?? 0) + 1);
-		if (summaryRequests[id] === undefined) return;
-		const { [id]: _dropped, ...rest } = summaryRequests;
-		summaryRequests = rest;
-	}
-
-	async function requestSummary(id: string): Promise<void> {
-		const generation = (summaryGeneration.get(id) ?? 0) + 1;
-		summaryGeneration.set(id, generation);
-		summaryRequests = { ...summaryRequests, [id]: 'loading' };
-		const result = await postSummary(id);
-		if (summaryGeneration.get(id) !== generation) return;
-		if (!result.ok) {
-			summaryRequests = {
-				...summaryRequests,
-				[id]: result.unauthenticated ? 'login' : 'error',
-			};
-			return;
-		}
-		const { [id]: _done, ...rest } = summaryRequests;
-		summaryRequests = rest;
-		stories = stories.map((story) => {
-			if (story.id !== id) return story;
-			if (result.status === 'ok') {
-				return { ...story, short_summary: result.text, informed_summary_status: 'ok' };
-			}
-			return { ...story, short_summary: '', informed_summary_status: 'unavailable' };
-		});
-	}
-
-	async function requestFullStory(story: BriefStory): Promise<void> {
-		const id = story.id;
-		if (!id || !shouldRequestFullStory(story) || fullStarted.has(id)) return;
-		fullStarted.add(id);
-		fullStoryRequests = { ...fullStoryRequests, [id]: { phase: 'loading' } };
-		const result = await postFullStory(id);
-		if (!result.ok) {
-			fullStoryRequests = {
-				...fullStoryRequests,
-				[id]: result.unauthenticated
-					? { phase: 'login' }
-					: { phase: 'error', message: fullStoryErrorCopy(result.status, result.error) },
-			};
-			if (!result.unauthenticated) {
-				stories = stories.map((item) =>
-					item.id === id ? { ...item, informed_full_story_status: 'error' } : item,
-				);
-			}
-			return;
-		}
-		const { [id]: _done, ...rest } = fullStoryRequests;
-		fullStoryRequests = rest;
-		stories = stories.map((item) => (item.id === id ? applyFullStory(item, result.fullStory) : item));
-	}
-
-	/** Explicit user action for a card the budget guard skipped: one request, this card only. */
-	function loadFullStory(story: BriefStory): void {
-		if (story.id && story.informed_full_story_status === 'error') fullStarted.delete(story.id);
-		void requestFullStory(story);
 	}
 
 	$effect(() => {
@@ -843,36 +614,16 @@
 	});
 
 	$effect(() => {
-		if (!loaded) return;
-		for (const story of stories) {
-			const id = story.id;
-			if (!id || !isTopicBriefStory(story) || story.informed_summary_status !== 'missing') continue;
-			if (!expandedStories[storyKey(story)]) {
-				releaseSummary(id);
-				continue;
-			}
-			if (requestedSummaries.has(id)) continue;
-			requestedSummaries.add(id);
-			void requestSummary(id);
-		}
-	});
-
-	$effect(() => {
 		const current = { ...expandedStories };
 		const opened = newlyExpandedKeys(previousExpanded, current);
 		previousExpanded = current;
 		if (!loaded || opened.length === 0) return;
-		const fullKeys = new Set(autoFullStoryRequestKeys(opened, Object.values(current).filter(Boolean).length));
 		untrack(() => {
 			const ids: string[] = [];
 			for (const key of opened) {
 				const story = stories.find((item) => storyKey(item) === key);
 				if (!story?.id || !isTopicBriefStory(story)) continue;
 				ids.push(story.id);
-				if (fullKeys.has(key)) {
-					if (story.informed_full_story_status === 'error') fullStarted.delete(story.id);
-					void requestFullStory(story);
-				}
 			}
 			if (ids.length > 0) markRead(ids);
 		});
@@ -881,10 +632,7 @@
 	$effect(() => {
 		const story = sharedStory;
 		if (!story?.id || !loaded) return;
-		untrack(() => {
-			markRead([story.id as string]);
-			void requestFullStory(story);
-		});
+		untrack(() => markRead([story.id as string]));
 	});
 
 	$effect(() => {
@@ -983,19 +731,14 @@
 		const onHash = () => applyHash();
 		window.addEventListener('hashchange', onHash);
 		window.addEventListener('keydown', onKeyDown);
-		const clock = window.setInterval(() => {
-			clockNow = new Date();
-		}, 30_000);
 		void readViewerAdmin().then((value) => {
 			admin = value;
 		});
 		void reload();
 		return () => {
-			refreshWatchAlive = false;
-			clearRunningWatch();
+			alive = false;
 			window.removeEventListener('hashchange', onHash);
 			window.removeEventListener('keydown', onKeyDown);
-			window.clearInterval(clock);
 			void seen.flush();
 		};
 	});
@@ -1014,13 +757,11 @@
 		shared={sharedActive}
 		read={Boolean(story.id && readStories[story.id])}
 		canMarkRead={canMarkRead}
-		summaryPhase={story.id ? summaryRequests[story.id] : undefined}
-		fullPhase={story.id ? fullStoryRequests[story.id] : undefined}
 		onToggle={() => toggleStory(story)}
 		onReveal={() => revealStory(story)}
 		onReadToggle={() => toggleRead(story)}
-		onLoadFull={() => loadFullStory(story)}
 		onRemoved={() => removeStory(story)}
+		onFollowed={() => followStory(story)}
 		{admin}
 	/>
 {/snippet}
@@ -1038,26 +779,9 @@
 		</div>
 	</header>
 
-	<!-- Embedded: the shell header already carries Refresh and the fetch status. -->
 	{#if status && !embedded}
 		<div class="status" data-testid="brief-status">
 			<p>Version {status.version}</p>
-			{#if status.signedIn}
-				<p>{status.keysOn ? 'Keys on' : 'Provider keys off'}</p>
-				<FetchStatus
-					running={refreshing || status.running}
-					runningSince={status.runningSince}
-					lastFetchAt={status.lastFetchAt}
-					lastFetchOk={status.lastFetchOk}
-					keysOn={status.keysOn}
-					onRefresh={admin ? refreshBrief : undefined}
-				/>
-				{#if refreshMessage === REFRESH_LOGIN}
-					<p role="alert"><a href={signInHere()}>{REFRESH_LOGIN}</a></p>
-				{:else if refreshMessage}
-					<p role="alert">{refreshMessage}</p>
-				{/if}
-			{/if}
 		</div>
 	{/if}
 
@@ -1093,111 +817,78 @@
 		<section class="topics-heading" class:sr-only={embedded} aria-label={BRIEF_STORIES_SECTION_TITLE}>
 			<h2>{BRIEF_STORIES_SECTION_TITLE}</h2>
 		</section>
-		<div data-testid="brief-refresh-bar">
-			<p class="bar-links">
-				<span>{updatedLabel(overview.refresh, clockNow)}</span>
-				{#if nextRefreshLabel(overview.refresh?.nextAt, clockNow)}
-					<span>{nextRefreshLabel(overview.refresh?.nextAt, clockNow)}</span>
-				{/if}
-				<a href="/shell/filtered" data-testid="brief-filtered-link">{filteredOutLinkLabel(overview.filteredOut)}</a>
-			</p>
-			{#if overview.notices.length > 0}
-				<p>{overview.notices.join(' · ')}</p>
-			{/if}
-			<div class="verdict-row">
-				<div role="group" aria-label="Brief verdict view" data-testid="brief-verdict-view">
-					{#each VERDICT_VIEWS as view (view)}
-						<button
-							type="button"
-							aria-pressed={verdictView === view ? 'true' : 'false'}
-							onclick={() => setVerdict(view)}
-						>
-							{verdictLabel(view)}
-						</button>
-					{/each}
-				</div>
-			</div>
-		</div>
-
-		{#if showsApproved(verdictView)}
-			{#if afterHide.sections.length === 0 && afterHide.hiddenCount > 0}
-				<p>
-					{BRIEF_ALL_FILTERED}
-					{#if canSet}
-						<a
-							href="#settings/filters"
-							onclick={(event) => {
-								event.preventDefault();
-								openSettings('filters');
-							}}>Adjust filters</a>
-					{/if}
-				</p>
-			{:else if afterHide.sections.length === 0}
-				<p>
-					{#if topicId !== null}
-						No new stories for this topic in the last two days.
-					{:else if overview.quiet.length === 0}
-						No topics yet.
-						{#if admin}
-							<a href={TOPICS_EDIT_HREF}>Add topics</a>
-							to build your Brief.
-						{/if}
-					{:else}
-						No new stories for your topics.
-					{/if}
-				</p>
-			{/if}
-
-			{#each afterHide.sections as section (section.topicId)}
-				<section
-					data-testid="topic-brief-section"
-					aria-labelledby={'topic-' + section.topicId}
-				>
-					<header class="section-head" class:sr-only={topicId !== null}>
-						<h3 id={'topic-' + section.topicId}>{section.name}</h3>
-						<span>{BRIEF_LEVEL_LABEL[section.level]}</span>
-						{#if sectionActions}
-							<span class="section-actions">{@render sectionActions(section)}</span>
-						{/if}
-					</header>
-					{#each section.top as story (storyKey(story))}
-						{@render card(story)}
-					{/each}
-					{#if openMore[section.topicId]}
-						{#each section.more as story (storyKey(story))}
-							{@render card(story)}
-						{/each}
-					{/if}
-					{#if section.more.length > 0}
-						<button
-							type="button"
-							aria-expanded={openMore[section.topicId] ? 'true' : 'false'}
-							onclick={() => toggleMore(section.topicId)}
-						>
-							{openMore[section.topicId] ? BRIEF_LESS_LABEL : moreLabel(section.more.length)}
-						</button>
-					{/if}
-				</section>
-			{/each}
-
-			{#if topicFilteredCount > 0}
-				<p>{filteredCountLabel(contentFilter.filterMode, topicFilteredCount)}</p>
-			{/if}
-			{#if quiet}
-				<p data-testid="topic-brief-quiet">{quiet}</p>
-			{/if}
-			{#if hasUnread && canMarkRead}
-				<button type="button" onclick={markAllRead}>Mark all as read</button>
-			{/if}
+		{#if overview.notices.length > 0}
+			<p data-testid="brief-notices">{overview.notices.join(' · ')}</p>
 		{/if}
 
-		{#if showsFiltered(verdictView)}
-			<FilteredVerdictList
-				items={filteredItems}
-				loading={filteredLoading}
-				unauthenticated={filteredUnauthenticated}
-				{admin}
-			/>
+		{#if afterHide.sections.length === 0 && afterHide.hiddenCount > 0}
+			<p>
+				{BRIEF_ALL_FILTERED}
+				{#if canSet}
+					<a
+						href="#settings/filters"
+						onclick={(event) => {
+							event.preventDefault();
+							openSettings('filters');
+						}}>Adjust filters</a>
+				{/if}
+			</p>
+		{:else if afterHide.sections.length === 0}
+			<p>
+				{#if topicId !== null}
+					No stories added to this topic in the last two days.
+				{:else if overview.quiet.length === 0}
+					No topics yet.
+					{#if admin}
+						<a href={TOPICS_EDIT_HREF}>Add topics</a>
+						to build your Brief.
+					{/if}
+				{:else}
+					No stories added to your topics in the last two days.
+				{/if}
+			</p>
+		{/if}
+
+		{#each afterHide.sections as section (section.topicId)}
+			<section
+				data-testid="topic-brief-section"
+				aria-labelledby={'topic-' + section.topicId}
+			>
+				<header class="section-head" class:sr-only={topicId !== null}>
+					<h3 id={'topic-' + section.topicId}>{section.name}</h3>
+					<span>{BRIEF_LEVEL_LABEL[section.level]}</span>
+					{#if sectionActions}
+						<span class="section-actions">{@render sectionActions(section)}</span>
+					{/if}
+				</header>
+				{#each section.top as story (storyKey(story))}
+					{@render card(story)}
+				{/each}
+				{#if openMore[section.topicId]}
+					{#each section.more as story (storyKey(story))}
+						{@render card(story)}
+					{/each}
+				{/if}
+				{#if section.more.length > 0}
+					<button
+						type="button"
+						aria-expanded={openMore[section.topicId] ? 'true' : 'false'}
+						onclick={() => toggleMore(section.topicId)}
+					>
+						{openMore[section.topicId] ? BRIEF_LESS_LABEL : moreLabel(section.more.length)}
+					</button>
+				{/if}
+			</section>
+		{/each}
+
+		{#if topicFilteredCount > 0}
+			<p>{filteredCountLabel(contentFilter.filterMode, topicFilteredCount)}</p>
+		{/if}
+		{#if quiet}
+			<p data-testid="topic-brief-quiet">{quiet}</p>
+		{/if}
+		{#if hasUnread && canMarkRead}
+			<button type="button" onclick={markAllRead}>Mark all as read</button>
 		{/if}
 	{:else if !loaded && placeholder}
 		{@render placeholder()}
@@ -1295,7 +986,7 @@
 					</select>
 				</label>
 				<label class="field">
-					Note (optional)
+					Note (optional, not shown on the card)
 					<textarea bind:value={seedNote} rows="2"></textarea>
 				</label>
 				<label class="field">
@@ -1414,9 +1105,7 @@
 
 	.top,
 	.top-actions,
-	.verdict-row,
 	.section-head,
-	.bar-links,
 	footer {
 		display: flex;
 		flex-wrap: wrap;
@@ -1527,15 +1216,5 @@
 		clip: rect(0, 0, 0, 0);
 		white-space: nowrap;
 		border: 0;
-	}
-
-	/* NEWS-344: standalone links are 44px targets on a phone. */
-	@media (max-width: 39.99rem) {
-		[data-testid="brief-filtered-link"] {
-			display: inline-flex;
-			align-items: center;
-			min-height: 44px;
-			box-sizing: border-box;
-		}
 	}
 </style>

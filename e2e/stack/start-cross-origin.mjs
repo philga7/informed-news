@@ -44,7 +44,7 @@ run('bun', ['run', '--cwd', 'apps/web', 'build:static'], root, {
 	PUBLIC_API_BASE: apiOrigin,
 });
 
-// 2. A fresh MVP data dir and env file (no AI keys, refresh off), plus the scratch database.
+// 2. A fresh MVP data dir and env file (clean-up timer off), plus the scratch database.
 rmSync(E2E_XO_DATA_DIR, { recursive: true, force: true });
 mkdirSync(E2E_XO_DATA_DIR, { recursive: true });
 // Scenario images point at an https host that never answers: the shell's CSP allows https
@@ -60,9 +60,6 @@ writeFileSync(
 		'MVP_PASSWORD_HASH=',
 		'SESSION_SECRET=informed-news-e2e-xo-session-secret',
 		'REFRESH_INTERVAL_HOURS=off',
-		'TRIAGE_ENABLED=false',
-		'OLLAMA_API_KEY=',
-		'TYPESAFE_API_KEY=',
 		`POSTGRES_HOST=${pgHost}`,
 		`POSTGRES_PORT=${process.env.E2E_POSTGRES_PORT?.trim() || '5432'}`,
 		`POSTGRES_USER=${process.env.E2E_POSTGRES_USER?.trim() || 'informed_news'}`,

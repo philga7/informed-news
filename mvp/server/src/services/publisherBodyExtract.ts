@@ -6,7 +6,7 @@ import { truncateBodyText } from '../types/article.js';
 const MIN_BODY_CHARS = 200;
 
 /**
- * The main thread reads these again for every refresh (grouping compares titles pair by pair), so a
+ * The main thread reads these again whenever a story is added (the same-story check compares titles), so a
  * page must not be able to hand back a huge one (NEWS-561).
  */
 export const MAX_TITLE_CHARS = 500;

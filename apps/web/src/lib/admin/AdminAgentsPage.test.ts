@@ -37,7 +37,7 @@ function install(options: { admin?: boolean; agents?: unknown[]; change?: (call:
 			agents = agents.map((agent) => ((agent as { name: string }).name === name ? { ...(agent as object), enabled } : agent));
 			return jsonResponse(200, { ok: true, agent: agents.find((agent) => (agent as { name: string }).name === name) });
 		}
-		if (call.url === '/api/brief/overview') return jsonResponse(200, { ok: true, signedIn: true, keysOn: true, refresh: { running: false, last: null } });
+		if (call.url === '/api/brief/overview') return jsonResponse(200, { ok: true, signedIn: true });
 		if (call.url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: null });
 		return jsonResponse(404, { ok: false });
 	});

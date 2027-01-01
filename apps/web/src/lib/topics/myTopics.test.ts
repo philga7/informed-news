@@ -15,7 +15,7 @@ import {
 } from './myTopics';
 
 function summary(topicId: string, fields: Partial<TopicSummary> = {}): TopicSummary {
-	return { topicId, name: topicId, level: 'core', shown: 0, filteredOut: 0, lastNewAt: null, keywords: [], ...fields };
+	return { topicId, name: topicId, level: 'core', shown: 0, lastNewAt: null, ...fields };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -25,13 +25,13 @@ describe('parseTopicSummaries', () => {
 		expect(
 			parseTopicSummaries({
 				topics: [
-					{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, filteredOut: 63, lastNewAt: null, keywords: ['Iran', ''] },
-					{ topicId: 'fed', name: 'Fed', level: 'watch', shown: -1, filteredOut: 'x', lastNewAt: '2026-11-10T09:06:00Z' },
+					{ topicId: 'iran', name: 'Iran war', level: 'core', shown: 9, lastNewAt: null },
+					{ topicId: 'fed', name: 'Fed', level: 'watch', shown: -1, lastNewAt: '2026-11-10T09:06:00Z' },
 					{ name: 'no id' },
 				],
 			}),
 		).toEqual([
-			summary('iran', { name: 'Iran war', shown: 9, filteredOut: 63, keywords: ['Iran'] }),
+			summary('iran', { name: 'Iran war', shown: 9 }),
 			summary('fed', { name: 'Fed', level: 'watch', lastNewAt: '2026-11-10T09:06:00Z' }),
 		]);
 		expect(parseTopicSummaries({ ok: true })).toEqual([]);
@@ -63,7 +63,7 @@ describe('orderMyTopics', () => {
 
 describe('labels', () => {
 	it('counts and hidden line', () => {
-		expect(countsLabel({ shown: 6, filteredOut: 41 })).toBe('6 shown · 41 filtered out');
+		expect(countsLabel({ shown: 6 })).toBe('6 shown');
 		expect(hiddenLabel(1)).toBe('1 hidden topic');
 		expect(hiddenLabel(2)).toBe('2 hidden topics');
 	});
@@ -77,19 +77,17 @@ describe('labels', () => {
 describe('whyShown', () => {
 	const now = new Date('2026-11-12T22:00:00Z');
 
-	it('names the level and at most four keywords', () => {
-		expect(whyShown(summary('a', { keywords: ['Knesset', 'Eisenkot', 'Netanyahu', 'CEC', 'Likud'], shown: 2 }), now)).toBe(
-			'Core · keywords Knesset, Eisenkot, Netanyahu, CEC',
-		);
-		expect(whyShown(summary('a', { level: 'watch' }), now)).toBe('Watch');
+	it('names the level and that stories are added by hand', () => {
+		expect(whyShown(summary('a', { shown: 2 }), now)).toBe('Core · stories added by hand');
+		expect(whyShown(summary('a', { level: 'watch' }), now)).toBe('Watch · stories added by hand');
 	});
 
-	it('adds "nothing new since <day>" only when nothing is shown and the last story is older than two days', () => {
-		const quiet = summary('fed', { level: 'watch', keywords: ['FOMC', 'CPI'], lastNewAt: '2026-11-10T14:06:00Z' });
-		expect(whyShown(quiet, now, 'America/New_York')).toBe('Watch · keywords FOMC, CPI · nothing new since Tue');
-		expect(whyShown(quiet, now, 'Asia/Tokyo')).toBe('Watch · keywords FOMC, CPI · nothing new since Tue');
-		expect(whyShown({ ...quiet, lastNewAt: '2026-11-11T14:06:00Z' }, now)).toBe('Watch · keywords FOMC, CPI');
-		expect(whyShown({ ...quiet, shown: 1 }, now)).toBe('Watch · keywords FOMC, CPI');
+	it('adds "nothing added since <day>" only when nothing is shown and the last story is older than two days', () => {
+		const quiet = summary('fed', { level: 'watch', lastNewAt: '2026-11-10T14:06:00Z' });
+		expect(whyShown(quiet, now, 'America/New_York')).toBe('Watch · stories added by hand · nothing added since Tue');
+		expect(whyShown(quiet, now, 'Asia/Tokyo')).toBe('Watch · stories added by hand · nothing added since Tue');
+		expect(whyShown({ ...quiet, lastNewAt: '2026-11-11T14:06:00Z' }, now)).toBe('Watch · stories added by hand');
+		expect(whyShown({ ...quiet, shown: 1 }, now)).toBe('Watch · stories added by hand');
 	});
 });
 

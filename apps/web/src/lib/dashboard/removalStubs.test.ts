@@ -21,13 +21,8 @@ const NEWEST = '2026-12-03T18:00:00.000Z';
 
 const overview = {
 	ok: true,
-	keysOn: true,
 	signedIn: true,
 	version: 'test',
-	refresh: {
-		running: false,
-		last: { ok: true, startedAt: NEWEST, completedAt: NEWEST, error: null },
-	},
 };
 
 const hoursBack = (hours: number) => new Date(Date.parse(NEWEST) - hours * 3_600_000).toISOString();

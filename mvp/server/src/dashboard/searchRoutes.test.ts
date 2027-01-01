@@ -111,7 +111,7 @@ function entry(pool: Pool, storyId: string, occurredAt: string, outlets: string[
 }
 
 function topic(topicId: string, name: string, shown: number, keywords: string[] = []): TopicSummary {
-  return { topicId, name, level: 'core', shown, filteredOut: 0, lastNewAt: null, keywords };
+  return { topicId, name, level: 'core', shown, lastNewAt: null, keywords };
 }
 
 const hoursAgo = (hours: number): string => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();

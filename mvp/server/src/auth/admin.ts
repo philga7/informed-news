@@ -1,7 +1,7 @@
 import type { Request, RequestHandler, Response } from 'express';
 
 /**
- * Who is the admin (NEWS-445). The shared topics, mutes, Refresh and the Brief's
+ * Who is the admin (NEWS-445). The shared topics, mutes and the Brief's
  * shared-store actions are the admin's alone; `/api/me` reports the same answer so
  * the shell can hide those controls.
  *

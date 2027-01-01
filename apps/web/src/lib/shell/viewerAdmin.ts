@@ -4,7 +4,7 @@ import { accountOf, type ViewerAccount } from './pageAccount';
 
 /**
  * NEWS-445: whether the signed-in reader is the admin, from `GET /api/me` (`admin`).
- * Shared topics, mutes, Refresh and the Brief's Add story, Less like this and Remove
+ * Shared topics, mutes and the Brief's Add story, Less like this and Remove
  * are the admin's alone; the server answers anyone else 404, and the shell hides them.
  * Signed out, a failed read, or anything but `admin: true` is not the admin.
  *

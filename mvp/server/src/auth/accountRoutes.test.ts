@@ -827,8 +827,6 @@ async function serveApp(t: TestContext, accounts?: Accounts, empty = false, extr
     }),
     readMuteRules: async () => ({ rules: [], updatedAt: null }),
     readBriefSeen: async () => ({ seen: {}, updatedAt: null }),
-    readBriefSummaries: async () => ({ summaries: {}, updatedAt: null }),
-    readBriefFullStories: async () => ({ fullStories: {}, updatedAt: null }),
     readMeta: async () => ({ lastFetchAt: null, lastError: null }),
     now: () => new Date('2026-09-30T12:00:00.000Z'),
     ...extra,

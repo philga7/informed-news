@@ -41,12 +41,10 @@ function scanShell(files) {
 }
 
 describe('NEWS-42 nav shell route map', () => {
-	it('documents Brief + Transparency + Topics + Filtered shipped, Radar retired, and reserved layers docs-only', () => {
+	it('documents Brief + Transparency + Topics shipped, Radar retired, and reserved layers docs-only', () => {
 		const map = readFileSync(join(root, 'docs/ROUTE_MAP.md'), 'utf8');
 		assert.match(map, /NEWS-42/);
 		assert.match(map, /`\/`/);
-		assert.match(map, /Session-required/);
-		assert.match(map, /CFP \+ curated RSS/);
 		assert.match(map, /`\/finance`/);
 		assert.match(map, /`\/situation`/);
 		assert.match(map, /`\/listen`/);
@@ -56,7 +54,7 @@ describe('NEWS-42 nav shell route map', () => {
 		assert.ok(shippedSection, 'expected a Shipped section before Retired');
 		assert.ok(!shippedSection.includes('`/radar`'), 'did not expect /radar in Shipped section');
 		assert.ok(shippedSection.includes('`/shell/topics`'), 'expected /shell/topics in Shipped section');
-		assert.ok(shippedSection.includes('`/shell/filtered`'), 'expected /shell/filtered in Shipped section');
+		assert.ok(!map.includes('| `/shell/filtered` |'), '/shell/filtered was retired (NEWS-572)');
 	});
 
 	it('documents /radar as retired with a redirect to /topics (NEWS-91)', () => {
@@ -76,12 +74,11 @@ describe('NEWS-42 nav shell route map', () => {
 		assert.doesNotMatch(doc, /\/api\/claims/);
 	});
 
-	it('ships /shell/topics and /shell/filtered in the shell, and Kite is gone (NEWS-311, NEWS-313)', () => {
+	it('ships /shell/topics in the shell, and Kite and Filtered out are gone (NEWS-311, NEWS-313, NEWS-572)', () => {
 		assert.equal(existsSync(join(root, 'apps/web/src/routes/shell/topics/+page.svelte')), true);
-		assert.equal(existsSync(join(root, 'apps/web/src/routes/shell/filtered/+page.svelte')), true);
+		assert.equal(existsSync(join(root, 'apps/web/src/routes/shell/filtered')), false);
 		assert.equal(existsSync(join(root, 'apps/kite')), false);
 		assert.equal(shellOwnsPath('/shell/topics'), true);
-		assert.equal(shellOwnsPath('/shell/filtered'), true);
 	});
 
 	it('keeps Map/Signals/Finance/Situation/Listen out of the SPA shell (NEWS-195)', () => {

@@ -79,17 +79,13 @@ test('isRefreshDue: future or invalid failed-attempt startedAt skips the retry g
   assert.equal(isRefreshDue(meta({ refresh: { last: futureFail, lastSuccess: null } }), 3, NOW), true);
 });
 
-function okResult(trigger: RefreshTrigger): RefreshResult {
+function okResult(): RefreshResult {
   return {
-    trigger,
-    joined: false,
+    articles: 0,
+    records: 0,
+    errors: [],
     startedAt: NOW.toISOString(),
     completedAt: NOW.toISOString(),
-    fetch: { fetched: 2 } as RefreshResult['fetch'],
-    brief: {
-      at: NOW.toISOString(),
-      summaries: { budget: 60, used: 0, generated: 0, reused: 0, unavailable: 0, errors: [] },
-    },
   };
 }
 
@@ -135,7 +131,7 @@ test('scheduler disabled (REFRESH_INTERVAL_HOURS=off) → no timers, no checks',
         reads += 1;
         return meta();
       },
-      runner: { isRunning: () => false, run: async (t) => okResult(t) },
+      runner: { isRunning: () => false, run: async () => okResult() },
     },
   );
   await scheduler.startupCheck;
@@ -160,7 +156,7 @@ test('scheduler: startup check runs immediately with trigger startup; then ticks
         isRunning: () => false,
         run: async (trigger) => {
           triggers.push(trigger);
-          return okResult(trigger);
+          return okResult();
         },
       },
       log: (m) => logs.push(m),
@@ -184,6 +180,25 @@ test('scheduler: startup check runs immediately with trigger startup; then ticks
   assert.equal(interval.cleared, true);
 });
 
+test('scheduler: a run that reports errors is not logged as done', async () => {
+  for (const [errors, done] of [[[], true], [['seen: disk full'], false]] as const) {
+    const logs: string[] = [];
+    const scheduler = startRefreshScheduler(
+      { env: {} },
+      {
+        ...fakeTimers().deps,
+        now: () => NOW,
+        readMeta: async () => meta(),
+        runner: { isRunning: () => false, run: async () => ({ ...okResult(), errors: [...errors] }) },
+        log: (m) => logs.push(m),
+      },
+    );
+    await scheduler.startupCheck;
+    scheduler.stop();
+    assert.equal(logs.some((m) => m.includes(' done:')), done);
+  }
+});
+
 test('scheduler: not due → no run', async () => {
   const timers = fakeTimers();
   let runs = 0;
@@ -196,9 +211,9 @@ test('scheduler: not due → no run', async () => {
       readMeta: async () => meta({ refresh: { last: fresh, lastSuccess: fresh } }),
       runner: {
         isRunning: () => false,
-        run: async (t) => {
+        run: async () => {
           runs += 1;
-          return okResult(t);
+          return okResult();
         },
       },
       log: () => {},
@@ -225,9 +240,9 @@ test('scheduler: tick while a refresh is running skips (no meta read, no run)', 
       },
       runner: {
         isRunning: () => running,
-        run: async (t) => {
+        run: async () => {
           runs += 1;
-          return okResult(t);
+          return okResult();
         },
       },
       log: () => {},

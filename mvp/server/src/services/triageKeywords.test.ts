@@ -4,11 +4,8 @@ import type { MuteRule } from '../store/muteRulesStore.js';
 import type { Article } from '../types/article.js';
 import type { Topic } from '../types/topic.js';
 import {
-  candidateTopicIds,
-  desiredTopicHits,
   isHostnameLike,
   isOutletKeyword,
-  isOutletOnlyTopic,
   keywordMatches,
   muteReason,
   normalizeOutletDomain,
@@ -62,31 +59,6 @@ function makeArticle(overrides: Partial<Article> = {}): Article {
 function rule(id: string, keyword: string, source: string | null = null): MuteRule {
   return { id, keyword, source, createdAt: '2026-09-01T00:00:00.000Z' };
 }
-
-const IMMIGRATION = makeTopic('ice-enforcement', 'ICE enforcement', {
-  keywords: [
-    'Immigration and Customs Enforcement',
-    'ICE raid',
-    'ICE detention',
-    'deportation',
-    'Border Patrol',
-    'CBP',
-  ],
-});
-const TARIFFS = makeTopic('tariffs', 'Tariffs and trade', {
-  keywords: ['tariff', 'tariffs', 'trade war'],
-});
-const SUPER_DUTY = makeTopic('super-duty', 'Ford Super Duty', {
-  level: 'watch',
-  keywords: ['Super Duty', 'F-250', 'F-350'],
-});
-const CONTRACTS = makeTopic('contracts', 'Federal contracting', {
-  keywords: ['federal contract', '8(a)', 'GWAC'],
-});
-const DOGE = makeTopic('doge', 'DOGE', {
-  keywords: ['Department of Government Efficiency', 'DOGE'],
-});
-const DESIRED: Topic[] = [IMMIGRATION, TARIFFS, SUPER_DUTY, CONTRACTS, DOGE];
 
 test('keywordMatches: all-caps keyword is case-sensitive (ICE vs ice cream)', () => {
   assert.equal(keywordMatches('Local shop sells ice cream', 'ICE'), false);
@@ -162,90 +134,6 @@ test('keywordMatches: trimmed; empty keyword never matches', () => {
   assert.equal(keywordMatches('ICE raids', '  ICE  '), true);
   assert.equal(keywordMatches('anything', ''), false);
   assert.equal(keywordMatches('anything', '   '), false);
-});
-
-test('desiredTopicHits matches name or keyword across title, publisherTitle, snippet in topic order', () => {
-  const article = makeArticle({
-    title: 'Ford recalls F-350 trucks',
-    publisherTitle: null,
-    snippet: 'The recall follows new tariffs on steel.',
-  });
-  assert.deepEqual(desiredTopicHits(article, DESIRED), ['tariffs', 'super-duty']);
-
-  const byPublisherTitle = makeArticle({
-    title: 'Contracting news',
-    publisherTitle: 'SBA tightens 8(a) program',
-  });
-  assert.deepEqual(desiredTopicHits(byPublisherTitle, DESIRED), ['contracts']);
-
-  const byName = makeArticle({ title: 'What Federal Contracting means now' });
-  assert.deepEqual(desiredTopicHits(byName, DESIRED), ['contracts']);
-});
-
-test('desiredTopicHits ignores body text and avoids ICE / ice cream trap', () => {
-  const article = makeArticle({
-    title: 'Best ice cream in town',
-    bodyText: 'ICE raid nearby',
-  });
-  assert.deepEqual(desiredTopicHits(article, DESIRED), []);
-});
-
-test('candidateTopicIds: search row unions valid topicIds with hits, ignores stale ids, keeps topic order', () => {
-  const article = makeArticle({
-    sourceKind: 'search',
-    title: 'DOGE audit targets GWAC vehicles',
-    topicIds: ['deleted-topic', 'doge', 'tariffs'],
-  });
-  assert.deepEqual(candidateTopicIds(article, DESIRED), ['tariffs', 'contracts', 'doge']);
-});
-
-test('candidateTopicIds: search row with only stale ids and no hit is empty', () => {
-  const article = makeArticle({
-    sourceKind: 'search',
-    title: 'Unrelated story',
-    topicIds: ['deleted-topic'],
-  });
-  assert.deepEqual(candidateTopicIds(article, DESIRED), []);
-});
-
-test('candidateTopicIds: non-search row uses hits only; no hit → []', () => {
-  const noHit = makeArticle({ sourceKind: 'cfp', title: 'Local weather update' });
-  assert.deepEqual(candidateTopicIds(noHit, DESIRED), []);
-
-  const ignoredTopicIds = makeArticle({
-    sourceKind: 'rss',
-    title: 'Local weather update',
-    topicIds: ['tariffs'],
-  });
-  assert.deepEqual(candidateTopicIds(ignoredTopicIds, DESIRED), []);
-
-  const hit = makeArticle({ sourceKind: 'rss', title: 'ICE raid in Denver' });
-  assert.deepEqual(candidateTopicIds(hit, DESIRED), ['ice-enforcement']);
-});
-
-test('desiredTopicHits: inflected headlines hit seed keywords', () => {
-  const seedLike: Topic[] = [
-    makeTopic('iran', 'Iran', { keywords: ['Iran', 'Tehran', 'IRGC', 'Iranian government'] }),
-    makeTopic('israel', 'Israel', { keywords: ['Israel', 'Netanyahu', 'IDF', 'Gaza'] }),
-    IMMIGRATION,
-    makeTopic('venezuela', 'Venezuela', { keywords: ['Venezuela', 'Maduro', 'Caracas'] }),
-    makeTopic('government-shutdown', 'Government shutdown', {
-      keywords: ['government shutdown', 'continuing resolution', 'appropriations', 'furlough'],
-    }),
-    makeTopic('federal-contracting', 'Federal contracting', {
-      keywords: ['federal contract', 'federal contractors', 'GSA contract', '8(a)', 'GWAC'],
-    }),
-  ];
-  const hits = (title: string) => desiredTopicHits(makeArticle({ title }), seedLike);
-
-  assert.deepEqual(hits('ICE raids sweep Chicago suburbs'), ['ice-enforcement']);
-  assert.deepEqual(hits('Deportations surge at the border'), ['ice-enforcement']);
-  assert.deepEqual(hits('Israeli military expands operation'), ['israel']);
-  assert.deepEqual(hits('Iranian missiles intercepted'), ['iran']);
-  assert.deepEqual(hits('Venezuelan opposition calls strike'), ['venezuela']);
-  assert.deepEqual(hits('Shutdown furloughs mount'), ['government-shutdown']);
-  assert.deepEqual(hits('Agency cancels federal contracts'), ['federal-contracting']);
-  assert.deepEqual(hits('Ice cream sales rise in heat wave'), []);
 });
 
 test('muteReason: mute rule wins over undesired topic', () => {
@@ -409,18 +297,6 @@ test('normalizeOutletDomain + topicBlocksOutlet: a trailing dot is the same outl
   assert.equal(normalizeOutletDomain('www.Example.com.'), 'example.com');
   const block = makeTopic('b', 'B', { kind: 'undesired', level: null, keywords: ['example.com'] });
   assert.equal(topicBlocksOutlet(block, 'news.example.com.'), true);
-});
-
-test('isOutletOnlyTopic: undesired, ≥1 keyword, every keyword hostname-like', () => {
-  const undesired = (keywords: string[]) =>
-    makeTopic('x', 'X', { kind: 'undesired', level: null, keywords });
-  assert.equal(isOutletOnlyTopic(undesired(['dailymail.co.uk', ' www.thesun.co.uk '])), true);
-  assert.equal(isOutletOnlyTopic(undesired(['www.bbc.co.uk'])), true);
-  assert.equal(isOutletOnlyTopic(undesired(['dailymail.co.uk', 'gossip'])), false);
-  assert.equal(isOutletOnlyTopic(undesired(['U.S.', 'D.C.'])), false);
-  assert.equal(isOutletOnlyTopic(undesired(['dailymail.co.uk', 'U.S.'])), false);
-  assert.equal(isOutletOnlyTopic(undesired([])), false);
-  assert.equal(isOutletOnlyTopic(makeTopic('d', 'D', { keywords: ['example.com'] })), false);
 });
 
 test('topicBlocksOutlet: equal or subdomain after normalizing both sides', () => {

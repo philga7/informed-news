@@ -3,41 +3,21 @@ import type { Topic } from '../types/topic.js';
 import type { TriageStore } from '../types/triage.js';
 import { Router } from 'express';
 import type { Response } from 'express';
-import {
-  readArticles,
-  readBriefSeen,
-  readBriefFullStories,
-  readBriefSummaries,
-  readCitationCheckLogs,
-  readMeta,
-  readMuteRules,
-  readTopics,
-  readTriage,
-} from '../store/index.js';
-import type { Article, StoreMeta } from '../types/article.js';
-import type { BriefSeenStore, BriefSummariesStore } from '../types/brief.js';
-import type { BriefFullStoriesStore } from '../types/briefFullStory.js';
-import type { CitationCheckLogStore } from '../types/citationGuard.js';
+import { readArticles, readBriefSeen, readMeta, readMuteRules, readTopics, readTriage } from '../store/index.js';
+import type { StoreMeta } from '../types/article.js';
+import type { BriefSeenStore } from '../types/brief.js';
 import { readAppVersion } from '../appVersion.js';
 import { isSignedInSession, type Accounts } from '../auth/index.js';
 import {
   OWNED_BATCH_ID,
   type BriefDegradedStore,
   buildBriefOverview,
-  buildOwnedBatchInfo,
   buildOwnedCategoryMetadata,
-  buildOwnedCategoriesResponse,
-  buildOwnedStoriesResponse,
   buildTopicBriefBatchInfo,
   buildTopicBriefCategoriesResponse,
   buildTopicBriefStoriesResponse,
-  ownedBriefFixtureEnrichments,
-  ownedBriefFixture,
-  type KiteBatchStoriesResponse,
 } from './briefAdapter.js';
-import { resolveRefreshIntervalHours } from './briefConfig.js';
-import { getRefreshRunner } from './refreshRunner.js';
-import { composeTopicBrief, currentProviderConfig, providerKeysOn, type TopicBrief } from './topicBrief.js';
+import { composeTopicBrief, type TopicBrief } from './topicBrief.js';
 
 export type CreateKiteBriefRouterDeps = {
   readArticles?: typeof readArticles;
@@ -45,37 +25,20 @@ export type CreateKiteBriefRouterDeps = {
   readTopics?: typeof readTopics;
   readMuteRules?: typeof readMuteRules;
   readBriefSeen?: typeof readBriefSeen;
-  readBriefSummaries?: typeof readBriefSummaries;
-  readBriefFullStories?: typeof readBriefFullStories;
-  readCitationCheckLogs?: typeof readCitationCheckLogs;
   readMeta?: typeof readMeta;
   now?: () => Date;
-  /** Default: the process refresh runner */
-  isRefreshRunning?: () => boolean;
-  /** In-flight run start, or null when idle. Default: the process refresh runner. */
-  refreshRunningSince?: () => string | null;
-  /** Read for `REFRESH_INTERVAL_HOURS`; default `process.env` */
-  env?: NodeJS.ProcessEnv;
   /** User accounts, for the overview's `signedIn` (NEWS-256, NEWS-365). Absent: the session cookie decides. */
   accounts?: Accounts;
 };
 
-/**
- * Empty article store → the fixture stories; otherwise the topic Brief from triage kept records.
- * `degraded` lists regenerable stores that could not be read (treated as empty).
- */
-type OwnedBrief =
-  | { fixture: true; articles: Article[] }
-  | {
-    fixture: false;
-    brief: TopicBrief;
-    fullStories: BriefFullStoriesStore;
-    citationCheckLogs: CitationCheckLogStore;
-    meta: StoreMeta;
-    degraded: BriefDegradedStore[];
-    triage: TriageStore;
-    topics: Topic[];
-  };
+/** `degraded` lists regenerable stores that could not be read (treated as empty). */
+type OwnedBrief = {
+  brief: TopicBrief;
+  meta: StoreMeta;
+  degraded: BriefDegradedStore[];
+  triage: TriageStore;
+  topics: Topic[];
+};
 
 function isOwnedBatchId(batchId: string): boolean {
   return batchId === OWNED_BATCH_ID || batchId === 'latest';
@@ -95,53 +58,37 @@ export function createOwnedBriefLoader(deps: CreateKiteBriefRouterDeps = {}): (a
   const readTopicList = deps.readTopics ?? readTopics;
   const readMutes = deps.readMuteRules ?? readMuteRules;
   const readSeen = deps.readBriefSeen ?? readBriefSeen;
-  const readSummaries = deps.readBriefSummaries ?? readBriefSummaries;
-  const readFullStories = deps.readBriefFullStories ?? readBriefFullStories;
-  const readCheckLogs = deps.readCitationCheckLogs ?? readCitationCheckLogs;
   const readServerMeta = deps.readMeta ?? readMeta;
 
   return async function loadOwnedBrief(at: Date): Promise<OwnedBrief> {
-    const stored = await readAllArticles();
-    if (stored.length === 0) {
-      const mutes = await readMutes();
-      return { fixture: true, articles: ownedBriefFixture(at, mutes.rules) };
-    }
-
     const degraded: BriefDegradedStore[] = [];
-    const [triage, topics, mutes, seen, summaries, fullStories, citationCheckLogs, meta] =
-      await Promise.all([
-        readTriageStore(),
-        readTopicList(),
-        readMutes(),
-        readSeen().catch((): BriefSeenStore => {
-          degraded.push('seen');
-          return { seen: {}, updatedAt: null };
-        }),
-        readSummaries().catch((): BriefSummariesStore => {
-          degraded.push('summaries');
-          return { summaries: {}, updatedAt: null };
-        }),
-        readFullStories().catch((): BriefFullStoriesStore => {
-          degraded.push('fullStories');
-          return { fullStories: {}, updatedAt: null };
-        }),
-        // Missing / unreadable citation log → empty; old stories without a log still load.
-        readCheckLogs().catch((): CitationCheckLogStore => ({ logs: {}, updatedAt: null })),
-        readServerMeta(),
-      ]);
-    degraded.sort();
+    const [articles, triage, topics, mutes, seen, meta] = await Promise.all([
+      readAllArticles(),
+      readTriageStore(),
+      readTopicList(),
+      readMutes(),
+      readSeen().catch((): BriefSeenStore => {
+        degraded.push('seen');
+        return { seen: {}, updatedAt: null };
+      }),
+      readServerMeta(),
+    ]);
     const brief = composeTopicBrief({
       topics: topics.topics,
       muteRules: mutes.rules,
-      articles: stored,
+      articles,
       triage,
       seen,
-      summaries,
       refresh: meta.refresh ?? null,
       now: at,
     });
-    return { fixture: false, brief, fullStories, citationCheckLogs, meta, degraded, triage, topics: topics.topics };
+    return { brief, meta, degraded, triage, topics: topics.topics };
   };
+}
+
+function summariesOf(owned: OwnedBrief): TopicSummary[] {
+  const { sections, quiet } = buildBriefOverview({ brief: owned.brief });
+  return buildTopicSummaries({ topics: owned.topics, sections, quiet, triage: owned.triage });
 }
 
 /**
@@ -151,27 +98,7 @@ export function createOwnedBriefLoader(deps: CreateKiteBriefRouterDeps = {}): (a
 export function createTopicSummaryReader(deps: CreateKiteBriefRouterDeps = {}): () => Promise<TopicSummary[]> {
   const loadOwnedBrief = createOwnedBriefLoader(deps);
   const now = deps.now ?? (() => new Date());
-  return async () => {
-    const at = now();
-    const owned = await loadOwnedBrief(at);
-    if (owned.fixture) return [];
-    const overview = buildBriefOverview({
-      brief: owned.brief,
-      meta: owned.meta,
-      intervalHours: resolveRefreshIntervalHours(deps.env ?? process.env),
-      running: false,
-      runningSince: null,
-      degraded: owned.degraded,
-      providers: currentProviderConfig(deps.env ?? process.env),
-    });
-    return buildTopicSummaries({
-      topics: owned.topics,
-      sections: overview.sections,
-      quiet: overview.quiet,
-      triage: owned.triage,
-      now: at,
-    });
-  };
+  return async () => summariesOf(await loadOwnedBrief(now()));
 }
 
 /**
@@ -190,11 +117,7 @@ export function createKiteBriefRouter(
   async function sendBatchInfo(res: Response): Promise<void> {
     const at = now();
     const owned = await loadOwnedBrief(at);
-    res.json(
-      owned.fixture
-        ? buildOwnedBatchInfo(owned.articles)
-        : buildTopicBriefBatchInfo(owned.brief, at),
-    );
+    res.json(buildTopicBriefBatchInfo(owned.brief, at));
   }
 
   router.get('/batches/latest', async (_req, res) => {
@@ -213,25 +136,10 @@ export function createKiteBriefRouter(
       }
       const at = now();
       const owned = await loadOwnedBrief(at);
-      let body: KiteBatchStoriesResponse | null;
-      if (owned.fixture) {
-        const limitRaw = req.query.limit;
-        const limit =
-          limitRaw !== undefined && limitRaw !== ''
-            ? Number(limitRaw)
-            : undefined;
-        body = buildOwnedStoriesResponse(owned.articles, req.params.categoryId, {
-          limit: Number.isFinite(limit) ? limit : undefined,
-          enrichments: ownedBriefFixtureEnrichments(),
-        });
-      } else {
-        body = buildTopicBriefStoriesResponse(owned.brief, req.params.categoryId, {
-          now: at,
-          lastSuccess: owned.meta.refresh?.lastSuccess ?? null,
-          fullStories: owned.fullStories.fullStories,
-          citationCheckLogs: owned.citationCheckLogs.logs,
-        });
-      }
+      const body = buildTopicBriefStoriesResponse(owned.brief, req.params.categoryId, {
+        now: at,
+        lastSuccess: owned.meta.refresh?.lastSuccess ?? null,
+      });
       if (!body) {
         res.status(404).json({ error: 'Category not found' });
         return;
@@ -251,12 +159,10 @@ export function createKiteBriefRouter(
       const at = now();
       const owned = await loadOwnedBrief(at);
       res.json(
-        owned.fixture
-          ? buildOwnedCategoriesResponse(owned.articles)
-          : buildTopicBriefCategoriesResponse(owned.brief, {
-              now: at,
-              lastSuccess: owned.meta.refresh?.lastSuccess ?? null,
-            }),
+        buildTopicBriefCategoriesResponse(owned.brief, {
+          now: at,
+          lastSuccess: owned.meta.refresh?.lastSuccess ?? null,
+        }),
       );
     } catch (err) {
       res.status(500).json({ error: errorMessage(err) });
@@ -313,17 +219,12 @@ export function createBriefCacheRouter(): Router {
  * shell's header needs, and reads no store (NEWS-365). "Signed in" is the guard's own check.
  */
 export function createBriefOverviewRouter(deps: CreateKiteBriefRouterDeps = {}): Router {
-  const readServerMeta = deps.readMeta ?? readMeta;
   const now = deps.now ?? (() => new Date());
-  const isRefreshRunning = deps.isRefreshRunning ?? (() => getRefreshRunner().isRunning());
-  const refreshRunningSince =
-    deps.refreshRunningSince ?? (() => getRefreshRunner().runningSince());
   const loadOwnedBrief = createOwnedBriefLoader(deps);
   const router = Router();
 
   /**
-   * Topic Brief layout for Kite (NEWS-88): section order, top/"More" split,
-   * quiet topics, refresh status and plain-language notices.
+   * Topic Brief layout (NEWS-88): section order, top/"More" split, quiet topics and notices.
    */
   router.get('/brief/overview', async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -332,32 +233,11 @@ export function createBriefOverviewRouter(deps: CreateKiteBriefRouterDeps = {}):
         res.json({ ok: true, version: readAppVersion(), signedIn: false });
         return;
       }
-      const env = deps.env ?? process.env;
       const owned = await loadOwnedBrief(now());
-      const meta = owned.fixture ? await readServerMeta() : owned.meta;
-      const overview = buildBriefOverview({
-        brief: owned.fixture ? null : owned.brief,
-        meta,
-        intervalHours: resolveRefreshIntervalHours(env),
-        running: isRefreshRunning(),
-        runningSince: refreshRunningSince(),
-        degraded: owned.fixture ? [] : owned.degraded,
-        providers: currentProviderConfig(env),
-      });
-      const topics = owned.fixture
-        ? []
-        : buildTopicSummaries({
-            topics: owned.topics,
-            sections: overview.sections,
-            quiet: overview.quiet,
-            triage: owned.triage,
-            now: now(),
-          });
       res.json({
-        ...overview,
-        topics,
+        ...buildBriefOverview({ brief: owned.brief, degraded: owned.degraded }),
+        topics: summariesOf(owned),
         version: readAppVersion(),
-        keysOn: providerKeysOn(env),
         signedIn: true,
       });
     } catch (err) {

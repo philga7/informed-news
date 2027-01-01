@@ -95,14 +95,12 @@ describe('ShellHeader room for Search and the live chip (NEWS-382)', () => {
 		expect(screen.queryByRole('button', { name: /search/i })).not.toBeInTheDocument();
 	});
 
-	it('holds an empty live-chip slot between the times and Refresh', () => {
+	it('holds an empty live-chip slot after the times', () => {
 		const markup = source.slice(source.indexOf('</script>'));
 		const times = markup.indexOf('id="shell-header-times"');
 		const live = markup.indexOf('data-header-slot="live"');
-		const fetch = markup.indexOf('<span class="fetch">');
 		expect(times).toBeGreaterThan(-1);
 		expect(live).toBeGreaterThan(times);
-		expect(fetch).toBeGreaterThan(live);
 		expect(markup).toMatch(/<span class="slot slot-live" data-header-slot="live" aria-hidden="true"><\/span>/);
 	});
 
@@ -114,17 +112,6 @@ describe('ShellHeader room for Search and the live chip (NEWS-382)', () => {
 });
 
 describe('ShellHeader keeps the status row\'s room before it lands (NEWS-403)', () => {
-	const STATUS = {
-		version: '1.0.0',
-		signedIn: true,
-		keysOn: true,
-		running: false,
-		runningSince: null,
-		lastFetchAt: '2026-12-13T20:00:00.000Z',
-		lastFetchOk: true,
-		nextAt: '2026-12-14T14:00:00.000Z',
-	};
-
 	it('draws a placeholder for the status row while one is coming', () => {
 		const { container } = render(ShellHeader, { props: { reserveStatus: true } });
 		const reserve = container.querySelector('[data-status-reserve]');
@@ -134,7 +121,7 @@ describe('ShellHeader keeps the status row\'s room before it lands (NEWS-403)', 
 	});
 
 	it('drops the placeholder once the status is there, and has none by default', () => {
-		const withStatus = render(ShellHeader, { props: { reserveStatus: true, status: STATUS } });
+		const withStatus = render(ShellHeader, { props: { reserveStatus: true, showTimes: true } });
 		expect(withStatus.container.querySelector('[data-status-reserve]')).toBeNull();
 		expect(withStatus.container.querySelector('.status')).not.toBeNull();
 		cleanup();
@@ -146,29 +133,6 @@ describe('ShellHeader keeps the status row\'s room before it lands (NEWS-403)', 
 		const css = readFileSync(join(process.cwd(), 'src/lib/shell/ShellHeader.svelte'), 'utf8');
 		expect(css).toMatch(/\.status-reserve\s*\{\s*display:\s*none;/);
 		expect(css).toMatch(/\.status-reserve\s*\{\s*display:\s*block;\s*grid-area:\s*toggle;\s*min-height:\s*44px;/);
-	});
-});
-
-describe('ShellHeader Refresh is the admin\'s (NEWS-445)', () => {
-	const status = {
-		version: 'test',
-		signedIn: true,
-		keysOn: true,
-		running: false,
-		runningSince: null,
-		lastFetchAt: null,
-		lastFetchOk: null,
-		nextAt: null,
-	};
-
-	it('leaves Refresh out unless the caller says the reader may refresh', () => {
-		render(ShellHeader, { props: { status } });
-		expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
-	});
-
-	it('shows Refresh with canRefresh', () => {
-		render(ShellHeader, { props: { status, canRefresh: true } });
-		expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
 	});
 });
 

@@ -3,91 +3,40 @@
  * (`briefSeed.ts`); no Kite imports.
  */
 
-import type {
-	BriefOverviewSection,
-	BriefRefreshClock,
-	FullStoryPayload,
-	Story,
-	TopicBriefLevel,
-} from './assemble';
-import type { InformedCitationMark } from './citationMarks';
+import type { BriefOverviewSection, Story, TopicBriefLevel } from './assemble';
 import { apiUrl } from '$lib/api/apiUrl';
 
 export type BriefStory = Story & {
-	suggested_qna?: unknown[];
 	informed_publisher_domain?: string | null;
-	informed_reason_text?: string | null;
-	informed_criteria_ref?: string | null;
-	informed_citation_marks?: InformedCitationMark[] | null;
 	/** Present (true) only when the server has this story as read and unchanged since. */
 	informed_seen?: boolean;
 	informed_seen_at?: string;
 };
 
 export type TopicOverview = {
-	filteredOut: number | null;
 	notices: string[];
 	sections: BriefOverviewSection[];
 	quiet: Array<{ id: string; name: string; level: TopicBriefLevel }>;
-	refresh: RefreshState | null;
 };
 
-/** The refresh clock plus what the server says about the job right now. */
-export type RefreshState = BriefRefreshClock & {
-	/** True while the single-flight refresh job is in progress. */
-	running: boolean;
-	/** `ok` of the last finished run; null when none is recorded. */
-	lastOk: boolean | null;
-	/** `startedAt` of the last finished run (ISO); null when none is recorded. */
-	lastStartedAt: string | null;
-};
-
-/**
- * Sign-in, provider keys, and the last fetch, read from the overview JSON.
- * Present even when the topic overview itself is dropped (empty-store fixture).
- */
+/** Read from the overview JSON, signed in or not. */
 export type BriefStatus = {
 	/** App version string. `unknown` when the field is missing or not a string. */
 	version: string;
 	/** True only when the overview field is exactly `true`. */
 	signedIn: boolean;
-	/** True only when the overview field is exactly `true`. */
-	keysOn: boolean;
-	/** True while `refresh.running` is exactly `true`. */
-	running: boolean;
-	/** `refresh.runningSince` when it is a string; otherwise null. */
-	runningSince: string | null;
-	/** `refresh.last.completedAt` when it is a string; otherwise null. */
-	lastFetchAt: string | null;
-	/** `refresh.last.ok` when it is a boolean; otherwise null. */
-	lastFetchOk: boolean | null;
-	/** `refresh.nextAt`, the next scheduled run, when it is a string (NEWS-340). */
-	nextAt: string | null;
 };
 
 export type LoadedBrief = {
 	categoryName: string;
 	stories: BriefStory[];
-	/** Null when the overview is missing, not ok, or the empty-store fixture. */
+	/** Null when the overview is missing or not ok. */
 	overview: TopicOverview | null;
 	/** Null when the overview response cannot be read. */
 	status: BriefStatus | null;
 	/** True when the overview says signed out, or a Brief read after it is refused with a 401 (NEWS-506). */
 	signedOut: boolean;
 };
-
-export type FilteredVerdictItem = {
-	articleId: string;
-	title: string | null;
-	url: string | null;
-	publisherDomain: string | null;
-	reasonText: string | null;
-	criteriaRef: string | null;
-};
-
-export type FilteredVerdictResult =
-	| { ok: true; items: FilteredVerdictItem[] }
-	| { ok: false; unauthenticated: boolean };
 
 export type SeedTopic = { id: string; name: string; level: TopicBriefLevel };
 
@@ -108,25 +57,11 @@ export type SeedPostResult =
 	| { ok: true }
 	| { ok: false; unauthenticated: boolean; error: string };
 
-export type SummaryPostResult =
-	| { ok: true; status: 'ok'; text: string }
-	| { ok: true; status: 'unavailable' }
-	| { ok: false; unauthenticated: boolean };
-
-export type FullStoryPostResult =
-	| { ok: true; fullStory: FullStoryPayload }
-	| { ok: false; status: number; error?: string; unauthenticated: boolean };
-
 export const SEED_TITLE_REQUIRED = 'Title is required.';
 export const SEED_TOPIC_REQUIRED = 'Choose a topic.';
 export const SEED_URL_REQUIRED = 'Add at least one URL.';
 export const SEED_ERROR = 'Could not create the story. Check the title and URLs, then try again.';
 export const SEED_LOGIN = 'Log in to add stories.';
-export const FILTERED_LOGIN = 'Log in on Topics to see filtered stories';
-export const REFRESH_LABEL = 'Refresh';
-export const REFRESHING_LABEL = 'Refreshing…';
-export const REFRESH_LOGIN = 'Log in on Topics to refresh';
-export const REFRESH_ERROR = 'Refresh failed. Try again.';
 
 const STORY_COUNT_DEFAULT = 12;
 
@@ -168,10 +103,6 @@ export function sharedHrefVisit(href: string, latch: string, storyFound: boolean
 	return { action: 'found', latch: href };
 }
 
-export function filteredOutLinkLabel(filteredOut: number | null): string {
-	return filteredOut !== null && filteredOut > 0 ? `${filteredOut} filtered out` : 'Filtered out';
-}
-
 /** Same body as Kite `buildSeedPayload`: trimmed title, topic id, URLs, note only when set. */
 export function buildSeedPayload(input: {
 	title: string;
@@ -190,19 +121,6 @@ export function buildSeedPayload(input: {
 	if (urls.length === 0) return { ok: false, error: SEED_URL_REQUIRED };
 	const note = input.note.trim();
 	return { ok: true, payload: { title, topicId, ...(note ? { note } : {}), urls } };
-}
-
-export function talkingPoints(story: BriefStory): string[] {
-	if (!Array.isArray(story.talking_points)) return [];
-	return story.talking_points.filter((point): point is string => typeof point === 'string' && point.length > 0);
-}
-
-export function hasAssistedBody(story: BriefStory): boolean {
-	return (
-		talkingPoints(story).length > 0 ||
-		(story.timeline?.length ?? 0) > 0 ||
-		(story.suggested_qna?.length ?? 0) > 0
-	);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -239,39 +157,17 @@ function parseStories(body: unknown): BriefStory[] {
 	return stories;
 }
 
-function parseRefresh(value: unknown): RefreshState | null {
-	if (!isRecord(value)) return null;
-	const lastSuccess = isRecord(value.lastSuccess) ? value.lastSuccess : null;
-	const completedAt =
-		lastSuccess && typeof lastSuccess.completedAt === 'string' ? lastSuccess.completedAt : null;
-	const nextAt = typeof value.nextAt === 'string' ? value.nextAt : null;
-	const running = value.running === true;
-	const lastOk = isRecord(value.last) && typeof value.last.ok === 'boolean' ? value.last.ok : null;
-	const lastStartedAt =
-		isRecord(value.last) && typeof value.last.startedAt === 'string' ? value.last.startedAt : null;
-	if (!completedAt && !nextAt && !running && lastOk === null) return null;
-	return { lastSuccess: completedAt ? { completedAt } : null, nextAt, running, lastOk, lastStartedAt };
-}
-
-/** Status line fields. Missing flags are signed out and keys off; a missing version is `unknown`. */
+/** A missing flag is signed out; a missing version is `unknown`. */
 export function parseBriefStatus(body: unknown): BriefStatus | null {
 	if (!isRecord(body)) return null;
-	const refresh = isRecord(body.refresh) ? body.refresh : null;
-	const last = refresh && isRecord(refresh.last) ? refresh.last : null;
 	return {
 		version: typeof body.version === 'string' ? body.version : 'unknown',
 		signedIn: body.signedIn === true,
-		keysOn: body.keysOn === true,
-		running: refresh?.running === true,
-		runningSince: refresh && typeof refresh.runningSince === 'string' ? refresh.runningSince : null,
-		lastFetchAt: last && typeof last.completedAt === 'string' ? last.completedAt : null,
-		lastFetchOk: last && typeof last.ok === 'boolean' ? last.ok : null,
-		nextAt: refresh && typeof refresh.nextAt === 'string' ? refresh.nextAt : null,
 	};
 }
 
 function parseOverview(body: unknown): TopicOverview | null {
-	if (!isRecord(body) || body.ok !== true || body.fixture === true) return null;
+	if (!isRecord(body) || body.ok !== true) return null;
 	if (!Array.isArray(body.sections) || !Array.isArray(body.quiet)) return null;
 	const sections: BriefOverviewSection[] = [];
 	for (const section of body.sections) {
@@ -295,15 +191,7 @@ function parseOverview(body: unknown): TopicOverview | null {
 			level: isLevel(topic.level) ? topic.level : 'watch',
 		});
 	}
-	const filteredOut =
-		typeof body.filteredOut === 'number' && Number.isFinite(body.filteredOut) ? body.filteredOut : null;
-	return {
-		filteredOut,
-		notices: stringList(body.notices),
-		sections,
-		quiet,
-		refresh: parseRefresh(body.refresh),
-	};
+	return { notices: stringList(body.notices), sections, quiet };
 }
 
 function categoryNameFrom(body: unknown): { id: string; name: string } | null {
@@ -325,12 +213,11 @@ export async function loadBrief(): Promise<LoadedBrief> {
 	try {
 		const response = await fetch(apiUrl('/api/brief/overview'), {
 			credentials: 'include',
-			// The provider status line must reflect the server now, never a cached copy.
+			// Who is signed in must reflect the server now, never a cached copy.
 			cache: 'no-store',
 		});
 		if (response.ok) {
 			const body: unknown = await response.json();
-			// Fixture (and any other dropped topic layout) still carries the status line.
 			overview = parseOverview(body);
 			status = parseBriefStatus(body);
 		}
@@ -366,149 +253,6 @@ export async function loadBrief(): Promise<LoadedBrief> {
 	};
 }
 
-export async function postRefresh(): Promise<{ ok: true } | { ok: false; unauthenticated: boolean }> {
-	try {
-		const response = await fetch(apiUrl('/api/fetch'), {
-			method: 'POST',
-			credentials: 'include',
-			headers: { 'Content-Type': 'application/json' },
-			body: '{}',
-		});
-		if (response.status === 401) return { ok: false, unauthenticated: true };
-		const body = (await response.json().catch(() => null)) as { ok?: unknown } | null;
-		if (!response.ok || body?.ok === false) return { ok: false, unauthenticated: false };
-		return { ok: true };
-	} catch {
-		return { ok: false, unauthenticated: false };
-	}
-}
-
-/** How often to ask whether a refresh the POST lost track of is still running. */
-export const REFRESH_POLL_MS = 5_000;
-/** Give up waiting on a running refresh after this long (the job is far shorter). */
-export const REFRESH_POLL_MAX_MS = 30 * 60 * 1000;
-
-/**
- * Current refresh state from the overview, or null when it cannot be read. A readable
- * overview with no refresh facts yet (nothing ran, nothing running) is an idle state, not null.
- */
-export async function fetchRefreshState(): Promise<RefreshState | null> {
-	try {
-		const response = await fetch(apiUrl('/api/brief/overview'), { credentials: 'include', cache: 'no-store' });
-		if (!response.ok) return null;
-		const body: unknown = await response.json();
-		if (!isRecord(body)) return null;
-		return (
-			parseRefresh(body.refresh) ?? {
-				lastSuccess: null,
-				nextAt: null,
-				running: false,
-				lastOk: null,
-				lastStartedAt: null,
-			}
-		);
-	} catch {
-		return null;
-	}
-}
-
-export type RefreshOutcome = 'succeeded' | 'failed';
-
-/**
- * After a start request that did not come back cleanly (dropped connection, proxy timeout,
- * error status): ask the server whether the job is running. Poll until it stops and report
- * how it ended. If nothing is running on the first read, the job may have finished already:
- * a last run that started at or after `clickedAt` (ms epoch) decides by its `ok`. No such
- * run means the start never began, so it failed.
- */
-export async function settleRefresh(
-	clickedAt: number,
-	sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-): Promise<RefreshOutcome> {
-	// Until a read shows `running: true`, `last` may be an older run, so it only counts when it
-	// started at or after the click. Once a run was seen, the finished `last` is this click's run.
-	let sawRunning = false;
-	const settled = (state: RefreshState): RefreshOutcome => {
-		if (!sawRunning) {
-			const startedAt = state.lastStartedAt ? Date.parse(state.lastStartedAt) : Number.NaN;
-			if (Number.isNaN(startedAt) || startedAt < clickedAt) return 'failed';
-			return state.lastOk === true ? 'succeeded' : 'failed';
-		}
-		return state.lastOk === false ? 'failed' : 'succeeded';
-	};
-
-	let state = await fetchRefreshState();
-	// An unreadable first read is not a failed job: fall through and keep polling.
-	if (state?.running) sawRunning = true;
-	else if (state) return settled(state);
-	for (let waited = 0; waited < REFRESH_POLL_MAX_MS; waited += REFRESH_POLL_MS) {
-		await sleep(REFRESH_POLL_MS);
-		state = await fetchRefreshState();
-		// A failed status read is not a failed job: keep waiting.
-		if (!state) continue;
-		if (state.running) sawRunning = true;
-		else return settled(state);
-	}
-	return 'failed';
-}
-
-export async function postSummary(articleId: string): Promise<SummaryPostResult> {
-	try {
-		const response = await fetch(apiUrl(`/api/brief/stories/${encodeURIComponent(articleId)}/summary`), {
-			method: 'POST',
-			credentials: 'include',
-			headers: { 'Content-Type': 'application/json' },
-			body: '{}',
-		});
-		if (response.status === 401) return { ok: false, unauthenticated: true };
-		const body = (await response.json().catch(() => null)) as {
-			ok?: unknown;
-			summary?: { status?: unknown; text?: unknown };
-		} | null;
-		const summary = body?.summary;
-		if (response.ok && body?.ok === true && summary?.status === 'ok' && typeof summary.text === 'string') {
-			const text = summary.text.trim();
-			if (text) return { ok: true, status: 'ok', text };
-		}
-		if (response.ok && body?.ok === true && summary?.status === 'unavailable') {
-			return { ok: true, status: 'unavailable' };
-		}
-		return { ok: false, unauthenticated: false };
-	} catch {
-		return { ok: false, unauthenticated: false };
-	}
-}
-
-export async function postFullStory(articleId: string): Promise<FullStoryPostResult> {
-	try {
-		const response = await fetch(apiUrl(`/api/brief/stories/${encodeURIComponent(articleId)}/full`), {
-			method: 'POST',
-			credentials: 'include',
-			headers: { 'Content-Type': 'application/json' },
-			body: '{}',
-		});
-		const body = (await response.json().catch(() => null)) as {
-			ok?: unknown;
-			error?: unknown;
-			fullStory?: FullStoryPayload;
-		} | null;
-		if (response.status === 401) return { ok: false, status: 401, unauthenticated: true };
-		const error = typeof body?.error === 'string' ? body.error : undefined;
-		const fullStory = body?.fullStory;
-		if (
-			response.ok &&
-			body?.ok === true &&
-			fullStory &&
-			(fullStory.status === 'ok' || fullStory.status === 'unavailable' || fullStory.status === 'error')
-		) {
-			return { ok: true, fullStory };
-		}
-		return { ok: false, status: response.status, error, unauthenticated: false };
-	} catch {
-		return { ok: false, status: 0, unauthenticated: false };
-	}
-}
-
 export async function postBriefSeen(articleIds: string[]): Promise<void> {
 	if (articleIds.length === 0) return;
 	const response = await fetch(apiUrl('/api/brief/seen'), {
@@ -516,6 +260,8 @@ export async function postBriefSeen(articleIds: string[]): Promise<void> {
 		credentials: 'include',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify({ articleIds }),
+		// Following a story's link leaves the page, and the mark must outlive it.
+		keepalive: true,
 	});
 	// Throws on a network error or a non-2xx answer so the caller can say the write failed.
 	if (!response.ok) throw new Error(`seen write failed: ${response.status}`);
@@ -528,30 +274,6 @@ export async function deleteBriefSeen(articleId: string): Promise<void> {
 		credentials: 'include',
 	});
 	if (!response.ok) throw new Error(`unseen write failed: ${response.status}`);
-}
-
-export async function fetchFilteredVerdicts(): Promise<FilteredVerdictResult> {
-	try {
-		const response = await fetch(apiUrl('/api/triage/filtered?scope=last'), { credentials: 'include' });
-		if (response.status === 401) return { ok: false, unauthenticated: true };
-		const body = (await response.json().catch(() => null)) as { items?: unknown } | null;
-		if (!response.ok || !Array.isArray(body?.items)) return { ok: false, unauthenticated: false };
-		const items: FilteredVerdictItem[] = [];
-		for (const item of body.items) {
-			if (!isRecord(item) || typeof item.articleId !== 'string') continue;
-			items.push({
-				articleId: item.articleId,
-				title: typeof item.title === 'string' ? item.title : null,
-				url: typeof item.url === 'string' ? item.url : null,
-				publisherDomain: typeof item.publisherDomain === 'string' ? item.publisherDomain : null,
-				reasonText: typeof item.reasonText === 'string' ? item.reasonText : null,
-				criteriaRef: typeof item.criteriaRef === 'string' ? item.criteriaRef : null,
-			});
-		}
-		return { ok: true, items };
-	} catch {
-		return { ok: false, unauthenticated: false };
-	}
 }
 
 function seedTopics(body: unknown): SeedTopic[] {

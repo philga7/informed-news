@@ -98,7 +98,7 @@ test('login behind https proxy sets a Secure HttpOnly cookie that authenticates'
     const topics = await fetch(`${baseUrl}/api/topics`, { headers: { cookie } });
     assert.notEqual(topics.status, 401);
     assert.equal((await fetch(`${baseUrl}/healthz`)).status, 200);
-    const fetchResp = await fetch(`${baseUrl}/api/fetch`, { method: 'POST' });
+    const fetchResp = await fetch(`${baseUrl}/api/topics`, { method: 'POST' });
     assert.equal(fetchResp.status, 401);
   });
 });

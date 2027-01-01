@@ -4,8 +4,6 @@ import type { Topic } from '../types/topic.js';
 import type { TriageRecord, TriageStore } from '../types/triage.js';
 import { buildTopicSummaries } from './topicSummaries.js';
 
-const NOW = new Date('2026-11-12T22:00:00.000Z');
-
 function topic(id: string, fields: Partial<Topic> = {}): Topic {
   return {
     id,
@@ -47,7 +45,7 @@ function store(records: TriageRecord[]): TriageStore {
   return { records: Object.fromEntries(records.map((r) => [r.articleId, r])), updatedAt: null };
 }
 
-test('buildTopicSummaries: Brief order, shown from the section, filtered out in the 48-hour window', () => {
+test('buildTopicSummaries: Brief order, shown from the section, newest added story', () => {
   const summaries = buildTopicSummaries({
     topics: [
       topic('fed', { name: 'Fed & rates', level: 'watch', keywords: ['FOMC', 'CPI'] }),
@@ -59,13 +57,10 @@ test('buildTopicSummaries: Brief order, shown from the section, filtered out in 
     quiet: [{ id: 'fed' }],
     triage: store([
       record('d1', { topicIds: ['iran'] }),
-      record('d2', { topicIds: ['iran', 'fed'] }),
-      record('d3', { topicIds: ['iran'], triagedAt: '2026-11-10T21:59:00.000Z' }),
-      record('d4', { topicIds: [] }),
-      record('k1', { status: 'kept', reason: null, topicIds: ['fed'], triagedAt: '2026-11-10T09:06:00.000Z' }),
-      record('k2', { status: 'kept', reason: null, topicIds: ['fed'], triagedAt: '2026-11-09T09:06:00.000Z' }),
+      record('scored', { status: 'kept', reason: null, topicIds: ['fed'], triagedAt: '2026-11-11T09:06:00.000Z' }),
+      record('k1', { status: 'kept', reason: null, stage: 'manual', topicIds: ['fed'], triagedAt: '2026-11-10T09:06:00.000Z' }),
+      record('k2', { status: 'kept', reason: null, stage: 'manual', topicIds: ['fed'], triagedAt: '2026-11-09T09:06:00.000Z' }),
     ]),
-    now: NOW,
   });
   assert.deepEqual(summaries, [
     {
@@ -73,7 +68,6 @@ test('buildTopicSummaries: Brief order, shown from the section, filtered out in 
       name: 'Iran war',
       level: 'core',
       shown: 3,
-      filteredOut: 2,
       lastNewAt: null,
       keywords: ['Iran', 'Hormuz'],
     },
@@ -82,7 +76,6 @@ test('buildTopicSummaries: Brief order, shown from the section, filtered out in 
       name: 'Fed & rates',
       level: 'watch',
       shown: 0,
-      filteredOut: 1,
       lastNewAt: '2026-11-10T09:06:00.000Z',
       keywords: ['FOMC', 'CPI'],
     },
@@ -91,21 +84,18 @@ test('buildTopicSummaries: Brief order, shown from the section, filtered out in 
       name: 'Other',
       level: 'core',
       shown: 0,
-      filteredOut: 0,
       lastNewAt: null,
       keywords: [],
     },
   ]);
 });
 
-test('buildTopicSummaries: a desired topic with no level reads as core, as the Brief does, and a drop counts once per topic', () => {
+test('buildTopicSummaries: a desired topic with no level reads as core, as the Brief does', () => {
   const summaries = buildTopicSummaries({
     topics: [topic('x', { level: null })],
     sections: [],
     quiet: [],
-    triage: store([record('d1', { topicIds: ['x', 'x'] }), record('bad', { topicIds: ['x'], triagedAt: 'nope' })]),
-    now: NOW,
+    triage: store([]),
   });
   assert.equal(summaries[0]?.level, 'core');
-  assert.equal(summaries[0]?.filteredOut, 1);
 });

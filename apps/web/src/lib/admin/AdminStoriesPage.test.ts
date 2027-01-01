@@ -107,7 +107,7 @@ function install(options: { stories?: Wire[]; admin?: boolean; agentsFail?: bool
 					{ id: 'u2', email: 'riley@example.com', displayName: 'Riley', createdAt: '', disabledAt: null, admin: false, followedStories: 0, started: true },
 				],
 			});
-		if (call.url === '/api/brief/overview') return jsonResponse(200, { ok: true, signedIn: true, keysOn: true, refresh: { running: false, last: null } });
+		if (call.url === '/api/brief/overview') return jsonResponse(200, { ok: true, signedIn: true });
 		if (call.url === '/api/dashboard/updates') return jsonResponse(200, { ok: true, updates: null });
 		return jsonResponse(404, { ok: false });
 	});

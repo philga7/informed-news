@@ -4,7 +4,6 @@ import { test } from 'node:test';
 
 import { createApp } from './app.js';
 import { scrapePublisherBody } from './services/publisherBodyScrape.js';
-import { scrapePublisherUrl } from './services/publisherScrape.js';
 
 /** Docker healthcheck allows 5s; we require far less so a slow host still passes. */
 const HEALTH_BUDGET_MS = 1_500;
@@ -40,15 +39,7 @@ async function maxHealthLatencyDuring(
   process.env.MVP_PASSWORD = 'pw';
   delete process.env.MVP_PASSWORD_HASH;
 
-  const api = createApp({
-    refreshRunner: {
-      isRunning: () => false,
-      runningSince: () => null,
-      run: async (): Promise<never> => {
-        throw new Error('unused');
-      },
-    },
-  });
+  const api = createApp();
   const apiServer = api.listen(0, '127.0.0.1') as Server;
   await new Promise<void>((r) => apiServer.once('listening', () => r()));
   const apiAddr = apiServer.address();
@@ -97,17 +88,6 @@ test('healthz stays responsive while scrapePublisherBody parses a huge page', as
   await withHugePage(async (url) => {
     const { maxMs, statuses } = await maxHealthLatencyDuring(() =>
       scrapePublisherBody(url, { timeoutMs: 60_000 }),
-    );
-    assert.ok(statuses.length > 0);
-    assert.ok(statuses.every((s) => s === 200));
-    assert.ok(maxMs < HEALTH_BUDGET_MS, `health latency ${maxMs}ms >= ${HEALTH_BUDGET_MS}ms`);
-  });
-});
-
-test('healthz stays responsive while scrapePublisherUrl parses a huge page', async () => {
-  await withHugePage(async (url) => {
-    const { maxMs, statuses } = await maxHealthLatencyDuring(() =>
-      scrapePublisherUrl(url, 'citizenfreepress.com', { timeoutMs: 60_000 }),
     );
     assert.ok(statuses.length > 0);
     assert.ok(statuses.every((s) => s === 200));

@@ -1,192 +1,82 @@
 /**
- * Refresh runner (NEWS-88): one pipeline for manual, timer and startup
- * refreshes — fetch all sources (ingest + topic search + triage) →
- * refresh-time Brief summaries → full stories → prune saved summaries and
- * full stories (NEWS-99, NEWS-100) → prune articles (NEWS-117) →
- * `meta.refresh`. Single-flight per process: a call while a refresh is
- * running joins it.
+ * Brief cleanup (NEWS-88, NEWS-572): the timer's one job. It fetches nothing and calls no AI;
+ * it prunes old articles and triage records (NEWS-117) and records the run in `meta.refresh`.
+ * A story marked read leaves the Brief after the next run. Single-flight per process: a call
+ * while a run is going joins it.
  */
 import { readMeta, updateMeta } from '../store/index.js';
 import type { StoreMeta } from '../types/article.js';
-import type { BriefRunMeta, FullStoriesRunMeta, RefreshRun, RefreshTrigger } from '../types/brief.js';
+import type { RefreshRun, RefreshTrigger } from '../types/brief.js';
 import { pruneArticleStore, type ArticleRetentionResult } from './articleRetention.js';
-import { generateRefreshFullStories } from './briefFullStories.js';
-import { pruneBriefStores, type BriefRetentionResult } from './briefRetention.js';
-import { generateRefreshSummaries } from './briefSummaries.js';
-import { fetchAllSources } from './fetchAllSources.js';
-import type { FetchAllOptions, FetchAllResult } from './fetchAllSources.js';
 
-export type RefreshResult = {
-  trigger: RefreshTrigger;
-  /** true when this call joined a refresh that was already running */
-  joined: boolean;
-  startedAt: string;
-  completedAt: string;
-  fetch: FetchAllResult;
-  brief: BriefRunMeta;
-};
+export type RefreshResult = ArticleRetentionResult & { startedAt: string; completedAt: string };
 
-/** Every step a refresh runs; each one reads or writes stores, the network or Ollama. */
-export type RefreshSteps = {
-  fetchAll: (options?: FetchAllOptions) => Promise<FetchAllResult>;
-  generateSummaries: (
-    options: { now?: Date; boundaryAt?: string | null },
-  ) => Promise<BriefRunMeta>;
-  generateFullStories: (
-    options: { now?: Date; boundaryAt?: string | null },
-  ) => Promise<FullStoriesRunMeta>;
-  pruneBriefStores: (options: { now: Date }) => Promise<BriefRetentionResult>;
-  pruneArticleStore: (options: { now: Date }) => Promise<ArticleRetentionResult>;
-  readMeta: () => Promise<StoreMeta>;
-  updateMeta: (patch: Partial<StoreMeta>) => Promise<unknown>;
-};
-
-/**
- * Steps left out use the real stores, sources and Ollama. Only side-effect-free
- * deps belong outside `RefreshSteps`; `createApp` passes nothing else through.
- */
-export type RefreshRunnerDeps = Partial<RefreshSteps> & {
+export type RefreshRunnerDeps = {
+  pruneArticleStore?: (options: { now: Date }) => Promise<ArticleRetentionResult>;
+  readMeta?: () => Promise<StoreMeta>;
+  updateMeta?: (patch: Partial<StoreMeta>) => Promise<unknown>;
   now?: () => Date;
   log?: (message: string) => void;
 };
 
 export type RefreshRunner = {
-  /** Rejects only when fetching fails (e.g. CFP); joined calls share that outcome. */
-  run(trigger: RefreshTrigger, options?: FetchAllOptions): Promise<RefreshResult>;
+  /** Never rejects: what failed is logged, returned in `errors` and recorded as a failed run. */
+  run(trigger: RefreshTrigger): Promise<RefreshResult>;
   isRunning(): boolean;
-  /** ISO start of the in-flight run; null when idle. */
-  runningSince(): string | null;
 };
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function emptyBriefRun(at: string, error: string): BriefRunMeta {
-  return {
-    at,
-    summaries: { budget: 0, used: 0, generated: 0, reused: 0, unavailable: 0, errors: [error] },
-  };
-}
-
 export function createRefreshRunner(deps: RefreshRunnerDeps = {}): RefreshRunner {
-  const fetchAll = deps.fetchAll ?? ((options?: FetchAllOptions) => fetchAllSources(options));
-  const generateSummaries =
-    deps.generateSummaries ?? ((options) => generateRefreshSummaries(options));
-  const generateFullStories =
-    deps.generateFullStories ?? ((options) => generateRefreshFullStories(options));
-  const pruneStores = deps.pruneBriefStores ?? ((options) => pruneBriefStores(options));
-  const pruneOldArticles = deps.pruneArticleStore ?? ((options) => pruneArticleStore(options));
+  const prune = deps.pruneArticleStore ?? ((options) => pruneArticleStore(options));
   const readServerMeta = deps.readMeta ?? (() => readMeta());
   const updateServerMeta = deps.updateMeta ?? ((patch: Partial<StoreMeta>) => updateMeta(patch));
   const now = deps.now ?? (() => new Date());
   const log = deps.log ?? ((message: string) => console.error(message));
 
   let inFlight: Promise<RefreshResult> | null = null;
-  let inFlightStartedAt: string | null = null;
 
-  /** Meta write failures are logged; they never fail a refresh. */
+  /** Meta write failures are logged; they never fail a run. */
   const recordRun = async (run: RefreshRun): Promise<void> => {
     try {
-      const lastSuccess = run.ok
-        ? run
-        : ((await readServerMeta()).refresh?.lastSuccess ?? null);
+      const lastSuccess = run.ok ? run : ((await readServerMeta()).refresh?.lastSuccess ?? null);
       await updateServerMeta({ refresh: { last: run, lastSuccess } });
     } catch (err) {
-      log(`Refresh meta write failed: ${errorMessage(err)}`);
+      log(`Cleanup meta write failed: ${errorMessage(err)}`);
     }
   };
 
-  const runOnce = async (
-    trigger: RefreshTrigger,
-    options: FetchAllOptions | undefined,
-  ): Promise<RefreshResult> => {
+  const runOnce = async (trigger: RefreshTrigger): Promise<RefreshResult> => {
     const startedAt = now().toISOString();
-    inFlightStartedAt = startedAt;
-
-    let fetch: FetchAllResult;
+    let pruned: ArticleRetentionResult;
     try {
-      fetch = await fetchAll(options);
+      pruned = await prune({ now: now() });
     } catch (err) {
-      await recordRun({
-        trigger,
-        startedAt,
-        completedAt: now().toISOString(),
-        ok: false,
-        error: errorMessage(err),
-      });
-      throw err;
+      pruned = { articles: 0, records: 0, errors: [errorMessage(err)] };
     }
-
-    let brief: BriefRunMeta;
-    try {
-      brief = await generateSummaries({ now: now(), boundaryAt: startedAt });
-    } catch (err) {
-      brief = emptyBriefRun(now().toISOString(), errorMessage(err));
-    }
-    let fullStories: FullStoriesRunMeta;
-    try {
-      fullStories = await generateFullStories({ now: now(), boundaryAt: startedAt });
-    } catch (err) {
-      fullStories = {
-        budget: 0,
-        used: 0,
-        generated: 0,
-        reused: 0,
-        unavailable: 0,
-        errors: [errorMessage(err)],
-      };
-    }
-    brief = { ...brief, fullStories };
-    try {
-      await updateServerMeta({ brief });
-    } catch (err) {
-      log(`Brief full-story meta write failed: ${errorMessage(err)}`);
-    }
-
-    try {
-      const pruned = await pruneStores({ now: now() });
-      for (const error of pruned.errors) log(`Brief store prune failed: ${error}`);
-    } catch (err) {
-      log(`Brief store prune failed: ${errorMessage(err)}`);
-    }
-    try {
-      const pruned = await pruneOldArticles({ now: now() });
-      for (const error of pruned.errors) log(`Article store prune failed: ${error}`);
-    } catch (err) {
-      log(`Article store prune failed: ${errorMessage(err)}`);
-    }
-
+    for (const error of pruned.errors) log(`Brief cleanup failed: ${error}`);
     const completedAt = now().toISOString();
-    await recordRun({ trigger, startedAt, completedAt, ok: true, error: null });
-    return { trigger, joined: false, startedAt, completedAt, fetch, brief };
+    await recordRun({
+      trigger,
+      startedAt,
+      completedAt,
+      ok: pruned.errors.length === 0,
+      error: pruned.errors[0] ?? null,
+    });
+    return { ...pruned, startedAt, completedAt };
   };
 
   return {
-    run(trigger, options) {
-      if (inFlight) {
-        return inFlight.then((result) => ({ ...result, joined: true }));
-      }
-      const promise = runOnce(trigger, options).finally(() => {
+    run(trigger) {
+      inFlight ??= runOnce(trigger).finally(() => {
         inFlight = null;
-        inFlightStartedAt = null;
       });
-      inFlight = promise;
-      return promise;
+      return inFlight;
     },
     isRunning() {
       return inFlight !== null;
     },
-    runningSince() {
-      return inFlightStartedAt;
-    },
   };
-}
-
-let processRunner: RefreshRunner | null = null;
-
-/** Process singleton shared by `POST /api/fetch` and the scheduler. */
-export function getRefreshRunner(): RefreshRunner {
-  processRunner ??= createRefreshRunner();
-  return processRunner;
 }

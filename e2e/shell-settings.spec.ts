@@ -12,8 +12,6 @@ const PANELS = { trackers: true, moving: true, stories: true, topics: true, cfp:
 const STATUS = {
 	ok: true,
 	signedIn: true,
-	keysOn: true,
-	refresh: { running: false, runningSince: null, nextAt: null, last: { ok: true, completedAt: new Date().toISOString() } },
 };
 
 type Options = { me?: unknown; failSave?: boolean; panels?: Record<string, boolean> };
@@ -174,36 +172,23 @@ for (const width of [1280, 800, 640]) test(`at ${width} Settings sits at the rig
 });
 
 for (const width of [320, 375] as const) {
-	for (const running of [false, true]) {
-		test(`the operator's phone header at ${width} fits the name, Search, the gear and ${running ? 'Refreshing…' : 'Refresh'}`, async ({ page }) => {
-			await page.setViewportSize({ width, height: 900 });
-			await install(page, { me: { ...ME, admin: true }, panels: { ...PANELS, morning: true } });
-			await page.route('**/api/brief/overview', (route) =>
-				route.fulfill({
-					json: {
-						...STATUS,
-						refresh: { ...STATUS.refresh, running, runningSince: running ? new Date().toISOString() : null },
-					},
-				}),
-			);
-			await page.goto('/shell/settings');
-			const gear = page.locator('[data-header-settings]');
-			await expect(gear).toBeVisible();
-			const refresh = page.locator('header .fetch button').first();
-			await expect(refresh).toBeVisible();
-			const boxes = [
-				(await page.locator('header .brand a').first().boundingBox())!,
-				(await page.getByRole('button', { name: 'Search' }).boundingBox())!,
-				(await gear.boundingBox())!,
-				(await refresh.boundingBox())!,
-			];
-			for (let i = 1; i < boxes.length; i += 1) {
-				expect(boxes[i]!.x).toBeGreaterThanOrEqual(boxes[i - 1]!.x + boxes[i - 1]!.width - 0.5);
-				expect(Math.abs(boxes[i]!.y + boxes[i]!.height / 2 - (boxes[0]!.y + boxes[0]!.height / 2))).toBeLessThan(4);
-			}
-			// The name stays on one line.
-			expect(boxes[0]!.height).toBeLessThan(48);
-			await noSideScroll(page);
-		});
-	}
+	test(`the operator's phone header at ${width} fits the name, Search and the gear`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await install(page, { me: { ...ME, admin: true }, panels: { ...PANELS, morning: true } });
+		await page.goto('/shell/settings');
+		const gear = page.locator('[data-header-settings]');
+		await expect(gear).toBeVisible();
+		const boxes = [
+			(await page.locator('header .brand a').first().boundingBox())!,
+			(await page.getByRole('button', { name: 'Search' }).boundingBox())!,
+			(await gear.boundingBox())!,
+		];
+		for (let i = 1; i < boxes.length; i += 1) {
+			expect(boxes[i]!.x).toBeGreaterThanOrEqual(boxes[i - 1]!.x + boxes[i - 1]!.width - 0.5);
+			expect(Math.abs(boxes[i]!.y + boxes[i]!.height / 2 - (boxes[0]!.y + boxes[0]!.height / 2))).toBeLessThan(4);
+		}
+		// The name stays on one line.
+		expect(boxes[0]!.height).toBeLessThan(48);
+		await noSideScroll(page);
+	});
 }

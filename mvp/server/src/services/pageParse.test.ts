@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { before, test, type TestContext } from 'node:test';
 import { promisify } from 'node:util';
 import type { Worker } from 'node:worker_threads';
-import { resolveGoogleNewsUrl } from './googleNewsResolve.js';
 import { MAX_PARSE_HTML_CHARS } from './htmlParseGuard.js';
 import {
   createPageParser,
@@ -16,7 +12,6 @@ import {
   type PageParserOptions,
 } from './pageParse.js';
 import { extractPublisherBodyFromHtml, scrapePublisherBody } from './publisherBodyScrape.js';
-import { scrapePublisherUrl } from './publisherScrape.js';
 
 /**
  * NEWS-561. The hostile pages are smaller than an attacker could send. They still take far longer
@@ -30,7 +25,6 @@ const PAGE_URL = 'https://publisher.example.com/story';
 const SENTENCE = 'The committee voted after a long debate about the measure. ';
 const ORDINARY = `<html><head><title>Ordinary</title></head><body><article><p>${SENTENCE.repeat(8)}</p><a href="https://origin.example.org/a">Source</a></article></body></html>`;
 const deep = (chars: number) => '<div>'.repeat(chars / 5);
-const wide = (chars: number) => `<article>${'<p>a</p>'.repeat(chars / 8)}</article>`;
 const openScripts = () => '<script>'.repeat(150_000);
 
 const UNREADABLE = {
@@ -61,7 +55,7 @@ function catchWarnings(t: TestContext): () => unknown[][] {
 
 // tsx starts a thread of its own with the first worker. Get that out of the way of the counts below.
 before(async () => {
-  await createPageParser({ limitMs: 30_000 }).parse({ kind: 'googleSignature', html: '' });
+  await createPageParser({ limitMs: 30_000 }).parse({ kind: 'body', html: '', pageUrl: PAGE_URL });
 });
 
 /** The workers started while the test runs that have not ended yet. */
@@ -94,39 +88,27 @@ async function longestHoldUp(work: () => Promise<void>): Promise<number> {
   return longest;
 }
 
-function resolveGoogle(): Promise<string | null> {
-  const cachePath = path.join(mkdtempSync(path.join(tmpdir(), 'page-parse-')), 'cache.json');
-  return resolveGoogleNewsUrl('https://news.google.com/rss/articles/CBMiAbc?oc=5', { cachePath });
-}
-
 const readBody = async () => assert.deepEqual(await scrapePublisherBody(PAGE_URL), UNREADABLE);
-const readLink = async () => assert.equal(await scrapePublisherUrl(PAGE_URL), null);
-const readGoogle = async () => assert.equal(await resolveGoogle(), null);
 
-const HOSTILE: Array<[name: string, html: () => string, read: () => Promise<void>, address: string]> = [
-  ['body, deeply nested', () => deep(150_000), readBody, PAGE_URL],
-  ['body, scripts that never close', openScripts, readBody, PAGE_URL],
-  ['link, deeply nested', () => deep(250_000), readLink, PAGE_URL],
-  ['link, very wide', () => wide(400_000), readLink, PAGE_URL],
-  ['link, scripts that never close', openScripts, readLink, PAGE_URL],
-  ['Google News, deeply nested', () => deep(800_000), readGoogle, 'https://news.google.com/articles/CBMiAbc'],
-  ['Google News, scripts that never close', openScripts, readGoogle, 'https://news.google.com/articles/CBMiAbc'],
+const HOSTILE: Array<[name: string, html: () => string]> = [
+  ['deeply nested', () => deep(250_000)],
+  ['scripts that never close', openScripts],
 ];
 
-for (const [name, html, read, address] of HOSTILE) {
+for (const [name, html] of HOSTILE) {
   test(`a hostile page does not hold up the main thread: ${name}`, async (t) => {
     const useServerLimits = useParser(t, { limitMs: SHORT_LIMIT_MS });
     const warnings = catchWarnings(t);
     const workers = trackWorkers(t);
     servePage(t, html());
 
-    const holdUp = await longestHoldUp(read);
+    const holdUp = await longestHoldUp(readBody);
 
     assert.ok(holdUp < HOLD_UP_BUDGET_MS, `main thread held up for ${Math.round(holdUp)} ms`);
     assert.equal(workers.started(), 1, 'one worker, no retry');
     assert.equal(warnings().length, 1);
     const line = String(warnings()[0]![0]);
-    assert.ok(line.includes(address), line);
+    assert.ok(line.includes(PAGE_URL), line);
     assert.match(line, /page parse stopped after 500 ms/);
 
     // The next ordinary page is read as usual, and nothing is left running.
@@ -147,7 +129,7 @@ test('the server itself allows 3 seconds per page, and reads the next page after
   assert.match(String(warnings()[0]![0]), /stopped after 3000 ms/);
 
   servePage(t, ORDINARY);
-  assert.equal(await scrapePublisherUrl(PAGE_URL), 'https://origin.example.org/a');
+  assert.equal((await scrapePublisherBody(PAGE_URL)).bodyStatus, 'ok');
 });
 
 test('a hostile page behind a blocked status stays blocked, with one warning', async (t) => {
@@ -173,26 +155,11 @@ test('an ordinary article of 1,000,000 characters is read in full, same as witho
   assert.equal(result.bodyStatus, 'ok');
   assert.equal(result.imageUrl, 'https://publisher.example.com/hero.jpg');
   assert.deepEqual(result, extractPublisherBodyFromHtml(html, PAGE_URL));
-  assert.equal(await scrapePublisherUrl(PAGE_URL), 'https://origin.example.org/a');
 });
 
-test('the Google News parser has the same size cap as the other two', async () => {
-  const signature = '<div data-n-a-sg="SIG" data-n-a-ts="17"></div>';
-  const parse = (html: string) => createPageParser({ limitMs: 30_000 }).parse({ kind: 'googleSignature', html });
-  // Scripts do not count against the cap, other markup does.
-  const script = `<script>${'x'.repeat(MAX_PARSE_HTML_CHARS)}</script>`;
-  assert.deepEqual(await parse(script + signature), { sig: 'SIG', ts: 17 });
-  assert.equal(await parse(`<p>${'x'.repeat(MAX_PARSE_HTML_CHARS)}</p>${signature}`), null);
-  const fits = `<p>${'x'.repeat(MAX_PARSE_HTML_CHARS - signature.length - 7)}</p>${signature}`;
-  assert.equal(fits.length, MAX_PARSE_HTML_CHARS);
-  assert.deepEqual(await parse(fits), { sig: 'SIG', ts: 17 });
-});
-
-test('a page cannot hand back a huge title, caption or address', async (t) => {
+test('a page cannot hand back a huge title, caption or image address', async (t) => {
   const huge = 900_000;
-  const page = (head: string) => `<html><head>${head}</head><body><article><p>${SENTENCE.repeat(8)}</p>
-    <a href="https://origin.example.org/${'a'.repeat(3_000)}">Long</a>
-    <a href="https://origin.example.org/${'é'.repeat(1_000)}">Long once encoded</a><a href="https://origin.example.org/a">Short</a></article></body></html>`;
+  const page = (head: string) => `<html><head>${head}</head><body><article><p>${SENTENCE.repeat(8)}</p></article></body></html>`;
 
   // The emoji sits across the cut and must not be halved.
   servePage(t, page(`<title>${'t'.repeat(499)}\u{1f600}${'word '.repeat(huge / 5)}</title>
@@ -212,7 +179,6 @@ test('a page cannot hand back a huge title, caption or address', async (t) => {
     assert.equal(long.publisherTitle, 't'.repeat(500));
     assert.equal(long.imageUrl, null);
   }
-  assert.equal(await scrapePublisherUrl(PAGE_URL), 'https://origin.example.org/a');
 });
 
 test('a hostile address cannot forge a log line', async (t) => {
@@ -221,12 +187,10 @@ test('a hostile address cannot forge a log line', async (t) => {
   servePage(t, 'throws');
   const address = 'https://publisher.example.com/a\r\n[auth] signed in %s\u001b[2K\u2028\u202e';
   await scrapePublisherBody(address);
-  await scrapePublisherUrl(address);
   servePage(t, 'gone', 500);
   await scrapePublisherBody(address);
-  await scrapePublisherUrl(address);
 
-  assert.equal(warnings().length, 4);
+  assert.equal(warnings().length, 2);
   for (const args of warnings()) {
     // One argument only: with more, console.warn fills in the %s.
     assert.equal(args.length, 1);

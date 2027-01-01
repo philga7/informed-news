@@ -111,16 +111,6 @@ describe('Edit topics, in the admin Categories & topics tab (NEWS-465)', () => {
 		expect(mock.calls.some((c) => c.method !== 'GET')).toBe(false);
 	});
 
-	it('links to the filtered page', async () => {
-		install({ topics: [IRAN], rules: [], signedIn: true });
-		render(TopicsPage);
-		await screen.findByText('Iran');
-		expect(screen.getByRole('link', { name: 'See what was filtered out' })).toHaveAttribute(
-			'href',
-			'/shell/filtered',
-		);
-	});
-
 	it('signed out, shows the MVP password form and a link to the email sign-in page', async () => {
 		install({ topics: [IRAN], rules: [], signedIn: false });
 		render(TopicsPage);

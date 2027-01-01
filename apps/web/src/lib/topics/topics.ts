@@ -13,6 +13,7 @@ export type Topic = {
 	level: TopicLevel | null;
 	description: string;
 	keywords: string[];
+	/** Stored values kept as they are; the site no longer searches or writes full stories (NEWS-572). */
 	searchQuery: string;
 	sections: TopicSection[];
 	notes: string;
@@ -35,13 +36,13 @@ export const TOPIC_SECTIONS: ReadonlyArray<{ id: TopicSection; label: string }> 
 
 export const TOPICS_PAGE_TITLE = `Topics — ${PRODUCT_NAME}`;
 
-export const TOPICS_PAGE_DESCRIPTION = `Your ${PRODUCT_NAME} topic list: what the Brief will search for and what it will filter out.`;
+export const TOPICS_PAGE_DESCRIPTION = `Your ${PRODUCT_NAME} topic list: what the Brief groups its stories by, and what it hides.`;
 
 export const TOPICS_LOGIN_INTRO =
 	'Topics are currently limited to the MVP operator session. Enter the same password used for the local API to manage topics.';
 
 export const TOPICS_INTRO_HELP =
-	'Desired topics tell the Brief what to look for: each refresh searches them, and triage keeps the stories that match. Core topics get top stories every refresh; Watch topics surface only significant developments. Undesired topics describe what to filter out. Changes apply from the next refresh, and the Brief hides stories that match a new undesired topic or mute rule the next time it loads. Mute rules always win.';
+	'Desired topics group the stories you add to the Brief, and Search finds a topic by its name or keywords. Core topics come before Watch topics. Topic scoring has been retired, so nothing is added to a topic on its own. Undesired topics and mute rules hide matching stories the next time the Brief loads. Mute rules always win.';
 
 export const TOPICS_CORE_TITLE = 'Core';
 
@@ -52,7 +53,7 @@ export const TOPICS_UNDESIRED_TITLE = 'Undesired';
 export const TOPICS_MUTES_TITLE = 'Keyword & outlet mutes';
 
 export const TOPICS_MUTES_HELP =
-	'Stories matching a keyword (optionally only from one outlet) are always filtered out, even when they match a desired topic.';
+	'Stories matching a keyword (optionally only from one outlet) are always hidden, even under a desired topic.';
 
 /** Mute-rule copy for the Topics page (NEWS-91). */
 export const MUTES_KEYWORD_LABEL = 'Keyword';
@@ -118,11 +119,7 @@ export const TOPICS_FIELD_DESCRIPTION = 'Description';
 
 export const TOPICS_FIELD_KEYWORDS = 'Keywords (one per line)';
 
-export const TOPICS_FIELD_QUERY = 'Search query';
-
 export const TOPICS_FIELD_NOTES = 'Notes (traps / exclusions)';
-
-export const TOPICS_FIELD_SECTIONS = 'Extra full-story sections';
 
 export const TOPICS_REMOVE_CONFIRM_TEMPLATE = 'Remove topic "{name}"?';
 
@@ -163,6 +160,7 @@ export type TopicFormState = {
 	level: TopicLevel;
 	description: string;
 	keywordsText: string;
+	/** Stored values kept as they are; the site no longer searches or writes full stories (NEWS-572). */
 	searchQuery: string;
 	sections: TopicSection[];
 	notes: string;

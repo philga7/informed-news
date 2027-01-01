@@ -83,15 +83,6 @@ export function isHostnameLike(value: string | null | undefined): boolean {
   return domain !== null && HOSTNAME_PATTERN.test(domain);
 }
 
-/** Undesired topic with ≥1 keyword, every one hostname-like. */
-export function isOutletOnlyTopic(topic: Topic): boolean {
-  return (
-    topic.kind === 'undesired' &&
-    topic.keywords.length > 0 &&
-    topic.keywords.every((keyword) => isHostnameLike(keyword))
-  );
-}
-
 /** An outlet keyword on the topic equals the domain or is a parent domain of it. */
 export function topicBlocksOutlet(topic: Topic, publisherDomain: string | null): boolean {
   const domain = normalizeOutletDomain(publisherDomain);
@@ -101,24 +92,6 @@ export function topicBlocksOutlet(topic: Topic, publisherDomain: string | null):
     if (!keyword || !isOutletKeyword(keyword)) return false;
     return domain === keyword || domain.endsWith(`.${keyword}`);
   });
-}
-
-/** Desired topic ids (topics-store order) whose name or keyword appears in the headline text. */
-export function desiredTopicHits(article: Article, desired: readonly Topic[]): string[] {
-  const haystack = headlineHaystack(article);
-  return desired.filter((topic) => topicMatchesText(topic, haystack)).map((topic) => topic.id);
-}
-
-/**
- * Search rows: their still-desired `topicIds` plus keyword hits. Other rows: keyword hits only.
- * Ordered by topics-store order, deduped.
- */
-export function candidateTopicIds(article: Article, desired: readonly Topic[]): string[] {
-  const ids = new Set(desiredTopicHits(article, desired));
-  if (article.sourceKind === 'search') {
-    for (const id of article.topicIds ?? []) ids.add(id);
-  }
-  return desired.filter((topic) => ids.has(topic.id)).map((topic) => topic.id);
 }
 
 /**
