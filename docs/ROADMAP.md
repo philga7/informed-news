@@ -41,7 +41,7 @@ As of Dec 27, 2026.
 
 **Other open items:**
 
-- [NEWS-426](https://informedcrew.atlassian.net/browse/NEWS-426) (In Progress): feature audit before the site goes public.
+- [NEWS-426](https://informedcrew.atlassian.net/browse/NEWS-426) (**Done**): feature audit before the site goes public. The list and the marks, accepted by Phil on Dec 31, 2026, are in [AUDIT-2026-12.md](AUDIT-2026-12.md). Its tickets are To Do, each waiting for his go: [NEWS-563](https://informedcrew.atlassian.net/browse/NEWS-563), [NEWS-564](https://informedcrew.atlassian.net/browse/NEWS-564) and [NEWS-565](https://informedcrew.atlassian.net/browse/NEWS-565) (deletions), [NEWS-566](https://informedcrew.atlassian.net/browse/NEWS-566) and [NEWS-567](https://informedcrew.atlassian.net/browse/NEWS-567) (before other readers join).
 - [NEWS-424](https://informedcrew.atlassian.net/browse/NEWS-424) (To Do): Supabase Auth for sign-in, with users and data kept in the VPS Postgres. The pause that held it is lifted; it waits for Phil's go.
 - [NEWS-434](https://informedcrew.atlassian.net/browse/NEWS-434) (To Do): encrypted copies of the nightly Postgres dumps off the VPS, in Cloudflare R2. The pause that held it is lifted; it waits for Phil's go.
 - [NEWS-444](https://informedcrew.atlassian.net/browse/NEWS-444) (To Do): Round 5, readers beyond Phil. Not pushed yet, and no external testers are expected yet.
