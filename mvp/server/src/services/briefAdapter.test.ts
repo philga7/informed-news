@@ -7,14 +7,12 @@ import {
   OWNED_CATEGORY_NAME,
   OWNED_CATEGORY_SLUG,
   OWNED_CATEGORY_UUID,
-  OWNED_FIXTURE_TITLE,
   articlesToKiteStories,
   buildOwnedBatchInfo,
   buildOwnedCategoriesResponse,
   buildOwnedStoriesResponse,
   ownedBriefFixtureArticles,
-  filterArticlesForBrief,
-  resolveOwnedBriefArticles,
+  ownedBriefFixture,
   buildBriefOverview,
   buildTopicBriefBatchInfo,
   buildTopicBriefCategoriesResponse,
@@ -461,86 +459,22 @@ test('owned batch/categories/stories responses match Kite cold-path shape', () =
   assert.equal(stories!.categoryName, OWNED_CATEGORY_NAME);
 });
 
-test('resolveOwnedBriefArticles uses fixture when store empty', () => {
-  const empty = resolveOwnedBriefArticles([]);
-  assert.equal(empty.fromFixture, true);
-  assert.equal(empty.articles[0]!.title, OWNED_FIXTURE_TITLE);
+test('ownedBriefFixture is the sample cluster, and nothing when a mute matches one member', () => {
+  const now = new Date('2026-09-22T00:00:00.000Z');
+  const mute = (keyword: string): MuteRule => ({
+    id: 'mute-1',
+    keyword,
+    source: null,
+    createdAt: '2026-09-22T00:00:00.000Z',
+  });
 
-  const live = resolveOwnedBriefArticles(
-    [article({ id: 'live', title: 'Live ingest' })],
-    ['solo:live'],
-  );
-  assert.equal(live.fromFixture, false);
-  assert.equal(live.articles[0]!.title, 'Live ingest');
-});
-
-test('resolveOwnedBriefArticles returns empty when store has articles but none accepted', () => {
-  const result = resolveOwnedBriefArticles(
-    [
-      article({ id: 'a1', title: 'One' }),
-      article({ id: 'a2', title: 'Two', clusterId: 'c1' }),
-    ],
-    [],
-  );
-  assert.equal(result.fromFixture, false);
-  assert.deepEqual(result.articles, []);
-});
-
-test('resolveOwnedBriefArticles excludes muted clusters even when accepted', () => {
-  const rules: MuteRule[] = [
-    {
-      id: 'mute-1',
-      keyword: 'alpha',
-      source: null,
-      createdAt: '2026-09-22T00:00:00.000Z',
-    },
-  ];
-  const result = resolveOwnedBriefArticles(
-    [
-      article({ id: 'a1', title: 'Alpha keyword here', clusterId: 'c1' }),
-      article({ id: 'a2', title: 'Second member', clusterId: 'c1' }),
-      article({ id: 'a3', title: 'Beta story', clusterId: 'c2' }),
-    ],
-    ['c1', 'c2'],
-    new Date('2026-09-22T00:00:00.000Z'),
-    rules,
-  );
-  assert.equal(result.fromFixture, false);
   assert.deepEqual(
-    result.articles.map((a) => a.id),
-    ['a3'],
+    ownedBriefFixture(now, []).map((a) => a.id),
+    ['owned-fixture-cfp-1', 'owned-fixture-cfp-2'],
   );
-});
-
-test('filterArticlesForBrief keeps accepted cluster members including new ingest', () => {
-  const articles = [
-    article({ id: 'old', title: 'Old member', clusterId: 'c1' }),
-    article({ id: 'new', title: 'New member', clusterId: 'c1' }),
-    article({ id: 'other', title: 'Other cluster', clusterId: 'c2' }),
-    article({ id: 'solo', title: 'Solo article', clusterId: null }),
-  ];
-
-  const filtered = filterArticlesForBrief(articles, ['c1', 'solo:solo']);
-  assert.deepEqual(
-    filtered.map((a) => a.id),
-    ['old', 'new', 'solo'],
-  );
-});
-
-test('resolveOwnedBriefArticles accepts solo cluster keys', () => {
-  const result = resolveOwnedBriefArticles(
-    [article({ id: 'solo-1', title: 'Solo story', clusterId: null })],
-    ['solo:solo-1'],
-  );
-  assert.equal(result.fromFixture, false);
-  assert.equal(result.articles.length, 1);
-  assert.equal(result.articles[0]!.id, 'solo-1');
-});
-
-test('resolveOwnedBriefArticles still uses fixture when store empty regardless of membership', () => {
-  const result = resolveOwnedBriefArticles([], ['c1', 'solo:x']);
-  assert.equal(result.fromFixture, true);
-  assert.equal(result.articles[0]!.title, OWNED_FIXTURE_TITLE);
+  assert.equal(ownedBriefFixture(now, [mute('unrelated')]).length, 2);
+  // Only the second member says "secondary"; the whole cluster goes.
+  assert.deepEqual(ownedBriefFixture(now, [mute('secondary')]), []);
 });
 
 test('fixture articles produce at least one story', () => {

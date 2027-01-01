@@ -339,3 +339,49 @@ test('/api/me says whether the session is the admin', async (t) => {
   const offMe = (await (await fetch(`${accountsOff}/api/me`, { headers: { cookie: operator } })).json()) as Record<string, unknown>;
   assert.deepEqual(offMe, { ok: true, user: null, admin: true });
 });
+
+/** NEWS-563: the old Radar and claims desk. Their server code is gone, for the admin as well. */
+const REMOVED_ROUTES: ReadonlyArray<readonly [method: string, path: string]> = [
+  ['GET', '/api/radar'],
+  ['GET', '/api/brief/membership'],
+  ['POST', '/api/brief/accept'],
+  ['POST', '/api/brief/unaccept'],
+  ['GET', '/api/brief/tracked'],
+  ['POST', '/api/brief/track'],
+  ['POST', '/api/brief/untrack'],
+  ['POST', '/api/brief/tracked/ack'],
+  ['GET', '/api/claims/radar'],
+  ['GET', '/api/claims/membership'],
+  ['GET', '/api/claims/tracked'],
+  ['GET', '/api/batches/latest/claims'],
+  ['POST', '/api/claims/accept'],
+  ['POST', '/api/claims/unaccept'],
+  ['POST', '/api/claims/review/dismiss'],
+  ['POST', '/api/claims/review/dismiss-all'],
+  ['POST', '/api/claims/track'],
+  ['POST', '/api/claims/untrack'],
+  ['POST', '/api/claims/tracked/ack'],
+  ['POST', '/api/claims/extract'],
+  ['POST', '/api/claims/enrich'],
+  ['POST', '/api/classify'],
+  ['POST', '/api/classify/a1'],
+  ['POST', '/api/enrich'],
+];
+
+test('the old Radar and claims desk routes are gone: no route answers, for the admin or a reader (NEWS-563)', async (t) => {
+  assert.equal(REMOVED_ROUTES.length, 24);
+  const base = await serve(t, { ...fakeDeps([]), accounts: fakeAccounts(), operatorEmail: OPERATOR_EMAIL });
+  for (const email of [PHIL.email, READER.email]) {
+    const cookie = await signIn(base, { email, password: 'secret' });
+    for (const [method, path] of REMOVED_ROUTES) {
+      const resp = await fetch(`${base}${path}`, {
+        method,
+        headers: { cookie, 'content-type': 'application/json' },
+        ...(method === 'POST' ? { body: JSON.stringify({ clusterId: 'c1', claimId: 'x1' }) } : {}),
+      });
+      assert.equal(resp.status, 404, `${method} ${path} as ${email}`);
+      // Express' own "no such route" answer, not a handler's "not found".
+      assert.match(await resp.text(), new RegExp(`Cannot ${method} `), `${method} ${path} as ${email}`);
+    }
+  }
+});

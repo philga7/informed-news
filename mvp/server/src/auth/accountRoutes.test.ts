@@ -830,7 +830,6 @@ async function serveApp(t: TestContext, accounts?: Accounts, empty = false, extr
     readBriefSummaries: async () => ({ summaries: {}, updatedAt: null }),
     readBriefFullStories: async () => ({ fullStories: {}, updatedAt: null }),
     readMeta: async () => ({ lastFetchAt: null, lastError: null }),
-    readBriefMembership: async () => ({ acceptedClusterIds: [], updatedAt: null }),
     now: () => new Date('2026-09-30T12:00:00.000Z'),
     ...extra,
   });
@@ -869,7 +868,6 @@ const SESSION_BRIEF_ROUTES: Record<string, string[]> = {
     '/api/batches/latest/categories/nope/stories',
   ],
   '/batches/:batchId/categories': ['/api/batches/latest/categories', '/api/batches/owned-latest/categories'],
-  '/batches/:batchId/claims': ['/api/batches/latest/claims', '/api/batches/owned-latest/claims'],
   '/categories/metadata': ['/api/categories/metadata'],
   '/chaos/history': ['/api/chaos/history?days=7'],
   '/batches/:batchId/chaos': ['/api/batches/latest/chaos'],
@@ -971,7 +969,6 @@ test('a Brief route that fails is private to caches too (NEWS-507)', async (t) =
     '/api/batches/owned-latest',
     '/api/batches/latest/categories',
     '/api/batches/latest/categories/world/stories',
-    '/api/batches/latest/claims',
   ]) {
     const resp = await get(base, path, cookie);
     assert.equal(resp.status, 500, path);
@@ -1005,7 +1002,7 @@ test('the Brief cache header stays off every other route (NEWS-507)', async (t) 
     ['/api/me', 200, 401],
     ['/api/topics', 200, 401],
     ['/api/articles', 200, 401],
-    ['/api/brief/membership', 200, 401],
+    ['/api/brief/mutes', 200, 401],
     ['/api/categories', 404, 401],
     ['/api/chaos', 404, 401],
     ['/api/batchesx', 404, 401],

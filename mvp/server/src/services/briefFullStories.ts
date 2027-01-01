@@ -1,7 +1,7 @@
 /**
  * On-demand Brief full stories (NEWS-89). This deliberately has its own
  * persistence and limiter: full stories are keyed by the kept article id and
- * may include kept search rows, unlike the older Accept-path enrichment.
+ * may include kept search rows.
  */
 import { createHash } from 'node:crypto';
 import {
@@ -45,7 +45,7 @@ import {
   type RegisterAndGuardDeps,
 } from './citationGuard/runCitationGuard.js';
 import { pickStoryQuote, storyPerspectives } from './briefAdapter.js';
-import { getOllamaClient, getOllamaModelName } from './ollamaFraming.js';
+import { getOllamaClient, getOllamaModelName } from './ollamaClient.js';
 
 export type GenerateFullStoryResult =
   | { ok: true; record: BriefFullStoryRecord }

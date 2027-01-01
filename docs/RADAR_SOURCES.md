@@ -9,7 +9,7 @@ Until [NEWS-67](https://informedcrew.atlassian.net/browse/NEWS-67) (Later), chan
 Curated sources have an optional `sourceTier`, stamped on each ingested article:
 
 - **sensor**: default when absent
-- **primary**: official / first-party sources (conflict primaries below). Triage prefers a primary source as a duplicate group's representative; the parked claims desk treated primaries as preferred evidence and sensors as claim-proposal fuel ([CLAIMS_DISCERNMENT.md](CLAIMS_DISCERNMENT.md)).
+- **primary**: official / first-party sources (conflict primaries below). Triage prefers a primary source as a duplicate group's representative.
 
 Notes:
 

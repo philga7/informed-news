@@ -40,7 +40,7 @@ import {
   registerSourcesAndRunCitationGuard,
   type RegisterAndGuardDeps,
 } from './citationGuard/runCitationGuard.js';
-import { getOllamaClient } from './ollamaFraming.js';
+import { getOllamaClient } from './ollamaClient.js';
 import { composeTopicBrief, summarySourceFor, type BriefStory, type SummarySource, type TopicBrief } from './topicBrief.js';
 import { resolveTriageBudgets } from './triageConfig.js';
 

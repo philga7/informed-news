@@ -10,7 +10,7 @@ import type {
 import type { TriageLabel } from '../types/triage.js';
 import type { MuteRule } from '../store/muteRulesStore.js';
 import { briefClusterKey } from './briefClusterKey.js';
-import { clusterMatchesMute } from './muteMatch.js';
+import { articleMatchesMute } from './muteMatch.js';
 import {
   buildRefreshNotices,
   type BriefStory,
@@ -66,7 +66,7 @@ export type KiteBriefPrimaryImage = {
 
 export type KiteBriefStory = {
   id: string;
-  /** Brief membership / Unaccept key (`briefClusterKey`); may differ from `id` for solos. */
+  /** `briefClusterKey`; may differ from `id` for solos. */
   membership_key: string;
   cluster_number: number;
   category: string;
@@ -265,7 +265,7 @@ export function ownedBriefFixtureArticles(
   ];
 }
 
-/** Minimal enrichment sample when `cluster-enrichments.json` is empty. */
+/** The sample cluster's extra sections (talking points, timeline, Q&A). */
 export function ownedBriefFixtureEnrichments(): Map<
   string,
   ClusterEnrichmentPayload
@@ -276,20 +276,20 @@ export function ownedBriefFixtureEnrichments(): Map<
       {
         talking_points: [
           'Owned brief fixture highlight: this story is a placeholder so the Brief UI renders even when `mvp/data/articles.json` is empty.',
-          'Replace this fixture by logging in and running POST /api/fetch (and optionally /api/classify + /api/enrich).',
+          'Replace this fixture by logging in and running POST /api/fetch.',
         ],
         timeline: [
           {
             date: 'Today',
             content:
-              'Fixture enrichment is served from a local JSON store; it is AI-assisted and may be incomplete or wrong.',
+              'This timeline is sample text that ships with the server. It is not a report.',
           },
         ],
         suggested_qna: [
           {
             question: 'What should I do next?',
             answer:
-              'Log in to the MVP API, run POST /api/fetch, then optionally POST /api/classify and POST /api/enrich to populate story enrichments.',
+              'Log in to the MVP API and run POST /api/fetch.',
           },
         ],
         short_summary:
@@ -649,72 +649,10 @@ export function buildOwnedCategoryMetadata(): KiteCategoryMetadataResponse {
   };
 }
 
-/**
- * Keep articles whose Brief cluster key is in the accepted membership set.
- */
-export function filterArticlesForBrief(
-  articles: Article[],
-  acceptedClusterIds: string[],
-): Article[] {
-  const accepted = new Set(acceptedClusterIds);
-  return articles.filter((article) => accepted.has(briefClusterKey(article)));
-}
-
-function filterMutedClustersForBrief(
-  articles: Article[],
-  rules: ReadonlyArray<MuteRule>,
-): Article[] {
-  if (rules.length === 0 || articles.length === 0) return articles;
-
-  const groups = new Map<string, Article[]>();
-  const order: string[] = [];
-
-  for (const article of articles) {
-    const key = briefClusterKey(article);
-    if (!groups.has(key)) {
-      groups.set(key, []);
-      order.push(key);
-    }
-    groups.get(key)!.push(article);
-  }
-
-  const filtered: Article[] = [];
-  for (const key of order) {
-    const members = groups.get(key)!;
-    if (clusterMatchesMute({ articles: members }, rules)) {
-      continue;
-    }
-    filtered.push(...members);
-  }
-
-  return filtered;
-}
-
-/**
- * Resolve articles for the owned brief: fixture when the store is empty;
- * otherwise filter to accepted cluster keys only (empty accepted → []).
- * The default Kite path only takes the fixture branch: a non-empty store
- * serves the topic Brief (NEWS-88).
- */
-export function resolveOwnedBriefArticles(
-  stored: Article[],
-  acceptedClusterIds: string[] = [],
-  now: Date = new Date(),
-  muteRules: Iterable<MuteRule> = [],
-): { articles: Article[]; fromFixture: boolean } {
-  const rules = [...muteRules];
-  if (stored.length > 0) {
-    const accepted = filterArticlesForBrief(stored, acceptedClusterIds);
-    return {
-      articles: filterMutedClustersForBrief(accepted, rules),
-      fromFixture: false,
-    };
-  }
+/** The empty store's sample cluster, or nothing when a mute rule matches one of its articles. */
+export function ownedBriefFixture(now: Date, muteRules: readonly MuteRule[]): Article[] {
   const fixture = ownedBriefFixtureArticles(now);
-  return {
-    articles: filterMutedClustersForBrief(fixture, rules),
-    fromFixture: true,
-  };
+  return fixture.some((article) => articleMatchesMute(article, muteRules)) ? [] : fixture;
 }
 
 /**

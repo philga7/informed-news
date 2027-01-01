@@ -99,7 +99,6 @@ function appDeps(pool: Pool | null, accounts?: Accounts): CreateAppDeps {
     readBriefSummaries: async () => ({ summaries: {}, updatedAt: null }),
     readBriefFullStories: async () => ({ fullStories: {}, updatedAt: null }),
     readMeta: async () => ({ lastFetchAt: null, lastError: null }),
-    readBriefMembership: async () => ({ acceptedClusterIds: [], updatedAt: null }),
   };
 }
 
