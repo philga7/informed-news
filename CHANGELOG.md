@@ -1,3 +1,9 @@
+## [0.160.1](https://github.com/philga7/informed-news/compare/v0.160.0...v0.160.1) (2027-01-01)
+
+### Bug Fixes
+
+* **NEWS-546:** update server packages with known security warnings ([#589](https://github.com/philga7/informed-news/issues/589)) ([9f74f9a](https://github.com/philga7/informed-news/commit/9f74f9accc7b0f5a6b10aa8dc1f6c00128ca4e10))
+
 ## [0.160.0](https://github.com/philga7/informed-news/compare/v0.159.0...v0.160.0) (2026-12-31)
 
 ### Features
