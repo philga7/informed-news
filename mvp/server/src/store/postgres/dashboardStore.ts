@@ -295,7 +295,7 @@ const FOREIGN_KEY_VIOLATION = '23503';
  * schema.sql: a database whose version row is current runs nothing, so an edit
  * without a bump never reaches it. A test pins the file's hash to this number.
  */
-export const DASHBOARD_SCHEMA_VERSION = 24;
+export const DASHBOARD_SCHEMA_VERSION = 25;
 
 /**
  * The version a database records, or 0 when it has no version row yet (an

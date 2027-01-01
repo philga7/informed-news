@@ -68,6 +68,7 @@ describe('AdminAccountsPage (NEWS-463)', () => {
 		expect(within(nav).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
 			'/shell/admin',
 			'/shell/admin/stories',
+			'/shell/admin/suggestions',
 			'/shell/admin/checks',
 			'/shell/admin/agents',
 			'/shell/admin/categories',

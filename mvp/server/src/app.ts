@@ -75,6 +75,7 @@ import { createAdminUsersRouter } from './auth/adminUsersRoutes.js';
 import { createAdminAgentsRouter } from './auth/adminAgentsRoutes.js';
 import { createAdminStoriesRouter } from './auth/adminStoriesRoutes.js';
 import { createAdminStoryEditRouter } from './auth/adminStoryEditRoutes.js';
+import { createSuggestionRouter } from './dashboard/suggestionRoutes.js';
 import { createPublicFeaturedRouter } from './dashboard/publicFeaturedRoutes.js';
 import { createSearchRouter } from './dashboard/searchRoutes.js';
 import type { QueryVector } from './embed/queryVector.js';
@@ -178,6 +179,7 @@ const DATABASE_PATHS = [
   '/me/assistant-connect',
   '/me/assistant-connections',
   '/topic-states',
+  '/suggestions',
   '/topics/:id/follow-state',
   '/my-stories',
   '/search',
@@ -486,6 +488,8 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     '/api',
     createAdminStoryEditRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, onChange: publicFeatured.clear }),
   );
+  // Suggest a story (NEWS-522): a reader's own, and the admin's queue under /admin.
+  app.use('/api', createSuggestionRouter({ ingest: deps.ingest, operatorEmail: deps.operatorEmail, now }));
   // Cmd-K search (NEWS-387): signed in only, so after the session guard.
   app.use(
     '/api',

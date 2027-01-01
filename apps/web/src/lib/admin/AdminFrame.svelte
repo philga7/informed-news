@@ -9,8 +9,10 @@
 		ADMIN_HREF,
 		ADMIN_INTEGRATIONS_HREF,
 		ADMIN_STORIES_HREF,
+		ADMIN_SUGGESTIONS_HREF,
 	} from '$lib/shell/shellNav';
 	import { readViewerAdmin } from '$lib/shell/viewerAdmin';
+	import { queueCount, refreshQueueCount } from '$lib/suggest/queueCount.svelte';
 
 	/**
 	 * The admin area's frame (NEWS-463, the AdminAccounts and PhoneAdmin drawings): the shell
@@ -19,7 +21,7 @@
 	 * answer, the same as the server's 404 for the admin routes; nothing of the frame is drawn
 	 * while the answer is out, so it never flashes.
 	 *
-	 * Accounts, Stories (NEWS-464), Checks (NEWS-401), Agents and Categories & topics have pages. A
+	 * Accounts, Stories (NEWS-464), Suggestions with how many wait (NEWS-522), Checks (NEWS-401), Agents and Categories & topics have pages. A
 	 * tab with no href is drawn but not a link (none is left today). Integrations is the drawing's slot, a
 	 * box on the Agents page: wide screens only.
 	 */
@@ -28,7 +30,7 @@
 		tabs = true,
 		children,
 	}: {
-		current: 'accounts' | 'stories' | 'checks' | 'agents' | 'categories';
+		current: 'accounts' | 'stories' | 'suggestions' | 'checks' | 'agents' | 'categories';
 		/** False for a page about one story (NEWS-522): the same gate, with the full width and no tabs. */
 		tabs?: boolean;
 		children: Snippet;
@@ -39,6 +41,8 @@
 	onMount(() => {
 		void readViewerAdmin().then((admin) => {
 			access = admin ? 'admin' : 'denied';
+			// The Suggestions page reads the queue itself, and sets the count.
+			if (admin && tabs && current !== 'suggestions') void refreshQueueCount();
 		});
 	});
 
@@ -46,6 +50,7 @@
 	const TABS: readonly Tab[] = [
 		{ id: 'accounts', label: 'Accounts', href: ADMIN_HREF },
 		{ id: 'stories', label: 'Stories', href: ADMIN_STORIES_HREF },
+		{ id: 'suggestions', label: 'Suggestions', href: ADMIN_SUGGESTIONS_HREF },
 		{ id: 'checks', label: 'Checks', href: ADMIN_CHECKS_HREF },
 		{ id: 'agents', label: 'Agents', href: ADMIN_AGENTS_HREF },
 		{ id: 'categories', label: 'Categories & topics', phoneLabel: 'Categories', href: ADMIN_CATEGORIES_HREF },
@@ -63,7 +68,9 @@
 
 {#snippet tabLabel(tab: Tab)}
 	{#if tab.phoneLabel}<span class="wide-only">{tab.label}</span><span class="phone-only">{tab.phoneLabel}</span
-		>{:else}<span>{tab.label}{#if tab.slot}{' '}<span class="dim">(slot)</span>{/if}</span>{/if}
+		>{:else}<span>{tab.label}{#if tab.slot}{' '}<span class="dim">(slot)</span>{/if}</span>{/if}{#if tab.id === 'suggestions' && queueCount.waiting > 0}<span class="count"
+			><span class="sr-only">, waiting: </span>{queueCount.waiting}</span
+		>{/if}
 {/snippet}
 
 {#if access === 'admin' && !tabs}
@@ -152,6 +159,21 @@
 
 	.dim {
 		color: #8b8b93;
+	}
+
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.count {
+		margin-left: auto;
+		padding-left: 0.5rem;
+		color: #e5a53d;
 	}
 
 	.phone-only {

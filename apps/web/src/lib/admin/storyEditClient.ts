@@ -179,8 +179,8 @@ export const removeStory = (id: string, reason: string): Promise<Answer<true>> =
 
 export const discardDraft = (id: string): Promise<Answer<true>> => removeStory(id, 'Draft discarded');
 
-/** A new draft; answers its id. */
-export function createDraft(form: AdminStoryForm): Promise<Answer<string>> {
+/** A new draft, made from a reader's suggestion when one is named; answers its id. */
+export function createDraft(form: AdminStoryForm, suggestionId: string | null = null): Promise<Answer<string>> {
 	return call('POST', apiUrl('/api/admin/stories'), (body) => (isRecord(body) ? textOr(body.id) : null), {
 		title: form.title.trim(),
 		status: form.status,
@@ -189,5 +189,6 @@ export function createDraft(form: AdminStoryForm): Promise<Answer<string>> {
 		cadence: cadenceOf(form),
 		watchInstructions: orNull(form.watchInstructions),
 		hubId: orNull(form.hubId),
+		...(suggestionId === null ? {} : { suggestionId }),
 	});
 }
