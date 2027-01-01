@@ -8,9 +8,11 @@
 		items: FilteredVerdictItem[] | null;
 		loading: boolean;
 		unauthenticated: boolean;
+		/** NEWS-566: Like and Not relevant are the admin's. */
+		admin?: boolean;
 	}
 
-	let { items, loading, unauthenticated }: Props = $props();
+	let { items, loading, unauthenticated, admin = false }: Props = $props();
 </script>
 
 <section data-testid="brief-filtered-verdict-list" aria-labelledby="brief-filtered-verdict-heading">
@@ -38,9 +40,11 @@
 					{#if item.publisherDomain}
 						<p>{item.publisherDomain}</p>
 					{/if}
-					<FeedbackButtons itemId={item.articleId} />
+					{#if admin}
+						<FeedbackButtons itemId={item.articleId} />
+					{/if}
 					{#if item.reasonText}
-						<VerdictReasonExpander reasonText={item.reasonText} criteriaRef={item.criteriaRef} />
+						<VerdictReasonExpander reasonText={item.reasonText} criteriaRef={item.criteriaRef} {admin} />
 					{/if}
 				</li>
 			{/each}

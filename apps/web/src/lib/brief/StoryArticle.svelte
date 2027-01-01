@@ -47,7 +47,7 @@
 		onReadToggle: () => void;
 		onLoadFull: () => void;
 		onRemoved: () => void;
-		/** NEWS-445: Less like this and Remove change the shared Brief, so only the admin gets them. */
+		/** NEWS-445, NEWS-566: Like, Not relevant, Less like this and Remove change the shared Brief, so only the admin gets them. */
 		admin?: boolean;
 	}
 
@@ -219,7 +219,7 @@
 			</blockquote>
 		{/if}
 		{#if reason}
-			<VerdictReasonExpander reasonText={reason} criteriaRef={story.informed_criteria_ref ?? null} />
+			<VerdictReasonExpander reasonText={reason} criteriaRef={story.informed_criteria_ref ?? null} {admin} />
 		{/if}
 		{#if story.informed_citation_marks?.length}
 			<CitationGuardMarks marks={story.informed_citation_marks} />
@@ -237,12 +237,12 @@
 			{#if assisted}
 				<p>{ASSISTED_NOTE}</p>
 			{/if}
-			{#if articleId}
+			<!-- NEWS-445, NEWS-566: these are the admin's. -->
+			{#if articleId && admin}
 				<FeedbackButtons itemId={articleId} />
-				<!-- NEWS-445: Less like this and Remove are the admin's. -->
-				{#if admin && manual}
+				{#if manual}
 					<SeedRemove {articleId} {onRemoved} />
-				{:else if admin}
+				{:else}
 					<LessLikeThis
 						story={{ title: story.title, informed_publisher_domain: story.informed_publisher_domain }}
 						{articleId}

@@ -191,7 +191,7 @@
 	let settingsTab = $state<SettingsTab>('language');
 	let addStoryOpen = $state(false);
 	/**
-	 * NEWS-445: Refresh, Add story, Less like this and Remove change what every reader sees,
+	 * NEWS-445: Refresh, Add story, Less like this, Remove and feedback change what every reader sees,
 	 * so they are the admin's alone. Hidden until /api/me says this reader is the admin.
 	 */
 	let admin = $state(false);
@@ -1196,6 +1196,7 @@
 				items={filteredItems}
 				loading={filteredLoading}
 				unauthenticated={filteredUnauthenticated}
+				{admin}
 			/>
 		{/if}
 	{:else if !loaded && placeholder}

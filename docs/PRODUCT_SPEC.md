@@ -8,13 +8,13 @@ The home page is the dashboard, on the shell at `/` and at `/shell`. The topic B
 
 ## Sign in
 
-You sign in on the sign-in page at `/shell/sign-in` (email and password). Leave the email blank there to sign in with the site password alone; the line under the email field says so. The password-only field labeled “MVP password,” which used to be on Topics, now shows only inside Edit topics (the admin's Categories & topics tab), when the session ends while you are editing. Signing in is what unlocks topics and the Brief, filtered-out stories, Feedback, on-demand summaries, on-demand full stories, and remembering what you have read; for the admin, it also unlocks refresh, adding or removing a story, and “Less like this” (below). **Log out** is at the foot of Edit topics, and **Sign out** is on Settings. Signing out ends that sign-in on the server too, so a saved copy of it stops working; your other devices stay signed in. A sign-in lasts 7 days, then you sign in again.
+You sign in on the sign-in page at `/shell/sign-in` (email and password). Leave the email blank there to sign in with the site password alone; the line under the email field says so. The password-only field labeled “MVP password,” which used to be on Topics, now shows only inside Edit topics (the admin's Categories & topics tab), when the session ends while you are editing. Signing in is what unlocks topics and the Brief, filtered-out stories, on-demand summaries, on-demand full stories, and remembering what you have read; for the admin, it also unlocks refresh, adding or removing a story, Like and Not relevant, and “Less like this” (below). **Log out** is at the foot of Edit topics, and **Sign out** is on Settings. Signing out ends that sign-in on the server too, so a saved copy of it stops working; your other devices stay signed in. A sign-in lasts 7 days, then you sign in again.
 
-The topics, the mute rules and the Brief are shared by every reader, and a refresh spends the operator's budget. So **Refresh**, **Add story**, **Remove**, **Less like this**, **Edit topics** and its topic and mute forms are for the admin only: the account named by `OPERATOR_EMAIL`, or, on a server without user accounts, the site password's sign-in. Anyone else signed in does not see them, and the server answers those writes with “not found,” as it does for someone else's private story. Reading the topics, the mutes and the Brief, Follow and Hide on a topic, Feedback, and marking stories read stay open to every signed-in reader.
+The topics, the mute rules and the Brief are shared by every reader, and a refresh spends the operator's budget. So **Refresh**, **Add story**, **Remove**, **Less like this**, **Like** and **Not relevant**, **Edit topics** and its topic and mute forms are for the admin only: the account named by `OPERATOR_EMAIL`, or, on a server without user accounts, the site password's sign-in. Anyone else signed in does not see them, and the server answers those writes, and a request for the saved Like and Not relevant list, with “not found,” as it does for someone else's private story. Reading the topics, the mutes and the Brief, Follow and Hide on a topic, and marking stories read stay open to every signed-in reader.
 
-**Scenario:** Given you are signed in with an account that is not the admin's, when you open Home, a story page, All topics, a topic page or Edit topics, then there is no Refresh, Add story, Less like this, Remove or Edit topics, and Edit topics has no topic or mute forms; a write sent anyway is answered “not found” and changes nothing.
+**Scenario:** Given you are signed in with an account that is not the admin's, when you open Home, a story page, All topics, a topic page or Edit topics, then there is no Refresh, Add story, Less like this, Like, Not relevant, Remove or Edit topics, and Edit topics has no topic or mute forms; a write sent anyway is answered “not found” and changes nothing.
 
-**Scenario:** Given you are the admin, when you open the same pages, then Refresh, Add story, Less like this, Remove, Edit topics and its forms are there as before.
+**Scenario:** Given you are the admin, when you open the same pages, then Refresh, Add story, Less like this, Like, Not relevant, Remove, Edit topics and its forms are there as before.
 
 **Scenario:** Given the admin's session ends while Edit topics is open and a change is sent, then the tab shows the password form and no topic list.
 
@@ -62,7 +62,7 @@ You can change your own password (`POST /api/me/password` with your current and 
 
 **Scenario:** Given you give the wrong current password, or a new one under 12 characters, then nothing changes and you stay signed in.
 
-**Scenario:** Given you are signed in and the accounts database stops answering, when you open All topics or a topic page, then the account check gives up after 3 seconds and the page loads as signed in. For the next 10 seconds pages do not wait on that check at all. In that time a browser whose session was refused before, for example because its account is disabled, can use topics and the Brief again too, marking stories read and sending feedback included. Once the database answers again, a disabled account, a session from before a password change or one that was signed out is refused as before. Home, Stories and story pages read their stories from that database, so they stay unavailable until the check works again.
+**Scenario:** Given you are signed in and the accounts database stops answering, when you open All topics or a topic page, then the account check gives up after 3 seconds and the page loads as signed in. For the next 10 seconds pages do not wait on that check at all. In that time a browser whose session was refused before, for example because its account is disabled, can use topics and the Brief again too, marking stories read included. Once the database answers again, a disabled account, a session from before a password change or one that was signed out is refused as before. Home, Stories and story pages read their stories from that database, so they stay unavailable until the check works again.
 
 **Scenario:** Given the server has no database, when you sign in with an email, then it says accounts are not set up; when you leave the email blank and enter the site password, then you are signed in as the admin.
 
@@ -739,7 +739,9 @@ Stories already on the Brief that match the new topic drop out the next time the
 
 ## Like and Not relevant
 
-An expanded Brief card, and every card under Filtered, has two toggle buttons, **Like** and **Not relevant**, beside Less like this. They need a sign-in. The Brief loads your saved choices once, and each card shows its own as pressed. Not relevant is a soft signal that steers later scoring; it never hides a story. Less like this is still the way to mute.
+For the admin, an expanded Brief card, and every card under Filtered, has two toggle buttons, **Like** and **Not relevant**. On a Brief card they sit beside Less like this. There is one list of choices for the whole site, and it steers scoring for everyone, so no one else has the buttons or can read the list ([NEWS-566](https://informedcrew.atlassian.net/browse/NEWS-566)). The Brief loads your saved choices once, and each card shows its own as pressed. Not relevant is a soft signal that steers later scoring; it never hides a story. Less like this is still the way to mute.
+
+**Scenario:** Given you are signed in as anyone but the admin, when you expand a Brief card or open Filtered, then there is no Like, Not relevant or comment box, and a request for the list or a change to it is answered “not found” and changes nothing.
 
 **Scenario:** Given a card with no choice, when you press Like, then it is saved, the button shows as pressed, and an optional comment box opens.
 
@@ -751,7 +753,9 @@ An expanded Brief card, and every card under Filtered, has two toggle buttons, *
 
 **Scenario:** Given the server refuses a save, when you press a button or Save, then its message shows under the buttons and your typed comment stays.
 
-There is no Feedback page. The old Feedback list (`/feedback`) went away with Kite ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313)). Your saved choices and comments are kept on the server and still shape the next refresh. When an advisory reason cites one of these entries, the citation reads `feedback:<id>` as plain text. After you delete the entry, the reason text stays and the citation reads “feedback removed”.
+There is no Feedback page. The old Feedback list (`/feedback`) went away with Kite ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313)). Your saved choices and comments are kept on the server and still shape the next refresh. When an advisory reason cites one of these entries, the citation reads `feedback:<id>` as plain text for the admin. Anyone else sees “the admin's feedback” there, whether or not the entry still exists. After you delete the entry, the reason text stays and the citation reads “feedback removed”.
+
+**Scenario:** Given a Filtered reason cites a feedback entry, when a reader who is not the admin opens the reason, then the citation says “the admin's feedback”.
 
 **Scenario:** Given a Filtered reason cites feedback you still have, when you open the reason, then the citation shows as text and is not a link.
 
@@ -855,7 +859,7 @@ You can switch between **Last refresh** and **Last 48 hours**. Stories are group
 
 **Scenario:** Given a curated RSS source has a `criteria` note and Jev scored a story from that outlet, when you open the advisory reason on the Brief **Filtered** view or inspect triage records, then `criteriaRef` is `source:<id>` for that source.
 
-**Scenario:** Given you saved Like or Not relevant feedback on earlier stories, when the next refresh scores a story, then your most recent feedback (favoring the same outlet or topic, at most 20 entries and about 1,500 tokens) is shown to Jev as a soft hint. When Jev says a feedback entry drove its judgment, the advisory reason cites that entry and the citation links to it on the Feedback page. Not relevant never hides a story by itself, and a deleted entry is not used on the next refresh. If the entry was deleted, the reason text stays and the citation says “feedback removed”.
+**Scenario:** Given you saved Like or Not relevant feedback on earlier stories, when the next refresh scores a story, then your most recent feedback (favoring the same outlet or topic, at most 20 entries and about 1,500 tokens) is shown to Jev as a soft hint. When Jev says a feedback entry drove its judgment, the advisory reason cites that entry (see Like and Not relevant). Not relevant never hides a story by itself, and a deleted entry is not used on the next refresh. If the entry was deleted, the reason text stays and the citation says “feedback removed”.
 
 **Scenario:** Given you are signed in and the last refresh dropped nothing, when you open Filtered out, then it says “Nothing was filtered out.”
 

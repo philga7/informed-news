@@ -69,6 +69,7 @@ describe('VerdictReasonExpander (NEWS-167)', () => {
 			props: {
 				reasonText: 'Filtered after feedback.',
 				criteriaRef: 'feedback:fb-1',
+				admin: true,
 			},
 		});
 		await vi.waitFor(() =>

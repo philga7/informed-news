@@ -8,8 +8,8 @@ import type { Article } from './types/article.js';
 
 /**
  * NEWS-445: shared topics, mutes, Refresh and the Brief's shared-store actions are
- * for the admin (OPERATOR_EMAIL) only. Anyone else signed in gets 404; no session,
- * and an agent token on a session route, get 401. Reads stay open.
+ * for the admin (OPERATOR_EMAIL) only; so is Like / Not relevant, its list included (NEWS-566). Anyone else signed in gets 404; no session,
+ * and an agent token on a session route, get 401. Other reads stay open.
  */
 
 const saved = {
@@ -157,6 +157,25 @@ function fakeDeps(calls: Calls): CreateAppDeps {
       calls.push('removeManualSeed');
       return { ok: true };
     }) as never,
+    getArticleById: async () => article,
+    readTriage: async () => ({ records: {}, updatedAt: null }),
+    feedbackTopicNames: async () => new Map(),
+    readFeedback: (async () => {
+      calls.push('readFeedback');
+      return { entries: [], updatedAt: null };
+    }) as never,
+    createFeedback: (async () => {
+      calls.push('createFeedback');
+      return { replaced: false, entry: {}, entries: [] };
+    }) as never,
+    updateFeedback: (async () => {
+      calls.push('updateFeedback');
+      return { entry: {}, entries: [] };
+    }) as never,
+    removeFeedback: (async () => {
+      calls.push('removeFeedback');
+      return { entries: [] };
+    }) as never,
   };
 }
 
@@ -172,6 +191,10 @@ const GUARDED: Guarded[] = [
   { name: 'Add story', method: 'POST', path: '/api/brief/seed', body: { topicId: 't1', url: 'https://x.example/a' }, reaches: 'createManualSeed' },
   { name: 'Less like this', method: 'POST', path: '/api/brief/stories/a1/less-like-this', body: { kind: 'outlet' }, reaches: 'createTopic' },
   { name: 'Remove', method: 'POST', path: '/api/brief/stories/seed-1/remove', body: {}, reaches: 'removeManualSeed' },
+  { name: 'read feedback', method: 'GET', path: '/api/feedback', reaches: 'readFeedback' },
+  { name: 'Like', method: 'POST', path: '/api/feedback', body: { itemId: 'a1', signal: 'like' }, reaches: 'createFeedback' },
+  { name: 'edit feedback', method: 'PATCH', path: '/api/feedback/f1', body: { comment: 'mine now' }, reaches: 'updateFeedback' },
+  { name: 'delete feedback', method: 'DELETE', path: '/api/feedback/f1', reaches: 'removeFeedback' },
 ];
 
 async function serve(t: TestContext, deps: CreateAppDeps): Promise<string> {
