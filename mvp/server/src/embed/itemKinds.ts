@@ -97,8 +97,9 @@ export function unnamedItemsSql(names: readonly string[], kinds: KindSpecs = ITE
 
 /**
  * The items one reader may find, and where each opens. $1 admin, $2 the reader's user id or
- * null, $3 now. A row opens the item's story, or its source when it has none. The rules are the dashboard's: a private story's items only for its owner and
- * the admin, a story the reader hid never, nothing dated ahead. Search never shows a removed
+ * null, $3 now. A row opens the item's story, or its source when it
+ * has none (no kind can ask for its source first). The rules are the dashboard's: a private
+ * story's items only for its owner and the admin, a story the reader hid never, nothing dated ahead. Search never shows a removed
  * item, to the admin either. An item with nowhere to open is left out.
  */
 export function visibleItemsSql(kinds: KindSpecs = ITEM_KINDS): string {

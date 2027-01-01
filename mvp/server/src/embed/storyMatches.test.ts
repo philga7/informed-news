@@ -287,11 +287,14 @@ test('MATCH_KINDS: unset is off, a list is on, and an unknown or unmatchable kin
   const read = (value?: string) => openMatchKinds(value === undefined ? {} : { MATCH_KINDS: value }, (line) => void lines.push(line));
   assert.deepEqual(read(), []);
   assert.deepEqual(read(' breaking,breaking '), ['breaking']);
-  assert.deepEqual(read('breaking,cfp_item'), []);
+  assert.deepEqual(read('breaking,cfp_item'), ['breaking']);
+  assert.deepEqual(read('breaking,filing'), []);
   assert.deepEqual(lines, [
-    'Story matching off (MATCH_KINDS is not set)',
+    'Story matching off (MATCH_KINDS names no kind)',
     'Story matching on (breaking)',
-    'Story matching off (MATCH_KINDS has cfp_item; it takes breaking)',
+    'Story matching: cfp_item in MATCH_KINDS is ignored, CFP is retired',
+    'Story matching on (breaking)',
+    'Story matching off (MATCH_KINDS has filing; it takes breaking)',
   ]);
 });
 
