@@ -18,10 +18,10 @@ permissions:
   contents: read
 
 jobs:
-  # NEWS-475: the shell and the server run side by side, so CI takes as long as the longer
-  # of the two instead of both added together. The required check is the gate job below.
+  # NEWS-475: the jobs run side by side, so CI takes as long as the longest of them instead
+  # of all added together. The required check is the gate job below.
   shell:
-    name: Shell build & unit tests
+    name: Shell check & build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -67,12 +67,47 @@ jobs:
         working-directory: apps/web
         run: bun run build
 
-      - name: Shell unit tests
-        working-directory: apps/web
-        run: bun run test:unit
-
       - name: Test shell build
         run: npm run test:shell-build --prefix mvp/server
+
+  # NEWS-548: the shell unit tests run twice side by side, once on today's clock and once a
+  # year ahead, so a test that holds a date fails here before that date arrives.
+  shell-unit:
+    name: Shell unit tests (clock +${{ matrix.days }} days)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        days: [0, 366]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.3'
+
+      - name: Cache Bun packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('apps/web/bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install shell
+        run: bun install --frozen-lockfile --cwd apps/web
+
+      - name: Shell unit tests
+        working-directory: apps/web
+        env:
+          TEST_CLOCK_OFFSET_DAYS: ${{ matrix.days }}
+        run: bun run test:unit
 
   server:
     name: Server typecheck & tests
@@ -228,7 +263,7 @@ jobs:
   gate:
     name: MVP build & typecheck
     runs-on: ubuntu-latest
-    needs: [shell, server, container]
+    needs: [shell, shell-unit, server, container]
     # always(), not !cancelled(): a skipped required check counts as passing, so a cancelled
     # run must report red here. A run cancelled by a newer push shows red on the old commit only.
     if: always()

@@ -30,6 +30,8 @@ describe('NEWS-103 require green CI before merge', () => {
 		assert.match(ci, /- name: Shell check\n/);
 		assert.match(ci, /- name: Build shell\n/);
 		assert.match(ci, /- name: Shell unit tests\n/);
+		// NEWS-548: the unit tests also run a year ahead.
+		assert.match(ci, /TEST_CLOCK_OFFSET_DAYS: \$\{\{ matrix\.days \}\}/);
 		assert.match(ci, /- name: Test shell build\n/);
 		assert.doesNotMatch(ci, /_legacy\/mvp-web/);
 		for (const needle of [

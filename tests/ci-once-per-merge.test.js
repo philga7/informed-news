@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -57,7 +58,7 @@ describe('NEWS-475 the tests run once per merge', () => {
 	it('keeps the required check name on a gate that needs every CI job', () => {
 		const gate = jobBlock(ci, 'gate');
 		assert.match(gate, /^ {4}name: MVP build & typecheck$/m);
-		assert.match(gate, /\n {4}needs: \[shell, server, container\]\n/);
+		assert.match(gate, /\n {4}needs: \[shell, shell-unit, server, container\]\n/);
 		assert.match(gate, /\n {4}if: always\(\)\n/);
 		assert.doesNotMatch(gate, /if: \$\{\{ !cancelled\(\) \}\}/);
 		assert.match(gate, /needs\.\*\.result/);
@@ -65,11 +66,41 @@ describe('NEWS-475 the tests run once per merge', () => {
 		assert.equal([...ci.matchAll(/name: MVP build & typecheck/g)].length, 1);
 	});
 
+	it('turns the gate red when either unit test run fails (NEWS-548)', () => {
+		const unit = jobBlock(ci, 'shell-unit');
+		// Nothing may skip the tests or let a failure pass as success.
+		assert.doesNotMatch(unit, /continue-on-error|\bif:|\|\|/);
+		assert.match(unit, /\n {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}days: \[0, 366\]\n/);
+		assert.match(
+			unit,
+			/- name: Shell unit tests\n {8}working-directory: apps\/web\n {8}env:\n {10}TEST_CLOCK_OFFSET_DAYS: \$\{\{ matrix\.days \}\}\n {8}run: bun run test:unit\n/,
+		);
+		assert.equal([...ci.matchAll(/run: bun run test:unit\b/g)].length, 1);
+		// A matrix job reports failure when one of its runs fails. Run the gate's own script on that.
+		const script = jobBlock(ci, 'gate').split('\n        run: |\n')[1];
+		assert.ok(script, 'the gate has no script');
+		const gate = (results) => spawnSync('bash', ['-e', '-c', script], { env: { ...process.env, RESULTS: results } }).status;
+		assert.equal(gate('success success success success'), 0);
+		for (const bad of ['failure', 'cancelled', 'skipped']) {
+			assert.equal(gate(`success ${bad} success success`), 1, bad);
+		}
+	});
+
+	it('installs only Node, Bun and the shell for the unit tests (NEWS-548)', () => {
+		const unit = jobBlock(ci, 'shell-unit');
+		assert.match(unit, /uses: actions\/setup-node@v7\n {8}with:\n {10}node-version: '22'\n/);
+		assert.match(unit, /run: bun install --frozen-lockfile --cwd apps\/web\n/);
+		assert.match(unit, /path: ~\/\.bun\/install\/cache\n\s+key: bun-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('apps\/web\/bun\.lock'\) \}\}/);
+		// The npm cache step fails a job that installed nothing with npm.
+		assert.doesNotMatch(unit, /cache: 'npm'|npm ci|services:/);
+	});
+
 	it('runs the shell and server work in separate jobs, Postgres only for the server', () => {
 		const shell = jobBlock(ci, 'shell');
 		const server = jobBlock(ci, 'server');
 		assert.doesNotMatch(shell, /services:|postgres/);
-		for (const step of ['Shell check', 'Build shell', 'Shell unit tests', 'Test shell build']) {
+		assert.doesNotMatch(shell, /test:unit|Shell unit tests/, 'the unit tests have their own job (NEWS-548)');
+		for (const step of ['Shell check', 'Build shell', 'Test shell build']) {
 			assert.match(shell, new RegExp(`- name: ${step}\\n`), step);
 		}
 		assert.match(server, /services:\n\s+postgres:/);

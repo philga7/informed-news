@@ -1,5 +1,13 @@
 import '@testing-library/jest-dom/vitest';
 import { vi } from 'vitest';
+import { installClockOffset } from './testClock';
+
+// NEWS-548: CI also runs the tests a year ahead (TEST_CLOCK_OFFSET_DAYS=366). This runs
+// before each test file loads. Read without @types/node; the shell tsconfig has no Node types.
+installClockOffset(
+	(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
+		?.TEST_CLOCK_OFFSET_DAYS,
+);
 
 // The shell tsconfig has DOM types and no @types/node. `global` is the same
 // object as `globalThis` under Vitest's node runner.

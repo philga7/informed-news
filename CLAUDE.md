@@ -14,7 +14,7 @@ Jira: project **NEWS** (informedcrew.atlassian.net, cloudId `ebcd227d-1f6d-4a54-
 - **UI:** `apps/web` — Bun 1.4.3, SvelteKit shell (code derived from the removed kite-public fork).
 - **E2E:** Playwright (`npm run test:e2e`) stays local — hermetic `e2e/stack/`, not CI.
 - **Release:** semantic-release after CI passes on `main` (Conventional Commit squash title sets the bump).
-- **CI:** `.github/workflows/ci.yml` runs the shell job (install, check, build, unit tests, `test:shell-build`) and the server job (typecheck, e2e typecheck, server tests, provenance tests via `npm run test:repo`) side by side; the required check `MVP build & typecheck` is the gate job that passes only when every job passed. The container image build and start run only on pushes to `main`. Release follows a green CI run on `main` and does not re-run the tests (NEWS-475).
+- **CI:** `.github/workflows/ci.yml` runs the shell job (install, check, build, `test:shell-build`), the shell unit tests as their own job, twice (`TEST_CLOCK_OFFSET_DAYS` 0 and 366, so a test that holds a date fails a year early), and the server job (typecheck, e2e typecheck, server tests, provenance tests via `npm run test:repo`) side by side; the required check `MVP build & typecheck` is the gate job that passes only when every job passed. The container image build and start run only on pushes to `main`. Release follows a green CI run on `main` and does not re-run the tests (NEWS-475).
 
 Do not revive `_legacy/` (including `_legacy/mvp-web`) as the default `npm run dev` path. On the live path, Supabase Auth only: no Supabase database, data API or storage (decided 2026-12-14, NEWS-422).
 
