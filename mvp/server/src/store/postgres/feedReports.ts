@@ -30,7 +30,7 @@ export type FeedReportRow = {
  * reading, as they were. A failure keeps the time the first one in the row was reported.
  *
  * A reading with `stories` sets those ids' check time and leaves the others theirs; a time never
- * goes back. A reading without `stories` clears them all (NEWS-562).
+ * goes back. A reading without `stories` clears them all (NEWS-562). An id no longer sent stays.
  */
 export async function recordFeedReport(pool: Pool, feed: string, report: FeedReport, now: Date): Promise<void> {
   const reading = report.outcome === 'skipped' ? null : report.reading;

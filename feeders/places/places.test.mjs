@@ -249,6 +249,12 @@ test('when no page holds the list, no reading is reported', async () => {
 	assert.ok(reports[0].reason.includes(ONE.storyId) && reports[0].reason.includes(TWO.storyId));
 });
 
+test('with no areas at all the reading still counts', async () => {
+	const { code, reports } = await run({ areas: [] });
+	assert.equal(code, EXIT.OK);
+	assert.deepEqual(reports, [{ ...WORKED, stories: [] }]);
+});
+
 test('a failed reading, a refused token or a site that is down still stops everything', async () => {
 	const usgs = await run({ areas: PAIR, answer: () => new Response('no', { status: 403 }), ...without(ONE, LOSSES.missing) });
 	assert.equal(usgs.code, EXIT.DATA);

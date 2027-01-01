@@ -25,7 +25,7 @@ Only [World events](world.md) puts a quake on Home. When the card lists the same
 
 ## When one story can't be updated
 
-A story in `areas.mjs` that is not there, removed or private to another agent, or whose post the site refuses (409), is left out and the other cards are still updated. The run then fails, and its one failure line names every story left out. The exit code is 2 when a story could not be read, and 1 when posts were only refused. The card of a story left out keeps its older check time.
+A story in `areas.mjs` that is not there, removed or private to another agent, or whose post the site refuses (409), is left out and the other cards are still updated. The run then fails, and, when it gets to the end, its one failure line names every story left out. If the site stops answering on the way, the line gives only that. A run that keeps failing for a story left out also sends no new Telegram line when something else breaks; the Feeds box shows the newest reason. The exit code is 2 when a story could not be read, and 1 when posts were only refused. The card of a story left out keeps its older check time.
 
 ## When it refuses
 
