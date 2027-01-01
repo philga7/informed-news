@@ -1,7 +1,7 @@
 // Data scenarios for the hermetic test stack. mvp/server reads its JSON stores on
 // every request, so a test can switch scenario by rewriting the data dir.
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -720,20 +720,26 @@ function emptyScenario() {
  *   earlier-in-window opinion drop for the Last 48 hours toggle (NEWS-105); citation-check-log
  *   seeds for match / unverified quote / unverified link / unconfirmed (NEWS-172).
  * - `empty`: empty article store → the owned-brief fixture stories (NEWS-44/51).
- * Files not starting with "." are removed first; the generated env file survives.
+ * Other spec files read the same stack meanwhile (NEWS-560), so each file is swapped in whole: the
+ * server never finds one missing (it would seed the default topics and save them) or half written.
+ * Files the scenario doesn't have are removed last, except names starting with "." (the env file).
  * @param {string} dataDir
  * @param {'topics' | 'empty'} name
  * @param {{ now?: Date, imageBaseUrl?: string | null }} [options]
  */
 export function writeScenario(dataDir, name, { now = new Date(), imageBaseUrl = null } = {}) {
 	mkdirSync(dataDir, { recursive: true });
-	for (const entry of readdirSync(dataDir)) {
-		if (!entry.startsWith('.')) rmSync(path.join(dataDir, entry), { recursive: true, force: true });
-	}
 	const files =
 		name === 'topics' ? topicsScenario(now, imageBaseUrl) : name === 'empty' ? emptyScenario() : null;
 	if (!files) throw new Error(`Unknown e2e scenario: ${name}`);
 	for (const [file, data] of Object.entries(files)) {
-		writeFileSync(path.join(dataDir, file), `${JSON.stringify(data, null, 2)}\n`);
+		const next = path.join(dataDir, `.${file}.next`);
+		writeFileSync(next, `${JSON.stringify(data, null, 2)}\n`);
+		renameSync(next, path.join(dataDir, file));
+	}
+	for (const entry of readdirSync(dataDir)) {
+		if (!entry.startsWith('.') && !(entry in files)) {
+			rmSync(path.join(dataDir, entry), { recursive: true, force: true });
+		}
 	}
 }
