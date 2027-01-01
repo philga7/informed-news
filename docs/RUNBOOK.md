@@ -324,6 +324,32 @@ A ready QA process returns 200. This document does not claim that curl has been 
 
 QA Bot refreshes from the shell header's Refresh button, not a raw POST. Sign in at `/shell/sign-in`: with the email sign-in, or leave the email blank to sign in with the site password alone (`/shell/topics/edit` now 404s signed out), then read the header's status dot and fetch time. If the provider keys are off, Refresh is disabled. Turn the two provider keys on in `/opt/informed-news/qa.env` and recreate the container with the command in [Recreate without a build](#recreate-without-a-build), then press Refresh once. One press starts one fetch. Do not send a raw `POST /api/fetch`. The live env file stays untouched. Keys off remains the standing state outside a capped window.
 
+### Sample stories
+
+QA's provider keys are off, so Refresh is disabled and no new topic stories arrive. `qa-seed` ([NEWS-351](https://informedcrew.atlassian.net/browse/NEWS-351)) writes made-up ones instead. It calls no provider, costs nothing and needs no restart. Run it after the release build and before the browser checks:
+
+```bash
+docker exec -w /app informed-news-qa-app-1 npm run qa-seed --prefix mvp/server -- seed
+```
+
+- It prints `Seeded 5 sample stories and 5 filtered ones on <topic> and <topic>.` The topics are the first two QA follows, core ones first.
+- The first topic has four stories, one of them behind **More**. The second has one story, from two outlets. The top story on each topic opens as a full story. Three stories have a **Citation checks** line, one each for a quote, a link and a claim. Both topics have cards under **Filtered**.
+- Every title starts with `[Sample]` and every link goes to an `example.com` address, which opens nothing useful.
+- The stories drop off the topic pages after about two days. Running `seed` again replaces them with fresh, unread ones.
+- `clear`, in place of `seed`, removes only the samples, with their read marks, Likes and Not relevants. Run it before a paid refresh, so a Like on a sample does not reach the scoring.
+- Less like this on a sample leaves its rule behind, as on any story. If a rule on QA hides a sample, `seed` names the hidden stories and exits 1. Remove the rule on Edit topics and run `seed` again.
+- **Filtered out** shows the seeding as the last refresh. The header's last fetch time does not change, and `clear` puts the earlier run back.
+- It runs only where `INFORMED_NEWS_INSTANCE=qa`, and refuses the live database name. Unset counts as live. On live it prints `qa-seed refused`, exits 1 and writes nothing.
+
+The samples are topic stories only. They add nothing to Home's story panels or to story pages, which come from agents' posts. They can't stand in for Refresh itself.
+
+### QA briefs
+
+No check in a QA brief may assume QA has fresh stories (Phil, Dec 31, 2026). A brief whose browser checks need topic stories does one of these, and says which near the top:
+
+1. **Samples:** a numbered step runs `qa-seed -- seed`, before the browser checks.
+2. **A paid refresh:** for a check of Refresh, triage or summaries themselves. The brief names the providers (TypeSafe and Ollama), allows one Refresh, and has a step that takes the keys out again and recreates the container ([Keys on and off](#keys-on-and-off)), even when a check fails. Grok Bot asks Phil for it before QA starts.
+
 ### Recreate without a build
 
 A paid window recreates the QA container so it picks up `qa.env`. Do not pull an image and do not build. The `informed-news:qa` image from the latest QA build stays. From `/opt/informed-news`, the same prefixes as the release build:

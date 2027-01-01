@@ -49,3 +49,8 @@ test('`npm run vectors` runs compiled JS, and `vectors:dev` the TypeScript sourc
   assert.equal(pkg.scripts.vectors, 'node dist/cli/vectors.js');
   assert.equal(pkg.scripts['vectors:dev'], 'tsx src/cli/vectors.ts');
 });
+
+test('`npm run qa-seed` runs compiled JS, and `qa-seed:dev` the TypeScript source (NEWS-351)', () => {
+  assert.equal(pkg.scripts['qa-seed'], 'node dist/cli/qaSeed.js');
+  assert.equal(pkg.scripts['qa-seed:dev'], 'tsx src/cli/qaSeed.ts');
+});
