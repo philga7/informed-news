@@ -44,11 +44,18 @@ type Send = (
   body?: unknown,
 ) => Promise<Reply>;
 
-async function serve(deps: CreateAppDeps = {}): Promise<{ send: Send; close: () => Promise<void> }> {
+/** `peer` replaces the address each connection comes from; without it, the peer is 127.0.0.1. */
+async function serve(
+  deps: CreateAppDeps = {},
+  peer?: string,
+): Promise<{ send: Send; close: () => Promise<void> }> {
   const { createApp } = await import('./app.js');
   const server: Server = await new Promise((resolve) => {
     const s = createApp(deps).listen(0, '127.0.0.1', () => resolve(s));
   });
+  if (peer) {
+    server.on('connection', (socket) => Object.defineProperty(socket, 'remoteAddress', { value: peer }));
+  }
   const port = (server.address() as AddressInfo).port;
   const send: Send = (method, path, headers = {}, body) =>
     new Promise((resolve, reject) => {
@@ -365,7 +372,38 @@ test('trust proxy covers the private ranges only, so a public peer cannot set th
   for (const addr of ['127.0.0.1', '172.18.0.1', '10.1.2.3', '192.168.1.1', '::1', 'fd7a:115c:a1e0::1', '::ffff:172.17.0.1']) {
     assert.equal(trust(addr, 0), true, addr);
   }
-  for (const addr of ['203.0.113.9', '8.8.8.8', '100.64.0.2', '2001:db8::1']) {
+  for (const addr of ['203.0.113.9', '8.8.8.8', '100.64.0.2', '2001:db8::1', '::ffff:203.0.113.9', '::ffff:cb00:7109']) {
     assert.equal(trust(addr, 0), false, addr);
+  }
+});
+
+test('a client outside the trusted proxies cannot choose its address with X-Forwarded-For (NEWS-546)', async () => {
+  // Ten wrong passwords, each with another made-up address, then the right one: 429 means
+  // all ten were counted for one client, 200 means the made-up address was believed.
+  const eleventhTry = async (peer: string, forwardedFor: (i: number) => string): Promise<number> => {
+    const { send, close } = await serve({}, peer);
+    try {
+      const from = (i: number) => viaPublic({ 'X-Forwarded-For': forwardedFor(i) });
+      for (let i = 0; i < 10; i += 1) {
+        assert.equal((await send('POST', '/api/login', from(i), { password: 'nope' })).status, 401);
+      }
+      return (await send('POST', '/api/login', from(10), { password: 'pw' })).status;
+    } finally {
+      await close();
+    }
+  };
+
+  // Straight to the server, over IPv4 and on the IPv4-mapped IPv6 address a dual-stack socket gives.
+  for (const peer of ['203.0.113.9', '::ffff:203.0.113.9', '2001:db8::1']) {
+    assert.equal(await eleventhTry(peer, (i) => `198.51.100.${i}`), 429, peer);
+    assert.equal(await eleventhTry(peer, (i) => `::ffff:198.51.100.${i}`), 429, `${peer}, mapped header`);
+  }
+
+  for (const proxy of ['172.18.0.1', '::ffff:172.18.0.1']) {
+    // Through a trusted proxy, which adds the real address after what the client sent.
+    assert.equal(await eleventhTry(proxy, (i) => `198.51.100.${i}, 203.0.113.9`), 429, proxy);
+    assert.equal(await eleventhTry(proxy, (i) => `198.51.100.${i}, ::ffff:203.0.113.9`), 429, `${proxy}, mapped`);
+    // The address the proxy itself adds is believed, so other clients are not held up.
+    assert.equal(await eleventhTry(proxy, (i) => `198.51.100.${i}`), 200, `${proxy}, other clients`);
   }
 });
