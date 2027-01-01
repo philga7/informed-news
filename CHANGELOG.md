@@ -1,3 +1,9 @@
+## [0.160.2](https://github.com/philga7/informed-news/compare/v0.160.1...v0.160.2) (2027-01-01)
+
+### Bug Fixes
+
+* **NEWS-549:** a pending session that only needs a read takes no write place ([#591](https://github.com/philga7/informed-news/issues/591)) ([586bdc0](https://github.com/philga7/informed-news/commit/586bdc0f78e4b40d0d3e60cba0f3c2bf23fd634e))
+
 ## [0.160.1](https://github.com/philga7/informed-news/compare/v0.160.0...v0.160.1) (2027-01-01)
 
 ### Bug Fixes
