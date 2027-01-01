@@ -108,14 +108,14 @@
 				<RailCard id="details" title="Key details" hint={hints.details}>
 					{#each seats as panel, panelIndex (panel.title + String(panelIndex))}
 						<section aria-labelledby="rail-seats-{panelIndex}">
-						<h4 id="rail-seats-{panelIndex}">{panel.title}</h4>
+							<h4 id="rail-seats-{panelIndex}">{panel.title}</h4>
 							<SeatsChart {panel} {wide} />
 						</section>
 					{/each}
 
 					{#each modules as module (module.id)}
 						<section aria-labelledby="rail-module-{module.id}" data-rail-module={module.kind}>
-						<h4 id="rail-module-{module.id}">{module.title}</h4>
+							<h4 id="rail-module-{module.id}">{module.title}</h4>
 							<StoryModule {module} {storyId} {branches} {now} {chipFor} {onPick} />
 						</section>
 					{/each}
@@ -139,7 +139,7 @@
 				<RailCard id="news" title="In the news" hint={hints.news}>
 					{#if breaking.length > 0}
 						<section aria-labelledby="rail-breaking">
-						<h4 id="rail-breaking">BREAKING ABOUT THIS STORY</h4>
+							<h4 id="rail-breaking">BREAKING ABOUT THIS STORY</h4>
 							<ul class="breaking">
 								{#each breaking as item (item.id)}
 									<li>
@@ -169,7 +169,7 @@
 
 					{#if sourceGroups.length > 0}
 						<section aria-labelledby="rail-sources">
-						<h4 id="rail-sources">SOURCES - CITED IN THESE ENTRIES</h4>
+							<h4 id="rail-sources">SOURCES - CITED IN THESE ENTRIES</h4>
 							{#each sourceGroups as group, index (`${group.label ?? 'ungrouped'}-${index}`)}
 								{#if group.label !== null}
 									<p class="group">{group.label}</p>
@@ -192,7 +192,7 @@
 
 					{#if buckets.length > 0 && chartEnds !== null}
 						<section aria-labelledby="rail-chart">
-						<h4 id="rail-chart">ENTRIES PER {unitWord.toUpperCase()}</h4>
+							<h4 id="rail-chart">ENTRIES PER {unitWord.toUpperCase()}</h4>
 							<div
 								class="chart"
 								role="img"
@@ -225,7 +225,7 @@
 				<RailCard id="related" title="Related stories" hint={hints.related}>
 					{#if related.length > 0}
 						<section aria-labelledby="rail-related">
-						<h4 id="rail-related">RELATED</h4>
+							<h4 id="rail-related">RELATED</h4>
 							<ul class="related">
 								{#each related as row (row.id)}
 									<li>
@@ -239,7 +239,7 @@
 
 					{#if alsoIn.length > 0}
 						<section aria-labelledby="rail-also-in">
-						<h4 id="rail-also-in">ALSO IN</h4>
+							<h4 id="rail-also-in">ALSO IN</h4>
 							<ul class="also-in">
 								{#each alsoIn as group (group.tag.slug)}
 									<li>

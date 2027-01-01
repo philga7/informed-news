@@ -279,7 +279,7 @@ describe('the rail in cards (NEWS-571)', () => {
 	const full: Rail = {
 		...empty,
 		seats: [{ title: 'Seats', segments: [{ name: 'Bloc', value: 10 }], threshold: null, note: null }],
-		modules: [{ id: 'w', kind: 'watch', title: 'What to watch', items: ['One'] }],
+		modules: [{ id: 'w', kind: 'watch', title: 'What to watch · Gulf', items: ['One'] }],
 		dates: [
 			{ startsOn: '2026-11-30', endsOn: null, label: 'Speaker vote' },
 			{ startsOn: '2026-12-09', endsOn: '2026-12-11', label: 'Summit' },

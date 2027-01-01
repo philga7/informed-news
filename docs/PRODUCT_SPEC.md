@@ -368,11 +368,11 @@ The page shows the story's status, when it was updated, its cadence when there i
 
 Under the header, a wide screen puts the "what changed" box and the timeline in a left column and a narrower rail on the right. Below about 640px the rail sits under the timeline, in the same order. A panel with nothing to show is left out. When every panel is empty the page stays one column.
 
-**Cards that open and close (NEWS-571).** At every width the page opens short: the state line, the NOW summary, what changed, the agent's lead panel and the timeline show at once, and the rest waits in closed cards. A closed card is a row at least 44px tall with its title and, in the rail, one line on what is inside. Press it, or Enter or Space on it, to open it in place and again to close it. Any number can be open. Nothing opens by itself, a card stays as you left it while you are on that story, and a reload or another story starts closed again. Opening or closing one never marks the story read. The Brief and a hub's Branches work the same way. The rail's panels sit in up to five cards, and a card with nothing in it is left out:
+**Cards that open and close (NEWS-571).** At every width the page opens short: the state line, the NOW summary, what changed, the agent's lead panel and the timeline show at once, and the rest waits in closed cards. A closed card is a row at least 44px tall with its title and, in the rail, one line on what is inside. Press it, or Enter or Space on it, to open it in place and again to close it. Any number can be open. Nothing opens by itself, a card stays as you left it while you are on that story, and a reload or another story starts closed again. Opening or closing one never marks the story read by itself; as with a filter chip, if it leaves a page too short to scroll with the whole new block in view, the five seconds start, and if it leaves a page that can scroll, a running timer stops. The Brief and a hub's Branches work the same way. The rail's panels sit in up to five cards, and a card with nothing in it is left out:
 
 | Card | Panels inside, in order | Its line while closed |
 |---|---|---|
-| Key details | Seats, then the story modules | The panels' titles |
+| Key details | Seats, then the story modules | The panels' titles, each up to its first " · " |
 | Next dates | The dates | The next date with its label, and how many more |
 | In the news | Breaking about this story, CFP about this story | "1 breaking · 8 CFP items" |
 | Sources and records | Artifacts, Sources, Entries per day | "2 records · 6 outlets · Entries per day" |

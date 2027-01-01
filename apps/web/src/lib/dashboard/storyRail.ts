@@ -699,7 +699,8 @@ export function railHints(rail: {
 	const counted = (count: number, one: string, many: string): string | false => count > 0 && `${count} ${count === 1 ? one : many}`;
 	const next = rail.dates[0];
 	return {
-		details: line(rail.panels.map((panel) => panel.title)),
+		// "Earthquakes · Iran and the Strait of Hormuz" is "Earthquakes" here, as the line has its own dots.
+		details: line(rail.panels.map((panel) => panel.title.split(' · ')[0])),
 		dates:
 			next === undefined
 				? null
