@@ -1,3 +1,15 @@
+## [0.160.0](https://github.com/philga7/informed-news/compare/v0.159.0...v0.160.0) (2026-12-31)
+
+### Features
+
+* **NEWS-559:** end the daily BLUF card ([#592](https://github.com/philga7/informed-news/issues/592)) ([12e53f2](https://github.com/philga7/informed-news/commit/12e53f267b6dd496242dd661dfd4f867aae1eda9))
+
+## [0.159.0](https://github.com/philga7/informed-news/compare/v0.158.1...v0.159.0) (2026-12-31)
+
+### Features
+
+* **NEWS-556:** show USGS earthquakes on the Iran story ([#586](https://github.com/philga7/informed-news/issues/586)) ([9e9487a](https://github.com/philga7/informed-news/commit/9e9487a6ec1d14efc5812ac802a331bdc9eeb357))
+
 ## [0.158.1](https://github.com/philga7/informed-news/compare/v0.158.0...v0.158.1) (2026-12-31)
 
 ### Bug Fixes

@@ -38,7 +38,7 @@ const week: MarketSeriesView = {
 function renderCard(props: { strip?: boolean; marketSeries?: MarketSeriesView | null; market?: typeof market | null } = {}) {
 	const { market: card = market, ...rest } = props;
 	return render(MorningCards, {
-		props: { morning: { bluf: null, weather: null, market: card, osint: null }, strip: true, ...rest },
+		props: { morning: { weather: null, market: card, osint: null }, strip: true, ...rest },
 	});
 }
 

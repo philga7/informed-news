@@ -146,7 +146,7 @@ const ROWS: readonly { kind: PanelKind; label: string; note: string }[] = [
 	{ kind: 'topics', label: 'Topics', note: 'The topics heatmap, last 2 days.' },
 	{ kind: 'cfp', label: 'CFP roundup', note: "Today's outside roundup, newest first." },
 	{ kind: 'quiet', label: 'Quiet', note: 'Your stories with nothing new.' },
-	{ kind: 'morning', label: 'Morning', note: 'BLUF, weather, markets and OSINT. Only on your account.' },
+	{ kind: 'morning', label: 'Morning', note: 'Weather, markets and OSINT. Only on your account.' },
 ];
 
 /**
