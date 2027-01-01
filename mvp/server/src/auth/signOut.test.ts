@@ -172,9 +172,12 @@ function sqlOf(query: unknown): string {
   return typeof query === 'string' ? query : (query as { text: string }).text;
 }
 
+/** Picks queries by their SQL. */
+type Matcher = Pick<RegExp, 'test'>;
+
 /** The pool, with a switch that makes every use of it, or each matching query, fail as a stopped database does. */
 function switchable(pool: Pool) {
-  const db: { down: boolean; failing: RegExp | null } = { down: false, failing: null };
+  const db: { down: boolean; failing: Matcher | null } = { down: false, failing: null };
   const refused = () => Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:5432'), { code: 'ECONNREFUSED' });
   const wrapped = {
     query: (...args: unknown[]) =>
@@ -1250,6 +1253,7 @@ for (const kind of ['first requests of pending sessions', 'sign-outs'] as const)
 }
 
 const WRITE = /INSERT INTO (completed|revoked)_sessions/;
+const STORE = /INSERT INTO completed_sessions/;
 const PENDING_READ = /JOIN completed_sessions/;
 /** The limit of the accounts below. pg drops a hung query 500 ms after it. */
 const LIMIT_MS = 1_000;
@@ -1261,7 +1265,7 @@ async function countedAccounts(t: TestContext, limitMs = LIMIT_MS) {
   const { db, pool: flaky } = switchable(pool);
   const running: string[] = [];
   const asked: string[] = [];
-  let holding: RegExp | null = null;
+  let holding: Matcher | null = null;
   let answersItself = false;
   let letGo = (): void => undefined;
   let gate = Promise.resolve();
@@ -1287,7 +1291,7 @@ async function countedAccounts(t: TestContext, limitMs = LIMIT_MS) {
   const account = await accounts.signIn(email, PASSWORD);
   assert.ok(account);
   /** With `answered`, a held query is answered at once when it is let go, without Postgres. */
-  const hold = (which: RegExp, answered = false): void => {
+  const hold = (which: Matcher, answered = false): void => {
     holding = which;
     answersItself = answered;
     gate = new Promise((resolve) => (letGo = resolve));
@@ -1300,6 +1304,7 @@ async function countedAccounts(t: TestContext, limitMs = LIMIT_MS) {
   const check = () => accounts.activeUser(id, account.stamp, randomUUID());
   return {
     pool,
+    id,
     db,
     clock,
     accounts,
@@ -1373,19 +1378,22 @@ test('a pending session that got its place late does not start the 10-second wai
   await assertAllTurns();
 });
 
-test('a pending session that gets its place during the 10-second wait asks nothing and frees the place (NEWS-538)', async (t) => {
+test('a pending session that gets its place during the 10-second wait asks nothing more and frees the place (NEWS-538)', async (t) => {
   const { db, clock, accounts, asked, count, hold, release, check, assertAllTurns } = await countedAccounts(t);
   hold(WRITE);
   const writes = Array.from({ length: 4 }, () => accounts.revokeSession(randomUUID()));
   await until(() => count(WRITE) === 4, '4 writes hang');
   const waiting = assert.rejects(accounts.pendingUser(randomUUID(), true), /ECONNREFUSED/);
+  // Its first read needs no place (NEWS-549).
+  await until(() => asked.some((sql) => PENDING_READ.test(sql)) && count(PENDING_READ) === 0, 'it was read once');
   await later(20);
   db.down = true;
   await assert.rejects(check(), /ECONNREFUSED/);
   db.down = false;
   release();
   await Promise.all([...writes, waiting]);
-  assert.ok(!asked.some((sql) => PENDING_READ.test(sql)));
+  assert.equal(asked.filter((sql) => PENDING_READ.test(sql)).length, 1, 'nothing was read again');
+  assert.ok(!asked.some((sql) => STORE.test(sql)), 'nothing was stored');
   clock.now += PREPARE_RETRY_MS;
   await assertAllTurns();
 });
@@ -1431,4 +1439,247 @@ test('a place that comes just as the time runs out is passed on (NEWS-538)', asy
   }
   t.mock.restoreAll();
   await assertAllTurns();
+});
+
+/**
+ * A pending session is first read like any other session, with no write place. It takes a place, and
+ * a second turn, only when it has to be stored (NEWS-549).
+ */
+
+for (const kind of ['first requests', 'sign-outs', 'both']) {
+  test(`pending sessions that only need a read are checked while session writes hang: ${kind} (NEWS-549)`, async (t) => {
+    const { pool, email, reader, base, pending, errors } = await pendingOperator(t);
+    const newSession = (cookie = pending) => signed({ ...payloadOf(cookie), sid: randomUUID() });
+    const other = await signIn(base, { email: reader.email, password: PASSWORD });
+    const [completed, signedOut, fresh] = [newSession(), newSession(), newSession()];
+    assert.equal(await status(base, '/api/me', completed), 200);
+    await signOut(base, signedOut);
+
+    const tables = [
+      ...(kind === 'sign-outs' ? [] : ['completed_sessions']),
+      ...(kind === 'first requests' ? [] : ['revoked_sessions']),
+    ];
+    const unblock = await blockWrites(pool, ...tables);
+    try {
+      const hanging = tables.flatMap((table) =>
+        Array.from({ length: 8 }, () =>
+          table === 'revoked_sessions' ? signOut(base, newSession(other)) : status(base, '/api/me', newSession()),
+        ),
+      );
+      await until(async () => (await blockedWrites(pool)) >= 4, 'the writes hang');
+      await later(100); // Time for more of them to take a turn, if they could.
+      assert.equal(await blockedWrites(pool), 4, 'they hold 4 turns');
+      const me = await fetch(`${base}/api/me`, { headers: { cookie: completed } });
+      assert.equal(me.status, 200, 'the completed session');
+      assert.equal(((await me.json()) as { user: { email: string } }).user.email, email);
+      assert.equal(await status(base, '/api/topics', signedOut), 401, 'the signed-out session');
+      assert.equal(await overviewSignedIn(base, signedOut), false);
+      assert.equal(await overviewSignedIn(base, fresh), true, 'the public overview');
+      assert.equal(await status(base, '/api/me', other), 200, 'another account');
+      assert.equal(await blockedWrites(pool), 4, 'all that while the writes hung');
+      assert.deepEqual(errors, [], 'no session was unchecked');
+      await Promise.all(hanging);
+    } finally {
+      await unblock();
+    }
+  });
+}
+
+for (const [how, end] of [
+  ['the session signs out', (pool, _id, sid) => pool.query('INSERT INTO revoked_sessions (sid, revoked_at) VALUES ($1, now())', [sid])],
+  ['the account is disabled', (pool, id) => disableUser(pool, id)],
+] as [string, (pool: Pool, id: string, sid: string) => Promise<unknown>][]) {
+  test(`a pending session is refused when ${how} while it waits for a place (NEWS-549)`, async (t) => {
+    const { pool, id, accounts, asked, count } = await countedAccounts(t);
+    const unblock = await blockWrites(pool, 'completed_sessions');
+    const sid = randomUUID();
+    const calls: Promise<unknown>[] = [];
+    try {
+      for (let at = 0; at < 4; at += 1) calls.push(accounts.pendingUser(randomUUID(), true));
+      await until(() => count(STORE) === 4, '4 writes hang');
+      calls.push(accounts.pendingUser(sid, true));
+      await until(() => asked.filter((sql) => PENDING_READ.test(sql)).length === 5 && count(PENDING_READ) === 0, 'it was read');
+      await end(pool, id, sid);
+      assert.equal(count(STORE), 4, 'it still waits');
+    } finally {
+      await unblock();
+    }
+    assert.equal((await Promise.all(calls)).at(-1), 'ended');
+    assert.equal(await accounts.pendingUser(sid, true), 'ended', 'and stays refused');
+  });
+}
+
+test('two first requests of one pending session at once get the same account and leave one row (NEWS-549)', async (t) => {
+  const { pool, id, accounts, count, assertAllTurns } = await countedAccounts(t);
+  const unblock = await blockWrites(pool, 'completed_sessions');
+  const sid = randomUUID();
+  const both = [accounts.pendingUser(sid, true), accounts.pendingUser(sid, true)];
+  try {
+    await until(() => count(STORE) === 2, 'both were read as not completed, and store');
+  } finally {
+    await unblock();
+  }
+  for (const user of await Promise.all(both)) assert.equal(typeof user === 'string' ? user : user.id, id);
+  assert.deepEqual((await completedRows(pool)).map((row) => row.sid), [sid]);
+  await assertAllTurns();
+});
+
+for (const how of ['fails', 'runs out of time'] as const) {
+  test(`a pending session's first read that ${how} starts the 10-second wait, also while session writes hang (NEWS-549)`, async (t) => {
+    const { pool, db, clock, accounts, count, hold, release, check, assertAllTurns } = await countedAccounts(t);
+    const unblock = await blockWrites(pool, 'revoked_sessions');
+    try {
+      const writes = Array.from({ length: 4 }, () => assert.rejects(accounts.revokeSession(randomUUID())));
+      await until(() => count(WRITE) === 4, '4 writes hang');
+      if (how === 'fails') db.failing = PENDING_READ;
+      else hold(PENDING_READ);
+      const error = how === 'fails' ? /ECONNREFUSED/ : /account check/;
+      await assert.rejects(accounts.pendingUser(randomUUID(), true), error);
+      await assert.rejects(check(), error, 'the wait has begun');
+      db.failing = null;
+      release();
+      await Promise.all(writes);
+      await until(() => count(/./) === 0, 'the pool is done');
+    } finally {
+      await unblock();
+    }
+    clock.now += PREPARE_RETRY_MS;
+    assert.ok(await check());
+    await assertAllTurns();
+  });
+}
+
+/** The read of a pending session after its write. */
+const secondRead = (asked: string[]): Matcher => ({
+  test: (sql) => PENDING_READ.test(sql) && asked.some((one) => STORE.test(one)),
+});
+
+for (const [step, stop] of [
+  ['its write fails', ({ db }) => void (db.failing = STORE)],
+  ['its write runs out of time', ({ hold }) => hold(STORE)],
+  ['its second read fails', ({ db, asked }) => void (db.failing = secondRead(asked))],
+  ['its second read runs out of time', ({ hold, asked }) => hold(secondRead(asked))],
+] as [string, (on: Awaited<ReturnType<typeof countedAccounts>>) => void][]) {
+  test(`a pending session is unchecked and starts no 10-second wait when ${step} (NEWS-549)`, async (t) => {
+    const on = await countedAccounts(t);
+    stop(on);
+    await assert.rejects(on.accounts.pendingUser(randomUUID(), true), /ECONNREFUSED|account check/);
+    assert.ok(on.asked.some((sql) => STORE.test(sql)), 'it got as far as its write');
+    assert.ok(await on.check(), 'the other sessions are still checked');
+    on.db.failing = null;
+    on.release();
+    await until(() => on.count(/./) === 0, 'the pool is done');
+    await on.assertAllTurns();
+  });
+}
+
+/** A pending session that was read once and has its place, while 8 checks hold every turn. */
+async function waitingForItsSecondTurn(t: TestContext) {
+  const on = await countedAccounts(t);
+  const { pool, accounts, asked, count, hold, check } = on;
+  const unblock = await blockWrites(pool, 'revoked_sessions');
+  try {
+    const writes = Array.from({ length: 4 }, () => accounts.revokeSession(randomUUID()));
+    await until(() => count(WRITE) === 4, '4 writes hang');
+    const pending = accounts.pendingUser(randomUUID(), true);
+    pending.catch(() => undefined);
+    await until(() => asked.some((sql) => PENDING_READ.test(sql)) && count(PENDING_READ) === 0, 'it was read once');
+    await later(LIMIT_MS / 3); // The checks below still have time left when it gives up.
+    hold(/ FROM users WHERE id = /);
+    const checks = Array.from({ length: 8 }, check);
+    await until(() => count(/ FROM users WHERE id = /) === 4, '4 checks have a turn, and 4 wait');
+    await unblock();
+    await Promise.all(writes);
+    await until(() => count(/ FROM users WHERE id = /) === 8, 'every turn is taken');
+    return { ...on, pending, checks };
+  } finally {
+    await unblock();
+  }
+}
+
+test('a pending session that gives up waiting for its second turn starts no 10-second wait and frees its place (NEWS-549)', async (t) => {
+  const { pending, checks, asked, release, check, assertAllTurns } = await waitingForItsSecondTurn(t);
+  await assert.rejects(pending, /account check/);
+  release();
+  await Promise.all(checks);
+  assert.ok(await check());
+  assert.ok(!asked.some((sql) => STORE.test(sql)));
+  await assertAllTurns();
+});
+
+test('a pending session that gets its second turn during the 10-second wait stores nothing (NEWS-549)', async (t) => {
+  const { pending, checks, db, clock, accounts, asked, release, assertAllTurns } = await waitingForItsSecondTurn(t);
+  db.down = true;
+  await assert.rejects(accounts.signIn('someone@example.com', PASSWORD), /ECONNREFUSED/);
+  db.down = false;
+  release();
+  await Promise.all(checks);
+  await assert.rejects(pending, /ECONNREFUSED/);
+  assert.ok(!asked.some((sql) => STORE.test(sql)));
+  clock.now += PREPARE_RETRY_MS;
+  await assertAllTurns();
+});
+
+test('the first read and the wait for a place share one limit, and giving up there starts no 10-second wait (NEWS-549)', async (t) => {
+  const { pool, accounts, asked, count, hold, release, check, assertAllTurns } = await countedAccounts(t);
+  const unblock = await blockWrites(pool, 'revoked_sessions');
+  try {
+    hold(PENDING_READ);
+    const start = performance.now();
+    const pending = accounts.pendingUser(randomUUID(), true).then(
+      () => assert.fail('it was checked'),
+      (error: Error) => ({ error, ms: performance.now() - start }),
+    );
+    const writes = Array.from({ length: 4 }, () => assert.rejects(accounts.revokeSession(randomUUID()), /account check/));
+    await until(() => count(WRITE) === 4 && count(PENDING_READ) === 1, '4 writes hang, and so does the read');
+    await later(LIMIT_MS * 0.6);
+    release();
+    const { error, ms } = await pending;
+    assert.match(error.message, /account check/);
+    assert.ok(ms < LIMIT_MS * 1.5, `gave up in ${ms} ms`);
+    assert.ok(!asked.some((sql) => STORE.test(sql)), 'it never had a place');
+    assert.ok(await check(), 'the other sessions are still checked');
+    await Promise.all(writes);
+    await until(() => count(/./) === 0, 'the pool is done with the writes');
+  } finally {
+    await unblock();
+  }
+  await assertAllTurns();
+});
+
+test('a pending session signed out during its write is refused, also when the 10-second wait has begun (NEWS-549)', async (t) => {
+  const { pool, db, accounts, count, hold, release } = await countedAccounts(t);
+  hold(STORE);
+  const sid = randomUUID();
+  const pending = accounts.pendingUser(sid, true);
+  await until(() => count(STORE) === 1, 'the write is under way');
+  await pool.query('INSERT INTO revoked_sessions (sid, revoked_at) VALUES ($1, now())', [sid]);
+  db.down = true;
+  await assert.rejects(accounts.signIn('someone@example.com', PASSWORD), /ECONNREFUSED/);
+  db.down = false;
+  release();
+  assert.equal(await pending, 'ended', 'unchecked would let it read topics');
+});
+
+test('a pending session whose row is missing after its write is unchecked, not refused (NEWS-549)', async (t) => {
+  const { accounts, count, hold, release } = await countedAccounts(t);
+  hold(STORE, true);
+  const pending = accounts.pendingUser(randomUUID(), true);
+  await until(() => count(STORE) === 1, 'the write is under way');
+  release();
+  await assert.rejects(pending, /was not stored/);
+});
+
+test('a schema step that fails for a pending session starts the 10-second wait (NEWS-549)', async () => {
+  let asked = 0;
+  const refuse = (): Promise<never> => {
+    asked += 1;
+    return Promise.reject(new Error('connect ECONNREFUSED'));
+  };
+  const accounts = createAccounts({ query: refuse, connect: refuse } as unknown as Pool, { OPERATOR_EMAIL: 'phil@example.com' }, () => 1_000_000);
+  await assert.rejects(accounts.pendingUser('sid', true), /ECONNREFUSED/);
+  const before = asked;
+  assert.ok(before > 0);
+  await assert.rejects(accounts.pendingUser('sid', true), /ECONNREFUSED/);
+  assert.equal(asked, before, 'the second call asked nothing');
 });
