@@ -96,16 +96,13 @@ function withTopicSearchProvenance(existing: Article, merged: Article): Article 
  * Merge an incoming upsert onto an existing article (if any).
  *
  * Fetch paths send `classification` / `classifiedAt` / `classifyError` as null.
- * Classify paths write at least one of those fields (analysis, timestamp, or error).
+ * An incoming row that carries one of them (analysis, timestamp, or error) wins.
  *
  * When the caller did not write classification:
  * - same canonical URL, title, and snippet → keep existing analysis
- * - changed title or snippet → clear analysis so batch classify can re-run
+ * - changed title or snippet → clear analysis
  * - body newly becomes usable (ok / not_applicable with text) → clear analysis
- * - no existing row → stay unclassified
- *
- * We clear rather than mark stale: `classifyUnclassifiedArticles` already
- * selects `classification === null`, and a stale flag would need schema + UI.
+ * - no existing row → no analysis
  *
  * Body fields: placeholders and flaky unavailable do not wipe a prior ok scrape;
  * intentional ok/blocked (and legacy xcancel tweet text) apply from incoming.

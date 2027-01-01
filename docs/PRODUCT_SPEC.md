@@ -570,7 +570,7 @@ While All topics or a topic page loads, grey placeholder shapes (still, with no 
 
 All topics shows the topic Brief: a row of pills (All, then each topic you have not hidden, with its shown count) and one section per topic with stories. A topic page shows only that topic: its name, level and counts, Follow and Hide topic, the pills with that topic marked, and its stories under "Stories · last two days, pinned first, then by significance". Both pages keep the Brief's tools: Add story, Brief settings (the button is named “Brief settings” so it is not confused with the header’s Settings link) with keyword filters, Approved / Filtered / All, three stories then **More**, full stories, Like, **Less like this**, Remove on your own stories, and Mark as read. A topic page opened with `?story=<id>` opens that story (under More too) and scrolls to it.
 
-Signed out, All topics says “Sign in to see your topics” and a topic page says “Sign in to see this topic”. Each is a link that comes back to the same address, query included. They show no topic names, counts or stories, and no My topics column, Brief settings, Add story, Follow or Hide. A topic address says the same whether or not the topic exists. The server refuses the topics, counts, stories and claims signed out too, so hiding them is not only on the page. If the news service can't be reached, the page does not ask you to sign in. The dashboard signed out shows only its sign-in link. On a topic page the Filtered view (Approved / Filtered / All) still lists every filtered story, not only that topic's.
+Signed out, All topics says “Sign in to see your topics” and a topic page says “Sign in to see this topic”. Each is a link that comes back to the same address, query included. They show no topic names, counts or stories, and no My topics column, Brief settings, Add story, Follow or Hide. A topic address says the same whether or not the topic exists. The server refuses the topics, counts and stories signed out too, so hiding them is not only on the page. If the news service can't be reached, the page does not ask you to sign in. The dashboard signed out shows only its sign-in link. On a topic page the Filtered view (Approved / Filtered / All) still lists every filtered story, not only that topic's.
 
 **Scenario:** Given you open All topics, when the page loads, then you see a section per topic with stories, the topic pills, and My topics beside them (below them on a narrow screen), each topic with "N shown · M filtered out" and a closed "why shown".
 
@@ -588,7 +588,7 @@ Signed out, All topics says “Sign in to see your topics” and a topic page sa
 
 **Scenario:** Given you are signed out, when you open All topics, a topic page or Filtered out, then you see a sign-in link and no topic names, counts, stories, Brief settings or Add story, not even while the page loads; an address ending in `#settings/filters` opens no dialog.
 
-**Scenario:** Given you are signed out, when something asks the server for the Brief's topics, counts, stories or claims, then it is refused (401). `GET /api/brief/overview` answers with only the app version and that you are signed out.
+**Scenario:** Given you are signed out, when something asks the server for the Brief's topics, counts or stories, then it is refused (401). `GET /api/brief/overview` answers with only the app version and that you are signed out.
 
 **Scenario:** Given you are signed in, when All topics or a topic page loads, then no sign-in link shows on the way.
 

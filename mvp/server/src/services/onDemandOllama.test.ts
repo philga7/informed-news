@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
-import { createAbortableOllamaClient } from './ollamaFraming.js';
+import { createAbortableOllamaClient } from './ollamaClient.js';
 import { OLLAMA_TIMEOUT_MESSAGE, onDemandChat } from './onDemandOllama.js';
 import { summarizeSource } from './briefSummary.js';
 import { enrichFullStory } from './briefFullStoryEnrichment.js';

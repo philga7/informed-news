@@ -12,16 +12,11 @@ import {
 } from './auth/index.js';
 import { requireAdmin, type AdminRule } from './auth/admin.js';
 import {
-  classifyArticleById,
-  classifyUnclassifiedArticles,
   createBriefCacheRouter,
   createBriefOverviewRouter,
   createKiteBriefRouter,
   createTopicSummaryReader,
   createManualSeed,
-  enrichAcceptedClaims,
-  enrichUnenrichedClusters,
-  extractClaimsFromArticles,
   listTriageRecords,
   ManualSeedConflictError,
   ManualSeedValidationError,
@@ -31,25 +26,17 @@ import {
   removeManualSeed,
   parseTopicCreate,
   parseTopicPatch,
-  sortNewestFirst,
   TopicValidationError,
-  buildRadarFeed,
-  briefClusterKey,
-  clusterMatchesMute,
   createRefreshRunner,
   generateFullStory,
   getRefreshRunner,
   lessLikeThis,
-  loadClaimsRadar,
   markBriefSeen,
   unmarkBriefSeen,
   summarizeBriefStory,
 } from './services/index.js';
 import type { RefreshRunner, RefreshSteps } from './services/index.js';
 import {
-  acceptCluster,
-  acceptClaim,
-  ackTrackedClaimUpdate,
   FeedbackValidationError,
   addMuteRule,
   createFeedback,
@@ -57,38 +44,24 @@ import {
   readFeedback,
   removeFeedback,
   updateFeedback,
-  dismissClaimReview,
-  ackTrackedUpdate,
   createTopic,
   getArticleById,
-  getClaimById,
   readArticles,
-  readBriefMembership,
   readBriefSeen,
   readBriefFullStories,
   readBriefSummaries,
-  readClaimMembership,
   readMuteRules,
   readMeta,
   readTopics,
-  readTrackedClaims,
-  readTrackedStories,
   readTriage,
   removeMuteRule,
   removeTopic,
   TopicConflictError,
-  trackClaim,
-  trackCluster,
-  unacceptCluster,
-  unacceptClaim,
-  untrackClaim,
-  untrackCluster,
   updateBriefSeen,
   updateTopic,
 } from './store/index.js';
 import { shellOwnsPath } from './serveShell.js';
-import type { FeedbackSnapshot, FeedbackTopicSnapshot, TrackedEntry } from './store/index.js';
-import type { TrackedClaimEntry } from './store/index.js';
+import type { FeedbackSnapshot, FeedbackTopicSnapshot } from './store/index.js';
 import type { Article } from './types/article.js';
 import { createDashboardRouter } from './dashboard/dashboardRoutes.js';
 import { createAssistantConnectRouter } from './assistant/connectRoutes.js';
@@ -121,22 +94,10 @@ export type CreateAppDeps = {
   readArticles?: typeof readArticles;
   /** Route reads only; a runner built from `refresh` reads `refresh.readMeta`. */
   readMeta?: typeof readMeta;
-  acceptCluster?: typeof acceptCluster;
-  unacceptCluster?: typeof unacceptCluster;
-  readBriefMembership?: typeof readBriefMembership;
   createManualSeed?: typeof createManualSeed;
   parseManualSeedBody?: typeof parseManualSeedBody;
   removeManualSeed?: typeof removeManualSeed;
-  trackCluster?: typeof trackCluster;
-  untrackCluster?: typeof untrackCluster;
-  ackTrackedUpdate?: typeof ackTrackedUpdate;
-  readTrackedStories?: typeof readTrackedStories;
   getArticleById?: typeof getArticleById;
-  classifyUnclassifiedArticles?: typeof classifyUnclassifiedArticles;
-  classifyArticleById?: typeof classifyArticleById;
-  extractClaimsFromArticles?: typeof extractClaimsFromArticles;
-  enrichUnenrichedClusters?: typeof enrichUnenrichedClusters;
-  enrichAcceptedClaims?: typeof enrichAcceptedClaims;
   readMuteRules?: typeof readMuteRules;
   addMuteRule?: typeof addMuteRule;
   removeMuteRule?: typeof removeMuteRule;
@@ -157,16 +118,6 @@ export type CreateAppDeps = {
   /** Topic names for the feedback snapshot. Default reads topics.json and does not seed it. */
   feedbackTopicNames?: typeof feedbackTopicNames;
   readTriage?: typeof readTriage;
-  loadClaimsRadar?: typeof loadClaimsRadar;
-  readClaimMembership?: typeof readClaimMembership;
-  acceptClaim?: typeof acceptClaim;
-  dismissClaimReview?: typeof dismissClaimReview;
-  unacceptClaim?: typeof unacceptClaim;
-  readTrackedClaims?: typeof readTrackedClaims;
-  trackClaim?: typeof trackClaim;
-  untrackClaim?: typeof untrackClaim;
-  ackTrackedClaimUpdate?: typeof ackTrackedClaimUpdate;
-  getClaimById?: typeof getClaimById;
   readBriefSeen?: typeof readBriefSeen;
   /** Queued brief-seen read-modify-write (NEWS-157). Default: store `updateBriefSeen`. */
   updateBriefSeen?: typeof updateBriefSeen;
@@ -257,56 +208,6 @@ const SUMMARY_ERROR_STATUS = {
   parse_failed: 502,
 } as const;
 
-function parseClusterId(body: unknown): string | null {
-  const raw = (body as { clusterId?: unknown } | null)?.clusterId;
-  if (typeof raw !== 'string') {
-    return null;
-  }
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-function parseClaimId(body: unknown): string | null {
-  const raw = (body as { claimId?: unknown } | null)?.claimId;
-  if (typeof raw !== 'string') {
-    return null;
-  }
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
-function parseClaimIds(raw: unknown): string[] | undefined {
-  if (Array.isArray(raw)) {
-    const claimIds = raw
-      .filter((value): value is string => typeof value === 'string')
-      .map((value) => value.trim())
-      .filter(Boolean);
-    return claimIds.length > 0 ? claimIds : undefined;
-  }
-
-  if (typeof raw === 'string' && raw.trim()) {
-    const claimIds = raw
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean);
-    return claimIds.length > 0 ? claimIds : undefined;
-  }
-
-  return undefined;
-}
-
-function parseBooleanLike(raw: unknown): boolean | undefined {
-  return raw === undefined || raw === ''
-    ? undefined
-    : typeof raw === 'boolean'
-      ? raw
-      : typeof raw === 'number'
-        ? raw !== 0
-        : typeof raw === 'string'
-          ? ['1', 'true', 'yes', 'on'].includes(raw.trim().toLowerCase())
-          : undefined;
-}
-
 function httpUrl(value: string | null): string | null {
   if (!value) return null;
   const trimmed = value.trim();
@@ -366,17 +267,13 @@ function sendTopicWriteError(res: Response, verb: string, err: unknown): void {
   res.status(500).json({ ok: false, error: message });
 }
 
-function countMembersForClusterId(
-  articles: ReadonlyArray<Pick<Article, 'id' | 'clusterId'>>,
-  clusterId: string,
-): number {
-  let count = 0;
-  for (const article of articles) {
-    if (briefClusterKey(article) === clusterId) {
-      count += 1;
-    }
-  }
-  return count;
+/** Newest first by publishedAt, then fetchedAt. */
+function sortNewestFirst(articles: readonly Article[]): Article[] {
+  return [...articles].sort((a, b) => {
+    const aKey = a.publishedAt || a.fetchedAt || '';
+    const bKey = b.publishedAt || b.fetchedAt || '';
+    return bKey.localeCompare(aKey);
+  });
 }
 
 /** NEWS-403: shell font files served with a year-long immutable cache. */
@@ -401,16 +298,9 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   const refreshRunner =
     deps.refreshRunner ??
     (deps.refresh ? createRefreshRunner(deps.refresh) : getRefreshRunner());
-  const accept = deps.acceptCluster ?? acceptCluster;
-  const unaccept = deps.unacceptCluster ?? unacceptCluster;
-  const readMembership = deps.readBriefMembership ?? readBriefMembership;
   const seed = deps.createManualSeed ?? createManualSeed;
   const parseSeedBody = deps.parseManualSeedBody ?? parseManualSeedBody;
   const removeSeed = deps.removeManualSeed ?? removeManualSeed;
-  const track = deps.trackCluster ?? trackCluster;
-  const untrack = deps.untrackCluster ?? untrackCluster;
-  const ackTracked = deps.ackTrackedUpdate ?? ackTrackedUpdate;
-  const readTracked = deps.readTrackedStories ?? readTrackedStories;
   const readMutes = deps.readMuteRules ?? readMuteRules;
   const addMute = deps.addMuteRule ?? addMuteRule;
   const removeMute = deps.removeMuteRule ?? removeMuteRule;
@@ -425,21 +315,6 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   const topicNamesForFeedback = deps.feedbackTopicNames ?? feedbackTopicNames;
   const readTriageStore = deps.readTriage ?? readTriage;
   const getById = deps.getArticleById ?? getArticleById;
-  const classifyBatch = deps.classifyUnclassifiedArticles ?? classifyUnclassifiedArticles;
-  const classifyOne = deps.classifyArticleById ?? classifyArticleById;
-  const extractClaims = deps.extractClaimsFromArticles ?? extractClaimsFromArticles;
-  const enrich = deps.enrichUnenrichedClusters ?? enrichUnenrichedClusters;
-  const enrichClaims = deps.enrichAcceptedClaims ?? enrichAcceptedClaims;
-  const loadRadarClaims = deps.loadClaimsRadar ?? loadClaimsRadar;
-  const readClaimMember = deps.readClaimMembership ?? readClaimMembership;
-  const acceptOneClaim = deps.acceptClaim ?? acceptClaim;
-  const dismissOneClaimReview = deps.dismissClaimReview ?? dismissClaimReview;
-  const unacceptOneClaim = deps.unacceptClaim ?? unacceptClaim;
-  const readClaimTracked = deps.readTrackedClaims ?? readTrackedClaims;
-  const trackOneClaim = deps.trackClaim ?? trackClaim;
-  const untrackOneClaim = deps.untrackClaim ?? untrackClaim;
-  const ackTrackedClaim = deps.ackTrackedClaimUpdate ?? ackTrackedClaimUpdate;
-  const getClaim = deps.getClaimById ?? getClaimById;
   const readSeen = deps.readBriefSeen ?? readBriefSeen;
   const updateSeen = deps.updateBriefSeen ?? updateBriefSeen;
   const readSummaries = deps.readBriefSummaries ?? readBriefSummaries;
@@ -558,7 +433,6 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     readBriefSummaries: readSummaries,
     readBriefFullStories: readFullStories,
     readMeta: readServerMeta,
-    readBriefMembership: readMembership,
     now,
   };
   // The Brief overview answers signed out too, with the version only (NEWS-365), so it is ahead of
@@ -576,7 +450,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   // Ahead of the guard, so its 401 on a Brief route is private to caches as well (NEWS-507).
   app.use('/api', createBriefCacheRouter());
   app.use('/api', requireApiSession(deps.accounts));
-  // The Brief adapter (NEWS-44): topics, counts, stories and claims, signed in only (NEWS-365).
+  // The Brief adapter (NEWS-44): topics, counts and stories, signed in only (NEWS-365).
   app.use('/api', createKiteBriefRouter(briefDeps));
   // NEWS-526: ahead of the routers that need the database.
   // Mounted on /api like those routers, so both match the same path (`/api//stories` too).
@@ -705,24 +579,6 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       res.status(500).json({ error: message });
-    }
-  });
-
-  /**
-   * Brief membership: accepted cluster ids for the session operator.
-   */
-  app.get('/api/brief/membership', async (_req, res) => {
-    try {
-      const membership = await readMembership();
-      res.json({
-        ok: true,
-        acceptedClusterIds: membership.acceptedClusterIds,
-        updatedAt: membership.updatedAt,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Brief membership read failed:', message);
-      res.status(500).json({ ok: false, error: message });
     }
   });
 
@@ -889,7 +745,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   });
 
   /**
-   * Global mute rules: veto on Radar + Brief.
+   * Global mute rules: veto on the Brief.
    */
   app.get('/api/brief/mutes', async (_req, res) => {
     try {
@@ -1127,31 +983,6 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   });
 
   /**
-   * Accept a cluster onto the Brief (idempotent).
-   * Also default-track it for developing-story alerts (idempotent).
-   */
-  app.post('/api/brief/accept', async (req, res) => {
-    try {
-      const clusterId = parseClusterId(req.body);
-      if (!clusterId) {
-        res.status(400).json({ ok: false, error: 'clusterId is required' });
-        return;
-      }
-
-      const result = await accept(clusterId);
-      const articles = await readAllArticles();
-      const memberCount = countMembersForClusterId(articles, clusterId);
-      await track(clusterId, memberCount);
-
-      res.json({ ok: true, acceptedClusterIds: result.acceptedClusterIds });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Brief accept failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
    * Save an operator seed as a kept story under one desired topic (NEWS-98).
    * 409 when a mute would hide it or it duplicates a kept story.
    */
@@ -1200,381 +1031,7 @@ export function createApp(deps: CreateAppDeps = {}): Express {
   });
 
   /**
-   * Remove a cluster from Brief membership (idempotent).
-   */
-  app.post('/api/brief/unaccept', async (req, res) => {
-    try {
-      const clusterId = parseClusterId(req.body);
-      if (!clusterId) {
-        res.status(400).json({ ok: false, error: 'clusterId is required' });
-        return;
-      }
-
-      const result = await unaccept(clusterId);
-      res.json({ ok: true, acceptedClusterIds: result.acceptedClusterIds });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Brief unaccept failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Track a developing story (idempotent).
-   * Does NOT Accept the cluster (Track ≠ Accept).
-   */
-  app.post('/api/brief/track', async (req, res) => {
-    try {
-      const clusterId = parseClusterId(req.body);
-      if (!clusterId) {
-        res.status(400).json({ ok: false, error: 'clusterId is required' });
-        return;
-      }
-
-      const articles = await readAllArticles();
-      const memberCount = countMembersForClusterId(articles, clusterId);
-      const result = await track(clusterId, memberCount);
-      res.json({ ok: true, entries: result.entries satisfies TrackedEntry[] });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Brief track failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /** Untrack a developing story (idempotent). */
-  app.post('/api/brief/untrack', async (req, res) => {
-    try {
-      const clusterId = parseClusterId(req.body);
-      if (!clusterId) {
-        res.status(400).json({ ok: false, error: 'clusterId is required' });
-        return;
-      }
-
-      const result = await untrack(clusterId);
-      res.json({ ok: true, entries: result.entries satisfies TrackedEntry[] });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Brief untrack failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Ack a tracked story update (idempotent).
-   * Clears pendingUpdate and bumps memberCountSnapshot to the current full-store count.
-   */
-  app.post('/api/brief/tracked/ack', async (req, res) => {
-    try {
-      const clusterId = parseClusterId(req.body);
-      if (!clusterId) {
-        res.status(400).json({ ok: false, error: 'clusterId is required' });
-        return;
-      }
-
-      const articles = await readAllArticles();
-      const memberCount = countMembersForClusterId(articles, clusterId);
-      const result = await ackTracked(clusterId, memberCount);
-      res.json({ ok: true, entries: result.entries satisfies TrackedEntry[] });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Brief tracked ack failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /** List tracked developing stories for the operator. */
-  app.get('/api/brief/tracked', async (_req, res) => {
-    try {
-      const [tracked, articles, mutes] = await Promise.all([
-        readTracked(),
-        readAllArticles(),
-        readMutes(),
-      ]);
-
-      const membersByClusterId = new Map<string, Article[]>();
-      for (const article of articles) {
-        const key = briefClusterKey(article);
-        const list = membersByClusterId.get(key) ?? [];
-        list.push(article);
-        membersByClusterId.set(key, list);
-      }
-
-      const entries = tracked.entries.map((entry) => {
-        const members = membersByClusterId.get(entry.clusterId) ?? [];
-        const muted =
-          members.length > 0
-            ? clusterMatchesMute({ articles: members }, mutes.rules)
-            : false;
-        return { ...entry, muted };
-      });
-
-      res.json({
-        ok: true,
-        entries: entries satisfies Array<TrackedEntry & { muted: boolean }>,
-        updatedAt: tracked.updatedAt,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Brief tracked read failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Radar feed: clustered CFP + curated RSS headlines only.
-   */
-  app.get('/api/radar', async (_req, res) => {
-    try {
-      const [articles, meta, membership, tracked, mutes] = await Promise.all([
-        readAllArticles(),
-        readServerMeta(),
-        readMembership(),
-        readTracked(),
-        readMutes(),
-      ]);
-      const allClusters = buildRadarFeed(
-        articles,
-        membership.acceptedClusterIds,
-        tracked.entries.map((entry) => ({
-          clusterId: entry.clusterId,
-          pendingUpdate: entry.pendingUpdate,
-        })),
-      );
-      const hiddenMutedCount = allClusters.filter((cluster) =>
-        clusterMatchesMute(cluster, mutes.rules),
-      ).length;
-      const clusters = allClusters.filter(
-        (cluster) => !clusterMatchesMute(cluster, mutes.rules),
-      );
-      res.json({
-        ok: true,
-        clusters,
-        hiddenMutedCount,
-        meta: {
-          lastFetchAt: meta.lastFetchAt,
-          lastError: meta.lastError,
-        },
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Radar feed failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Claims radar inbox: claims + evidence summary + linked headlines.
-   */
-  app.get('/api/claims/radar', async (_req, res) => {
-    try {
-      const feed = await loadRadarClaims();
-      res.json({ ok: true, ...feed });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Claims radar feed failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /** Claim membership: accepted claimIds for the operator. */
-  app.get('/api/claims/membership', async (_req, res) => {
-    try {
-      const membership = await readClaimMember();
-      res.json({
-        ok: true,
-        acceptedClaimIds: membership.acceptedClaimIds,
-        updatedAt: membership.updatedAt,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Claim membership read failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Accept a claim onto membership (idempotent).
-   * Also default-track it for developing-claim alerts (idempotent).
-   */
-  app.post('/api/claims/accept', async (req, res) => {
-    try {
-      const claimId = parseClaimId(req.body);
-      if (!claimId) {
-        res.status(400).json({ ok: false, error: 'claimId is required' });
-        return;
-      }
-
-      const existing = await getClaim(claimId);
-      if (!existing) {
-        res.status(404).json({ ok: false, error: 'Claim not found' });
-        return;
-      }
-
-      const result = await acceptOneClaim(claimId);
-      await trackOneClaim(claimId);
-      await dismissOneClaimReview(claimId);
-
-      res.json({ ok: true, acceptedClaimIds: result.acceptedClaimIds });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Claim accept failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  app.post('/api/claims/review/dismiss', async (req, res) => {
-    try {
-      const claimId = parseClaimId(req.body);
-      if (!claimId) {
-        res.status(400).json({ ok: false, error: 'claimId is required' });
-        return;
-      }
-
-      const existing = await getClaim(claimId);
-      if (!existing) {
-        res.status(404).json({ ok: false, error: 'Claim not found' });
-        return;
-      }
-
-      const result = await dismissOneClaimReview(claimId);
-      res.json({ ok: true, dismissedClaimIds: result.dismissedClaimIds });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Claim review dismiss failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  app.post('/api/claims/review/dismiss-all', async (_req, res) => {
-    try {
-      const feed = await loadRadarClaims();
-      const claimIds = Array.from(
-        new Set(feed.needsReview.map((claim) => claim.claimId)),
-      );
-      const dismissedClaimIds: string[] = [];
-
-      for (const claimId of claimIds) {
-        const result = await dismissOneClaimReview(claimId);
-        dismissedClaimIds.push(...result.dismissedClaimIds);
-      }
-
-      res.json({ ok: true, dismissedClaimIds });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Claim review dismiss-all failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /** Remove a claim from membership (idempotent). */
-  app.post('/api/claims/unaccept', async (req, res) => {
-    try {
-      const claimId = parseClaimId(req.body);
-      if (!claimId) {
-        res.status(400).json({ ok: false, error: 'claimId is required' });
-        return;
-      }
-
-      const result = await unacceptOneClaim(claimId);
-      res.json({ ok: true, acceptedClaimIds: result.acceptedClaimIds });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Claim unaccept failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /** List tracked claims for the operator. */
-  app.get('/api/claims/tracked', async (_req, res) => {
-    try {
-      const tracked = await readClaimTracked();
-      res.json({
-        ok: true,
-        entries: tracked.entries satisfies TrackedClaimEntry[],
-        updatedAt: tracked.updatedAt,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Tracked claims read failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Track a claim for updates (idempotent).
-   * Does NOT Accept the claim (Track ≠ Accept).
-   */
-  app.post('/api/claims/track', async (req, res) => {
-    try {
-      const claimId = parseClaimId(req.body);
-      if (!claimId) {
-        res.status(400).json({ ok: false, error: 'claimId is required' });
-        return;
-      }
-
-      const existing = await getClaim(claimId);
-      if (!existing) {
-        res.status(404).json({ ok: false, error: 'Claim not found' });
-        return;
-      }
-
-      const result = await trackOneClaim(claimId);
-      res.json({ ok: true, entries: result.entries satisfies TrackedClaimEntry[] });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Claim track failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /** Untrack a claim (idempotent). */
-  app.post('/api/claims/untrack', async (req, res) => {
-    try {
-      const claimId = parseClaimId(req.body);
-      if (!claimId) {
-        res.status(400).json({ ok: false, error: 'claimId is required' });
-        return;
-      }
-
-      const result = await untrackOneClaim(claimId);
-      res.json({ ok: true, entries: result.entries satisfies TrackedClaimEntry[] });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Claim untrack failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Ack a tracked claim update (idempotent).
-   * Clears pendingUpdate.
-   */
-  app.post('/api/claims/tracked/ack', async (req, res) => {
-    try {
-      const claimId = parseClaimId(req.body);
-      if (!claimId) {
-        res.status(400).json({ ok: false, error: 'claimId is required' });
-        return;
-      }
-
-      const existing = await getClaim(claimId);
-      if (!existing) {
-        res.status(404).json({ ok: false, error: 'Claim not found' });
-        return;
-      }
-
-      const result = await ackTrackedClaim(claimId);
-      res.json({ ok: true, entries: result.entries satisfies TrackedClaimEntry[] });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Claim tracked ack failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * One article by id (includes classification fields).
+   * One article by id.
    */
   app.get('/api/articles/:id', async (req, res) => {
     try {
@@ -1587,155 +1044,6 @@ export function createApp(deps: CreateAppDeps = {}): Express {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       res.status(500).json({ error: message });
-    }
-  });
-
-  /**
-   * Classify unclassified articles (batch). Optional body/query: { limit?: number }
-   */
-  app.post('/api/classify', async (req, res) => {
-    try {
-      const limitRaw = req.body?.limit ?? req.query.limit;
-      const limit =
-        limitRaw !== undefined && limitRaw !== '' ? Number(limitRaw) : undefined;
-
-      const result = await classifyBatch({ limit });
-      res.json({
-        ok: true,
-        limit: result.limit,
-        attempted: result.attempted,
-        succeeded: result.succeeded,
-        failed: result.failed,
-        bySourceKind: result.bySourceKind,
-        articles: result.articles,
-        joined: result.joined,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Batch classify failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Reclassify a single article by id.
-   */
-  app.post('/api/classify/:id', async (req, res) => {
-    try {
-      const result = await classifyOne(req.params.id);
-      if (!result) {
-        res.status(404).json({ ok: false, error: 'Article not found' });
-        return;
-      }
-      res.json({
-        ok: result.ok,
-        article: result.article,
-        ...(result.error ? { error: result.error } : {}),
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Classify by id failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Extract claims from articles (propose → judge → persist).
-   * Optional body/query: { limit?: number, force?: boolean, articleIds?: string[] }
-   */
-  app.post('/api/claims/extract', async (req, res) => {
-    try {
-      const limitRaw = req.body?.limit ?? req.query.limit;
-      const limit =
-        limitRaw !== undefined && limitRaw !== '' ? Number(limitRaw) : undefined;
-
-      const forceRaw = req.body?.force ?? req.query.force;
-      const force = parseBooleanLike(forceRaw);
-
-      const articleIdsRaw = req.body?.articleIds ?? req.query.articleIds;
-      const articleIds = parseClaimIds(articleIdsRaw);
-
-      const result = await extractClaims({
-        limit,
-        force,
-        articleIds,
-        readMuteRulesFn: readMutes,
-      });
-      res.json({
-        ok: result.ok,
-        limit: result.limit,
-        attempted: result.attempted,
-        proposed: result.proposed,
-        judged: result.judged,
-        persistedClaims: result.persistedClaims,
-        persistedEvidence: result.persistedEvidence,
-        needsReview: result.needsReview,
-        failed: result.failed,
-        articlesProcessed: result.articlesProcessed,
-        skippedMuted: result.skippedMuted,
-        claims: result.claims,
-        evidence: result.evidence,
-        reviewQueued: result.reviewQueued,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Claims extract failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Enrich unenriched clusters (batch). Optional body/query: { limit?: number, force?: boolean }
-   */
-  app.post('/api/enrich', async (req, res) => {
-    try {
-      const limitRaw = req.body?.limit ?? req.query.limit;
-      const limit =
-        limitRaw !== undefined && limitRaw !== '' ? Number(limitRaw) : undefined;
-
-      const forceRaw = req.body?.force ?? req.query.force;
-      const force = parseBooleanLike(forceRaw);
-
-      const result = await enrich({ limit, force });
-      res.json({
-        ok: true,
-        limit: result.limit,
-        attempted: result.attempted,
-        succeeded: result.succeeded,
-        failed: result.failed,
-        keys: result.keys,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Batch enrich failed:', message);
-      res.status(500).json({ ok: false, error: message });
-    }
-  });
-
-  /**
-   * Enrich accepted claims with AI-assisted verbiage.
-   * Optional body/query: { claimIds?: string[], force?: boolean }
-   */
-  app.post('/api/claims/enrich', async (req, res) => {
-    try {
-      const forceRaw = req.body?.force ?? req.query.force;
-      const force = parseBooleanLike(forceRaw);
-      const claimIdsRaw = req.body?.claimIds ?? req.query.claimIds;
-      const claimIds = parseClaimIds(claimIdsRaw);
-
-      const result = await enrichClaims({ claimIds, force });
-      res.json({
-        ok: true,
-        attempted: result.attempted,
-        succeeded: result.succeeded,
-        failed: result.failed,
-        claimIds: result.claimIds,
-        skippedClaimIds: result.skippedClaimIds,
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error('Claim enrich failed:', message);
-      res.status(500).json({ ok: false, error: message });
     }
   });
 

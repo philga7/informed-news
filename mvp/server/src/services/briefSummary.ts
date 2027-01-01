@@ -3,7 +3,7 @@
  * written only from the story's source text. AI-assisted — not ground truth.
  */
 import { SUMMARY_MAX_CHARS, SUMMARY_MIN_CHARS } from './briefConfig.js';
-import { getOllamaClient, getOllamaModelName } from './ollamaFraming.js';
+import { getOllamaClient, getOllamaModelName } from './ollamaClient.js';
 import { onDemandChat, type OnDemandClientFactory } from './onDemandOllama.js';
 
 const DEFAULT_TIMEOUT_MS = 30_000;

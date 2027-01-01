@@ -4,7 +4,7 @@ import type {
   EnrichmentTimelineEvent,
 } from '../types/clusterEnrichment.js';
 import { FULL_STORY_BODY_MAX_CHARS } from './briefConfig.js';
-import { getOllamaClient, getOllamaModelName } from './ollamaFraming.js';
+import { getOllamaClient, getOllamaModelName } from './ollamaClient.js';
 import { onDemandChat, type OnDemandClientFactory } from './onDemandOllama.js';
 import type { Ollama } from 'ollama';
 

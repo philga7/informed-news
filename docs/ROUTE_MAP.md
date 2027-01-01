@@ -23,11 +23,11 @@ Informed News product surfaces vs reserved future layers. **Do not ship empty Fi
 
 | Path | Was | Now |
 |------|-----|-----|
-| `/radar` | Radar — claim inbox + story triage ([NEWS-74](https://informedcrew.atlassian.net/browse/NEWS-74), [NEWS-57](https://informedcrew.atlassian.net/browse/NEWS-57), [NEWS-69](https://informedcrew.atlassian.net/browse/NEWS-69)) | `307` redirect to `/topics` ([NEWS-91](https://informedcrew.atlassian.net/browse/NEWS-91)); with Kite removed ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313)) the path is a `404`; the query string is not forwarded. Needs review, Mark reviewed, Accept, Track, Tracked sections, headline clusters, and the footer **Radar** link / update badge are retired. The server APIs and stored data are parked ([MVP_API_COMPAT.md](MVP_API_COMPAT.md), [CLAIMS_DISCERNMENT.md](CLAIMS_DISCERNMENT.md)). |
+| `/radar` | Radar — claim inbox + story triage ([NEWS-74](https://informedcrew.atlassian.net/browse/NEWS-74), [NEWS-57](https://informedcrew.atlassian.net/browse/NEWS-57), [NEWS-69](https://informedcrew.atlassian.net/browse/NEWS-69)) | `307` redirect to `/topics` ([NEWS-91](https://informedcrew.atlassian.net/browse/NEWS-91)); with Kite removed ([NEWS-313](https://informedcrew.atlassian.net/browse/NEWS-313)) the path is a `404`; the query string is not forwarded. Needs review, Mark reviewed, Accept, Track, Tracked sections, headline clusters, and the footer **Radar** link / update badge are retired. Their server APIs were removed in [NEWS-563](https://informedcrew.atlassian.net/browse/NEWS-563). |
 
 ## Planned
 
-No additional product routes yet. The Developing desk (Epic I, [NEWS-57](https://informedcrew.atlassian.net/browse/NEWS-57)) and the claims desk (Epic J) are done and parked; Epic L ([NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84)) replaced them with the topic-driven Brief.
+No additional product routes yet. The Developing desk (Epic I, [NEWS-57](https://informedcrew.atlassian.net/browse/NEWS-57)) and the claims desk (Epic J) are retired; Epic L ([NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84)) replaced them with the topic-driven Brief.
 
 ## Reserved (docs only — no empty chrome)
 
@@ -80,5 +80,5 @@ The Kite-only pages `/about`, `/transparency`, `/feedback`, `/contribute`, dated
 
 - Owned brief API: [OWNED_BRIEF.md](OWNED_BRIEF.md)
 - Epic H (rich story sections): [NEWS-48](https://informedcrew.atlassian.net/browse/NEWS-48) — Done
-- Epic I (Developing desk): [NEWS-57](https://informedcrew.atlassian.net/browse/NEWS-57) — Done (v1), parked; `/radar` retired
+- Epic I (Developing desk): [NEWS-57](https://informedcrew.atlassian.net/browse/NEWS-57) — Done (v1), retired; server code removed in [NEWS-563](https://informedcrew.atlassian.net/browse/NEWS-563)
 - Epic L (topic-driven Brief): [NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84)
