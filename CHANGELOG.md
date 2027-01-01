@@ -1,3 +1,9 @@
+## [0.163.0](https://github.com/philga7/informed-news/compare/v0.162.0...v0.163.0) (2027-01-01)
+
+### Features
+
+* **NEWS-522:** suggest a story ([#598](https://github.com/philga7/informed-news/issues/598)) ([824b6cc](https://github.com/philga7/informed-news/commit/824b6ccfcaa9d7ed1fb70dafc7973248e97bc966))
+
 ## [0.162.0](https://github.com/philga7/informed-news/compare/v0.161.1...v0.162.0) (2027-01-01)
 
 ### Features
