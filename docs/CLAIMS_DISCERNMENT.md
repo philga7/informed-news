@@ -25,6 +25,6 @@ Inspired by Wesleyan Quadrilateral discernment (primary text / tradition / reaso
 
 ## Related
 
-- Plan: [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](../.cursor/plans/claims_evidence_spine_8f4cde15.plan.md)
+- Plan: [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](https://github.com/philga7/informed-news/blob/v0.166.0/.cursor/plans/claims_evidence_spine_8f4cde15.plan.md)
 - Roadmap: [ROADMAP.md](ROADMAP.md)
-- What the removal covered: [OWNED_BRIEF.md](OWNED_BRIEF.md#removed-story-desk-and-claims-desk)
+- What the removal covered: [OWNED_BRIEF.md](https://github.com/philga7/informed-news/blob/v0.166.0/docs/OWNED_BRIEF.md#removed-story-desk-and-claims-desk)

@@ -29,8 +29,8 @@ playwright/.cache
 .env
 postgres.env
 
-# MVP local JSON data store
-mvp/data/*.json
+# The old site's JSON store, still on some machines: never commit
+mvp/data/
 
 # SSH key material: never track (NEWS-421; tests/no-tracked-private-keys.test.js guards this)
 informed_news
@@ -42,8 +42,3 @@ informed_news.pub
 
 # Cloud Agent install lockfile hash (written by .cursor/install-deps.sh)
 .cursor/.install-lock-hash
-
-# NEWS-423: the Cloudflare build and Wrangler state
-apps/web/build-static
-apps/web/.wrangler
-apps/web/build-e2e-static

@@ -4,53 +4,47 @@ Repo-specific notes. Shared rules live in `~/.claude/CLAUDE.md`. Product invaria
 
 ## What this is
 
-Informed News: an OSINT-oriented product shell. The shell (`apps/web`) is the only UI; Kite was removed (NEWS-313). `npm run dev` runs the server plus the shell dev server. `mvp/server` owns the pipeline and owned-brief adapter.
+Informed News: dated, labelled, sourced entries on news stories. It restarted on Jan 1, 2027 as a sitrep site in `apps/web` ([decision](docs/RESTART.md)). **Live still runs the old code, `v0.166.0`:** nothing from `main` is deployed, and the VPS checkout does not move, until Phil says to switch. Read old code with `git show v0.166.0:<path>`.
 
 Jira: project **NEWS** (informedcrew.atlassian.net, cloudId `ebcd227d-1f6d-4a54-a6d7-cfe70e377a50`). Details are in `.cursor/rules/jira-news.mdc`. Ordering lives in `docs/ROADMAP.md`.
 
 ## Stack
 
-- **API / pipeline:** `mvp/server` — Node 22, TypeScript, Express. Flat JSON under `mvp/data/` (gitignored).
-- **UI:** `apps/web` — Bun 1.4.3, SvelteKit shell (code derived from the removed kite-public fork).
-- **E2E:** Playwright (`npm run test:e2e`) stays local — hermetic `e2e/stack/`, not CI.
+- **Site:** `apps/web` — SvelteKit on Node 22, built with Bun 1.4.3, TypeScript.
+- **Data:** Postgres, through `apps/web/src/lib/server`.
 - **Release:** semantic-release after CI passes on `main` (Conventional Commit squash title sets the bump).
-- **CI:** `.github/workflows/ci.yml` runs the shell job (install, check, build, unit tests, `test:shell-build`) and the server job (typecheck, e2e typecheck, server tests, provenance tests via `npm run test:repo`) side by side; the required check `MVP build & typecheck` is the gate job that passes only when every job passed. The container image build and start run only on pushes to `main`. Release follows a green CI run on `main` and does not re-run the tests (NEWS-475).
+- **CI:** `.github/workflows/ci.yml` runs the site job (install, check, build, unit tests against a throwaway Postgres) and the repo job (`npm run test:repo`) side by side; the required check `MVP build & typecheck` is the gate job that passes only when every job passed. The container image build and start run only on pushes to `main`. Release follows a green CI run on `main` and does not re-run the tests (NEWS-475).
 
-Do not revive `_legacy/` (including `_legacy/mvp-web`) as the default `npm run dev` path. On the live path, Supabase Auth only: no Supabase database, data API or storage (decided 2026-12-14, NEWS-422).
+On the live path, Supabase Auth only: no Supabase database, data API or storage (decided 2026-12-14, NEWS-422).
 
 ## Commands
 
 ```bash
-npm run install:all          # mvp/server + apps/web (Bun)
-npm run dev                  # mvp/server :3001 + shell :5173
-npm run typecheck            # mvp/server
-npm test                     # mvp/server (temp MVP_DATA_DIR net)
-npm run test:repo            # provenance / config-contract tests at repo root
-cd apps/web && bun run test:unit
-cd apps/web && bun run check
-cd apps/web && bun run build
-npm run test:e2e             # local only; hermetic stack, not CI
+npm run install:all          # root + apps/web (Bun)
+npm run dev                  # the site, :5173
+npm run check                # svelte-check
+npm test                     # unit tests
+npm run build
+npm run test:repo            # repo, workflow and docs checks
 ```
 
-The server's only timer prunes old stored stories and spends nothing; `REFRESH_INTERVAL_HOURS=off` turns it off. Anthropic is the only paid AI provider, used in `feeders/` only ([decision](docs/decisions/2027-01-01-anthropic-only.md)).
+Anthropic is the only paid AI provider ([decision](docs/decisions/2027-01-01-anthropic-only.md)).
 
 ## Layout
 
 | Path | Role |
 |---|---|
-| `apps/web/` | The UI (SvelteKit shell): dashboard at `/` and `/shell`, Brief on All topics (`/shell/topics`) and topic pages (`/shell/topics/<id>`; `/brief` and `/latest/…` redirect there), Edit topics. Unit tests live there |
-| `mvp/server/` | Express API + pipeline |
-| `mvp/data/` | Runtime JSON (never commit) |
-| `mvp/.env` | Secrets (never commit); see `mvp/.env.example` |
+| `apps/web/` | The site: pages in `src/routes`, server-only code in `src/lib/server`, unit tests beside the code |
+| `.env.example`, `postgres.env.example` | Settings templates; the real files are secrets (never commit) |
+| `feeders/sources.json` | News and data sources, with their terms |
 | `docs/ROADMAP.md` | Preferred item order; Jira wins on disagreement, except the 2026-11-12 next-wave pause |
 | `docs/PRODUCT_SPEC.md` | What the product does now, in plain language (updated when behavior changes) |
 | `docs/WHATS_NEW.md` | Reader-facing changelog (not semantic-release `CHANGELOG.md`). Written only by `npm run docs:collect` from `docs/whats-new.d/` |
 | `docs/whats-new.d/`, `docs/decisions/` | One file per change; the collect PR folds them into `WHATS_NEW.md` and the `DECISIONS.md` index |
-| `docs/` | Brief, owned-brief, birdclaw, etc. |
+| `docs/RUNBOOK.md`, `INGEST.md`, `STORY_DESK.md` | The old site, still live |
 | `.cursor/skills/` | Repo skills; `news-ship-loop` is the ship entry point |
 | `AGENTS.md` | Product invariants for agents |
 | `tests/` | Root `node --test` contracts (wired via `test:repo`) |
-| `_legacy/` | Historical only — not the default product path |
 
 ## Ship-loop conventions
 
@@ -85,6 +79,8 @@ The originator adds the label when it opens the pull request. `.github/workflows
 - `.github/workflows/ci-failure-notify.yml` (**Notify PR CI failure**) posts each failed **CI** or **PR title** run on a pull request branch to Grok Bot's webhook (`GROKBOT_PR_CI_WEBHOOK_URL`, with `GROKBOT_PR_CI_WEBHOOK_SECRET` as a bearer token). The payload is `event: "pr-ci-failed"`, `repo`, `pr_number`, `branch`, `sha`, `workflow`, `run_id`, `run_attempt`, `run_url`, `actor` and `labels`. The receiver dedupes on `run_id` plus `run_attempt` and counts failures per `workflow`, so a CI failure and a PR title failure on one SHA are not "2 failures in a row". The "2 or more failures on the same SHA" rule counts only **CI** runs: **PR title** also runs on title edits, so repeat title failures on one SHA mean a title to fix, not a stuck PR. Each failed run is sent once (no retried POST); a failed send fails the notify run in Actions.
 - No auto-merges and no silent closures.
 
+**Gates 2 and 3 are off until the switch to the new site** ([RESTART](docs/RESTART.md)): a release from `main` gets no QA ping and no deploy.
+
 **Four gates, two of them Phil's.** Gates 1 and 4 wait for Phil. Gates 2 and 3 pass on their own, for every release after v0.149.0 ([decision](docs/decisions/2026-12-29-qa-on-the-ping-live-and-shell-on-green.md)). So Phil's ship word on a merge also sends that release to production if every check passes.
 
 1. **Gate 1, merge and closure:** Phil merges and closes pull requests (the `main requires CI` ruleset).
@@ -118,13 +114,13 @@ Rules for `claude-build`:
   - The title is `<type>(<scope>)!: <subject>`. The scope and `!` are optional, and the type is one of `feat`, `fix`, `perf`, `refactor`, `revert`, `docs`, `chore`, `ci`, `test`, `style` or `build`.
   - Keys go in the scope. A key (`NEWS-123`) in the subject always fails: write `docs(NEWS-379): …`, not `docs: … (NEWS-379)`.
   - `feat`, `fix`, `perf`, `refactor` and `revert`, and any title with `!`, need a key in the scope. `docs`, `chore`, `ci`, `test`, `style` and `build` may leave the scope out.
-  - A scope with keys lists only keys, comma-separated: `feat(NEWS-382, NEWS-362): …`. A word such as `shell` cannot sit beside them.
+  - A scope with keys lists only keys, comma-separated: `feat(NEWS-382, NEWS-362): …`. A word such as `site` cannot sit beside them.
   - The check can't see the rest, so it is left to the builder. List every key the pull request completes, not just one, and use the highest bump type in the batch (`!`, then `feat`, then `fix`, `perf` or `revert`, then `refactor` and the other types that cut no release).
   - The title comes from the Jira ticket's "Conventional Commit / PR title" section, so tickets are written in this form. Claude cannot read Jira, so the `@claude` issue or comment quotes that title. When none is quoted, write it from the rules above with the keys the mention names.
 - CI green.
 - Update PRODUCT_SPEC and add a `docs/whats-new.d` fragment when the change is user-visible. Do not edit WHATS_NEW.md or DECISIONS.md.
 - Follow the work-hours hold: on weekdays 9 AM–6 PM ET, do not commit, push, open or update pull requests, merge, or write to Jira. A GitHub run cannot queue work. On a weekday from 9 AM–6 PM ET, if the mention is not from Phil (`@philga7`, the repo owner), comment that the hold applies and stop. Mention `@claude` again after 6 PM ET. Phil's own mention counts as do it now. The workflow does not enforce the clock. Only an `@claude` mention starts a run.
-- The build job installs Node 22 and runs `npm ci` at the repo root and `npm ci --prefix mvp/server` before Claude starts, with the setup-node npm cache. That is what `npm test` and `npm run test:repo` need. `npm ci` and `npm install` stay disallowed for Claude.
+- The build job installs Node 22 and runs `npm ci` at the repo root before Claude starts, with the setup-node npm cache. That is what `npm run test:repo` needs. `npm ci` and `npm install` stay disallowed for Claude.
 - The build job installs Bun 1.4.3 and installs `apps/web` with `bun install --frozen-lockfile --cwd apps/web` before Claude starts. Claude may run `bun run --cwd apps/web test:unit` and `bun run --cwd apps/web check`. `bun install` stays disallowed for Claude.
 - `node --test` and `node --test …` are allowed, so `tests/*.test.js` can run. Any other `node` command, `Bash(node:*)`, and `Bash(git:*)` stay disallowed. Edit, Write, `git add`, and `git commit` are allowed. The only pushes allowed are `git push origin HEAD` and `git push -u origin HEAD`, with no flags, so a follow-up commit is `claude[bot]` on the action app token. Checkout does not persist the workflow token. `scripts/stage-claude-checkout-auth.mjs` leaves that token on the origin URL only until the action's git auth rewrites origin with the app token. That rewrite is what sets the pusher. `bot_id` `209825114` sets the commit author email only (`209825114+claude[bot]@users.noreply.github.com`, as on `ee87d60`). A bare `git push` is not allowed. Pushes to `main`, force pushes, and remote branch deletes stay disallowed. npx, curl, and installs stay disallowed. `gh pr edit` may change only Claude's own pull request title and body.
 - Open a PR with `gh pr create` after the push. Do not post a compare link. The author stays claude[bot] via the action's app token. Do not pass a personal access token. The builder never approves, never merges, and never enables auto-merge. No GitHub review approval is required, and only Phil merges, on his ship word, after confirming the PR shows as mergeable without the admin bypass.
@@ -155,6 +151,6 @@ The automatic job `claude-review` checks the diff against the acceptance criteri
 - WHATS_NEW: the PR adds a `docs/whats-new.d/NEWS-<n>.md` fragment (first line `date: YYYY-MM-DD`) for what is true at merge, or adds none because nothing changed for readers. It does not edit `docs/WHATS_NEW.md` or `docs/DECISIONS.md` (the collect PR does); a decision is a `docs/decisions/YYYY-MM-DD-<slug>.md` file. A stale `PRODUCT_SPEC.md` line is corrected in this PR. A stale `WHATS_NEW.md` line is listed in the PR body under "Also in this PR" and corrected by hand in the next collect PR (a fragment is only appended, so it cannot fix an older line). `CHANGELOG.md` is left to semantic-release.
 - No secrets, `.env`, or `mvp/data/*.json` in the diff.
 - Follow-up tickets proposed (or explicitly None).
-- Product path: the shell is the only UI (Kite is removed). `npm run dev` is server plus shell. No `_legacy/` default, and Supabase Auth only: no Supabase database, data API or storage on the live path.
+- Product path: the site in `apps/web`. Nothing restores the old code whole or deploys `main` before the switch, and Supabase Auth only: no Supabase database, data API or storage on the live path.
 
 Smoke test 3 (Nov 2026): claude[bot] opened this PR from an @claude issue.

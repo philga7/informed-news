@@ -10,7 +10,6 @@ HASH_FILE="${CURSOR_INSTALL_LOCK_HASH:-$ROOT/.cursor/.install-lock-hash}"
 hash_lockfiles() {
   local files=(
     "$ROOT/package-lock.json"
-    "$ROOT/mvp/server/package-lock.json"
     "$ROOT/apps/web/bun.lock"
   )
   local existing=()
@@ -41,10 +40,6 @@ echo "install-deps: installing (hash $CURRENT)"
 
 if [[ -f "$ROOT/package-lock.json" ]]; then
   npm ci
-fi
-
-if [[ -f "$ROOT/mvp/server/package-lock.json" ]]; then
-  npm ci --prefix mvp/server
 fi
 
 if [[ -f "$ROOT/apps/web/bun.lock" ]]; then

@@ -1,5 +1,7 @@
 # Runbook: Informed News on the Hostinger VPS
 
+> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](RESTART.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
+
 Plain-language steps for running Informed News in Docker on the VPS and reaching it over Tailscale. The checks in "Public-access checks" are Phil's to run; this document does not claim they have passed.
 
 ## Repo
@@ -678,7 +680,7 @@ A failed Claude call's line names the HTTP status and Anthropic's error type and
   6. Clear their last run reports: `DELETE FROM feed_reports WHERE feed IN ('cfp', 'world');`.
 
   Stored CFP items and World events rows stay in the database. The embed worker and its model stay on. `cfp.json`, `world.json` and their logs can stay; nothing reads them. To go back, put back the older release's checkout, server and shell, both cron lines, tokens and agents, and live's `MATCH_KINDS=cfp_item`.
-- **The briefs job** ([NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482), [feeders/brief.md](feeders/brief.md)) writes the brief in a story's NOW box with Claude Opus. It uses the runner's `ANTHROPIC_API_KEY`, spend cap and lock rules (its lock is `brief.lock`), with its own token, model, prices and daily limit: the `BRIEF_…` settings in `feeders/feeders.env.example`. A missing one exits 2.
+- **The briefs job** ([NEWS-482](https://informedcrew.atlassian.net/browse/NEWS-482), [feeders/brief.md](https://github.com/philga7/informed-news/blob/v0.166.0/docs/feeders/brief.md)) writes the brief in a story's NOW box with Claude Opus. It uses the runner's `ANTHROPIC_API_KEY`, spend cap and lock rules (its lock is `brief.lock`), with its own token, model, prices and daily limit: the `BRIEF_…` settings in `feeders/feeders.env.example`. A missing one exits 2.
   - **It is off** until `BRIEFS=on` is in the env file. Off, a run logs `briefs are switched off` and exits 0. A dry run works while it is off.
   - **When it runs:** 8:10 AM ET (Phil, Dec 29, 2026), so it can't take the morning cards' share of the daily cap. The job acts only from 8:00 to 8:30 AM ET, so the cron line needs no flag and no hour check: 12:10 UTC is 8:10 AM in New York in summer and 13:10 UTC in winter, and the other run logs `outside 8:00 to 8:30 AM ET` and exits 0 ([NEWS-543](https://informedcrew.atlassian.net/browse/NEWS-543)).
   - **A cron line from before NEWS-543** (an hour check and `--any-time`) keeps working. To replace it, move the checkout to a release with NEWS-543 first, then change the cron line: older code skips an 8:10 run that has no `--any-time`. Put the old line back before moving the checkout to an earlier release: copy it from `git show v0.150.0:docs/RUNBOOK.md`, with the backslash in `\%H`, because cron reads a bare `%` as a line break.

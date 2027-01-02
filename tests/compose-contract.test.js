@@ -66,7 +66,7 @@ describe('NEWS-109 compose.yaml contract', () => {
 	});
 
 	it('names no retired provider or search setting (NEWS-572)', () => {
-		for (const rel of ['compose.yaml', 'compose.embed.yaml', '.github/workflows/ci.yml']) {
+		for (const rel of ['compose.yaml', '.github/workflows/ci.yml']) {
 			assert.doesNotMatch(
 				readFileSync(join(root, rel), 'utf8'),
 				/OLLAMA|TYPESAFE|SEARXNG|searxng|TOPIC_SEARCH|TRIAGE_|COURTLISTENER/,
@@ -207,7 +207,7 @@ function composeInvocation(extraEnv, project, configArgs = ['config']) {
 		delete env[key];
 	}
 
-	env.INFORMED_NEWS_ENV_FILE = join(root, 'mvp/.env.example');
+	env.INFORMED_NEWS_ENV_FILE = join(root, '.env.example');
 
 	const hasProfilesKey = Object.prototype.hasOwnProperty.call(extraEnv, 'COMPOSE_PROFILES');
 	if (!hasProfilesKey) {
@@ -429,7 +429,7 @@ describe('NEWS-230 postgres env and QA compose contract', { skip: composeCli() ?
 	});
 
 	it('postgres.env.example holds POSTGRES_* placeholders only', () => {
-		const text = readFileSync(join(root, 'mvp/postgres.env.example'), 'utf8');
+		const text = readFileSync(join(root, 'postgres.env.example'), 'utf8');
 		const keys = [...text.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1]);
 		for (const key of keys) {
 			assert.match(key, /^POSTGRES_/);

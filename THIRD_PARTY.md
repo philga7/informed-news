@@ -4,11 +4,18 @@ This repository includes third-party code under their original licenses. Informe
 
 ## Vendored
 
+### Geist and Geist Mono fonts
+
+| Field | Value |
+|-------|-------|
+| Location | `apps/web/static/fonts/` |
+| License | SIL Open Font License 1.1 ([text](apps/web/static/fonts/OFL.txt)) |
+
 ### kite-public (Kagi News front end)
 
 | Field | Value |
 |-------|-------|
-| Location | Derived code in `apps/web/` (the vendored `apps/kite/` app was removed, NEWS-313) |
+| Location | None now. The vendored app (NEWS-313) and the code derived from it were removed; releases up to `v0.166.0` contain them |
 | Upstream | https://github.com/kagisearch/kite-public |
 | License | MIT |
 | Copyright | Copyright (c) 2024 Kagi Search |
@@ -51,7 +58,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
-
-### Remote data (optional / not the product default)
-
-Kite’s hosted application data at `https://kite.kagi.com` (e.g. `kite.json`) is licensed separately under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). It is **not** copied into this tree. The default Informed News path serves an **owned** brief from `mvp/server` ([docs/OWNED_BRIEF.md](docs/OWNED_BRIEF.md)). Opt in only via `KITE_API_BASE=https://kite.kagi.com/api` for private non-commercial UI experiments.

@@ -89,7 +89,6 @@ describe('NEWS-180 claude build workflow', () => {
 		const runs = [...workflow.matchAll(/^\s*run:\s*(.+)$/gm)].map((match) => match[1]);
 		assert.deepEqual(runs, [
 			'npm ci',
-			'npm ci --prefix mvp/server',
 			'bun install --frozen-lockfile --cwd apps/web',
 			'node scripts/stage-claude-checkout-auth.mjs',
 		]);
@@ -161,25 +160,16 @@ describe('NEWS-180 claude build workflow', () => {
 		assert.match(disallowed, /bun install/);
 	});
 
-	it('installs root and mvp/server lockfiles before Claude and keeps install tools forbidden', () => {
+	it('installs the root lockfile before Claude and keeps install tools forbidden', () => {
 		const checkout = workflow.indexOf('actions/checkout@v7');
 		const setupNode = workflow.indexOf('actions/setup-node@v7');
 		const rootCi = workflow.search(/^\s*run: npm ci$/m);
-		const serverCi = workflow.indexOf('run: npm ci --prefix mvp/server');
 		const action = workflow.indexOf('anthropics/claude-code-action@v1');
 		assert.ok(checkout !== -1 && setupNode > checkout, 'setup-node after checkout');
 		assert.ok(setupNode !== -1 && setupNode < action, 'setup-node before the Claude step');
 		assert.ok(rootCi > setupNode && rootCi < action, 'root npm ci before the Claude step');
-		assert.ok(
-			serverCi > rootCi && serverCi < action,
-			'mvp/server npm ci before the Claude step',
-		);
 		assert.match(workflow, /node-version:\s*'22'/);
 		assert.match(workflow, /cache:\s*'npm'/);
-		assert.match(
-			workflow,
-			/cache-dependency-path:\s*\|\n\s+package-lock\.json\n\s+mvp\/server\/package-lock\.json/,
-		);
 		const allowed = claudeArgsToolString(workflow, '--allowedTools').split(',');
 		const disallowed = claudeArgsToolString(workflow, '--disallowedTools').split(',');
 		for (const banned of [

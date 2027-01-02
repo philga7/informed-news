@@ -3,12 +3,11 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<!-- NEWS-403: fetch the shell fonts at once, so a reload paints in Geist without a late swap. -->
-		<link rel="preload" href="/shell/fonts/Geist-Variable.woff2?v=1" as="font" type="font/woff2" crossorigin />
-		<link rel="preload" href="/shell/fonts/GeistMono-Variable.woff2?v=1" as="font" type="font/woff2" crossorigin />
+		<meta name="color-scheme" content="dark" />
+		<meta name="robots" content="noindex" />
 		%sveltekit.head%
 	</head>
-	<body>
+	<body data-sveltekit-preload-data="hover">
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

@@ -29,5 +29,5 @@ SOFTWARE.
 
 Pinned upstream: https://github.com/kagisearch/kite-public
 Pinned SHA: c4fc3b579c3bbdcce5277d1956347131283170e5
-Location in this repo: the vendored Kite app was removed (NEWS-313). Code ported from it lives in apps/web/.
+Location in this repo: none now. The vendored Kite app (NEWS-313) and the code ported from it were removed. Releases up to v0.166.0 contain them.
 Details: THIRD_PARTY.md

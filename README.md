@@ -3,108 +3,48 @@
 **Copyright © 2025 Sandiebeach LLC. All Rights Reserved.**  
 **Proprietary Software — See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md)**
 
-The UI is the shell (`apps/web`): dashboard at `/` and `/shell`, Brief on All topics (`/shell/topics`) and topic pages (`/shell/topics/<id>`; `/brief` and `/latest/…` redirect there), Edit topics at `/shell/topics/edit`. Default `npm run dev` is the shell plus **`mvp/server`**. The vendored Kite UI was removed (NEWS-313). The old React feed is archived at `_legacy/mvp-web/` (NEWS-46).
+Informed News follows news stories as dated entries, each with an evidence label and its sources. It is being rebuilt as a sitrep site: one page per story, opening with one large visual ([decision](docs/RESTART.md)).
+
+The live site still runs the old code, [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0), until the switch.
 
 ## Stack
 
 | Layer | Path | Role |
 |-------|------|------|
-| UI (shell) | `apps/web` | SvelteKit. Dashboard at `/` and `/shell`, Brief on All topics (`/shell/topics`) and topic pages (`/shell/topics/<id>`; `/brief` and `/latest/…` redirect there), Edit topics. `npm run dev` serves it at :5173 |
-| API | `mvp/server` | Express: auth, stories, topics, ingest |
-| Data | `mvp/data/*.json` | Flat-file article + meta store (gitignored) |
-| Archived UI | `_legacy/mvp-web` | Former React feed — not on the product path |
+| Site | `apps/web` | SvelteKit on Node, built with Bun 1.4.3: the pages and the server behind them |
+| Data | Postgres | Stories and entries. The site reads it through `apps/web/src/lib/server` |
 
 ## Quick start
 
-```bash
-cp mvp/.env.example mvp/.env
-# Set MVP_PASSWORD and SESSION_SECRET
+Needs Node 22, Bun 1.4.3 and a Postgres with a database named `informed_news`.
 
-npm install
-npm run install:all   # requires Bun for apps/web
-npm run dev
+```bash
+npm run install:all
+POSTGRES_HOST=localhost POSTGRES_PASSWORD=… npm run dev
 ```
 
-- **UI (shell Brief):** http://localhost:5173  
-- **API:** http://localhost:3001 (`GET /health`)
+- **Site:** http://localhost:5173
+- **Health check:** http://localhost:5173/healthz gives the version, and status 200 only when the database answers.
 
-`npm run dev` starts **mvp/server + the shell** (Vite proxies `/api` to :3001). The Docker image and the hermetic E2E stack serve the built shell from `mvp/server` with `WEB_BUILD_DIR` set. The old OSINT monolith and archived React feed under `_legacy/` are not on this path.
+## Checks
 
-Frozen API surface: [docs/MVP_API_COMPAT.md](docs/MVP_API_COMPAT.md). X/Twitter history uses [birdclaw](docs/BIRDCLAW.md) locally (xcancel ingest retired, NEWS-123).
+```bash
+npm run check       # types
+npm test            # unit tests
+npm run build
+npm run test:repo   # repo and workflow rules
+```
 
-## Smoke test
-
-- **Product UI:** open http://localhost:5173 after `npm run dev`.
-- **Automated:** `npm run test:e2e` (Playwright) starts its own seeded stack (`e2e/stack/`). That stack serves the built shell. It never uses your dev server, `mvp/data` or `mvp/.env`, so it does not depend on your local stories.
-- **API compat:** `GET /health` + session `GET /api/articles` (see [docs/MVP_API_COMPAT.md](docs/MVP_API_COMPAT.md)).
-- **API checklist:** [mvp/SMOKE.md](mvp/SMOKE.md) covers sign-in, the Brief and Add story against `mvp/server`.
+Set `INFORMED_NEWS_TEST_DATABASE_URL` to a throwaway Postgres to run the test that needs one. CI does.
 
 ## Environment
 
-See `mvp/.env.example` for the API:
+See [`.env.example`](.env.example). The Postgres container has its own file, [`postgres.env.example`](postgres.env.example).
 
-- `MVP_PASSWORD` / `MVP_PASSWORD_HASH` — single-password session auth  
-- `SESSION_SECRET` — cookie signing  
-- `REFRESH_INTERVAL_HOURS` — hours between clean-ups of old stored stories (default 3; `0` / `off` / `false` / `no` disables)  
-- `PORT` — API port (default `3001`)
+## Docs
 
-### The Brief
-
-All topics shows the stories you add by hand with **Add story**, for two days, grouped by your topics. Nothing fills it on its own: the server fetches no feeds or searches and calls no AI (NEWS-572). Its one timed job prunes old stories every `REFRESH_INTERVAL_HOURS`. Details: [docs/BRIEF.md](docs/BRIEF.md).
-
-Hosted AI runs only in `feeders/`, on the VPS, with Anthropic: the story checks and the story briefs ([docs/RUNBOOK.md](docs/RUNBOOK.md#feeders)). Search by meaning uses a local embedding model.
-
-Brief guide: [docs/BRIEF.md](docs/BRIEF.md). Owned brief: [docs/OWNED_BRIEF.md](docs/OWNED_BRIEF.md). API compat: [docs/MVP_API_COMPAT.md](docs/MVP_API_COMPAT.md). Route map: [docs/ROUTE_MAP.md](docs/ROUTE_MAP.md). Kagi service cleanup: [docs/KAGI_SERVICE_CLEANUP.md](docs/KAGI_SERVICE_CLEANUP.md). License: [THIRD_PARTY.md](THIRD_PARTY.md).
-
-## Scripts
-
-| Script | Purpose |
-|--------|---------|
-| `npm run dev` | **Default:** mvp/server + shell UI (:5173) |
-| `npm run shell` | Shell UI only |
-| `npm run server` | API only |
-| `npm run install:all` | Install server and shell (Bun) |
-| `npm run install:shell` | Install `apps/web` only |
-| `npm run typecheck` | Typecheck `mvp/server` |
-| `npm test` | MVP server unit tests, run against a fresh temp `MVP_DATA_DIR` (never `mvp/data`); fails if a test leaves files there |
-| `npm run test:repo` | Provenance + default-entrypoint checks |
-| `npm run test:e2e` | Playwright smoke on its own seeded stack (shell dashboard at `/`, All topics at `/shell/topics`, via :5174, API :3101) |
-| `npm run build` | Build archived `_legacy/mvp-web` |
-
-## Versioning & CI
-
-Process model matches HARN: **`main` + short-lived branches**, Conventional Commits, PR CI, semantic-release on merge to `main`.
-
-- **Version line:** stay on **`0.x`** until an intentional `1.0.0` (baseline tag `v0.1.0`). See [CONTRIBUTING.md](CONTRIBUTING.md).
-- **CI:** PRs to `main` run install → typecheck → test → provenance tests → build.
-- **Release:** after CI passes on `main`, semantic-release runs on the tested commit (`npmPublish: false`); the tests are not run a second time (NEWS-475).
-- **Release ≠ deploy:** GitHub Release/tag is versioning only.
-
-## Hosting
-
-The API and Postgres run on the VPS; the shell is served there too, over Tailscale. The shell can also run on Cloudflare (Workers Static Assets) at `news.informedcrew.com` against the API's public name, `news-api.informedcrew.com` ([decision](docs/decisions/2026-12-15-shell-on-cloudflare-not-vercel.md); steps in [RUNBOOK](docs/RUNBOOK.md#shell-on-cloudflare-news-423)). Vercel is not used (its config was removed in NEWS-429). Local `npm run dev` UI is the shell.
-
-| Concern | Where |
-|---------|--------|
-| **Local product UI** | `apps/web` via `npm run dev` |
-| **Public shell** | Cloudflare, `apps/web/wrangler.jsonc` (`bun run --cwd apps/web deploy:cloudflare`, by hand) |
-| **API** | `mvp/server` on the VPS |
-| **Versioning** | GitHub Release via semantic-release |
-
-## Roadmap (NEWS)
-
-Agent-facing order of work: **[docs/ROADMAP.md](docs/ROADMAP.md)** — **Current next:** Epic L topic-driven brief ([NEWS-84](https://informedcrew.atlassian.net/browse/NEWS-84)); Epic K bug intake ([NEWS-83](https://informedcrew.atlassian.net/browse/NEWS-83)); Epic J claims desk retired by NEWS-91 and removed by NEWS-563; current next [NEWS-200](https://informedcrew.atlassian.net/browse/NEWS-200) (Brief assembly and `/` cutover, **in progress**); ask before parked Later or Epic [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34). Discernment: [docs/CLAIMS_DISCERNMENT.md](docs/CLAIMS_DISCERNMENT.md).
-
-Done so far: Epic A ([NEWS-33](https://informedcrew.atlassian.net/browse/NEWS-33)), Epic H ([NEWS-48](https://informedcrew.atlassian.net/browse/NEWS-48)), desk v1 under NEWS-57 (since removed, NEWS-563), Epic L through [NEWS-91](https://informedcrew.atlassian.net/browse/NEWS-91). NEWS-53 absorbed into NEWS-57. Plans: [`.cursor/plans/osint_jira_pivot_d6b40f87.plan.md`](.cursor/plans/osint_jira_pivot_d6b40f87.plan.md), [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](.cursor/plans/claims_evidence_spine_8f4cde15.plan.md).
-
-## Legacy code
-
-Previous OSINT / Supabase / Express monolith and archived personal-feed React UI: **[`_legacy/`](_legacy/)** (React feed: [`_legacy/mvp-web/`](_legacy/mvp-web/)).
-
-## Security chore (separate)
-
-SSH key files `informed_news` / `informed_news.pub` may still exist in repo history. **Rotate and untrack** as a dedicated task (listed in `.gitignore`).
-
-## Agent guidelines
-
-See **[AGENTS.md](AGENTS.md)** for how AI agents should work in this repository.
+- What to build next: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Direction: [docs/VISION.md](docs/VISION.md)
+- Choices made: [docs/DECISIONS.md](docs/DECISIONS.md) and `docs/decisions/`
+- Running the live site: [docs/RUNBOOK.md](docs/RUNBOOK.md)
+- Rules for agents: [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md)

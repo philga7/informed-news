@@ -32,10 +32,8 @@ const CURRENT_DOCS = [
 	'AGENTS.md',
 	'README.md',
 	'CLAUDE.md',
-	'docs/BRIEF.md',
 	'docs/PRODUCT_SPEC.md',
 	'docs/RUNBOOK.md',
-	'docs/TRIAGE.md',
 	'docs/VISION.md',
 ];
 
@@ -235,13 +233,11 @@ describe('NEWS-165 vision and decisions', () => {
 			assert.deepEqual(missing, [], `${rel} has dead relative links: ${missing.join(', ')}`);
 		}
 
-		const triage = read('docs/TRIAGE.md');
 		const vision = read('docs/VISION.md');
 		const decisions = read('docs/DECISIONS.md');
-		assert.match(triage, /^# Topic scoring \(retired\)/);
 		assert.doesNotMatch(`${vision}\n${decisions}`, /Ollama (runs|calls|triages)/i);
 		assert.match(decisions, /duplicate grouping stays/);
-		assert.match(decisions, /\[TRIAGE\.md\]\(TRIAGE\.md\)/);
+		assert.match(decisions, /\[TRIAGE\.md\]\(https:\S+\/v0\.166\.0\/docs\/TRIAGE\.md\)/);
 		assert.match(decisions, /not the live triage record/);
 	});
 
@@ -606,7 +602,6 @@ describe('NEWS-165 vision and decisions', () => {
 			assert.doesNotMatch(text, /TypeSafe \/ Jev|replaces Jev|Ollama writes|Brief verbiage/, rel);
 			assert.doesNotMatch(text, /scor(?:er|ing)[^.\n]{0,80}(?:not settled|to be chosen|to be decided|TBD)/i, rel);
 		}
-		assert.match(read('docs/TRIAGE.md'), /nothing replaces it/);
 		assert.match(
 			read('docs/decisions/2027-01-01-topic-scoring-not-replaced.md'),
 			/\*\*Decision:\*\* Phil, Jan 1, 2027: TypeSafe is retired with no replacement/,
