@@ -1,16 +1,19 @@
+<script lang="ts">
+	import StoryList from '$lib/sitrep/StoryList.svelte';
+
+	let { data } = $props();
+</script>
+
 <svelte:head><title>Informed News</title></svelte:head>
 
-<main>
-	<h1>Informed News</h1>
-	<p>The new site is being built.</p>
-</main>
+<h1>Informed News</h1>
+{#if data.stories.length}
+	<StoryList stories={data.stories} />
+{:else}
+	<p>No stories are here yet.</p>
+{/if}
 
 <style>
-	main {
-		max-width: 1232px;
-		margin: 0 auto;
-		padding: 48px 24px;
-	}
 	h1 {
 		margin: 0;
 		font-size: 38px;

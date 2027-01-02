@@ -1,6 +1,6 @@
 # Ingest contract
 
-> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](RESTART.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
+> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](decisions/2027-01-01-restart-as-a-sitrep-site.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
 
 How an agent posts to the site. An agent is any program given a token, such as a bot. Grok Bot is the first agent, and the contract is not tied to it. One route takes every kind of item: stories, story updates (entries), Breaking items, Morning items, and artifacts. The same route serves moving a story into the site (see [Moving a story](#moving-a-story)) and the ongoing posts. Decided in [DECISIONS.md](DECISIONS.md) (2026-11-16 ingest contract, 2026-11-23 NEWS-228, 2026-11-24 NEWS-262, 2026-11-26 NEWS-263, 2026-12-03 NEWS-275, 2026-12-03 NEWS-265, 2026-12-09 NEWS-367, 2026-12-13 NEWS-378). The code is in `mvp/server/src/ingest/`, `mvp/server/src/store/postgres/ingestStore.ts` and `agentStore.ts`.
 

@@ -2,11 +2,11 @@
 
 ## Project overview
 
-Informed News follows news stories as dated entries, each with an evidence label and its sources. On Jan 1, 2027 Phil restarted it as a **sitrep site**: one page per story that opens with one large visual, with the detail folded ([decision](docs/RESTART.md)).
+Informed News follows news stories as dated entries, each with an evidence label and its sources. On Jan 1, 2027 Phil restarted it as a **sitrep site**: one page per story that opens with one large visual, with the detail folded ([decision](docs/decisions/2027-01-01-restart-as-a-sitrep-site.md)).
 
 Two things are true until the switch:
 
-- **`main` holds the new site**, in `apps/web`. It is small: one page, a health check and the database connection.
+- **`main` holds the new site**, in `apps/web`. It is small: a list of stories, the sitrep page, a health check and the database.
 - **Live runs the old code, `v0.166.0`.** The VPS checkout stays on that tag, because the feeders run from it. Do not deploy `main` to QA or live, and do not move that checkout, before Phil says to switch. A live fix starts from `v0.166.0`.
 
 The old code (`mvp/server`, the shell, `feeders/`, `_legacy/`) is not in the repo. Read it with `git show v0.166.0:<path>`. Bring a piece back only when a step needs it, and only the part it needs.
@@ -15,8 +15,10 @@ The old code (`mvp/server`, the shell, `feeders/`, `_legacy/`) is not in the rep
 
 ```
 apps/web/                 # The site: SvelteKit on Node, built with Bun
-  src/routes/             # Pages and endpoints (/healthz)
-  src/lib/server/         # Server only: the database connection
+  src/routes/             # Pages and endpoints (/, /stories/<slug>, /healthz)
+  src/lib/sitrep/         # The sitrep page, its four lead visuals, and the check of a story file
+  src/lib/server/         # Server only: the database, stored stories, and map drawing
+  scripts/load-stories.ts # Stores story files
   static/fonts/           # Geist and Geist Mono
 docs/                     # Decisions, roadmap, runbook
 feeders/sources.json      # News and data sources, with their terms
@@ -31,6 +33,7 @@ scripts/, tests/          # Repo process and its checks
 - `npm run check`: svelte-check (expect 0 errors, 0 warnings)
 - `npm test`: unit tests. Set `INFORMED_NEWS_TEST_DATABASE_URL` to a throwaway Postgres to include the one that needs it
 - `npm run build`
+- `bun run --cwd apps/web load <story.json>`: checks a story file and stores it in the site's own tables (Postgres schema `sitrep`), in place of an earlier copy. Story files hold real stories, so keep them out of the repo; `src/lib/sitrep/sample.ts` shows the shape
 - `npm run test:repo`: repo, workflow and docs checks
 
 ## Agent responsibilities
@@ -45,7 +48,8 @@ scripts/, tests/          # Repo process and its checks
 ### Data & API
 
 - Stories and entries live in Postgres. Postgres is chosen over SQLite and Supabase. The data-layer memo's SQLite recommendation is superseded, and the 2026-11-12 proposed Supabase entry is superseded. Do not call Supabase for data: the live path uses Supabase Auth only: no Supabase database, data API or storage.
-- **The stored stories are kept.** Live and the new site are to share them, so no change may delete or rewrite stored data without Phil's word.
+- **The stored stories are kept.** Live and the new site are to share them, so no change may delete or rewrite stored data without Phil's word. The new site keeps its tables in the Postgres schema `sitrep` and never touches the old ones in `public`.
+- **A story page needs data, not code.** Its lead visual (`map`, `connections`, `steps` or `number`) is stored with the story; do not write a component for one story.
 - The password stays in `POSTGRES_PASSWORD` in the env file, not in the repo. The Postgres container receives only `POSTGRES_*` values from its own env file (`postgres.env` on the VPS). QA logs in as role `informed_news_qa` to database `informed_news_qa` on the shared `informed-news-db` network, and `connection.ts` refuses the live database and the live role `informed_news` there. The QA compose project does not define a Postgres service. `informed-news-db` is an external network, and neither project's `down` removes it.
 - Settings: `.env.example`
 

@@ -1,6 +1,6 @@
 # Weather card rules (feeder)
 
-> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](../RESTART.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
+> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](../decisions/2027-01-01-restart-as-a-sitrep-site.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
 
 The rules the Weather feeder (`feeders/weather/`, [NEWS-414](https://informedcrew.atlassian.net/browse/NEWS-414)) follows. They are Weather Bot's card rules, approved by Phil on Dec 9, 2026, copied here so the feeder needs no files from the shared box. The item's shape is [INGEST.md](../INGEST.md#morning), Weather `data`. Running it is in [RUNBOOK.md](../RUNBOOK.md#feeders).
 

@@ -1,6 +1,6 @@
 # Places rules (feeder)
 
-> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](../RESTART.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
+> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](../decisions/2027-01-01-restart-as-a-sitrep-site.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
 
 The rules the Places feeder (`feeders/places/`, [NEWS-556](https://informedcrew.atlassian.net/browse/NEWS-556)) follows. Phil chose the card, the story, the area and the size on Dec 30, 2026 ([decision](../decisions/2026-12-30-earthquakes-card.md)). Running it is in [RUNBOOK.md](../RUNBOOK.md#feeders).
 
