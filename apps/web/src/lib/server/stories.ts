@@ -20,7 +20,7 @@ create table if not exists sitrep.stories (
 	records jsonb not null
 );
 create table if not exists sitrep.entries (
-	id text primary key,
+	id text not null,
 	story text not null references sitrep.stories (slug),
 	position integer not null,
 	day date not null,
@@ -33,6 +33,7 @@ create table if not exists sitrep.entries (
 	body text,
 	parts text[] not null,
 	sources jsonb not null,
+	primary key (story, id),
 	unique (story, position)
 );`;
 
