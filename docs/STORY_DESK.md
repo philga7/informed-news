@@ -1,6 +1,6 @@
 # Story Desk house rules
 
-> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](RESTART.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
+> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](decisions/2027-01-01-restart-as-a-sitrep-site.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
 
 How a tracked story is checked and updated on the site. The Claude runner (`feeders/runner/`, [NEWS-417](https://informedcrew.atlassian.net/browse/NEWS-417)) gives this whole file to Claude with every due check, so it is written for the checker. Any other agent that checks stories follows the same rules. The post shapes are in [INGEST.md](INGEST.md#kinds); running the runner is in [RUNBOOK.md](RUNBOOK.md#feeders).
 

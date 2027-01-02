@@ -1,6 +1,6 @@
 # Runbook: Informed News on the Hostinger VPS
 
-> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](RESTART.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
+> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](decisions/2027-01-01-restart-as-a-sitrep-site.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
 
 Plain-language steps for running Informed News in Docker on the VPS and reaching it over Tailscale. The checks in "Public-access checks" are Phil's to run; this document does not claim they have passed.
 

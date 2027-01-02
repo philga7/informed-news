@@ -9,10 +9,10 @@ Claims spine plan: [`.cursor/plans/claims_evidence_spine_8f4cde15.plan.md`](http
 
 ## Current next
 
-**The sitrep restart comes first** (Phil, Jan 1, 2027; [decision](RESTART.md)). Each step starts on Phil's go:
+**The sitrep restart comes first** (Phil, Jan 1, 2027; [decision](decisions/2027-01-01-restart-as-a-sitrep-site.md)). Its epic is [NEWS-573](https://informedcrew.atlassian.net/browse/NEWS-573). Each step starts on Phil's go:
 
-- Remove the old code and start again in `apps/web` (this change).
-- Build the sitrep page with four stories: Cuba, Nvidia, AR-15 and the Fed.
+- **Done:** remove the old code and start again in `apps/web` (PR #608).
+- **In progress:** build the sitrep page with five stories: Cuba, Iran, Nvidia, AR-15 and the Fed.
 - Move all the stories, and build the other pages, Weather and Stocks included.
 - Build the updater, with a one-week trial.
 - Switch the live site over, on Phil's word.

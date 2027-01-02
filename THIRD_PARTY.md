@@ -11,6 +11,14 @@ This repository includes third-party code under their original licenses. Informe
 | Location | `apps/web/static/fonts/` |
 | License | SIL Open Font License 1.1 ([text](apps/web/static/fonts/OFL.txt)) |
 
+### Map outlines
+
+| Field | Value |
+|-------|-------|
+| Location | Not in the repo; the npm package `world-atlas` 2.0.2, built into the site's server |
+| Data | Natural Earth country outlines, public domain |
+| License | ISC (`world-atlas`, `topojson-client` and `d3-geo`, Copyright Mike Bostock) |
+
 ### kite-public (Kagi News front end)
 
 | Field | Value |

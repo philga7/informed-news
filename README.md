@@ -3,7 +3,7 @@
 **Copyright © 2025 Sandiebeach LLC. All Rights Reserved.**  
 **Proprietary Software — See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md)**
 
-Informed News follows news stories as dated entries, each with an evidence label and its sources. It is being rebuilt as a sitrep site: one page per story, opening with one large visual ([decision](docs/RESTART.md)).
+Informed News follows news stories as dated entries, each with an evidence label and its sources. It is being rebuilt as a sitrep site: one page per story, opening with one large visual ([decision](docs/decisions/2027-01-01-restart-as-a-sitrep-site.md)).
 
 The live site still runs the old code, [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0), until the switch.
 

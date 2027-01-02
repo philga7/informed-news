@@ -1,6 +1,22 @@
 # Product spec
 
-> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](RESTART.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
+> **Except for the next section, this describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](decisions/2027-01-01-restart-as-a-sitrep-site.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
+
+## The new site (not live yet)
+
+Informed News opens on a list of its stories, each with its newest headline, date and evidence label. A story page opens with one large visual and the newest headline. The visual is a map, connections, steps or a number, whichever suits the story. Everything else is a closed row that opens on a click, a tap or a key: where it stands, the log of entries, key figures, what's next, official records and other sitreps. There is no sign-in yet, so no private story is stored there.
+
+**Scenario:** Given you open a story page, then you see its visual, its newest headline with its label, and when it was last checked. Every row is closed.
+
+**Scenario:** Given the next check is more than an hour past due, when you open the page, then it says the check is late and when it was due.
+
+**Scenario:** Given you choose a part of the visual, such as a place on the map, then the log opens and shows only the entries for that part. All shows the rest.
+
+**Scenario:** Given you open an entry, then you see its text and a link to each source, or that it has no source link.
+
+**Scenario:** Given you open Where it stands, then each point shows its label and how many entries are behind it, and choosing that shows them in the log. Points written by AI say so.
+
+## The old site (live)
 
 Plain-language list of what Informed News does now. Features and scenarios only. No implementation detail.
 

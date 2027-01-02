@@ -27,6 +27,7 @@ describe('readConnection', () => {
 		['an unknown instance', { ...password, INFORMED_NEWS_INSTANCE: 'test' }, /must be live or qa/],
 		['a missing password', {}, /POSTGRES_PASSWORD/],
 		['a bad port', { ...password, POSTGRES_PORT: 'abc' }, /POSTGRES_PORT/],
+		['a port past the last one', { ...password, POSTGRES_PORT: '65536' }, /POSTGRES_PORT/],
 	])('refuses %s', (_name, env, message) => {
 		expect(() => readConnection(env)).toThrow(message);
 	});

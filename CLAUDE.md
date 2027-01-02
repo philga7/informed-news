@@ -4,7 +4,7 @@ Repo-specific notes. Shared rules live in `~/.claude/CLAUDE.md`. Product invaria
 
 ## What this is
 
-Informed News: dated, labelled, sourced entries on news stories. It restarted on Jan 1, 2027 as a sitrep site in `apps/web` ([decision](docs/RESTART.md)). **Live still runs the old code, `v0.166.0`:** nothing from `main` is deployed, and the VPS checkout does not move, until Phil says to switch. Read old code with `git show v0.166.0:<path>`.
+Informed News: dated, labelled, sourced entries on news stories. It restarted on Jan 1, 2027 as a sitrep site in `apps/web` ([decision](docs/decisions/2027-01-01-restart-as-a-sitrep-site.md)). **Live still runs the old code, `v0.166.0`:** nothing from `main` is deployed, and the VPS checkout does not move, until Phil says to switch. Read old code with `git show v0.166.0:<path>`.
 
 Jira: project **NEWS** (informedcrew.atlassian.net, cloudId `ebcd227d-1f6d-4a54-a6d7-cfe70e377a50`). Details are in `.cursor/rules/jira-news.mdc`. Ordering lives in `docs/ROADMAP.md`.
 
@@ -79,7 +79,7 @@ The originator adds the label when it opens the pull request. `.github/workflows
 - `.github/workflows/ci-failure-notify.yml` (**Notify PR CI failure**) posts each failed **CI** or **PR title** run on a pull request branch to Grok Bot's webhook (`GROKBOT_PR_CI_WEBHOOK_URL`, with `GROKBOT_PR_CI_WEBHOOK_SECRET` as a bearer token). The payload is `event: "pr-ci-failed"`, `repo`, `pr_number`, `branch`, `sha`, `workflow`, `run_id`, `run_attempt`, `run_url`, `actor` and `labels`. The receiver dedupes on `run_id` plus `run_attempt` and counts failures per `workflow`, so a CI failure and a PR title failure on one SHA are not "2 failures in a row". The "2 or more failures on the same SHA" rule counts only **CI** runs: **PR title** also runs on title edits, so repeat title failures on one SHA mean a title to fix, not a stuck PR. Each failed run is sent once (no retried POST); a failed send fails the notify run in Actions.
 - No auto-merges and no silent closures.
 
-**Gates 2 and 3 are off until the switch to the new site** ([RESTART](docs/RESTART.md)): a release from `main` gets no QA ping and no deploy.
+**Gates 2 and 3 are off until the switch to the new site** ([RESTART](docs/decisions/2027-01-01-restart-as-a-sitrep-site.md)): a release from `main` gets no QA ping and no deploy.
 
 **Four gates, two of them Phil's.** Gates 1 and 4 wait for Phil. Gates 2 and 3 pass on their own, for every release after v0.149.0 ([decision](docs/decisions/2026-12-29-qa-on-the-ping-live-and-shell-on-green.md)). So Phil's ship word on a merge also sends that release to production if every check passes.
 

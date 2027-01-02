@@ -32,7 +32,7 @@ export function readConnection(env: Env): Connection {
 	if (password.trim() === '') throw new Error('POSTGRES_PASSWORD is required');
 
 	const port = Number(env.POSTGRES_PORT?.trim() || '5432');
-	if (!Number.isInteger(port) || port <= 0) throw new Error('POSTGRES_PORT must be a positive integer');
+	if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error('POSTGRES_PORT must be a whole number from 1 to 65535');
 
 	return { host: env.POSTGRES_HOST?.trim() || 'postgres', port, user, password, database };
 }
