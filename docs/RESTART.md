@@ -9,7 +9,7 @@
 - **The wipe.** The old server, shell, feeders, end-to-end tests and archives leave the repo. `apps/web` starts again with one page, a health check and the database connection. Release `v0.166.0` marks the last old code.
 - **Until the switch, live stays on v0.166.0.** The VPS checkout stays on that tag, because the feeders run from it. No release of the new code goes to QA or live before Phil says to switch.
 
-- **A fix to the live site before the switch** is made on a branch from `v0.166.0`. CI and semantic-release run only for `main`, so its tests are run by hand, and Phil tags the fixed commit by hand (`v0.166.1`). It deploys by that tag, as the [runbook](RUNBOOK.md) describes. Releases cut from `main` meanwhile (`v0.167.0` and on) are the new site and are not for live.
+- **A fix to the live site before the switch** is made on a branch from `v0.166.0`. CI and semantic-release run only for `main`, so its tests are run by hand, and Phil tags the fixed commit by hand (`v0.166.1`). It deploys by that tag, as the [runbook](RUNBOOK.md) describes. The `v0.166.N` numbers after `v0.166.0` are kept for these fixes, so the first release from `main` must be a `feat`, which makes it `v0.167.0`. A `fix` there first would take `v0.166.1` too, and one of the two releases would fail. Releases from `main` are the new site and are not for live. Until that first one, `/healthz` on the new site also says `0.166.0`, so the version alone does not tell the two apart.
 
 **Why:** story pages are what Phil uses. Updates arrived late and cost too much, and working out what each story's page needed was too much work.
 
