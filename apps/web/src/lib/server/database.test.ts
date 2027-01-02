@@ -10,8 +10,14 @@ describe('databaseAnswers', () => {
 	});
 
 	describe.skipIf(!url)('with a real Postgres', () => {
-		const { hostname, port, password } = new URL(url ?? 'postgres://x:x@localhost:1/x');
-		const env = { POSTGRES_HOST: hostname, POSTGRES_PORT: port, POSTGRES_PASSWORD: password };
+		const at = new URL(url ?? 'postgres://x:x@localhost:1/x');
+		const env = {
+			POSTGRES_HOST: at.hostname,
+			POSTGRES_PORT: at.port,
+			POSTGRES_USER: decodeURIComponent(at.username),
+			POSTGRES_PASSWORD: decodeURIComponent(at.password),
+			POSTGRES_DB: at.pathname.slice(1),
+		};
 		afterAll(() => database(env).end());
 
 		it('is true when the database answers', async () => {

@@ -9,8 +9,10 @@
 - **The wipe.** The old server, shell, feeders, end-to-end tests and archives leave the repo. `apps/web` starts again with one page, a health check and the database connection. Release `v0.166.0` marks the last old code.
 - **Until the switch, live stays on v0.166.0.** The VPS checkout stays on that tag, because the feeders run from it. No release of the new code goes to QA or live before Phil says to switch.
 
+- **A fix to the live site before the switch** is made on a branch from `v0.166.0`. CI and semantic-release run only for `main`, so its tests are run by hand, and Phil tags the fixed commit by hand (`v0.166.1`). It deploys by that tag, as the [runbook](RUNBOOK.md) describes. Releases cut from `main` meanwhile (`v0.167.0` and on) are the new site and are not for live.
+
 **Why:** story pages are what Phil uses. Updates arrived late and cost too much, and working out what each story's page needed was too much work.
 
-**What it rules out:** building on the old code, and deploying the new code over the old site before the switch. Live fixes before the switch start from `v0.166.0`. It deletes no stored data, and it changes none of the standing rules: evidence labels, no claim verdicts, no secrets in the repo, and no merge without Phil.
+**What it rules out:** building on the old code, and deploying the new code over the old site before the switch. It deletes no stored data, and it changes none of the standing rules: evidence labels, no claim verdicts, no secrets in the repo, and no merge without Phil.
 
 This is a decision like those in `docs/decisions/`. A file there needs a ticket key, and this one has no ticket yet.
