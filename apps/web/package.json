@@ -1,24 +1,23 @@
 {
-	"name": "informed-news-shell",
+	"name": "informed-news-web",
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "vite dev --port 5176 --strictPort",
+		"dev": "vite dev --port 5173 --strictPort",
 		"build": "vite build",
-		"build:static": "SHELL_TARGET=static vite build && node cloudflare/add-headers.mjs",
-		"build:cloudflare": "PUBLIC_API_BASE=https://news-api.informedcrew.com bun run build:static",
-		"deploy:cloudflare": "bun run build:cloudflare && bunx wrangler@4.173.1 deploy",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-		"test:unit": "vitest run --config vitest.config.unit.ts"
+		"start": "node build",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+		"test:unit": "vitest run"
+	},
+	"dependencies": {
+		"pg": "^8.23.1"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-node": "^5.5.1",
-		"@sveltejs/adapter-static": "^3.0.11",
 		"@sveltejs/kit": "^2.49.5",
 		"@sveltejs/vite-plugin-svelte": "^6.2.4",
-		"@testing-library/jest-dom": "^6.9.1",
-		"@testing-library/svelte": "^5.3.1",
-		"jsdom": "^27.4.0",
+		"@types/node": "^22.0.0",
+		"@types/pg": "^8.23.1",
 		"svelte": "^5.46.4",
 		"svelte-check": "^4.3.5",
 		"typescript": "^5.9.3",

@@ -1,5 +1,7 @@
 # Product spec
 
+> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](RESTART.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
+
 Plain-language list of what Informed News does now. Features and scenarios only. No implementation detail.
 
 A ship-loop pull request edits this file when what a reader can do changes. If behavior did not change, leave the file unchanged.

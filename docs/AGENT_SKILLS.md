@@ -119,7 +119,7 @@ Or install globally / use `npx agent-browser` per the upstream README. Coexists 
 
 `.cursor/mcp.json` registers `jev` → `npx -y @jkudish/jev-mcp@<pinned>` (community MIT package, Node 22+). It gives the agent typed judgment tools (`jev_verify`, `jev_screen`, `jev_classify`, `jev_rerank`, `jev_decide`, `jev_extract`, `jev_noul`, …) backed by TypeSafe's Jev; the `jev` skill tells the agent when to call them.
 
-The key is read from a per-user file outside the repo so the server never sees other `mvp/.env` secrets:
+The key is read from a per-user file outside the repo so the server never sees other `.env` secrets:
 
 ```bash
 mkdir -p ~/.config/jev-mcp && chmod 700 ~/.config/jev-mcp
@@ -128,7 +128,7 @@ mkdir -p ~/.config/jev-mcp && chmod 700 ~/.config/jev-mcp
 
 `JEV_PROVIDER=typesafe` blocks provider auto-detection; `JEV_MCP_MODEL` stays pinned (NEWS-71). Verify in Cursor Settings → MCP (`jev` connected, 12 tools including `jev_audit`); logs under Output → MCP Logs.
 
-Dev tooling only. The product stopped using TypeSafe on Jan 1, 2027 ([decision](decisions/2027-01-01-anthropic-only.md)), and its key is no longer in `mvp/.env`; these tools need a TypeSafe key of your own.
+Dev tooling only. The product stopped using TypeSafe on Jan 1, 2027 ([decision](decisions/2027-01-01-anthropic-only.md)), and its key is no longer in the site's env file; these tools need a TypeSafe key of your own.
 
 ## Invoke
 
@@ -154,6 +154,6 @@ In Cursor Agent chat: `/skill-name` (e.g. `/grill-me`) or `@` attach. Model-invo
 ## Informed News notes
 
 - Tracker: **NEWS** (`informedcrew.atlassian.net`). Prefer JQL `project = NEWS`.
-- Product path: `npm run dev` → shell Brief + `mvp/server`. Prototypes stay off that default entrypoint.
+- Product path: `npm run dev` → the site in `apps/web`. Prototypes stay off that default entrypoint.
 - Skills do not replace [AGENTS.md](../AGENTS.md). Always-on guardrails stay in `.cursor/rules/` (`jira-news`, `news-roadmap`, `no-subagent-timers`); personas live as skills.
 - Ship ritual: `/news-ship-loop`.

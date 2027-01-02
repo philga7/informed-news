@@ -2,12 +2,10 @@
 **/.env.*
 !**/.env.example
 **/postgres.env
-mvp/data
 **/node_modules
+**/.svelte-kit
+apps/web/build
 .git
 informed_news
 informed_news.pub
 .superpowers
-apps/web/build-static
-apps/web/.wrangler
-apps/web/build-e2e-static

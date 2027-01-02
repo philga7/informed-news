@@ -22,16 +22,15 @@ services:
     env_file:
       - ${INFORMED_NEWS_ENV_FILE:-/opt/informed-news/.env}
     environment:
-      MVP_DATA_DIR: /app/mvp/data
       PORT: "3001"
     ports:
       - "127.0.0.1:${INFORMED_NEWS_PORT:-3001}:3001"
+    # The old site's JSON store. The new site doesn't read it; the volume stays until the old site is removed.
     volumes:
       - informed-news-data:/app/mvp/data
     networks:
       - nanobot-mem0
       - informed-news-db
-      - embed
     restart: unless-stopped
     healthcheck:
       test:
@@ -60,8 +59,3 @@ networks:
   informed-news-db:
     name: informed-news-db
     external: true
-  # The way to the embed worker's model (NEWS-481, compose.embed.yaml), which joins it when it runs.
-  # One per project, made by this project's `up`. internal: nothing on it alone reaches the internet.
-  embed:
-    name: ${COMPOSE_PROJECT_NAME:-informed-news}-embed
-    internal: true

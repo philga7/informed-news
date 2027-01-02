@@ -14,7 +14,7 @@ describe('NEWS-109 .dockerignore keeps secrets and scratch dirs out of the image
 			'**/.env',
 			'**/.env.*',
 			'!**/.env.example',
-			'mvp/data',
+			'**/postgres.env',
 			'**/node_modules',
 			'.git',
 		];

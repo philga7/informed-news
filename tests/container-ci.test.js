@@ -137,7 +137,6 @@ describe('Dockerfile base images come from a mirror', () => {
 		const dockerfile = readFileSync(join(root, 'Dockerfile'), 'utf8');
 		const froms = [...dockerfile.matchAll(/^FROM\s+(\S+)/gim)].map((match) => match[1]);
 		assert.deepEqual(froms, [
-			'mirror.gcr.io/library/node:22-bookworm-slim',
 			'mirror.gcr.io/oven/bun:1.4.3',
 			'mirror.gcr.io/library/node:22-bookworm-slim'
 		]);

@@ -1,5 +1,7 @@
 # Vision
 
+> **Restarted on Jan 1, 2027.** Informed News becomes a sitrep site: each tracked story is a page that opens with one large visual, with the detail folded ([decision](RESTART.md)). Who it is for, the glossary, the evidence labels and "What it does not do" still hold. The layers, hosting, API, modules and UI direction below describe the old site, v0.166.0, which stays live until the switch.
+
 Informed News is one OSINT product in [philga7/informed-news](https://github.com/philga7/informed-news): a living intelligence dossier on the stories it tracks, kept as a shared public record that puts provenance first. This file is the target, and it says what has shipped as of Dec 26, 2026. Binding choices live in [DECISIONS.md](DECISIONS.md). Ordering lives in [ROADMAP.md](ROADMAP.md). What the product does now, in detail, is [PRODUCT_SPEC.md](PRODUCT_SPEC.md).
 
 ## Who it is for

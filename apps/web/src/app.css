@@ -1,0 +1,44 @@
+/* Ledger, the design system for every page: dark only, Geist and Geist Mono. */
+@font-face {
+	font-family: 'Geist';
+	src: url('/fonts/Geist-Variable.woff2') format('woff2');
+	font-weight: 100 900;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Geist Mono';
+	src: url('/fonts/GeistMono-Variable.woff2') format('woff2');
+	font-weight: 100 900;
+	font-display: swap;
+}
+
+:root {
+	--bg: #0a0a0b;
+	--panel: #111113;
+	--panel-open: #16161a;
+	--line: #242428;
+	--line-strong: #3f3f46;
+	--text: #ededed;
+	--text-soft: #c4c4ca;
+	--text-quiet: #8b8b93;
+	--accent: #8fb3ff;
+	--green: #3fcf8e;
+	--amber: #e5a53d;
+	--red: #f87171;
+	--sans: 'Geist', system-ui, sans-serif;
+	--mono: 'Geist Mono', ui-monospace, monospace;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font: 15px/22px var(--sans);
+}
+a {
+	color: var(--accent);
+}
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}

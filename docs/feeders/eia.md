@@ -1,5 +1,7 @@
 # EIA official figure rules (feeder)
 
+> **This describes the old site, v0.166.0, which is still live.** Its code left `main` in the restart ([decision](../RESTART.md)) and is at [v0.166.0](https://github.com/philga7/informed-news/tree/v0.166.0). Paths such as `mvp/server` and `feeders/` are in that release. Keep the VPS checkout on `v0.166.0` until the switch to the new site: the feeders run from it.
+
 The rules the EIA feeder (`feeders/eia/`, [NEWS-34](https://informedcrew.atlassian.net/browse/NEWS-34), slices 1 and 2) follows. Phil chose the figure, the story (the Iran conflict hub) and the separate panel on Dec 27, 2026 ([decision](../decisions/2026-12-27-official-figures-panel.md)). Running it is in [RUNBOOK.md](../RUNBOOK.md#feeders).
 
 ## The figure

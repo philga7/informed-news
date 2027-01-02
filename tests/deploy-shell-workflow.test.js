@@ -109,13 +109,10 @@ describe('NEWS-435 the shell deploys only to a version the live API runs', () =>
 		assert.match(stepBlock('Keep the build'), /path: apps\/web\/build-static/);
 	});
 
-	it('deploys with the Wrangler pinned in package.json, only when the token is set', () => {
-		const script = JSON.parse(read('apps/web/package.json')).scripts['deploy:cloudflare'];
-		const pinned = /bunx (wrangler@\d+\.\d+\.\d+) deploy/.exec(script)?.[1];
-		assert.ok(pinned, script);
+	it('deploys with a pinned Wrangler, only when the token is set', () => {
 		const deploy = stepBlock('Deploy to Cloudflare');
 		assert.match(deploy, /if: steps\.token\.outputs\.configured == 'true'/);
-		assert.ok(deploy.includes(`bunx ${pinned} deploy --tag "$RELEASE_TAG"`), deploy);
+		assert.match(deploy, /bunx wrangler@\d+\.\d+\.\d+ deploy --tag "\$RELEASE_TAG"/);
 		assert.match(deploy, /CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_API_TOKEN \}\}/);
 		assert.match(deploy, /CLOUDFLARE_ACCOUNT_ID: \$\{\{ vars\.CLOUDFLARE_ACCOUNT_ID \}\}/);
 	});

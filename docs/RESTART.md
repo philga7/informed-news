@@ -1,0 +1,16 @@
+# The site restarts as a sitrep site, and the old code is removed
+
+**Decision:** Phil, Jan 1, 2027: replace the site with a new one, where each story is a sitrep page, and restart the code. The repo's process stays.
+
+- **New site, keep the stories.** The stories, entries, labels, links, figures and dates in Postgres move over. Topics, the Brief and Morning do not.
+- **Map first.** Every story page opens with one large visual that suits the story: a map, connections, steps or a number. Most detail is folded and opens on a click or tap. The look is Phil's Ledger design system.
+- **Weather and Stocks** get pages of their own that can be customized. Only Phil sees them at first.
+- **Updates** are to come sooner, cost less and need less work from Phil. How is settled when the updater is built.
+- **The wipe.** The old server, shell, feeders, end-to-end tests and archives leave the repo. `apps/web` starts again with one page, a health check and the database connection. Release `v0.166.0` marks the last old code.
+- **Until the switch, live stays on v0.166.0.** The VPS checkout stays on that tag, because the feeders run from it. No release of the new code goes to QA or live before Phil says to switch.
+
+**Why:** story pages are what Phil uses. Updates arrived late and cost too much, and working out what each story's page needed was too much work.
+
+**What it rules out:** building on the old code, and deploying the new code over the old site before the switch. Live fixes before the switch start from `v0.166.0`. It deletes no stored data, and it changes none of the standing rules: evidence labels, no claim verdicts, no secrets in the repo, and no merge without Phil.
+
+This is a decision like those in `docs/decisions/`. A file there needs a ticket key, and this one has no ticket yet.

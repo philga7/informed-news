@@ -5,20 +5,17 @@ Thank you for contributing. This project follows the same process model as the t
 ## Development setup
 
 ```bash
-cp mvp/.env.example mvp/.env
-npm install
 npm run install:all
 npm run dev
 ```
 
-- UI: http://localhost:5174  
-- API: http://localhost:3001  
-
-Smoke checklist: [mvp/SMOKE.md](mvp/SMOKE.md).
+The site is at http://localhost:5173. See [README.md](README.md) for the database settings.
 
 ```bash
-npm run typecheck
+npm run check
+npm test
 npm run build
+npm run test:repo
 ```
 
 ## Branch model
@@ -63,7 +60,7 @@ The **PR title** workflow (`.github/workflows/pr-title.yml`, running `scripts/ch
 
 ## Why both CI and Release?
 
-- **CI** (`.github/workflows/ci.yml`): every PR into `main` and every push to `main`. Three jobs run side by side (NEWS-475): **Shell build & unit tests** (`apps/web` install, `bun run check`, `bun run build`, `bun run test:unit`, `npm run test:shell-build`), **Server typecheck & tests** (root and `mvp/server` installs, typecheck, e2e typecheck, `npm test` with a Postgres 16 service from `mirror.gcr.io` that skips disk syncs because it is thrown away, provenance tests via `npm run test:repo`), and **Container build & start**, whose steps run only on pushes to `main`. The required check **MVP build & typecheck** is a gate job that passes only when all three passed. A newer push to a PR cancels that PR's older run; a run on `main` is never cancelled. No secrets.
+- **CI** (`.github/workflows/ci.yml`): every PR into `main` and every push to `main`. Three jobs run side by side (NEWS-475): **Site check, build & tests** (`apps/web`, with a throwaway Postgres from `mirror.gcr.io`), **Repo checks** (`npm run test:repo`), and **Container build & start**, whose steps run only on pushes to `main`. The required check **MVP build & typecheck** is a gate job that passes only when all three passed. A newer push to a PR cancels that PR's older run; a run on `main` is never cancelled. No secrets.
 - **Release** (`.github/workflows/release.yml`): starts when the CI run for a push to `main` finishes, and runs `semantic-release` only if that run passed. It checks out the commit CI tested and does not run the tests again. If `main` moved on in the meantime, semantic-release publishes nothing and the next green CI run on `main` releases the waiting commits. GitHub keeps only one Release run waiting, so in a rare race (two merges whose CI runs finish out of order) a release can be skipped; re-run the cancelled Release run from the Actions tab, or the next merge picks it up. Pre-Release Validation (`pre-release-validate.yml`) is retired.
 
 The tests run once per merge: the CI run on `main` is the final gate before tagging. Your branch does not have to be up to date with `main` to merge, so that run tests the merged commit.
@@ -108,10 +105,9 @@ Inspect the live ruleset with `gh api repos/philga7/informed-news/rulesets/24903
 | Concern | Where |
 |---------|--------|
 | **Versioning** | GitHub Release + tag + `CHANGELOG.md` + `package.json` bump via semantic-release |
-| **Web UI** | The shell (`apps/web`): served by the VPS over Tailscale, and by Cloudflare at `news.informedcrew.com` (`apps/web/wrangler.jsonc`, deployed by hand; [RUNBOOK](docs/RUNBOOK.md#shell-on-cloudflare-news-423)). Vercel is not used |
-| **API** | `mvp/server` on the VPS (`npm run server` / `npm run dev` locally) |
+| **Live site** | Still `v0.166.0`, on the VPS and Cloudflare ([RUNBOOK](docs/RUNBOOK.md)). Nothing from `main` is deployed before the switch |
 
-`@semantic-release/npm` uses `npmPublish: false` (private app; no npm registry publish). Do not restore the legacy monolith as the deploy entrypoint.
+`@semantic-release/npm` uses `npmPublish: false` (private app; no npm registry publish).
 
 ### Version line (0.x)
 
@@ -123,7 +119,7 @@ While the version is 0.x, `.releaserc.json` maps a breaking change (`feat!:` or 
 
 1. Branch from `main`
 2. Use Conventional Commits locally
-3. Ensure `npm run typecheck`, `npm test`, and `npm run build` pass
+3. Ensure `npm run check`, `npm test`, and `npm run build` pass
 4. Open a PR into `main`; the PR title is a Conventional Commit naming every key and becomes the squash subject (see [Squash merges](#squash-merges-and-semantic-release-harn-10))
 5. Reference Jira (`NEWS-…`) in the title scope; one Conventional Commit per ticket on the branch
 
@@ -131,7 +127,7 @@ While the version is 0.x, `.releaserc.json` maps a breaking change (`feat!:` or 
 
 From 2026-12-19, every pull request carries exactly one originator label that matches its branch prefix: `claude/` and `builder-claude` for Claude, `grok/` and `builder-grok` for Grok bots, `phil/` and `phil` for Phil. **Label PR originator** adds a missing label. The originator fixes its own pull request's CI. Grok bots stay hands-off on `builder-claude` pull requests (no code edits, no `@claude` comments) and alert Phil only when one is stuck for more than 30 minutes with no new push, fails 2 or more times in a row on the same SHA, or `main` breaks. **Notify PR CI failure** posts each failed CI or PR title run on a pull request branch to Grok Bot's webhook.
 
-The four gates: Gate 1, Phil merges and closes pull requests; Gate 2, QA starts when Claude pings Grok Bot's informed-news bot that a release is ready; Gate 3, live and then the shell follow if every QA check passes, and any failed check stops the release and is reported to Phil (the `shell-production` environment no longer asks for an approval; the live-version guard stays); Gate 4, Phil approves the next work and its builder. Details: [CLAUDE.md](CLAUDE.md#originator-and-gates-pilot).
+Gates 2 and 3 are off until the switch to the new site: nothing from `main` goes to QA or live ([RESTART](docs/RESTART.md)). The four gates: Gate 1, Phil merges and closes pull requests; Gate 2, QA starts when Claude pings Grok Bot's informed-news bot that a release is ready; Gate 3, live and then the shell follow if every QA check passes, and any failed check stops the release and is reported to Phil (the `shell-production` environment no longer asks for an approval; the live-version guard stays); Gate 4, Phil approves the next work and its builder. Details: [CLAUDE.md](CLAUDE.md#originator-and-gates-pilot).
 
 ## Claude-eligible work
 

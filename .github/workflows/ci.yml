@@ -18,23 +18,31 @@ permissions:
   contents: read
 
 jobs:
-  # NEWS-475: the shell and the server run side by side, so CI takes as long as the longer
-  # of the two instead of both added together. The required check is the gate job below.
-  shell:
-    name: Shell build & unit tests
+  site:
+    name: Site check, build & tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        # mirror.gcr.io, not Docker Hub (Docker Hub refused CI pulls, Dec 16, 2026).
+        image: mirror.gcr.io/pgvector/pgvector:1.0.0-pg16-trixie
+        env:
+          POSTGRES_PASSWORD: ci-dummy
+          POSTGRES_USER: informed_news
+          POSTGRES_DB: informed_news
+        ports:
+          - 5432:5432
+        # -h 127.0.0.1: healthy only once Postgres answers over TCP.
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U informed_news -d informed_news"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # Throwaway database, CI only.
+      INFORMED_NEWS_TEST_DATABASE_URL: postgres://informed_news:ci-dummy@127.0.0.1:5432/informed_news
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: |
-            package-lock.json
-            mvp/server/package-lock.json
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -48,54 +56,24 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('apps/web/bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
 
-      # Shell check resolves @types/node from the root install.
-      - name: Install root dependencies
-        run: npm ci
-
-      # Test shell build loads the built shell through mvp/server.
-      - name: Install MVP server
-        run: npm ci --prefix mvp/server
-
-      - name: Install shell
+      - name: Install site
         run: bun install --frozen-lockfile --cwd apps/web
 
-      - name: Shell check
+      - name: Check
         working-directory: apps/web
         run: bun run check
 
-      - name: Build shell
+      - name: Build
         working-directory: apps/web
         run: bun run build
 
-      - name: Shell unit tests
+      - name: Unit tests
         working-directory: apps/web
         run: bun run test:unit
 
-      - name: Test shell build
-        run: npm run test:shell-build --prefix mvp/server
-
-  server:
-    name: Server typecheck & tests
+  repo:
+    name: Repo checks
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        # Google's mirror of Docker Hub: anonymous Docker Hub pulls from shared runners hit 429s (Dec 16, 2026).
-        image: mirror.gcr.io/pgvector/pgvector:1.0.0-pg16-trixie
-        env:
-          POSTGRES_PASSWORD: ci-dummy
-          POSTGRES_USER: informed_news
-          POSTGRES_DB: informed_news_test
-        ports:
-          - 5432:5432
-        # -h 127.0.0.1: while the image sets itself up, a first Postgres answers on the socket only.
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U informed_news -d informed_news_test"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-    env:
-      INFORMED_NEWS_TEST_DATABASE_URL: postgres://informed_news:ci-dummy@127.0.0.1:5432/informed_news_test
-      INFORMED_NEWS_TEST_ALLOW_ROLE_PROVISION: "1"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -105,57 +83,14 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: |
-            package-lock.json
-            mvp/server/package-lock.json
 
       - name: Install root dependencies
         run: npm ci
 
-      - name: Install MVP server
-        run: npm ci --prefix mvp/server
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Typecheck e2e
-        run: npm run typecheck:e2e
-
-      # The runner image already ships psql; install it only when it is missing.
-      - name: Install PostgreSQL client
-        run: |
-          if command -v psql >/dev/null 2>&1; then
-            psql --version
-          else
-            sudo apt-get update && sudo apt-get install -y postgresql-client
-          fi
-
-      # NEWS-480: the embed worker (NEWS-481) needs pgvector. Rolled back, so the tests start clean.
-      - name: Postgres has pgvector
-        run: |
-          psql "$INFORMED_NEWS_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
-            -c "BEGIN; CREATE EXTENSION vector; SELECT '[1,2,3]'::vector <-> '[3,2,1]'; ROLLBACK"
-
-      # This database is thrown away with the job, so Postgres need not wait for the disk.
-      # CI only: never set these on live or QA, where a crash would lose data.
-      - name: Postgres skips disk syncs (throwaway test database)
-        run: |
-          psql "$INFORMED_NEWS_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 \
-            -c "ALTER SYSTEM SET fsync = off" \
-            -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" \
-            -c "SELECT pg_reload_conf()"
-
-      - name: Test
-        run: npm test
-
-      - name: Provenance tests
+      - name: Repo checks
         run: npm run test:repo
 
-      # Playwright e2e stays local (`npm run test:e2e`) until the hermetic
-      # stack fits the Actions time budget (see NEWS-105).
-
-  # The container check runs only on a push to main, alongside the other two jobs.
+  # The container check runs only on a push to main, alongside the other jobs.
   container:
     name: Container build & start
     runs-on: ubuntu-latest
@@ -184,13 +119,10 @@ jobs:
           trap 'status=$?; if [ "$status" -ne 0 ]; then docker compose logs || true; fi; docker compose down || true' EXIT
           env_file="$RUNNER_TEMP/informed-news-ci.env"
           (umask 077; cat > "$env_file" <<'EOF'
-          MVP_PASSWORD=ci-dummy
-          SESSION_SECRET=ci-dummy-secret
           POSTGRES_PASSWORD=ci-dummy
           POSTGRES_USER=informed_news
           POSTGRES_DB=informed_news
           INFORMED_NEWS_INSTANCE=live
-          REFRESH_INTERVAL_HOURS=off
           EOF
           )
           postgres_env_file="$RUNNER_TEMP/informed-news-ci-postgres.env"
@@ -216,15 +148,15 @@ jobs:
           end=$(date +%s)
           echo "container_start_seconds=$((end - start))" >> "$GITHUB_STEP_SUMMARY"
           curl -fsS http://127.0.0.1:3001/healthz
-          shell_html=$(curl -fsS http://127.0.0.1:3001/shell)
-          printf '%s' "$shell_html" | grep -F -q '<h1>Informed News</h1>'
+          html=$(curl -fsS http://127.0.0.1:3001/)
+          printf '%s' "$html" | grep -q '<h1[^>]*>Informed News</h1>'
 
   # The ruleset's required check ("main requires CI"). It passes only when every job above
   # passed, so the check name stays the same while the work runs in parallel.
   gate:
     name: MVP build & typecheck
     runs-on: ubuntu-latest
-    needs: [shell, server, container]
+    needs: [site, repo, container]
     # always(), not !cancelled(): a skipped required check counts as passing, so a cancelled
     # run must report red here. A run cancelled by a newer push shows red on the old commit only.
     if: always()
